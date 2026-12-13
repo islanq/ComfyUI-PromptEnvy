@@ -1,2 +1,118 @@
 # ComfyUI-PromptEnvy
 An intelligent, modular prompting framework with a modern UI that learns from you, providing smart integrations and many quality of life improvements.
+
+# PromptEnvy
+
+> *Make every other prompt box green with envy.*
+
+A smarter prompting framework for ComfyUI that weaves wildcards, history, LoRAs, and external data into better prompts.
+
+---
+
+## Overview
+
+PromptEnvy replaces ComfyUI's stock text boxes with an intelligent prompt workspace. It handles wildcards, cleanup, history, and prediction in one place, and it's modular enough that new capabilities can be added without touching the core.
+
+---
+
+## Core Features
+
+### Modern, Slick UI
+- Custom frontend widget with syntax highlighting for wildcards, weights, LoRA tags, and comments
+- Inline autocomplete, hover tooltips, and collapsible sections
+- Light and dark themes that match ComfyUI
+- Live preview pane showing the resolved prompt next to the template
+
+### Wildcard Processing
+- Standard `__wildcard__` file support, plus nested wildcards and weighted options (`{2::red|1::blue}`)
+- Seeded or locked resolution so a good result is reproducible
+- Conditional logic (e.g. "if the subject is a portrait, pick from `__lighting_portrait__`")
+- Visual wildcard manager for browsing, editing, and testing lists without leaving the UI
+
+### Cleanup Recipes
+- Pipeline of small, ordered steps: dedupe tags, fix spacing and commas, normalize weights, strip banned terms, reorder by category
+- Recipes saved as simple JSON or YAML, shareable and drag-and-drop reorderable
+- Pre-built recipes per model family (SD1.5, SDXL, Flux, Pony), since each prefers different prompt styles
+- Support for user-written Python or regex steps
+
+### Modular Architecture
+- Plugin system where each feature (wildcards, history, Civitai, etc.) is an independent module with a shared interface
+- Hooks at defined stages: `parse → expand → predict → clean → output`
+- Simple manifest format, so adding a module means dropping in a folder
+
+### Prompt History and Recall
+- Every resolved prompt stored with its seed, model, LoRAs, and a link to the output image
+- Search, filter, favorite, and "re-roll from this prompt"
+- Tags and ratings so you can mark what actually worked
+
+### Lightweight Stats Engine
+- Local SQLite storage, no heavy dependencies
+- Tracks which tokens, wildcards, and combos appear in your favorited or highly rated results
+- Suggests terms, flags underperformers, and surfaces patterns like "you rate prompts with X lighting 30% higher"
+
+### Advanced Text Prediction
+- Context-aware rather than purely linear: looks at the whole prompt (subject, style, model) and suggests what fits
+- Automatic LoRA suggestion and insertion with trigger words and sensible weights
+- Wildcard selections influenced by earlier choices (a "cyberpunk" pick makes neon more likely and medieval armor less so)
+- Local n-gram or embedding-based methods, with an optional small LLM
+
+### External API Integration
+- Generic connector layer with auth, caching, and rate limiting
+- **Civitai:** pull top-rated images by genre or model, extract their prompts and metadata, and analyze which style terms and combos correlate with high ratings
+- Possible future connectors: Hugging Face, Danbooru-style tag databases, local LLMs (Ollama) for prompt expansion
+
+### Pre-Run Resolution
+- **Resolve** button that expands wildcards and runs cleanup before you queue the workflow
+- Inspect and hand-edit the final text, then lock it so the workflow uses exactly that output
+- **Reroll** button for a fresh resolution
+
+### Piping Text from Other Nodes
+- Dynamic input sockets that accept text from any upstream node (captioners, VLM/image-to-text nodes, string utilities, other PromptEnvy nodes)
+- Reference piped inputs inside the template with variables like `{{input_1}}` or named ports like `{{caption}}`
+- Per-input handling rules: append, prepend, replace, or run through a cleanup recipe before merging
+- Chainable nodes, so one PromptEnvy can feed another (e.g., a "subject" node feeding a "style" node)
+- Piped text participates in wildcards and prediction, so a captioned subject can influence lighting or LoRA suggestions
+
+### Smart Bypass Triggers
+- Output signals (booleans, switches, or selector indices) that other nodes can use to enable or bypass parts of the workflow
+- Rule-based triggers on the resolved prompt: *"if the prompt contains `portrait`, enable the face detailer"* or *"if a LoRA tag is present, enable that loader group"*
+- Triggers can also fire on wildcard picks, token counts, model type, or a history/stats condition
+- Visual rule builder with a test mode that shows which triggers would fire for the current resolved prompt
+- Clear indicators on the node showing which branches are active, so a bypassed group never looks like a bug
+
+### Session and Long-Term Storage
+- **Session storage:** in-memory scratchpad that lasts until ComfyUI restarts, holding variables, locked resolutions, recent picks, and temporary snippets that can be read and written from any template
+- **Long-term storage:** persistent local store (SQLite plus a plain files folder) for history, stats, snippets, favorites, and saved variables
+- Explicit scopes (`session`, `project`, `global`) so data lands where you expect, with one-click promotion from session to long-term
+- Built-in readers for a few practical formats: `.txt`, `.csv`, `.json`, `.yaml`, and `.md` for wildcard lists and data, plus PNG metadata for pulling prompts out of existing ComfyUI and A1111 images
+- A reader interface in the module system, so adding another format (e.g., `.xlsx`) means dropping in a small parser
+- Optional file watching, so edits to a wildcard file on disk show up without a restart
+
+### Prompt Building
+- **Snippet library:** reusable blocks like "my favorite portrait lighting" that you drop in by name
+- **Negative prompt pairing:** linked positive/negative templates so the right negatives follow the right styles
+- **Prompt diff view:** compare two prompts or history entries side by side
+- **Token counter and budget:** live count against CLIP's 77-token chunks, with overflow warnings
+- **Weight helpers:** hotkeys or sliders to bump emphasis on a selected term
+
+### Workflow Integration
+- **Multi-output node:** one node that emits positive, negative, LoRA stack, and metadata together
+- **Batch and sweep mode:** generate N resolved variations, or cycle through a wildcard for comparison grids
+- **Auto-metadata embedding:** write the unresolved template and resolved prompt into the image metadata
+- **A/B testing:** run two prompt variants with the same seed and record which you prefer, feeding the stats engine
+
+### Smart Assistance
+- **Prompt critique:** highlights conflicting terms ("photorealistic" + "anime") or redundant ones
+- **Style transfer from reference:** paste a Civitai image URL and import its prompt as a template, with specifics turned into wildcards
+- **Semantic wildcards:** pull from a pool that fits the "mood" you describe instead of random picks
+- **Trigger word memory:** learns which LoRAs you pair together and suggests them as a set
+
+### Quality of Life
+- Import/export of the whole setup (wildcards, recipes, history) as a portable bundle
+- Community sharing of recipes and wildcard packs
+- Undo/redo across resolve steps
+- Presets per model or project
+- "Dry run" mode that shows what each cleanup step changed
+
+
+
