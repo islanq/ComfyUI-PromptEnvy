@@ -1,6 +1,3 @@
-# ComfyUI-PromptEnvy
-An intelligent, modular prompting framework with a modern UI that learns from you, providing smart integrations and many quality of life improvements.
-
 # PromptEnvy
 
 > *Make every other prompt box green with envy.*
@@ -9,13 +6,37 @@ A smarter prompting framework for ComfyUI that weaves wildcards, history, LoRAs,
 
 ---
 
-## Overview
+## Getting started
+
+This first release adds a **PromptEnvy** node using standard ComfyUI widgets.
+Clone the repository into ComfyUI's `custom_nodes` directory and restart ComfyUI.
+No extra Python dependencies are required.
+
+1. Add **PromptEnvy** and connect its positive and negative outputs to the text inputs of two CLIP Text Encode nodes. Convert their text widgets to inputs if needed.
+2. Queue the default example, `a {red|blue} bicycle, __lighting__`. Set the seed control to **fixed** to repeat a result with unchanged files and inputs. Change the seed to reroll.
+3. Connect a text display node to inspect either result. To freeze edited text, paste **both** final prompts into their respective fields and enable **locked**. This bypasses all processing, including input substitution.
+4. The optional metadata output is a JSON string with both templates, results, seed and settings.
+
+### Template reference
+
+- Use `{2::red|1::blue}` for relative weights. Plain choices have weight 1. Use separate files for nesting choices.
+- Add UTF-8 files such as `wildcards/styles/night.txt` and reference them with `__styles/night__`. Each nonblank line is an option. Lines starting with # are ignored. Lines can reference other lists or contain inline choices.
+- Connect strings to `caption` or `input_1` and insert them with `{{caption}}` or `{{input_1}}`. Unconnected values become empty strings. Inserted text participates in expansion.
+- Enable **cleanup** to trim comma-separated tags and remove empty tags and exact duplicates in first-seen order. Keep it off for prose or intentional repetition.
+
+Run tests from the repository root with `python -m unittest discover -s tests`.
+
+## Roadmap
+
+The following sections describe the full project vision. Only the features documented above are implemented so far.
+
+### Overview
 
 PromptEnvy replaces ComfyUI's stock text boxes with an intelligent prompt workspace. It handles wildcards, cleanup, history, and prediction in one place, and it's modular enough that new capabilities can be added without touching the core.
 
 ---
 
-## Core Features
+### Planned capabilities
 
 ### Modern, Slick UI
 - Custom frontend widget with syntax highlighting for wildcards, weights, LoRA tags, and comments
@@ -113,6 +134,3 @@ PromptEnvy replaces ComfyUI's stock text boxes with an intelligent prompt worksp
 - Undo/redo across resolve steps
 - Presets per model or project
 - "Dry run" mode that shows what each cleanup step changed
-
-
-
