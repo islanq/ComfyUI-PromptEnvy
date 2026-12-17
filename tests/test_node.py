@@ -109,7 +109,7 @@ class TestPromptEnvy(unittest.TestCase):
 
     def test_preview_matches_queue(self):
         data = dict(positive="__lighting__, cat, cat", negative="{red|blue}", seed=87, cleanup=True)
-        pos, neg, _ = self.node.generate(**data, locked=False)
+        pos, neg, *_ = self.node.generate(**data, locked=False)
         self.assertEqual(package.preview(data), {"positive": pos, "negative": neg})
         for bad in (None, {}, dict(data, seed=True), dict(data, seed=-1),
                     dict(data, positive="__missing__"), dict(data, cleanup="false")):

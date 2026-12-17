@@ -2,7 +2,7 @@ import json
 import uuid
 
 from .engine import WILDCARDS, resolve
-from . import recipes
+from . import recipes, loras
 from .storage import database
 from .snippets import decode, expand, library
 from .inputs import PromptEnvyInput, merge
@@ -11,8 +11,8 @@ from .inputs import PromptEnvyInput, merge
 class PromptEnvy:
     CATEGORY = "PromptEnvy"
     FUNCTION = "generate"
-    RETURN_TYPES = ("STRING", "STRING", "STRING")
-    RETURN_NAMES = ("positive", "negative", "metadata")
+    RETURN_TYPES = ("STRING", "STRING", "STRING", "LORA_STACK", "STRING", "STRING")
+    RETURN_NAMES = ("positive", "negative", "metadata", "lora_stack", "positive_clean", "negative_clean")
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -66,14 +66,16 @@ class PromptEnvy:
             "templates": {"positive": positive, "negative": negative},
             "positive": pos, "negative": neg,
         }, ensure_ascii=False)
-        result = (pos, neg, metadata)
+        result = (pos, neg, metadata, *loras.extract(pos, neg))
         if unique_id is not None:
             return {"ui": {"promptenvy": [metadata], "promptenvy_picks": [picks], "promptenvy_run": [uuid.uuid4().hex]}, "result": result}
         return result
 
 
-NODE_CLASS_MAPPINGS = {"PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput}
-NODE_DISPLAY_NAME_MAPPINGS = {"PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input"}
+NODE_CLASS_MAPPINGS = {"PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput,
+                       "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
+NODE_DISPLAY_NAME_MAPPINGS = {"PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",
+                              "PromptEnvyApplyLoRAs": "PromptEnvy Apply LoRAs"}
 
 WEB_DIRECTORY = "./web"
 
@@ -88,7 +90,7 @@ def preview(data):
     if type(data.get("cleanup")) is not bool:
         raise ValueError("Invalid cleanup setting")
     trace = {"positive": [], "negative": []} if data.get("dryRun") else None
-    pos, neg, _ = PromptEnvy().generate(data["positive"], data["negative"], seed,
+    pos, neg, *_ = PromptEnvy().generate(data["positive"], data["negative"], seed,
                                        data["cleanup"], False, macros=data.get("macros", "{}"),
                                        recipe=data.get("recipe", ""), trace=trace)
     return {"positive": pos, "negative": neg, **({"trace": trace} if trace else {})}
@@ -114,6 +116,14 @@ except ModuleNotFoundError as exc:
 else:
     import asyncio
     from aiohttp import web
+    import folder_paths
+
+    loras.register_paths(folder_paths)
+
+    @PromptServer.instance.routes.get("/promptenvy/lora-roots")
+    async def lora_roots(request):
+        return web.json_response(await asyncio.to_thread(loras.roots, folder_paths),
+                                 headers={"Cache-Control": "no-store"})
 
     @PromptServer.instance.routes.get("/promptenvy/wildcards")
     async def list_wildcards(request):

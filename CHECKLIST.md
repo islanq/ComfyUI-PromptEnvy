@@ -2,7 +2,7 @@
 
 ## Progress at a glance
 
-**60 of 88 active implementation items complete (68%).** 28 remain open. This is an unweighted count of [roadmap](README.md#roadmap) tasks. A small UI change counts as much as a module system. Live checks, release tasks and deferred ideas are tracked separately below.
+**63 of 90 active implementation items complete (70%).** 27 remain open. This is an unweighted count of [roadmap](README.md#roadmap) tasks. A small UI change counts as much as a module system. Live checks, release tasks and deferred ideas are tracked separately below.
 
 **Installation gap.** At the [49bd82f audit](https://github.com/islanq/ComfyUI-PromptEnvy/tree/49bd82f), the working branch was [feature/promptenvy-node](https://github.com/islanq/ComfyUI-PromptEnvy/tree/feature/promptenvy-node). The default branch [main at 97ad260](https://github.com/islanq/ComfyUI-PromptEnvy/tree/97ad260) contained only the README and `.gitignore`. A default clone at that revision cannot register the node.
 
@@ -13,9 +13,9 @@
 | Editor and preview | 14 | 0 | 14 |
 | Modules and cleanup recipes | 9 | 3 | 12 |
 | Storage and history | 11 | 7 | 18 |
-| Workflow controls | 1 | 7 | 8 |
-| Learning and integrations | 13 | 10 | 23 |
-| **Total** | **60** | **28** | **88** |
+| Workflow controls | 3 | 6 | 9 |
+| Learning and integrations | 14 | 10 | 24 |
+| **Total** | **63** | **27** | **90** |
 
 **Verification snapshot.** A clean archive of the feature commit passed 32 Python tests and the Chromium smoke test with simulated ComfyUI services. The optional `regex` package was available. Ordinary autocomplete was confirmed working by the user after a fix. The other 16 live scenarios below still lack recorded end-to-end confirmation.
 
@@ -33,7 +33,7 @@ Mark completed tasks with `[x]`. Update the table when implementation rows chang
 
 One user-confirmed check and 16 outstanding scenarios. Repeat the confirmed check when testing a release candidate.
 
-- [ ] Verify LoRA search across configured roots and test resolved paths, weight changes and disabled tags with a compatible downstream loader.
+- [ ] Verify LoRA search across configured roots and test resolved paths, weight changes and disabled tags with PromptEnvy Apply LoRAs, both with and without CLIP.
 - [ ] Install from a clean checkout and confirm the node appears after restart.
 - [ ] Connect both prompts to CLIP Text Encode nodes and queue a generation.
 - [ ] Repeat with a fixed seed and compare the resolved text with the metadata.
@@ -129,13 +129,15 @@ One user-confirmed check and 16 outstanding scenarios. Repeat the confirmed chec
 - [ ] Emit boolean and index outputs based on prompt text and LoRA tags.
 - [ ] Add rules for wildcard picks, token counts, model and history.
 - [ ] Build a rule editor with test mode and visible active branches.
-- [ ] Output a LoRA stack for downstream nodes.
+- [x] Output an ordered LoRA stack and tag-free prompts for downstream nodes.
+- [x] Apply a stack to MODEL and optional CLIP and report applied filenames to history.
 - [ ] Embed templates and results in generated image metadata. The JSON node output is separate.
 - [ ] Generate batches and wildcard comparison grids.
 - [ ] Run paired variants with a shared sampler seed. Voting currently checks only the PromptEnvy seed.
 
 ## Learning and integrations
 
+- [x] Show registered LoRA directories and availability and support extra server roots via lora_paths.txt.
 - [x] Search ComfyUI LoRA paths with order-independent partial terms and insert weighted tags.
 - [x] Adjust LoRA weights, toggle, reorder, alphabetize and remove tags in either template.
 

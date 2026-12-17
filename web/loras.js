@@ -13,15 +13,71 @@ function index(api) {
     return catalog;
 }
 
+function folderPanel(api, refresh) {
+    const panel = document.createElement("details");
+    panel.style.cssText = "display:block;min-height:0;padding:5px;max-height:35vh;overflow:auto";
+    panel.innerHTML = `<summary style="cursor:pointer">LoRA folders</summary>
+        <div style="overflow-wrap:anywhere" role="status"></div>
+        <button type="button">Refresh folders and search</button>
+        <p>First matching relative path wins. To add folders, enter one absolute server path per line.
+        Save the file beside PromptEnvy’s __init__.py and restart ComfyUI.</p>
+        <textarea rows="3" aria-label="Additional LoRA folders" placeholder="D:&#92;Models&#92;LoRAs"
+            style="background:var(--comfy-input-bg,#161616);color:inherit;width:100%;height:70px;box-sizing:border-box"></textarea>
+        <button type="button">Download lora_paths.txt</button><small role="alert"></small>`;
+    const status = panel.querySelector("div");
+    const [reload, download] = panel.querySelectorAll("button");
+    const input = panel.querySelector("textarea");
+    const message = panel.querySelector("small");
+    let loaded = false;
+    async function read() {
+        status.textContent = "Checking registered folders…";
+        reload.disabled = true;
+        try {
+            const response = await api.fetchApi("/promptenvy/lora-roots", {cache:"no-store"});
+            if (!response.ok) throw new Error();
+            const roots = await response.json();
+            status.textContent = roots.length ? "" : "No registered LoRA folders.";
+            roots.forEach(({path, state}, i) => {
+                const line = document.createElement("div");
+                line.textContent = (i+1) + ". " + path + " · " + state;
+                status.append(line);
+            });
+            loaded = true;
+        } catch { status.textContent = "Could not read LoRA folders. Restart ComfyUI and refresh."; }
+        finally { reload.disabled = false; }
+    }
+    panel.ontoggle = () => { if (panel.open && !loaded) read(); };
+    reload.onclick = () => { catalog = null; read(); refresh(); };
+    download.onclick = () => {
+        const lines = [...new Set(input.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean))];
+        if (!lines.length || lines.some(line => !/^(?:[a-z]:[\\/]|\/|\\\\)/i.test(line))) {
+            message.textContent = " Enter absolute paths without quotes.";
+            return;
+        }
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], {type:"text/plain"}));
+        link.download = "lora_paths.txt";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        message.textContent = " If the file already exists, append the new lines to it.";
+    };
+    return panel;
+}
+
 export function loraSearch(field, api, limit, trigger) {
     const menu = document.createElement("div");
-    menu.className = "pe-suggestions pe-lora-search";
+    menu.className = "pe-lora-search";
     menu.popover = "auto";
     menu.style.cssText = "position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(510px,94vw);" +
         "background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8887;" +
         "padding:8px;border-radius:9px;box-shadow:0 8px 28px #0005;font:13px system-ui";
     menu.innerHTML = '<input type="search" placeholder="Search folders and files · krea sli light" aria-label="Search LoRAs"><div></div>';
     const [search, list] = menu.children;
+    list.className = "pe-suggestions";
+    const folders = trigger && folderPanel(api, () => { if (session) render(session.query); });
+    if (folders) menu.append(folders);
+    menu.style.maxHeight = "80dvh";
+    menu.style.overflow = "auto";
     search.style.cssText = "width:100%;background:transparent;color:inherit;padding:8px;box-sizing:border-box;border:1px solid #8886";
     list.style.cssText = "max-height:30vh;overflow:auto";
     let session, selected = 0;
@@ -94,12 +150,21 @@ export function loraSearch(field, api, limit, trigger) {
         session = {text:field.value, start, end, inline, query};
         if (!menu.isConnected) (field.closest("dialog") || document.body).append(menu);
         search.hidden = inline;
+        if (folders) {
+            folders.hidden = inline;
+            folders.style.display = inline ? "none" : "block";
+            folders.open = false;
+        }
+        menu.scrollTop = 0;
         search.value = "";
         if (!menu.matches(":popover-open")) menu.showPopover();
         const box = field.getBoundingClientRect();
         menu.style.left = Math.max(4, Math.min(box.left, innerWidth - menu.offsetWidth - 6)) + "px";
         menu.style.top = Math.max(4, Math.min(box.top + 36, innerHeight * .58 - 65)) + "px";
-        if (!inline) search.focus();
+        if (!inline) {
+            menu.style.top = Math.max(5, Math.min(box.top, innerHeight * .16)) + "px";
+            search.focus();
+        }
         render(query);
     }
     function keys(event) {

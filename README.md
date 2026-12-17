@@ -198,7 +198,31 @@ Try `krea sli light` or `light KREA sli`. Every fragment must occur somewhere in
 - Use **↑** and **↓** to swap tags, **Sort LoRAs A–Z** to order by filename, or **×** to remove one. Reordering swaps only the tags, leaving surrounding words in their original positions.
 - **Save templates** retains disabled entries as `<lora-off:path:weight>`. **Resolve** omits them. **Lock preview** uses the literal preview. Manually locking an unresolved template also passes through its literal markers.
 
-PromptEnvy emits text. To apply LoRAs to a model, connect the resolved prompt to a downstream parser or loader that supports this path and tag format. A standard CLIP Text Encode node alone does not load LoRAs.
+### Apply a LoRA stack
+
+The original `positive`, `negative` and `metadata` sockets keep their positions. The three new outputs follow them. If a saved node does not show the new sockets after a restart and hard refresh, try adding a fresh PromptEnvy node.
+
+1. Connect **PromptEnvy → lora_stack** to **PromptEnvy Apply LoRAs → lora_stack**.
+2. Connect your checkpoint or diffusion **MODEL** and optionally your **CLIP** to **PromptEnvy Apply LoRAs**.
+3. Send the modified **MODEL** to the sampler. If you connected **CLIP**, use the returned **CLIP** for both text encoders. With model-only loading, keep your existing encoder wiring.
+4. Connect **positive_clean** and **negative_clean** to the respective text encoders. These outputs omit recognized LoRA tags. Avoid applying the same tags again with a separate text parser.
+
+The `LORA_STACK` is a list of `(relative filename, model strength, CLIP strength)` triples. For `<lora:Krea2/Sliders/lighting.safetensors:0.7>` both strengths are 0.7. For separate strengths, type `<lora:Krea2/Sliders/lighting.safetensors:0.7:0.3>` manually. The editable control rows support single weights. Tags are read after resolution and cleanup, or from the literal locked prompts. Disabled and all-zero tags are omitted. Positive tags run first, then negative tags. Both affect the shared model. A negative prompt does not reverse the weight. Repeated tags in the resolved text apply repeatedly. An empty stack passes the inputs through unchanged.
+
+The companion node checks all names against ComfyUI's index before loading. Use a full relative filename to avoid ambiguity. A missing or ambiguous name stops the loader. When history recording is enabled, applied filenames are included in the generation details when ComfyUI returns the loader's execution output.
+
+### LoRA directories
+
+Open **Resolve / Preview → + LoRA → LoRA folders**. ComfyUI's registered roots appear in lookup order with their availability on the **server**. Identical relative paths share one search entry and the first matching root wins. Different subfolders remain distinct. **Refresh folders and search** checks the folders and reloads the index.
+
+ComfyUI's existing `extra_model_paths.yaml` entries are included automatically. To add more roots through PromptEnvy, enter absolute server paths in the folder panel and select **Download lora_paths.txt**, or copy [lora_paths.example.txt](lora_paths.example.txt) to `lora_paths.txt` beside this extension's `__init__.py`. Example file contents on Windows are shown below.
+
+```text
+D:\Models\LoRAs
+E:\Shared models\LoRAs
+```
+
+Use one unquoted directory per line. Append to an existing file to keep earlier paths. Restart ComfyUI and reload the browser. This registers the roots globally for all ComfyUI users and loaders. The browser can list registered paths and download a configuration file. Only someone with server file access can install it. Use trusted folders and remember that users with access to the folder panel can see absolute server paths.
 
 ### Local prompt suggestions
 

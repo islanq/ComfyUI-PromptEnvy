@@ -11,6 +11,8 @@ with sync_playwright() as pw:
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
     window.api={async fetchApi(url,opts){
+        if(url.endsWith("/promptenvy/lora-roots")) return {ok:true,json:()=>[
+            {path:"/comfy/models/loras",state:"Available"},{path:"/extra",state:"Missing"}]};
         if(url.endsWith("/models/loras")) return {ok:true,json:()=>[
             "SDXL/Sliders/lighting.safetensors".replaceAll("/",String.fromCharCode(92)),"Krea2/Sliders/lighting_v1.safetensors",
             "MOSS/Style/lighting.safetensors","Krea2/Style/light.safetensors"]};
@@ -303,19 +305,32 @@ with sync_playwright() as pw:
     out.press("Control+ArrowDown")
     assert out.input_value() == "(cat:1)"
     template.fill("portrait, <lora:lighting")
-    matches = page.locator(".pe-lora-search button")
+    matches = page.locator(".pe-lora-search .pe-suggestions button")
     matches.first.wait_for()
     assert matches.count() == 3
     template.fill("portrait, <lora:sli sdx light")
-    page.wait_for_function("document.querySelectorAll('.pe-lora-search button').length === 1")
+    page.wait_for_function("document.querySelectorAll('.pe-lora-search .pe-suggestions button').length === 1")
     assert matches.first.inner_text() == r"SDXL\Sliders\lighting.safetensors"
     template.fill("portrait, <lora:LiGhT sli KREA")
-    page.wait_for_function("document.querySelectorAll('.pe-lora-search button').length === 1")
+    page.wait_for_function("document.querySelectorAll('.pe-lora-search .pe-suggestions button').length === 1")
     template.press("Tab")
     path = "Krea2/Sliders/lighting_v1.safetensors"
     assert template.input_value() == f"portrait, <lora:{path}:1.0>, "
     page.get_by_label("Add LoRA to positive").click()
     search = page.get_by_label("Search LoRAs")
+    folders = page.locator(".pe-lora-search details")
+    folders.locator("summary").click()
+    folders.get_by_text("1. /comfy/models/loras · Available").wait_for()
+    folders.get_by_text("2. /extra · Missing").wait_for()
+    folders.get_by_label("Additional LoRA folders").fill("relative")
+    folders.get_by_text("Download lora_paths.txt").click()
+    assert "absolute paths" in folders.inner_text()
+    folders.get_by_label("Additional LoRA folders").fill("D:/LoRA collection\n/mnt/extra")
+    with page.expect_download() as paths:
+        folders.get_by_text("Download lora_paths.txt").click()
+    assert paths.value.path().read_text().splitlines() == ["D:/LoRA collection", "/mnt/extra"]
+    folders.get_by_text("Refresh folders and search").click()
+    folders.locator("summary").click()
     search.fill("moss light")
     matches.first.click()
     assert template.input_value().endswith("<lora:MOSS/Style/lighting.safetensors:1.0>, ")
@@ -499,10 +514,11 @@ with sync_playwright() as pw:
                     prompt:[0,"job",{
                         1:{}, 2:{inputs:{ckpt_name:"base.safetensors"}},
                         3:{inputs:{model:["2",0],lora_name:"light.safetensors"}},
-                        4:{inputs:{text:["1",0],model:["3",0]}},
+                        4:{inputs:{text:["1",0],model:["6",0]}},
+                        6:{class_type:"PromptEnvyApplyLoRAs",inputs:{model:["3",0],lora_stack:["1",3]}},
                         5:{inputs:{ckpt_name:"other.safetensors"}}
                     }],
-                    outputs:{1:output,4:{images:[{type:"output",filename:"a & b.png",subfolder:"Feb"},
+                    outputs:{1:output,6:{promptenvy_applied:["Krea/skin.safetensors"]},4:{images:[{type:"output",filename:"a & b.png",subfolder:"Feb"},
                         {type:"output",filename:"missing.png"},{type:"temp",filename:"preview.png"}]},5:{images:[{type:"output",filename:"other.png"}]}}
                 }})};
                 const data = opts.body ? JSON.parse(opts.body) : Object.fromEntries(new URL(url, "http://test").searchParams);
@@ -529,6 +545,7 @@ with sync_playwright() as pw:
         assert page.locator("article").count() == 1
         card = page.locator("article")
         assert "base.safetensors" in card.inner_text() and "light.safetensors" in card.inner_text()
+        assert "Krea/skin.safetensors" in card.inner_text()
         assert "other.safetensors" not in card.inner_text()
         assert card.locator("a").count() == 1
         assert "filename=a+%26+b.png" in card.locator("a").get_attribute("href")
