@@ -81,6 +81,16 @@ Leave **Lock all recorded variable values** unchecked to restore the original lo
 
 Snapshots are saved with history and included in JSON exports, including client text and relative LoRA paths. Review exports before sharing. When ComfyUI reports a cached main result with different client settings, the new snapshot gets its own entry.
 
+### Import prompts from an image
+
+Drop a PNG, WebP, JPG or JPEG file onto the open PromptEnvy editor, or click **Import image**. Choose a source, review the two text fields and check the templates you want to replace. **Apply to templates** edits the draft. Use **Resolve** to preview or **Save templates** to commit. Empty fields start unchecked, and **Cancel** leaves your draft alone.
+
+- PromptEnvy records offer resolved text and original templates, including individual comparison tiles.
+- ComfyUI prompt graphs can supply PromptEnvy node text or positive and negative text from standard sampler connections to CLIP Text Encode. For workflow-only files, individual supported text nodes appear as fallback choices. Custom conditioning chains may be unreadable.
+- A1111 generation parameters can come from PNG text, EXIF UserComment or JPEG comments. The settings line is excluded.
+
+The browser reads the file locally (up to 64 MiB). Importing does not load a workflow, change seeds or queue a run. Imported text follows normal template syntax when resolved. If an image was re-encoded or shared without its metadata, try the original. PromptEnvy cannot infer missing prompts from pixels.
+
 ### Saving PNG metadata
 
 Use **PromptEnvy Save Image** in place of Save Image for outputs you want to annotate. Connect the decoded **IMAGE** to **images** and the matching PromptEnvy **metadata** output to **metadata**. Optionally wire the same integer that feeds KSampler's seed to **sampler_seed**. The prompt seed alone cannot identify the sampler seed.

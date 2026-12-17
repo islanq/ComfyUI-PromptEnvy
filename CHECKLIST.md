@@ -119,7 +119,7 @@ One user-confirmed check and 18 outstanding scenarios. Repeat the confirmed chec
 - [x] Capture actual wildcard selections for new unlocked runs and preserve them in history JSON.
 - [ ] Store session variables, recent picks, snippets and locks in memory.
 - [ ] Add session, project and global scopes with promotion between them.
-- [ ] Add a reader interface for wildcard data beyond TXT and import prompts from ComfyUI and A1111 PNG metadata.
+- [ ] Add a reader interface for wildcard data beyond TXT. The image import portion is complete for PromptEnvy, ComfyUI and A1111 metadata in PNG, WebP and JPEG.
 - [ ] Add optional file watching for the editor.
 - [ ] Include referenced snippets and wildcard lists in portable prompt bundles.
 - [x] Persist named variables for reuse across client templates and restarts in saved workflows. See [Director and Envyous Clients](README.md#director-and-envyous-clients).
