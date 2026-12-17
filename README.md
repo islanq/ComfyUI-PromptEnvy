@@ -6,6 +6,8 @@ A smarter prompting framework for ComfyUI that weaves wildcards, history, LoRAs,
 
 ---
 
+[Project checklist](CHECKLIST.md) · Track completed features, live testing and upcoming work.
+
 ## Getting started
 
 This first release adds a **PromptEnvy** node using standard ComfyUI widgets.

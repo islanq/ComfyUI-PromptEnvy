@@ -1,0 +1,79 @@
+# PromptEnvy project checklist
+
+Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[x]` when a task is complete and save the change with the work. Keep live verification separate from implementation.
+
+## First milestone · Verify the node in ComfyUI
+
+- [x] Register the PromptEnvy node with positive, negative and JSON metadata outputs.
+- [x] Document installation and include a working lighting list and example template.
+- [x] Add automated tests for seeded output, piped inputs, cleanup, locking and wildcard errors.
+- [ ] Install from a clean checkout and confirm the node appears after restart.
+- [ ] Connect both prompts to CLIP Text Encode nodes and queue a generation.
+- [ ] Repeat with a fixed seed and compare the resolved text with the metadata.
+- [ ] Edit a wildcard file and verify that the next run picks up the change.
+- [ ] Save and reopen a workflow with locked prompts and verify exact text preservation.
+
+## Prompt resolution
+
+- [x] Resolve nested UTF-8 wildcard lists and weighted inline choices.
+- [x] Keep positive and negative random choices independent and reproducible.
+- [x] Reject missing, empty, circular and out-of-folder wildcard references.
+- [x] Substitute `{{caption}}` and `{{input_1}}` before wildcard expansion.
+- [x] Trim comma-separated tags and remove empty tags and exact duplicates.
+- [x] Pass both prompt fields through unchanged when locked.
+- [ ] Add conditional wildcard selection based on earlier choices.
+- [ ] Support dynamic named inputs with append, prepend, replace and cleanup rules.
+- [ ] Test chaining two PromptEnvy nodes.
+
+## Editor and preview
+
+- [ ] Add a Resolve button and show the result beside the original template.
+- [ ] Allow edits to the preview and lock the result without losing the template.
+- [ ] Add Reroll and undo/redo for resolutions.
+- [ ] Highlight wildcards, weights, LoRA tags and comments.
+- [ ] Add autocomplete, tooltips and shortcuts for adjusting weights.
+- [ ] Support collapsible sections and ComfyUI light and dark themes.
+- [ ] Browse, edit and test wildcard lists inside ComfyUI.
+- [ ] Show CLIP token counts and overflow warnings.
+- [ ] Compare two prompts or history entries side by side.
+
+## Modules and cleanup recipes
+
+- [ ] Define module manifests and hooks for parse, expand, predict, clean and output.
+- [ ] Load a sample module without modifying the core.
+- [ ] Save and load ordered JSON and YAML recipes.
+- [ ] Add weight normalization, banned-term removal and category sorting.
+- [ ] Add recipe presets for SD1.5, SDXL, Flux and Pony.
+- [ ] Support custom regex and trusted local Python steps.
+- [ ] Reorder steps by dragging and preview each change in a dry run.
+
+## Storage and history
+
+- [ ] Store session variables, recent picks, snippets and locks in memory.
+- [ ] Persist history, favorites, ratings, tags and snippets locally with SQLite.
+- [ ] Record seed, model, LoRAs and output image links with resolved prompts.
+- [ ] Search, filter, favorite and reroll history entries.
+- [ ] Add session, project and global scopes with promotion between them.
+- [ ] Add pluggable CSV, JSON, YAML, Markdown and PNG metadata readers.
+- [ ] Add optional file watching for the editor.
+- [ ] Support named snippets, paired prompt presets and portable bundle import/export.
+
+## Workflow controls
+
+- [ ] Emit boolean and index outputs based on prompt text and LoRA tags.
+- [ ] Add rules for wildcard picks, token counts, model and history.
+- [ ] Build a rule editor with test mode and visible active branches.
+- [ ] Output a LoRA stack and embed templates and results in image metadata.
+- [ ] Generate batches and wildcard comparison grids.
+- [ ] Record preferences in same-seed A/B comparisons.
+
+## Learning and integrations
+
+- [ ] Analyze local ratings for terms, wildcard picks and combinations.
+- [ ] Suggest relevant terms and flag weak or conflicting combinations.
+- [ ] Use prompt context and prior choices to guide predictions and wildcards.
+- [ ] Remember LoRA triggers and suggest compatible LoRAs and weights.
+- [ ] Add an optional local language model for prompt expansion.
+- [ ] Build connectors with authentication, caching and rate limiting.
+- [ ] Import Civitai reference prompts and analyze top-rated examples by model or genre.
+- [ ] Support sharing recipes and wildcard packs.
