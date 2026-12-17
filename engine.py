@@ -85,9 +85,9 @@ def clean(text):
     return ", ".join(dict.fromkeys(filter(None, tags)))
 
 
-def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS):
+def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=None):
     rng = random.Random(seed)
-    lists = {}
+    lists = dict(overrides or {})
     remaining = 1024
 
     parts = []

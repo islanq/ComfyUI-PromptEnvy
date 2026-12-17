@@ -6,10 +6,15 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
     page=browser.new_page()
     page.expose_function('preview',package.preview)
-    page.set_content('<body></body>')
+    page.route("http://local.test/", lambda route: route.fulfill(body="<body></body>", content_type="text/html"))
+    page.goto("http://local.test/")
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
     window.api={async fetchApi(url,opts){
+        if(url.endsWith("/tokens")) return {ok:true,json:()=>JSON.parse(opts.body).map(t=>({
+            tokens:t.length, chunks:Math.max(1,Math.ceil(t.length/75))
+        }))};
+        if(url.endsWith("/list")) return {ok:true,json:()=>({revision:"abc",text:"golden hour",sample:"moonlight"})};
         if(url.endsWith("/wildcards")) return {ok:true,json:()=>["lighting"]};
         try { const value=await preview(JSON.parse(opts.body)); return {ok:true,json:()=>value} }
         catch(e){return {ok:false,json:()=>({error:e.message})}}
@@ -48,6 +53,25 @@ with sync_playwright() as pw:
         for axis, size in (("x", "width"), ("y", "height")):
             assert abs(2 * box[axis] + box[size] - page.viewport_size[size]) < 2
     centered()
+    page.wait_for_selector('output[data-level=ok]')
+    out.fill("a" * 76)
+    page.wait_for_selector('output[data-level=over]')
+    click("expand")
+    assert editor.bounding_box()["width"] > 1100
+    click("expand")
+    click("lists")
+    page.get_by_role("button", name="Test draft").click()
+    page.get_by_text("Seed 4 · moonlight").wait_for()
+    page.locator(".pe-lists header button").click()
+    page.wait_for_selector(".pe-lists", state="detached")
+    page.locator("summary").last.click()
+    editor.evaluate("el => el.style.width='900px'")
+    click("close")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("launch()")
+    assert editor.bounding_box()["width"] == 900
+    assert not page.locator("details").last.evaluate("el => el.open")
+    page.locator("summary").last.click()
     title = page.locator("header strong")
     handle = title.bounding_box()
     x, y = handle["x"] + 10, handle["y"] + 10

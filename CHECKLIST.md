@@ -36,9 +36,12 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [x] Add Reroll and undo/redo for resolutions.
 - [x] Highlight wildcards, weights, LoRA tags and comments.
 - [x] Add wildcard autocomplete, tooltips and shortcuts for adjusting weights.
-- [ ] Support collapsible sections and ComfyUI light and dark themes.
-- [ ] Browse, edit and test wildcard lists inside ComfyUI.
-- [ ] Show CLIP token counts and overflow warnings.
+- [x] Collapse prompt sections and remember window position, size and panel state.
+- [x] Expand the editor in focus mode.
+- [ ] Verify the editor in live ComfyUI light and dark themes.
+- [x] Browse, edit and test wildcard lists inside ComfyUI.
+- [x] Show standard CLIP-L token counts and overflow warnings.
+- [ ] Cross-check counts against the installed ComfyUI tokenizer.
 - [x] Compare two history entries side by side.
 
 ## Modules and cleanup recipes
