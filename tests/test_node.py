@@ -106,3 +106,19 @@ class TestPromptEnvy(unittest.TestCase):
                     dict(data, positive="__missing__"), dict(data, cleanup="false")):
             with self.assertRaises(ValueError):
                 package.preview(bad)
+
+    def test_wildcard_discovery(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory) / "wildcards"
+            (root / "style").mkdir(parents=True)
+            (root / "style/night.txt").write_text("moonlight")
+            (root / "unused.csv").touch()
+            (root / "bad name.txt").touch()
+            (root / "lighting.txt").touch()
+            outside = root.parent / "outside.txt"
+            outside.touch()
+            try:
+                (root / "external.txt").symlink_to(outside)
+            except OSError:
+                pass
+            self.assertEqual(package.wildcard_names(root), ["lighting", "style/night"])

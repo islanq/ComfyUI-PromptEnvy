@@ -10,6 +10,7 @@ with sync_playwright() as pw:
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
     window.api={async fetchApi(url,opts){
+        if(url.endsWith("/wildcards")) return {ok:true,json:()=>["lighting"]};
         try { const value=await preview(JSON.parse(opts.body)); return {ok:true,json:()=>value} }
         catch(e){return {ok:false,json:()=>({error:e.message})}}
     }};
@@ -62,5 +63,32 @@ with sync_playwright() as pw:
     page.evaluate('node.widgets[0].value="__missing__"; launch()')
     page.get_by_text("Unknown or unsafe",exact=False).wait_for()
     assert page.locator('[data-action=lock]').is_disabled()
+    template = page.locator("textarea").first
+    template.fill("cat __lighting__ " * 80)
+    assert template.evaluate("""field => {
+        const layer = field.previousElementSibling;
+        return field.clientWidth === layer.clientWidth &&
+            Math.abs(field.scrollHeight - layer.scrollHeight) < 3;
+    }""")
+    template.evaluate("field => field.scrollTop = 120")
+    page.wait_for_function("() => document.querySelector('.pe-code div').scrollTop === 120")
+    template.fill("__lig")
+    template.press("Tab")
+    assert template.input_value() == "__lighting__"
+    assert page.locator(".pe-token-2").first.inner_text() == "__lighting__"
+    click("resolve")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    out.fill("cat")
+    out.select_text()
+    out.press("Control+ArrowUp")
+    assert out.input_value() == "(cat:1.1)"
+    out.press("Control+ArrowDown")
+    assert out.input_value() == "(cat:1)"
+    template.fill("<lora:style:1> (cat:1.3)\n# note")
+    assert page.locator(".pe-token-1").count() == 1
+    assert page.locator(".pe-token-0").count() == 1
+    assert page.locator('[data-action=lock]').is_disabled()
+    click("save")
+    assert page.evaluate('node.widgets[0].value.startsWith("<lora:") && !node.widgets[4].value')
     print("Browser checks passed")
     browser.close()

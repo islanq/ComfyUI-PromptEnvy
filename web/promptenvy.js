@@ -60,6 +60,106 @@ function enableDragging(dialog) {
     }, { once: true });
 }
 
+function highlight(field, layer) {
+    const pattern = /(^\s*#.*)|(<lora:[^>\n]+>)|(__[\w./-]+?__|\{\{\w+\}\})|(\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\)))/gim;
+    const labels = ["Comment (literal text)", "LoRA tag", "Wildcard or input", "Weight"];
+    const fragment = document.createDocumentFragment();
+    let offset = 0;
+    for (const match of field.value.matchAll(pattern)) {
+        fragment.append(field.value.slice(offset, match.index));
+        const token = document.createElement("span");
+        const kind = match.slice(1).findIndex(part => part !== undefined);
+        token.title = labels[kind];
+        token.className = "pe-token-" + kind;
+        token.textContent = match[0];
+        fragment.append(token);
+        offset = match.index + match[0].length;
+    }
+    fragment.append(field.value.slice(offset) + "\n");
+    layer.replaceChildren(fragment);
+    layer.scrollTop = field.scrollTop;
+}
+
+function editTools(field, choices) {
+    const wrap = document.createElement("div");
+    wrap.className = "pe-code";
+    field.before(wrap);
+    const layer = document.createElement("div");
+    layer.setAttribute("aria-hidden", "true");
+    wrap.append(layer, field);
+    field.spellcheck = false;
+    field.title = (choices ? "Type __ for wildcard suggestions. " : "") + "Select text and press Ctrl/⌘ + ↑ or ↓ to change emphasis";
+    const hint = field.title;
+    const suggestions = document.createElement("div");
+    suggestions.className = "pe-suggestions";
+    wrap.after(suggestions);
+    let index = 0;
+    function suggest() {
+        suggestions.replaceChildren();
+        index = 0;
+        const end = field.selectionEnd;
+        const before = field.value.slice(0, end);
+        const prefix = before.match(/__([\p{L}\p{N}_./-]*)$/u);
+        if (before.match(/__/g)?.length % 2 !== 1) return;
+        if (!choices || !prefix || field.selectionStart !== end || prefix[1].includes("__")) return;
+        for (const name of choices.filter(n => n.startsWith(prefix[1])).slice(0, 5)) {
+            const option = document.createElement("button");
+            option.type = "button";
+            option.title = "Insert wildcard · Tab or Enter";
+            option.textContent = "__" + name + "__";
+            option.onmousedown = e => e.preventDefault();
+            option.onclick = () => {
+                field.setRangeText(option.textContent, end - prefix[0].length, end, "end");
+                field.focus();
+                field.dispatchEvent(new Event("input"));
+                suggestions.replaceChildren();
+            };
+            suggestions.append(option);
+        }
+        suggestions.firstChild?.classList.add("active");
+    }
+    field.onblur = () => suggestions.replaceChildren();
+    field.onclick = suggest;
+    field.addEventListener("input", () => { highlight(field, layer); suggest(); });
+    field.onscroll = () => { layer.scrollTop = field.scrollTop; };
+    field.onmousemove = event => {
+        const token = Array.from(layer.children).find(span =>
+            Array.from(span.getClientRects()).some(rect =>
+                event.clientX >= rect.left && event.clientX <= rect.right &&
+                event.clientY >= rect.top && event.clientY <= rect.bottom));
+        field.title = token?.title ?? hint;
+    };
+    field.onkeydown = e => {
+        if (e.isComposing) return;
+        const arrow = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+        const options = suggestions.children;
+        if ((e.ctrlKey || e.metaKey) && arrow && field.selectionStart !== field.selectionEnd) {
+            const selected = field.value.slice(field.selectionStart, field.selectionEnd);
+            const match = selected.match(/^\(([\s\S]+):([+-]?\d+(?:\.\d+)?)\)$/);
+            const weight = Number(match?.[2] ?? 1) + arrow / 10;
+            if (!Number.isFinite(weight)) return;
+            field.setRangeText("(" + (match?.[1] ?? selected) + ":" + Number(weight.toFixed(4)) + ")",
+                field.selectionStart, field.selectionEnd, "select");
+            field.dispatchEvent(new Event("input"));
+        } else if (options.length && arrow) {
+            options[index].classList.remove("active");
+            index = (index - arrow + options.length) % options.length;
+            options[index].classList.add("active");
+        } else if (options.length && ["Enter", "Tab"].includes(e.key)) {
+            options[index].click();
+        } else if (options.length && e.key === "Escape") {
+            suggestions.replaceChildren();
+        } else {
+            suggestions.replaceChildren();
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+    };
+    highlight(field, layer);
+    return () => highlight(field, layer);
+}
+
 function openEditor(node) {
     const dialog = document.createElement("dialog");
     dialog.className = "pe-editor";
@@ -87,26 +187,55 @@ function openEditor(node) {
         border-radius:7px;padding:10px;font:14px/1.5 monospace}
     .pe-editor textarea:focus {outline:2px solid #52bc90}
     .pe-editor p {overflow-wrap:anywhere}
+    .pe-editor .pe-code {position:relative;margin-top:7px;background:var(--comfy-input-bg,#151515);border-radius:7px}
+    .pe-editor .pe-code div {position:absolute;inset:0;overflow:hidden;pointer-events:none}
+    .pe-editor .pe-code textarea,.pe-editor .pe-code div {margin:0;padding:10px;border:1px solid transparent;
+        box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 monospace;
+        scrollbar-gutter:stable;tab-size:4}
+    .pe-editor .pe-code textarea {position:relative;background:transparent;color:transparent;
+        caret-color:var(--input-text,#eee);border-color:#8886}
+    .pe-editor .pe-code textarea::selection {background:#5896ff66;color:transparent}
+    .pe-editor .pe-token-0 {opacity:.68}
+    .pe-editor .pe-token-1 {color:color-mix(in srgb,currentColor 35%,#c865fa)}
+    .pe-editor .pe-token-2 {color:color-mix(in srgb,currentColor 30%,#19c886)}
+    .pe-editor .pe-token-3 {color:color-mix(in srgb,currentColor 30%,#f89c25)}
+    .pe-editor .pe-suggestions button {font:13px monospace;padding:5px;overflow-wrap:anywhere}
+    .pe-editor .pe-suggestions .active {border-color:#52bc90}
     </style>
     <header><strong>PromptEnvy</strong><span></span><button data-action="close">Close</button></header>
     <main></main><p role="status"></p>
     <footer><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
+    <button data-action="save">Save templates</button>
     <button data-action="restore">Restore templates</button>
     <button data-action="lock">Lock preview</button></footer>`;
     const button = name => dialog.querySelector('[data-action="' + name + '"]');
     const status = dialog.querySelector("p");
     const original = node.properties.promptEnvyOriginal;
-    const source = (widget(node, "locked").value && original) || Object.fromEntries(
+    const source = (widget(node, "locked").value && original) ? { ...original } : Object.fromEntries(
         [...names, "seed", "cleanup", "locked"].map(key => [key, widget(node, key).value])
     );
-    const fields = {};
+    const fields = {}, templates = {}, repaint = {};
+    const choices = [];
+    api.fetchApi("/promptenvy/wildcards").then(async response => {
+        if (response.ok) choices.push(...await response.json());
+    }).catch(() => {}); // Editing still works when discovery is unavailable.
     for (const key of names) {
         const row = document.createElement("section");
-        row.innerHTML = `<label>${key === "positive" ? "Positive" : "Negative"} template<textarea readonly></textarea></label>
+        row.innerHTML = `<label>${key === "positive" ? "Positive" : "Negative"} template<textarea></textarea></label>
             <label>Editable preview<textarea></textarea></label>`;
         const [template, output] = row.querySelectorAll("textarea");
+        templates[key] = template;
         template.value = source[key];
+        editTools(template, choices);
+        repaint[key] = editTools(output);
+        template.addEventListener("input", () => {
+            source[key] = template.value;
+            valid = false;
+            past.length = future.length = 0;
+            status.textContent = "Template changed. Resolve again or save templates to the node.";
+            refresh();
+        });
         fields[key] = output;
         dialog.querySelector("main").append(row);
     }
@@ -133,7 +262,10 @@ function openEditor(node) {
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
         dialog.querySelector("span").textContent = "Seed " + seed;
-        for (const key of names) fields[key].disabled = busy;
+        for (const key of names) {
+            templates[key].disabled = busy;
+            fields[key].disabled = busy || !valid;
+        }
         for (const el of dialog.querySelectorAll("footer button")) el.disabled = busy;
         button("lock").disabled = busy || !valid;
         button("undo").disabled = busy || !past.length;
@@ -142,7 +274,10 @@ function openEditor(node) {
     function show(state) {
         valid = true;
         seed = state.seed;
-        for (const key of names) fields[key].value = state[key];
+        for (const key of names) {
+            fields[key].value = state[key];
+            repaint[key]();
+        }
         status.textContent = "Lock to use these exact prompts. Restore templates later from this editor.";
         refresh();
     }
@@ -152,6 +287,10 @@ function openEditor(node) {
     }
     button("undo").onclick = () => step(past, future);
     button("redo").onclick = () => step(future, past);
+    button("save").onclick = () => {
+        apply(node, { ...source, seed, locked: false });
+        dialog.close();
+    };
     button("lock").onclick = () => {
         apply(node, { ...snapshot(), locked: true }, source);
         dialog.close();

@@ -34,8 +34,8 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [x] Add a Resolve button and show the result beside the original template.
 - [x] Allow edits to the preview and lock the result without losing the template.
 - [x] Add Reroll and undo/redo for resolutions.
-- [ ] Highlight wildcards, weights, LoRA tags and comments.
-- [ ] Add autocomplete, tooltips and shortcuts for adjusting weights.
+- [x] Highlight wildcards, weights, LoRA tags and comments.
+- [x] Add wildcard autocomplete, tooltips and shortcuts for adjusting weights.
 - [ ] Support collapsible sections and ComfyUI light and dark themes.
 - [ ] Browse, edit and test wildcard lists inside ComfyUI.
 - [ ] Show CLIP token counts and overflow warnings.
