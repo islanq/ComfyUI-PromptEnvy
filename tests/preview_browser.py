@@ -90,5 +90,32 @@ with sync_playwright() as pw:
     assert page.locator('[data-action=lock]').is_disabled()
     click("save")
     assert page.evaluate('node.widgets[0].value.startsWith("<lora:") && !node.widgets[4].value')
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("""() => {
+        const field = document.createElement("textarea");
+        document.body.append(field);
+        node.widgets[0].inputEl = field;
+        field.oninput = () => node.widgets[0].value = field.value;
+        ext.nodeCreated(node);
+        api.fetchApi = () => new Promise(resolve => window.finishLoad = () =>
+            resolve({ok:true,json:()=>["lighting","style/night"]}));
+    }""")
+    field = page.locator("textarea")
+    field.press_sequentially("__")
+    page.get_by_text("Loading wildcards…").wait_for()
+    page.evaluate("finishLoad()")
+    page.get_by_text("__lighting__").wait_for()
+    field.press("ArrowDown")
+    field.press("Enter")
+    assert page.evaluate('node.widgets[0].value === "__style/night__"')
+    field.press_sequentially(", __LIG")
+    page.get_by_text("__lighting__").click()
+    assert field.input_value() == "__style/night__, __lighting__"
+    field.blur()
+    page.evaluate("api.fetchApi = async () => ({ok:false})")
+    field.fill("__")
+    page.get_by_text("Wildcard list unavailable", exact=False).wait_for()
+    field.press("Escape")
+    assert not page.locator(".pe-suggestions").count()
     print("Browser checks passed")
     browser.close()
