@@ -1,0 +1,206 @@
+const recordId = "PromptEnvy.History.Record";
+const weightId = "PromptEnvy.History.Learning";
+let recent = [];
+let revision = 0;
+
+async function request(api, method, data = {}) {
+    const reading = method === "GET";
+    const url = "/promptenvy/history" + (reading ? "?" + new URLSearchParams(data) : "");
+    const response = await api.fetchApi(url, reading ? {} : {
+        method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "History request failed");
+    return result;
+}
+
+async function refreshLearning(app, api, warn) {
+    const current = ++revision;
+    recent = [];
+    if (!Number(app.ui.settings.getSettingValue(weightId))) return;
+    try {
+        const {entries} = await request(api, "GET");
+        if (current !== revision) return;
+        recent = entries.filter(e => !e.rating || e.rating >= 3).map(entry => {
+            const row = {boost: 1 + entry.favorite + Number(entry.rating >= 4)};
+            for (const side of ["positive", "negative"]) {
+                row[side] = new Set(entry[side].toLowerCase().replaceAll("_", " ")
+                    .split(/[,\n]/).map(s => s.trim())
+                    .filter(s => /^[\p{L}\p{N}][\p{L}\p{N} '-]{1,47}$/u.test(s)).slice(0, 64));
+            }
+            return row;
+        });
+    } catch {
+        warn("Could not load history for suggestions.");
+    }
+}
+
+export function learned(app, side, used, add) {
+    const weight = Number(app.ui.settings.getSettingValue(weightId)) / 100;
+    if (!weight) return;
+    for (const entry of recent) {
+        const related = Array.from(entry[side]).some(tag => used.has(tag));
+        for (const tag of entry[side]) add(tag, weight * entry.boost * (related ? 6 : 2));
+    }
+}
+
+export function setupHistory(app, api, warn) {
+    app.ui.settings.addSetting({
+        id: recordId, type: "boolean", defaultValue: false, name: "Record executed prompts",
+        tooltip: "Save prompt pairs to SQLite on this ComfyUI server when this browser receives results.",
+    });
+    app.ui.settings.addSetting({
+        id: weightId, type: "slider", defaultValue: 0, name: "History influence",
+        attrs: {min: 0, max: 100, step: 5},
+        tooltip: "Boost tags from the last 20 recorded prompts. Zero disables history learning.",
+        onChange: () => queueMicrotask(() => refreshLearning(app, api, warn)),
+    });
+    refreshLearning(app, api, warn);
+}
+
+export function attachHistory(node, app, api, apply, enableDragging) {
+    const warn = detail => {
+        console.warn("PromptEnvy:", detail);
+        app.extensionManager?.toast?.add({severity: "warn", summary: "PromptEnvy", detail, life: 7000});
+    };
+    const previous = node.onExecuted;
+    node.onExecuted = function(message, ...args) {
+        previous?.call(this, message, ...args);
+        if (!app.ui.settings.getSettingValue(recordId)) return;
+        for (const [i, json] of (message?.promptenvy ?? []).entries()) {
+            const item = JSON.parse(json);
+            item.run = message.promptenvy_run[i];
+            const saved = node.properties.promptEnvyOriginal;
+            if (item.locked && saved) {
+                item.templates = {positive: saved.positive, negative: saved.negative};
+            }
+            request(api, "POST", item).then(() => refreshLearning(app, api, warn))
+                .catch(() => warn("Could not save prompt history."));
+        }
+    };
+    node.addWidget("button", "Prompt history", null, () => {
+        const dialog = document.createElement("dialog");
+        dialog.className = "pe-history";
+        dialog.innerHTML = `
+        <style>
+        dialog.pe-history {position:fixed!important;inset:0!important;margin:auto!important;transform:none!important;
+            width:min(740px,92vw);height:fit-content;max-height:85dvh;overflow:auto;box-sizing:border-box;
+            background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8886;
+            font:14px/1.5 system-ui;padding:20px;border-radius:14px}
+        .pe-history header,.pe-history form,.pe-history footer,.pe-history .controls {
+            display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+        .pe-history header {cursor:grab;touch-action:none;user-select:none;margin-bottom:14px}
+        .pe-history strong {margin-right:auto;font-size:18px}
+        .pe-history :is(input,select,button) {background:var(--comfy-input-bg,#333);color:inherit;
+            border:1px solid #8887;border-radius:6px;padding:7px}
+        .pe-history input:not([type=checkbox]) {flex:1;min-width:100px}
+        .pe-history button {cursor:pointer}
+        .pe-history button:disabled {opacity:.45}
+        .pe-history aside {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+        .pe-history aside div {border:1px solid #8887;border-radius:8px;padding:10px}
+        .pe-history article {border-top:1px solid #8886;padding:14px 0}
+        .pe-history p {white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto;margin:8px 0}
+        .pe-history .controls {margin-top:10px}
+        </style>
+        <header><strong>Prompt history</strong><button>Close</button></header>
+        <form><input type="search" placeholder="Search prompts or tags" aria-label="Search history">
+        <label><input type="checkbox"> Favorites only</label><button>Search</button></form>
+        <p role="status"></p><aside></aside><main></main><footer><button>Previous</button><button>Next</button></footer>`;
+        const status = dialog.querySelector("p");
+        const main = dialog.querySelector("main");
+        const [search, favorites] = dialog.querySelectorAll("form input");
+        const [back, next] = dialog.querySelectorAll("footer button");
+        let offset = 0, version = 0;
+        async function load(start = 0) {
+            const ticket = ++version;
+            status.textContent = "Loading…";
+            try {
+                const data = await request(api, "GET", {q: search.value, favorites: +favorites.checked, offset: start});
+                if (ticket !== version) return;
+                if (!data.entries.length && start) return load(start - 20);
+                offset = start;
+                main.replaceChildren(...data.entries.map(card));
+                status.textContent = data.entries.length ? "Page " + (1 + start / 20) : "No matching prompts.";
+                if (!app.ui.settings.getSettingValue(recordId))
+                    status.textContent += " Recording is off. Enable it in Settings → PromptEnvy → History.";
+                back.disabled = !offset;
+                next.disabled = !data.more;
+                dialog.scrollTop = 0;
+            } catch { status.textContent = "History unavailable. Check the server and restart ComfyUI after updating."; }
+        }
+        const comparison = new Map();
+        function compare(entry) {
+            if (comparison.has(entry.id)) comparison.delete(entry.id);
+            else {
+                if (comparison.size === 2) comparison.delete(comparison.keys().next().value);
+                comparison.set(entry.id, entry);
+            }
+            const panel = dialog.querySelector("aside");
+            panel.replaceChildren();
+            for (const item of comparison.values()) {
+                const column = document.createElement("div");
+                column.innerHTML = "<b></b><p></p><p></p><button>Remove from comparison</button>";
+                column.querySelector("b").textContent = "Seed " + item.seed;
+                const [positive, negative] = column.querySelectorAll("p");
+                positive.textContent = "Positive · " + item.positive;
+                negative.textContent = "Negative · " + item.negative;
+                column.querySelector("button").onclick = () => compare(item);
+                panel.append(column);
+            }
+            dialog.scrollTop = 0;
+        }
+        function card(entry) {
+            const el = document.createElement("article");
+            el.innerHTML = `<small></small><p></p><p></p>
+                <div class="controls"><label><input type="checkbox"> Favorite</label>
+                <select aria-label="Rating"><option value="0">Unrated</option></select>
+                <input aria-label="Tags" maxlength="512" placeholder="Tags"><button>Save</button></div>
+                <div class="controls"><button>Use exact text</button><button>Use templates</button>
+                <button>Reroll</button><button>Compare</button><button>Delete</button></div>`;
+            el.querySelector("small").textContent = new Date(entry.created.replace(" ", "T") + "Z").toLocaleString()
+                + " · Seed " + entry.seed;
+            const [pos, neg] = el.querySelectorAll("p");
+            pos.textContent = "Positive · " + entry.positive;
+            neg.textContent = "Negative · " + entry.negative;
+            const [fav, tags] = el.querySelectorAll("input");
+            fav.checked = !!entry.favorite;
+            tags.value = entry.tags;
+            const rating = el.querySelector("select");
+            for (let i = 1; i <= 5; i++) rating.add(new Option("★".repeat(i), i));
+            rating.value = entry.rating;
+            const [save, exact, templates, reroll, compareButton, remove] = el.querySelectorAll("button");
+            async function update(method) {
+                try {
+                    await request(api, method, {id: entry.id, favorite: fav.checked, rating: +rating.value, tags: tags.value});
+                    refreshLearning(app, api, warn);
+                    if (method === "DELETE" && comparison.has(entry.id)) compare(entry);
+                    if (method === "DELETE" || favorites.checked && !fav.checked) await load(offset);
+                    else save.textContent = "Saved";
+                } catch { warn("Could not update history."); }
+            }
+            el.oninput = () => { save.textContent = "Save"; };
+            compareButton.onclick = () => compare(entry);
+            save.onclick = () => update("PATCH");
+            remove.onclick = () => { if (confirm("Delete this prompt pair from history?")) update("DELETE"); };
+            const original = {...entry.templates, seed: entry.seed, cleanup: entry.cleanup, locked: false};
+            function restore(values, backup) {
+                apply(node, values, backup);
+                dialog.close();
+            }
+            exact.onclick = () => restore({...original, positive: entry.positive, negative: entry.negative, locked: true}, original);
+            templates.onclick = () => restore(original);
+            reroll.onclick = () => restore({...original, seed: (entry.seed + 1) % (2 ** 53)});
+            return el;
+        }
+        dialog.querySelector("header button").onclick = () => dialog.close();
+        dialog.querySelector("form").onsubmit = event => { event.preventDefault(); load(); };
+        favorites.onchange = () => load();
+        back.onclick = () => load(offset - 20);
+        next.onclick = () => load(offset + 20);
+        dialog.onclose = () => dialog.remove();
+        document.body.append(dialog);
+        dialog.showModal();
+        enableDragging(dialog);
+        load();
+    }, {serialize: false});
+}

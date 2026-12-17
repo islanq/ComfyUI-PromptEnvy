@@ -19,6 +19,20 @@ No extra Python dependencies are required.
 3. Click **Resolve / Preview** to inspect the positive and negative results before queuing. Edit either result and choose **Lock preview** to use both exactly as shown.
 4. The optional metadata output is a JSON string with both templates, results, seed and settings.
 
+### Prompt history and learning
+
+In **Settings → PromptEnvy → History**, turn on **Record executed prompts** to save prompt pairs, templates, seeds, cleanup settings and timestamps. Recording starts off. The browser saves results when it receives a PromptEnvy execution event. Previewing, editing and headless API calls without a connected editor do not record entries. A cached result uses its existing run ID.
+
+Open **Prompt history** on a node to search across entries for the current ComfyUI user. Check Favorite, choose a rating or enter tags, then click **Save**. Select **Compare** on two entries to see their texts together across pages. **Delete** removes an entry after confirmation.
+
+- **Use exact text** locks both resolved prompts on the current node.
+- **Use templates** restores editable templates and the recorded seed. The current workflow supplies connected inputs.
+- **Reroll** restores templates with the next seed. None of these actions queues a generation.
+
+**History influence** ranges from 0 (off) to 100. Increasing it boosts frequent tags and combinations in the latest 20 entries across nodes, separately for positive and negative prompts. Favorites and ratings of 4–5 get extra weight. Ratings of 1–2 are skipped. This control is independent of recording and the existing in-memory suggestions.
+
+The database is stored in plain text within SQLite at `PromptEnvy/history.sqlite3` under the ComfyUI user directory on the server. Users sharing a ComfyUI profile share its history. Turning off recording keeps existing entries. History records node results even if downstream image generation fails.
+
 ### Preview controls
 The editor opens centered. Drag the title bar to move it or double-click the title bar to recenter it.
 

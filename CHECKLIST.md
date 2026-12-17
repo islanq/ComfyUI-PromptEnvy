@@ -39,7 +39,7 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [ ] Support collapsible sections and ComfyUI light and dark themes.
 - [ ] Browse, edit and test wildcard lists inside ComfyUI.
 - [ ] Show CLIP token counts and overflow warnings.
-- [ ] Compare two prompts or history entries side by side.
+- [x] Compare two history entries side by side.
 
 ## Modules and cleanup recipes
 
@@ -54,9 +54,12 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 ## Storage and history
 
 - [ ] Store session variables, recent picks, snippets and locks in memory.
-- [ ] Persist history, favorites, ratings, tags and snippets locally with SQLite.
+- [x] Persist history, favorites, ratings and tags locally with SQLite.
+- [ ] Store reusable snippets in SQLite.
 - [ ] Record seed, model, LoRAs and output image links with resolved prompts.
-- [ ] Search, filter, favorite and reroll history entries.
+- [x] Search, filter, favorite and reroll history entries.
+- [x] Adjust autocomplete using recent ratings, favorites and co-occurring tags.
+- [ ] Verify recording and restoration across a live ComfyUI restart.
 - [ ] Add session, project and global scopes with promotion between them.
 - [ ] Add pluggable CSV, JSON, YAML, Markdown and PNG metadata readers.
 - [ ] Add optional file watching for the editor.

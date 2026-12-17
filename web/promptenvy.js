@@ -3,6 +3,8 @@ import { api } from "../../scripts/api.js";
 
 import { configure, matches, normalize } from "./dictionary.js";
 
+import { setupHistory, attachHistory, learned } from "./history.js";
+
 const names = ["positive", "negative"];
 const widget = (node, name) => node.widgets.find(w => w.name === name);
 
@@ -137,6 +139,7 @@ function predict(node, side, text, end, manual) {
         const related = Array.from(tags).some(tag => used.has(tag));
         for (const term of tags) add(term, related ? 8 : 2);
     }
+    learned(app, side, used, add);
     const limit = suggestionLimit();
     const seen = new Set(scores.keys());
     for (const {tag, key} of matches(query)) {
@@ -502,6 +505,7 @@ app.registerExtension({
             console.warn("PromptEnvy:", detail);
             app.extensionManager?.toast?.add({severity: "warn", summary: "PromptEnvy", detail, life: 7000});
         };
+        setupHistory(app, api, warn);
         let timer;
         app.ui.settings.addSetting({
             id, name: "Remote tag dictionary URL", type: "text", defaultValue: "",
@@ -520,6 +524,7 @@ app.registerExtension({
             const el = w?.inputEl ?? w?.element;
             autocomplete(el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea"), node, key);
         }
+        attachHistory(node, app, api, apply, enableDragging);
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
     },
 });
