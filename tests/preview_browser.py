@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     page.evaluate("""() => {
         window.prefs = {};
         app.ui = {settings: {addSetting(s){window.setting=s; prefs[s.id]=s.defaultValue},
-            getSettingValue(id){return prefs[id]}}};
+            setSettingValue(id,value){prefs[id]=value},getSettingValue(id){return prefs[id]}}};
         window.fetch = async (url, options) => {
             window.lastFetch = [String(url), options.credentials];
             if (url.hostname === "local.test") return new Response(await bundledTags());
@@ -268,12 +268,40 @@ with sync_playwright() as pw:
     assert menu.count() == 15
     negative.fill("long ha, portrait")
     negative.evaluate("el => {el.setSelectionRange(7,7); el.dispatchEvent(new Event('input'))}")
-    page.get_by_text("long_hair", exact=True).click()
+    page.get_by_text("long hair", exact=True).click()
     assert negative.input_value() == "long hair, portrait"
     assert negative.evaluate("el => el.selectionStart") == len("long hair, ")
     negative.fill("long_ha")
     negative.press("Tab")
     assert negative.input_value() == "long hair, "
+    click("dictionary")
+    page.get_by_label("Search bundled tags").fill("long ha")
+    page.locator(".pe-picks").get_by_text("long hair", exact=True).click()
+    custom = page.locator("#pe-words")
+    assert custom.input_value() == "long_hair"
+    custom.fill("long_hair\nlong hair\nlofty_studio\nMy_Custom_Phrase")
+    page.get_by_text("Save dictionary", exact=True).click()
+    page.wait_for_selector("#pe-words", state="detached")
+    assert page.evaluate("prefs['PromptEnvy.Autocomplete.PersonalWords']") == "long_hair, lofty_studio, My_Custom_Phrase"
+    negative.fill("lo")
+    assert menu.all_inner_texts()[:2] == ["long hair", "lofty studio"]
+    assert menu.all_inner_texts().count("long hair") == 1
+    negative.fill("my cu")
+    assert menu.first.inner_text() == "My Custom Phrase"
+    negative.press("Tab")
+    assert negative.input_value() == "My Custom Phrase, "
+    page.evaluate('prefs["PromptEnvy.Autocomplete.RemoveUnderscores"] = false')
+    negative.fill("my_cu")
+    assert menu.first.inner_text() == "My_Custom_Phrase"
+    negative.press("Tab")
+    assert negative.input_value() == "My_Custom_Phrase, "
+    click("dictionary")
+    assert "lofty_studio" in custom.input_value()
+    custom.fill("")
+    page.get_by_text("Save dictionary", exact=True).click()
+    page.wait_for_selector("#pe-words", state="detached")
+    negative.fill("lo")
+    assert "lofty_studio" not in menu.all_inner_texts()
     page.evaluate("document.querySelector('dialog').close()")
     page.wait_for_selector("dialog", state="detached")
     from tempfile import TemporaryDirectory

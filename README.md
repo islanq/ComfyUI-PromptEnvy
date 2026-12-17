@@ -111,13 +111,19 @@ Suggestions combine a tag dictionary, built-in context hints and simple tags fro
 
 #### Autocomplete settings
 
-Under **Settings → PromptEnvy → Autocomplete**, adjust **Max suggestions** from 1 to 50 (default 6) for both tags and wildcards. Enable **Auto remove underscores** to insert `long_hair` as `long hair`. This option starts off and always preserves wildcard names.
+Under **Settings → PromptEnvy → Autocomplete**, adjust **Max suggestions** from 1 to 50 (default 6) for both tags and wildcards. Enable **Auto remove underscores** to display and insert `long_hair` as `long hair`. This option starts off and always preserves wildcard names.
 
 Click or press Tab to insert a suggestion followed by a comma and space. Existing commas are reused. For a wildcard inside a sentence or choice, press Enter to insert it without a comma.
 
+#### Personal dictionary
+
+Open **Resolve / Preview → Dictionary**. Search the bundled tags and click a match to add it, or enter your own words and phrases, one per line or separated by commas. Click **Save dictionary**. Remove lines and save to delete entries. You can also edit the comma-separated list in **Settings → PromptEnvy → Autocomplete → Personal dictionary**.
+
+Personal matches appear first in both prompt fields, in the order you saved them. Capitalization, spaces and underscores are ignored when checking for duplicates. The editor keeps the original spelling so you can switch underscore removal on and off. Your personal list is stored in your ComfyUI settings and stays active when you switch remote dictionaries.
+
 #### Choose a tag dictionary
 
-PromptEnvy ships with 100,000 rows in `web/autocomplete.txt`. Try typing `long ha` or `long_ha` to find `long_hair`. Matches preserve the dictionary spelling. Higher counts rank first among dictionary entries. Context and learned tags can rank above them.
+PromptEnvy ships with 100,000 rows in `web/autocomplete.txt`. Try typing `long ha` or `long_ha` to find `long_hair`. The underscore setting controls both the menu and inserted text. Higher counts rank first among dictionary entries. Context and learned tags can rank above them.
 
 In **Settings → PromptEnvy → Autocomplete**, set **Remote tag dictionary URL** to a direct HTTPS text file. Clear the setting to restore the bundled file. The remote list replaces the file-based suggestions for both prompt sides. Context hints and learned tags stay available.
 
