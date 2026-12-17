@@ -198,6 +198,16 @@ Try `krea sli light` or `light KREA sli`. Every fragment must occur somewhere in
 - Use **↑** and **↓** to swap tags, **Sort LoRAs A–Z** to order by filename, or **×** to remove one. Reordering swaps only the tags, leaving surrounding words in their original positions.
 - **Save templates** retains disabled entries as `<lora-off:path:weight>`. **Resolve** omits them. **Lock preview** uses the literal preview. Manually locking an unresolved template also passes through its literal markers.
 
+### Visual LoRA browser
+
+In either template, choose **+ LoRA → Browse LoRAs**. Drag the header or resize the window. Use **Add** on any number of cards, then **Done** to return to your draft. **Save templates** commits those edits to the node.
+
+- Search by relative path, title, author, family or trigger phrase in any word order. Filename results appear first while metadata loads in batches. The family filter groups known base model labels and keeps missing metadata under **Unknown**. A family label does not guarantee compatibility.
+- Select **★** to favorite a LoRA. Check **Favorites** to show only starred entries. **Refresh** reloads the model index and metadata.
+- Place a local image beside a model, for example `lighting.preview.png` or `lighting.jpg` next to `lighting.safetensors`. The browser supports PNG, JPEG and WebP previews up to 32 MiB and 24 megapixels. It generates thumbnails locally. Cards without usable previews still support search and insertion.
+- Expand **Reusable stacks**, name the current template's LoRAs and choose **Save current stack**. This captures up to 64 literal tags in order, including weights and disabled states. Other prompt text and trigger phrases stay out of the stack. Choose a saved stack to review its tags, then **Append stack** to add them to either template. Repeated LoRAs prompt for confirmation. Stacks reference files by name, so moving or deleting models may require updating the tags.
+- Favorites and named stacks are stored in the active ComfyUI user's history database, independent of recording. They are excluded from history JSON exports.
+
 ### LoRA triggers and recommendations
 
 Select a LoRA with **+ LoRA** or template autocomplete. Up to five personal or declared triggers appear under its row. Click a phrase to insert it after the tag. **ⓘ** opens the full details for a single-weight tag, including title, author and base model where available.

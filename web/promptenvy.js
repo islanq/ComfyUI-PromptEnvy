@@ -95,6 +95,7 @@ function splitColumns(dialog, library) {
 }
 
 function enableDragging(dialog) {
+    if (dialog.classList.contains("pe-catalog")) editorLayout(dialog, "PromptEnvy.catalog.layout.v1");
     if (dialog.classList.contains("pe-history")) {
         editorLayout(dialog, dialog.classList.contains("pe-dashboard") ? "PromptEnvy.dashboard.layout.v1" : "PromptEnvy.history.layout.v1");
     }
@@ -249,7 +250,7 @@ function autocomplete(field, node, side) {
     if (!(field instanceof HTMLTextAreaElement) || connectedFields.has(field)) return;
     connectedFields.add(field);
     const trigger = field.closest("label")?.querySelector(".pe-lora-add");
-    const suggestLora = loraSearch(field, api, suggestionLimit, trigger);
+    const suggestLora = loraSearch(field, api, suggestionLimit, trigger, enableDragging);
     const menu = document.createElement("div");
     menu.className = "pe-suggestions";
     menu.style.cssText = "position:fixed;z-index:2147483647;background:var(--comfy-menu-bg,#222);" +
@@ -548,7 +549,7 @@ function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1") {
         dialog.style.setProperty("inset", prefs.inset, "important");
     }
     panels.forEach((panel, i) => {
-        panel.open = prefs.open?.[i] !== false;
+        panel.open = prefs.open?.[i] ?? !dialog.classList.contains("pe-catalog");
         panel.ontoggle = save;
     });
     if (expand) expand.onclick = () => {

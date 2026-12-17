@@ -2,7 +2,7 @@
 
 ## Progress at a glance
 
-**65 of 92 active implementation items complete (71%).** 27 remain open. This is an unweighted count of [roadmap](README.md#roadmap) tasks. A small UI change counts as much as a module system. Live checks, release tasks and deferred ideas are tracked separately below.
+**68 of 95 active implementation items complete (72%).** 27 remain open. This is an unweighted count of [roadmap](README.md#roadmap) tasks. A small UI change counts as much as a module system. Live checks, release tasks and deferred ideas are tracked separately below.
 
 **Installation gap.** At the [49bd82f audit](https://github.com/islanq/ComfyUI-PromptEnvy/tree/49bd82f), the working branch was [feature/promptenvy-node](https://github.com/islanq/ComfyUI-PromptEnvy/tree/feature/promptenvy-node). The default branch [main at 97ad260](https://github.com/islanq/ComfyUI-PromptEnvy/tree/97ad260) contained only the README and `.gitignore`. A default clone at that revision cannot register the node.
 
@@ -14,10 +14,10 @@
 | Modules and cleanup recipes | 9 | 3 | 12 |
 | Storage and history | 11 | 7 | 18 |
 | Workflow controls | 3 | 6 | 9 |
-| Learning and integrations | 16 | 10 | 26 |
-| **Total** | **65** | **27** | **92** |
+| Learning and integrations | 19 | 10 | 29 |
+| **Total** | **68** | **27** | **95** |
 
-**Verification snapshot.** A clean archive of the feature commit passed 32 Python tests and the Chromium smoke test with simulated ComfyUI services. The optional `regex` package was available. Ordinary autocomplete was confirmed working by the user after a fix. The other 17 live scenarios below still lack recorded end-to-end confirmation.
+**Verification snapshot.** A clean archive of the feature commit passed 32 Python tests and the Chromium smoke test with simulated ComfyUI services. The optional `regex` package was available. Ordinary autocomplete was confirmed working by the user after a fix. The other 18 live scenarios below still lack recorded end-to-end confirmation.
 
 **Suggested next pass.** Start with installation, a fixed-seed queue and a locked workflow round trip. Then check the saved recipe chain and history links. These exercise the boundaries between the browser, ComfyUI and the saved workflow.
 
@@ -31,8 +31,9 @@ Mark completed tasks with `[x]`. Update the table when implementation rows chang
 
 ## Live ComfyUI verification
 
-One user-confirmed check and 17 outstanding scenarios. Repeat the confirmed check when testing a release candidate.
+One user-confirmed check and 18 outstanding scenarios. Repeat the confirmed check when testing a release candidate.
 
+- [ ] Check thumbnail loading, indexing speed, favorites and stack restoration on a live LoRA library.
 - [ ] Check local LoRA triggers, saved phrases and recommendations against a real model collection.
 - [ ] Verify LoRA search across configured roots and test resolved paths, weight changes and disabled tags with PromptEnvy Apply LoRAs, both with and without CLIP.
 - [ ] Install from a clean checkout and confirm the node appears after restart.
@@ -138,6 +139,9 @@ One user-confirmed check and 17 outstanding scenarios. Repeat the confirmed chec
 
 ## Learning and integrations
 
+- [x] Browse local LoRA thumbnails and search metadata, triggers and model families.
+- [x] Save LoRA favorites per user and filter the catalog to starred models.
+- [x] Save and append named LoRA stacks with ordered weights and disabled states.
 - [x] Show registered LoRA directories and availability and support extra server roots via lora_paths.txt.
 - [x] Search ComfyUI LoRA paths with order-independent partial terms and insert weighted tags.
 - [x] Adjust LoRA weights, toggle, reorder, alphabetize and remove tags in either template.

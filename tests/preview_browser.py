@@ -8,11 +8,25 @@ with sync_playwright() as pw:
     page.expose_function('preview',package.preview)
     page.route("http://local.test/", lambda route: route.fulfill(body="<body></body>", content_type="text/html"))
     page.goto("http://local.test/")
+    from tempfile import TemporaryDirectory
+    from promptenvy.history import history
+    collections_dir = TemporaryDirectory()
+    page.expose_function("collectionsApi", lambda data: history(Path(collections_dir.name)/"db", "POST", data))
+    page.route("**/promptenvy/lora-thumbnail?*", lambda route: route.fulfill(content_type="image/svg+xml",
+               body='<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"/>'))
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
-    window.api={async fetchApi(url,opts){
+    window.api={apiURL:path=>path, async fetchApi(url,opts){
         if(url.endsWith("/promptenvy/history")) {
             const data=JSON.parse(opts.body);
+            if (data.action === "lora_collection") {
+                const payload = await collectionsApi(data);
+                return {ok:true,json:()=>payload};
+            }
+            if (data.action === "lora_catalog") return {ok:true,json:()=>({items:data.names.map(name => ({
+                name, base:name.split("/")[0].split(String.fromCharCode(92))[0], preview:name.includes("v1"),
+                title:name.includes("v1")?"Golden lamp":"",author:"Ada",triggers:["lit_style"]
+            }))})};
             if (data.words) window.myTriggers=data.words;
             return {ok:true,json:()=>({title:"Lighting",base:"Krea2",triggers:["lit_style"],
                 training:[["sky",50]],words:window.myTriggers||[],current:{weight:0.75},
@@ -49,7 +63,7 @@ with sync_playwright() as pw:
     }""")
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
-    editor = Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
+    editor = Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = Path("web/history.js").read_text().replace("export ", "")
@@ -376,6 +390,37 @@ with sync_playwright() as pw:
     assert path not in out.input_value()
     page.get_by_label("Enable " + path).click()
     assert weight.input_value() == "-0.45"
+    template.fill("sky, <lora-off:Krea2/Style/light.safetensors:-0.7>")
+    def browse():
+        page.get_by_label("Add LoRA to positive").click()
+        page.get_by_text("Browse LoRAs", exact=True).click()
+        dialog = page.locator(".pe-catalog")
+        dialog.get_by_text("Golden lamp").wait_for()
+        return dialog
+    catalog = browse()
+    catalog.get_by_label("Model family").select_option("Krea2")
+    assert catalog.locator("article").count() == 2
+    catalog.get_by_label("Search LoRA catalog").fill("lit_style sli ada gold")
+    assert catalog.locator("article").count() == 1
+    page.wait_for_function("document.querySelector('.pe-catalog img')?.naturalWidth === 120")
+    catalog.get_by_label("Favorite " + path).click()
+    catalog.locator("button[aria-pressed=true]").wait_for()
+    catalog.get_by_text("Add", exact=True).click()
+    catalog.locator("summary").click()
+    catalog.get_by_label("Stack name").fill("Lighting")
+    catalog.get_by_text("Save current stack").click()
+    catalog.get_by_text("Stack saved.").wait_for()
+    catalog.get_by_text("Done").click()
+    template.fill("portrait")
+    catalog = browse()
+    catalog.get_by_label("Favorites").check()
+    assert catalog.locator("article").count() == 1
+    assert catalog.locator("details").evaluate("el => el.open")
+    catalog.get_by_label("Saved stacks").select_option("Lighting")
+    catalog.get_by_text("Append stack").click()
+    catalog.get_by_text("Done").click()
+    assert template.input_value() == f"portrait, <lora-off:Krea2/Style/light.safetensors:-0.7>, <lora:{path}:1.0>"
+    collections_dir.cleanup()
     template.fill("sky, <lora:z:1>, cat, <lora:a:0.7>")
     page.get_by_text("Sort LoRAs A–Z").click()
     assert template.input_value() == "sky, <lora:a:0.7>, cat, <lora:z:1>"
