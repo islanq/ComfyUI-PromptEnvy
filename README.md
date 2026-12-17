@@ -39,7 +39,23 @@ With linked inputs, queue the workflow and use a text display node to inspect re
 
 Start a comma-separated tag with two letters, or press **Ctrl+Space** after a comma to browse suggestions. Try `portrait, so` and `landscape, so` to see how the other tags affect the order. Use the arrow keys and **Tab** or click a suggestion. **Escape** dismisses it. **Enter** still inserts a newline for ordinary tags.
 
-Suggestions use a small built-in vocabulary plus simple tags from the last 30 saves or locks per prompt side on this node. **Save templates** teaches the template tags and **Lock preview** teaches the final tags. Learned terms appear in lowercase. Editing a field alone does not train suggestions. This history stays in browser memory and clears on page reload. Suggestions work offline and leave queued output unchanged unless you accept an edit.
+Suggestions combine a tag dictionary, built-in context hints and simple tags from the last 30 saves or locks per prompt side on this node. **Save templates** teaches the template tags and **Lock preview** teaches the final tags. Learned terms appear in lowercase. Editing a field alone does not train suggestions. This history stays in browser memory and clears on page reload. The default dictionary works offline. Suggestions leave queued output unchanged unless you accept an edit.
+
+#### Choose a tag dictionary
+
+PromptEnvy ships with 100,000 rows in `web/autocomplete.txt`. Try typing `long ha` or `long_ha` to find `long_hair`. Matches preserve the dictionary spelling. Higher counts rank first among dictionary entries. Context and learned tags can rank above them.
+
+In **Settings → PromptEnvy → Autocomplete**, set **Remote tag dictionary URL** to a direct HTTPS text file. Clear the setting to restore the bundled file. The remote list replaces the file-based suggestions for both prompt sides. Context hints and learned tags stay available.
+
+Use UTF-8 with one tag per line, optionally followed by a comma and an integer frequency. For example,
+
+```text
+soft_window_light,250
+soft_shadows,120
+golden_hour
+```
+
+The browser downloads the file on startup or when the setting changes. Use a trusted public URL without secrets. The host must allow cross-origin browser requests (CORS). PromptEnvy sends no prompt text or cookies to the dictionary host. Files are limited to 8 MiB and 250,000 entries. Unsupported rows such as markup and wildcard syntax are skipped. If the download fails or contains no usable rows, PromptEnvy warns you and tries the bundled dictionary.
 
 ### Template reference
 
