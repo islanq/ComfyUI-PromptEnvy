@@ -102,6 +102,7 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 
 - [x] Analyze local ratings for terms, wildcard picks and combinations.
 - [x] Add a history dashboard with daily activity, longest streak, favorites, A/B winners and model usage.
+- [x] Explore an interactive tag cloud, calendar heatmap, personal milestones and top-rated output gallery.
 - [x] Remember separate history and dashboard layouts and explore local phrase alternatives with token comparisons.
 - [x] Manage preferred wording, custom synonyms and hidden suggestions separately per prompt side.
 - [x] Export and merge personal vocabulary backups without overwriting existing rules.

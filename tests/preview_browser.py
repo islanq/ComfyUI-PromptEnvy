@@ -515,7 +515,7 @@ with sync_playwright() as pw:
             "name": "test.csv", "mimeType": "text/csv", "buffer": b'positive,seed\nclouds,43'})
         page.get_by_text("Positive · clouds").wait_for()
         import json
-        records = [dict(positive=f"test{i}",seed=17,context={"images":[{"filename":f"{i}.png"}]}) for i in (1,2)]
+        records = [dict(positive=f"test{i}",rating=3+i,seed=17,context={"images":[{"filename":f"{i}.png"}]}) for i in (1,2)]
         page.locator(".pe-history input[type=file]").set_input_files({
             "name":"images.json","mimeType":"application/json","buffer":json.dumps(records).encode()})
         page.get_by_text("Positive · test2").wait_for()
@@ -546,11 +546,25 @@ with sync_playwright() as pw:
         panel.get_by_text("No saved image").wait_for()
         assert "Different seeds" in panel.inner_text()
         assert not panel.get_by_text("Prefer A", exact=True).count()
+        missing_run = history(db, "GET", {})["entries"][1]["run"]
+        history(db, "POST", dict(action="context", run=missing_run,
+                                 context={"images":[{"filename":"missing.png"}]}))
         page.get_by_role("button", name="Dashboard", exact=True).click()
         dash = page.locator(".pe-dashboard")
         dash.locator(".stats").wait_for(timeout=4000)
         assert dash.locator(".stats b").first.inner_text() == "3"
         assert dash.locator(".days button").count() == 30
+        dash.locator(".pe-cloud").get_by_text("test2").click()
+        assert "5.0 ★" in dash.locator(".pe-cloud + small").inner_text()
+        dash.locator(".pe-calendar button:enabled").last.click()
+        assert "3 runs" in dash.locator(".pe-calendar + small").inner_text()
+        assert dash.locator("progress").count() == 4
+        assert dash.locator(".pe-showcase a").count() == 2
+        assert "filename=2.png" in dash.locator(".pe-showcase a").first.get_attribute("href")
+        assert "5 ★" in dash.locator(".pe-showcase a").first.inner_text()
+        dash.locator(".pe-showcase a").last.scroll_into_view_if_needed()
+        dash.locator(".pe-showcase").get_by_text("Image unavailable", exact=False).wait_for(timeout=4000)
+        dash.evaluate("el=>el.scrollTop=0")
         bounds = dash.bounding_box()
         page.mouse.move(bounds["x"]+bounds["width"]-4, bounds["y"]+bounds["height"]-4)
         page.mouse.down()
@@ -581,6 +595,8 @@ with sync_playwright() as pw:
         dash.get_by_label("Prompt side").select_option("negative")
         dash.locator(".stats").wait_for()
         assert "clouds" not in dash.inner_text()
+        assert not dash.locator(".pe-cloud button").count()
+        assert dash.locator(".pe-showcase a").count() == 2
         dash.get_by_label("Rank by").select_option("likes")
         dash.locator(".stats").wait_for()
         page.set_viewport_size({"width":420,"height":720})

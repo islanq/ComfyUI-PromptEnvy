@@ -22,6 +22,7 @@ def dashboard(db, query):
         FROM prompts p WHERE created >= ? AND created < ?
         ORDER BY created DESC, id DESC LIMIT 1001""", (start, str(today + timedelta(days=1))))
     totals, activity = Counter(), Counter()
+    gallery = []
     groups = {key: defaultdict(Counter) for key in ("tags", "pairs", "picks", "models", "loras")}
     truncated = False
     for i, row in enumerate(rows):
@@ -35,6 +36,9 @@ def dashboard(db, query):
         totals.update(stats)
         activity[row["created"][:10]] += 1
         context = data.get("context", {})
+        if rating and context.get("images"):
+            gallery.append(dict(rating=rating, seed=data["seed"], date=row["created"][:10],
+                                image=context["images"][0]))
         totals.update(favorites=row["favorite"], winners=row["won"], locked=int(data["locked"]),
                       images=len(context.get("images", [])))
         tags = list(dict.fromkeys(" ".join(tag.casefold().replace("_", " ").split())
@@ -53,9 +57,9 @@ def dashboard(db, query):
             for label in labels:
                 groups[key][label].update(stats)
 
-    def rank(group):
+    def rank(group, limit=6):
         items = ((label, stats) for label, stats in group.items() if stats[order])
-        best = sorted(items, key=lambda item: (-item[1][order], -item[1]["uses"], item[0]))[:6]
+        best = sorted(items, key=lambda item: (-item[1][order], -item[1]["uses"], item[0]))[:limit]
         return [dict(label=label, **stats) for label, stats in best]
 
     longest = streak = 0
@@ -68,7 +72,9 @@ def dashboard(db, query):
     peak = activity.most_common(1)
     period = 7 if days == "7" else 30
     dates = [str(today - timedelta(days=n)) for n in reversed(range(period))]
-    return dict(totals=totals, truncated=truncated, activeDays=len(activity),
+    gallery.sort(key=lambda item: -item["rating"])
+    return dict(calendar=dict(activity), start=start, end=str(today), gallery=gallery[:6],
+                cloud=rank(groups["tags"], 24), totals=totals, truncated=truncated, activeDays=len(activity),
                 longest=longest, peak=peak[0] if peak else None,
                 activity=[[date, activity[date]] for date in dates],
                 groups={key: rank(group) for key, group in groups.items()})
