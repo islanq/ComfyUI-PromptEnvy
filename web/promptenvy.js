@@ -1,3 +1,4 @@
+import { setupInspector, openInspector } from "./inspector.js";
 import { loraSearch, loraControls } from "./loras.js";
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
@@ -1289,6 +1290,7 @@ app.registerExtension({
             });
         }
         setupHistory(app, api, warn);
+        setupInspector(api);
         setupWords(app.ui.settings);
         let timer;
         app.ui.settings.addSetting({
@@ -1309,6 +1311,7 @@ app.registerExtension({
             autocomplete(el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea"), node, key);
         }
         attachHistory(node, app, api, apply, enableDragging);
+        node.addWidget("button", "Seed & cache inspector", null, () => openInspector(enableDragging), {serialize:false});
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
     },
 });
