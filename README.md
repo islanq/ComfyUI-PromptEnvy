@@ -64,6 +64,8 @@ Open **Prompt history** on a node to search across entries for the current Comfy
 By default the database is stored in plain text within SQLite at `PromptEnvy/history.sqlite3` under the ComfyUI user directory on the server. Users sharing a ComfyUI profile share its history. Turning off recording keeps existing entries. History records node results even if downstream image generation fails.
 
 ### Preview controls
+Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. The Library has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
+
 The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus** temporarily expands the window.
 
 ### Token counter
@@ -94,7 +96,7 @@ Restart ComfyUI and refresh the browser after updating. Opening the editor resol
 
 **Lock preview** writes both results and the preview seed into the node, enables literal output and saves the original fields in workflow properties. Reopen the editor and click **Restore templates** to return to the original text, seed, cleanup and lock settings. Switching off the lock manually leaves the current text in place. Workflow files can contain both versions.
 
-With linked inputs, queue the workflow and use a text display node to inspect results. The preview editor cannot evaluate upstream nodes. You can still enable the standard lock manually to pass through literal text.
+With linked inputs, you can edit templates and insert snippets. Save the templates, queue the workflow and use a text display node to inspect results. The preview editor cannot evaluate upstream nodes. You can still enable the standard lock manually to pass through literal text.
 
 ### Editing prompts
 

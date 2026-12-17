@@ -96,8 +96,44 @@ with sync_playwright() as pw:
     assert not page.locator("details").last.evaluate("el => el.open")
     page.locator("summary").last.click()
     template = page.locator("textarea").first
+    def slide(handle, distance):
+        rect = handle.bounding_box()
+        x, y = rect["x"] + rect["width"]/2, rect["y"] + rect["height"]/2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + distance, y, steps=5)
+        page.mouse.up()
+
+    divider = page.locator(".pe-editor .pe-grip").first
+    original_width = template.bounding_box()["width"]
+    slide(divider, 90)
+    assert template.bounding_box()["width"] > original_width + 65
+    assert page.locator("textarea").nth(2).bounding_box()["width"] == template.bounding_box()["width"]
+    divider.dblclick()
+    assert abs(template.bounding_box()["width"] - original_width) < 2
     template.fill("portrait, ")
     click("library")
+    library = page.locator(".pe-library")
+    library.wait_for()
+    box = library.bounding_box()
+    page.mouse.move(box["x"] + box["width"] - 4, box["y"] + box["height"] - 4)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] + 86, box["y"] + box["height"] + 26, steps=5)
+    page.mouse.up()
+    assert library.bounding_box()["width"] > box["width"] + 40
+    start_left = library.bounding_box()["x"]
+    slide(library.locator("header strong"), 40)
+    assert library.bounding_box()["x"] > start_left + 30
+    before = page.get_by_label("Snippet text").bounding_box()["width"]
+    slide(library.locator(".pe-grip"), -72)
+    assert page.get_by_label("Snippet text").bounding_box()["width"] > before + 50
+    saved_width = library.bounding_box()["width"]
+    saved_column = page.get_by_label("Snippet text").bounding_box()["width"]
+    library.locator("header button").click()
+    library.wait_for(state="detached")
+    click("library")
+    assert abs(library.bounding_box()["width"] - saved_width) < 2
+    assert abs(page.get_by_label("Snippet text").bounding_box()["width"] - saved_column) < 2
     page.get_by_label("Snippet name").fill("studio")
     page.get_by_label("Snippet text").fill("soft light")
     page.get_by_role("button", name="Save snippet").click()
@@ -354,5 +390,13 @@ with sync_playwright() as pw:
         with page.expect_download() as export:
             page.get_by_text("Export all JSON").click()
         assert '"clouds"' in export.value.path().read_text()
+    page.locator(".pe-history header button").click()
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("node.inputs=[{link:0}]; launch()")
+    assert page.locator('[data-action=resolve]').is_disabled()
+    assert page.locator('[data-action=library]').is_enabled()
+    page.get_by_label("positive template").fill("{{caption}}, {{@studio}}")
+    click("save")
+    assert page.evaluate('node.widgets[0].value === "{{caption}}, {{@studio}}"')
     print("Browser checks passed")
     browser.close()
