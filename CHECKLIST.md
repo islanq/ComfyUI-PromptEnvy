@@ -190,3 +190,12 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Show connected CLIP loader names in recorded history and dashboard summaries.
 - [x] Restore recorded Director snapshots including variable definitions, locks, mappings, client prompts and seed settings. Browser tests use simulated queue history.
 - [x] Map logical LoRA names to target model families with per-family paths, weights and disabled entries.
+
+### Intelligence Lab roadmap (tracked separately)
+
+- [x] Explore local tag vectors, shared prompt counts and LoRA weight averages per Community collection.
+- [ ] Compare learned tag embeddings with the overlap baseline on held-out prompts grouped by creator.
+- [ ] Add opt-in personal and negative prompt corpora with separate indexes and deletion controls.
+- [ ] Support local embedding models and compare hybrid retrieval against each individual source.
+- [ ] Benchmark local LLM prompt rewrites using the same retrieved examples and user ratings.
+- [ ] Review privacy and dataset permissions before adding portable model exports.

@@ -9,6 +9,7 @@ import threading
 import time
 from urllib.parse import urlencode
 
+from .intelligence import analyze
 from .lora_lookup import _fetch
 
 API = "https://civitai.com/api/v1/"
@@ -140,7 +141,7 @@ def _page(state, token=""):
 
 def _summary(state, cached):
     rows = state["samples"]
-    return dict(model=state["model"], cached=cached, fetched=state["fetched"],
+    return dict(lab=analyze(rows), model=state["model"], cached=cached, fetched=state["fetched"],
                 rating=state.get("rating", "PG"),
                 counts={label: sum(item.get("level", 1) == level for item in rows)
                         for label, level in RATINGS.items()},
@@ -186,7 +187,7 @@ def collect(path, folders, data):
             if time.monotonic() + 1 < _next_request:
                 raise ValueError("Civitai rate limit reached. Retry in a minute.")
             if action == "more":
-                if not state or not _summary(state, True)["more"] or state["model"]["id"] != data.get("version"):
+                if not state or not state["cursor"] or state["pages"] >= MAX_PAGES or state["model"]["id"] != data.get("version"):
                     raise ValueError("Collection changed or finished. Look up the model again.")
             else:
                 state = dict(model=_version(digest, token), rating=rating, cursor=None, pages=0, received=0,

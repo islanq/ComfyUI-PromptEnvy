@@ -1249,7 +1249,8 @@ function openEditor(node) {
     .pe-editor footer {border-top:1px solid #8884;padding-top:12px}
     .pe-editor main {container-type:inline-size}
     @container (max-width:630px) {.pe-editor details[open] {min-height:305px} .pe-editor details[open]:has(.pe-chip) {min-height:345px}}
-    dialog.pe-lists.pe-community[open] {height:min(650px,90dvh)}
+    dialog.pe-lists.pe-community[open] {height:min(850px,90dvh);overflow:auto}
+    .pe-community > div:last-child {min-height:180px;flex:1}
     dialog.pe-lists[open] {width:min(520px,90vw);height:min(480px,85dvh)}
     .pe-lists textarea {flex:1;min-height:120px}
     .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
