@@ -80,7 +80,9 @@ def metadata(path):
                 for tag, n in tags.items():
                     if _plain(tag) and type(n) is int and 0 < n < 2**31 and tag.strip().casefold() not in declared:
                         counts[tag.strip()] += n
-    return dict(title=first(meta.get("modelspec.title"), meta.get("ss_output_name"), info.get("name")),
+    model = info.get("model")
+    return dict(friendly=first(model.get("name")) if isinstance(model, dict) else "",
+                title=first(meta.get("modelspec.title"), meta.get("ss_output_name"), info.get("name")),
                 base=first(info.get("baseModel"), meta.get("ss_base_model_version"), meta.get("modelspec.architecture")),
                 author=first(meta.get("modelspec.author"), meta.get("ss_author")),
                 triggers=list(declared.values())[:32], training=counts.most_common(12))

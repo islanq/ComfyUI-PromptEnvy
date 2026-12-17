@@ -208,6 +208,17 @@ In either template, choose **+ LoRA → Browse LoRAs**. Drag the header or resiz
 - Expand **Reusable stacks**, name the current template's LoRAs and choose **Save current stack**. This captures up to 64 literal tags in order, including weights and disabled states. Other prompt text and trigger phrases stay out of the stack. Choose a saved stack to review its tags, then **Append stack** to add them to either template. Repeated LoRAs prompt for confirmation. Stacks reference files by name, so moving or deleting models may require updating the tags.
 - Favorites and named stacks are stored in the active ComfyUI user's history database, independent of recording. They are excluded from history JSON exports.
 
+#### Friendly names and optional online lookup
+
+Cards use the model name in a local Civitai sidecar when available, then the filename with underscores replaced by spaces. Embedded training titles remain searchable. **Details** shows the original path and embedded title.
+
+Choose **Details → Look up** on one card to save a verified match. Browsing and refreshing stay local. The server reads the file to compute SHA-256. It never uploads the model, local path or prompt.
+
+- **civitai.com** and **civitai.red** receive the hash. PromptEnvy checks it against the returned files and saves the published model name and version notes, falling back to the model description. The selected host must support the public by-hash API. Redirects and sign-in are unsupported.
+- **huggingface.co** requires a public `owner/repository`. PromptEnvy compares the repository’s LFS hashes locally and uses the repository name, README excerpt and an optional root-level cover, preview or thumbnail image. Repositories with multiple models share the same title and notes.
+
+When there is no local preview, lookup also tries to download a thumbnail from the provider or Civitai image host. Notes and previews are optional. Saved results live in your history database and are ignored if the file size or modification time changes. Search includes saved notes. **Use local name** clears the saved match, including its notes and thumbnail. Neither action changes model files, prompt tags or stacks.
+
 ### LoRA triggers and recommendations
 
 Select a LoRA with **+ LoRA** or template autocomplete. Up to five personal or declared triggers appear under its row. Click a phrase to insert it after the tag. **ⓘ** opens the full details for a single-weight tag, including title, author and base model where available.
