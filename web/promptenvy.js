@@ -1,6 +1,8 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
+import { configure, matches, normalize } from "./dictionary.js";
+
 const names = ["positive", "negative"];
 const widget = (node, name) => node.widgets.find(w => w.name === name);
 
@@ -109,11 +111,11 @@ function remember(node, side, value) {
 function predict(node, side, text, end, manual) {
     const left = text.slice(0, end);
     const fragment = left.slice(Math.max(left.lastIndexOf(","), left.lastIndexOf("\n")) + 1).trimStart();
-    if ((!manual && fragment.length < 2) || !/^[\p{L}\p{N} '-]*$/u.test(fragment)
+    if ((!manual && fragment.length < 2) || !/^[\p{L}\p{N}_ '-]*$/u.test(fragment)
         || (end < text.length && !/^[ \t]*(?:,|\n|$)/.test(text.slice(end)))) return;
-    const query = fragment.toLowerCase();
+    const query = normalize(fragment);
     const context = (left.slice(0, left.length - fragment.length) + text.slice(end)).toLowerCase();
-    const used = new Set(context.split(/[,\n]/).map(t => t.trim()));
+    const used = new Set(context.split(/[,\n]/).map(t => normalize(t.trim())));
     const words = new Set(context.match(/[\p{L}\p{N}]+/gu));
     const scores = new Map();
     function add(term, score) {
@@ -127,6 +129,13 @@ function predict(node, side, text, end, manual) {
     for (const tags of historyByNode.get(node)?.[side] ?? []) {
         const related = Array.from(tags).some(tag => used.has(tag));
         for (const term of tags) add(term, related ? 8 : 2);
+    }
+    const seen = new Set(scores.keys());
+    for (const {tag, key} of matches(query)) {
+        if (key === query || used.has(key) || seen.has(key)) continue;
+        scores.set(tag, 1);
+        seen.add(key);
+        if (seen.size >= 12) break;
     }
     const terms = Array.from(scores.keys()).sort((a, b) => scores.get(b) - scores.get(a));
     if (terms.length) return {terms: terms.slice(0, 6), start: end - fragment.length};
@@ -218,7 +227,14 @@ function autocomplete(field, node, side) {
         if (menu.children.length) select(0);
     }
     field.addEventListener("focus", () => { if (!loading) choices = undefined; });
-    field.addEventListener("blur", close);
+    function dictionaryReady() {
+        if (document.activeElement === field && !field.closest("[inert]")) suggest();
+    }
+    field.addEventListener("focus", () => document.addEventListener("promptenvy-dictionary", dictionaryReady));
+    field.addEventListener("blur", () => {
+        document.removeEventListener("promptenvy-dictionary", dictionaryReady);
+        close();
+    });
     field.addEventListener("click", () => suggest());
     field.addEventListener("input", event => {
         if (accepting || event.isComposing) return close();
@@ -452,6 +468,23 @@ function openEditor(node) {
 
 app.registerExtension({
     name: "PromptEnvy.Preview",
+    setup() {
+        const id = "PromptEnvy.Autocomplete.DictionaryURL";
+        const warn = detail => {
+            console.warn("PromptEnvy:", detail);
+            app.extensionManager?.toast?.add({severity: "warn", summary: "PromptEnvy", detail, life: 7000});
+        };
+        let timer;
+        app.ui.settings.addSetting({
+            id, name: "Remote tag dictionary URL", type: "text", defaultValue: "",
+            tooltip: "Raw UTF-8 tag or tag,count lines. Leave blank for bundled autocomplete.txt.",
+            onChange(value) {
+                clearTimeout(timer);
+                timer = setTimeout(() => configure(value, warn), 600);
+            },
+        });
+        configure(app.ui.settings.getSettingValue(id), warn);
+    },
     nodeCreated(node) {
         if (node.comfyClass !== "PromptEnvy") return;
         for (const key of names) {

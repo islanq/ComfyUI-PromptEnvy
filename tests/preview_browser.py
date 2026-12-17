@@ -18,7 +18,21 @@ with sync_playwright() as pw:
       positive:"{cat|dog}",negative:"blur",seed:4,cleanup:false,locked:false
     }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){window.launch=cb},setDirtyCanvas(){}};
     }""")
-    page.add_script_tag(content=Path('web/promptenvy.js').read_text().split('\n',2)[2])
+    page.expose_function("bundledTags", lambda: Path("web/autocomplete.txt").read_text())
+    page.evaluate("""() => {
+        app.ui = {settings: {addSetting(s){window.setting=s}, getSettingValue(){return ""}}};
+        window.fetch = async (url, options) => {
+            window.lastFetch = [String(url), options.credentials];
+            if (url.hostname === "local.test") return new Response(await bundledTags());
+            if (url.hostname === "custom.test") return new Response("zebra_lines,1\\nzebra_stripes,20");
+            return new Response("<html>error</html>");
+        };
+    }""")
+    dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
+        "import.meta.url", '"https://local.test/web/dictionary.js"')
+    editor = Path("web/promptenvy.js").read_text()
+    page.add_script_tag(content=dictionary + "\n" + "\n".join(
+        line for line in editor.splitlines() if not line.startswith("import ")))
     page.add_style_tag(content="dialog {position:absolute!important; inset:0 auto auto 0!important; margin:0!important}")
     page.evaluate('ext.nodeCreated(node); launch()')
     page.set_default_timeout(3000)
@@ -154,5 +168,23 @@ with sync_playwright() as pw:
     assert negative.input_value() == "jpeg artifacts"
     negative.fill("ed")
     assert not menu.count()
+    page.evaluate("ext.setup()")
+    negative.fill("long ha")
+    page.get_by_text("long_hair", exact=True).wait_for()
+    negative.press("Tab")
+    assert negative.input_value() == "long_hair"
+    negative.fill("long_hair, long_ha")
+    assert "long_hair" not in menu.all_inner_texts()
+    page.evaluate("setting.onChange('https://custom.test/tags.txt')")
+    negative.fill("zebra_")
+    page.get_by_text("zebra_stripes", exact=True).wait_for()
+    assert menu.first.inner_text() == "zebra_stripes"
+    assert page.evaluate("lastFetch") == ["https://custom.test/tags.txt", "omit"]
+    negative.fill("long ha")
+    assert "long_hair" not in menu.all_inner_texts()
+    page.evaluate("setting.onChange('https://invalid.test')")
+    page.get_by_text("long_hair", exact=True).wait_for()
+    page.evaluate("setting.onChange('')")
+    page.wait_for_function("source === '' && active.size > 0")
     print("Browser checks passed")
     browser.close()
