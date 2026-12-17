@@ -57,3 +57,39 @@ class PromptEnvy:
 
 NODE_CLASS_MAPPINGS = {"PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput}
 NODE_DISPLAY_NAME_MAPPINGS = {"PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input"}
+
+WEB_DIRECTORY = "./web"
+
+
+def preview(data):
+    if not isinstance(data, dict) or not all(isinstance(data.get(k), str)
+                                             for k in ("positive", "negative")):
+        raise ValueError("Expected positive and negative text")
+    seed = data.get("seed")
+    if type(seed) is not int or not 0 <= seed < 2**53:
+        raise ValueError("Invalid seed")
+    if type(data.get("cleanup")) is not bool:
+        raise ValueError("Invalid cleanup setting")
+    pos, neg, _ = PromptEnvy().generate(data["positive"], data["negative"], seed,
+                                       data["cleanup"], False)
+    return {"positive": pos, "negative": neg}
+
+
+try:
+    from server import PromptServer
+except ModuleNotFoundError as exc:
+    if exc.name != "server":
+        raise
+else:
+    import asyncio
+    from aiohttp import web
+
+    @PromptServer.instance.routes.post("/promptenvy/resolve")
+    async def resolve_preview(request):
+        try:
+            result = await asyncio.to_thread(preview, await request.json())
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except (OSError, RuntimeError):
+            return web.json_response({"error": "Cannot read wildcard file"}, status=400)
+        return web.json_response(result)

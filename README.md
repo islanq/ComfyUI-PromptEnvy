@@ -10,14 +10,22 @@ A smarter prompting framework for ComfyUI that weaves wildcards, history, LoRAs,
 
 ## Getting started
 
-This first release adds a **PromptEnvy** node using standard ComfyUI widgets.
+The **PromptEnvy** node includes a preview editor alongside standard ComfyUI widgets.
 Clone the repository into ComfyUI's `custom_nodes` directory and restart ComfyUI.
 No extra Python dependencies are required.
 
 1. Add **PromptEnvy** and connect its positive and negative outputs to the text inputs of two CLIP Text Encode nodes. Convert their text widgets to inputs if needed.
 2. Queue the default example, `a {red|blue} bicycle, __lighting__`. Set the seed control to **fixed** to repeat a result with unchanged files and inputs. Change the seed to reroll.
-3. Connect a text display node to inspect either result. To freeze edited text, paste **both** final prompts into their respective fields and enable **locked**. This bypasses all processing, including input substitution.
+3. Click **Resolve / Preview** to inspect the positive and negative results before queuing. Edit either result and choose **Lock preview** to use both exactly as shown.
 4. The optional metadata output is a JSON string with both templates, results, seed and settings.
+
+### Preview controls
+
+Restart ComfyUI and refresh the browser after updating. Opening the editor resolves the current templates locally on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed. Undo and redo navigate up to 30 recent resolutions within the dialog. Closing discards uncommitted changes.
+
+**Lock preview** writes both results and the preview seed into the node, enables literal output and saves the original fields in workflow properties. Reopen the editor and click **Restore templates** to return to the original text, seed, cleanup and lock settings. Switching off the lock manually leaves the current text in place. Workflow files can contain both versions.
+
+With linked inputs, queue the workflow and use a text display node to inspect results. The preview editor cannot evaluate upstream nodes. You can still enable the standard lock manually to pass through literal text.
 
 ### Template reference
 

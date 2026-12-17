@@ -97,3 +97,12 @@ class TestPromptEnvy(unittest.TestCase):
                 package.resolve(text, 1, {"x": "z" * 4096})
         literal = "{{unknown}} {ordinary} (cat:1.2) <lora:x:1>"
         self.assertEqual(package.resolve(literal, 0, {}), literal)
+
+    def test_preview_matches_queue(self):
+        data = dict(positive="__lighting__, cat, cat", negative="{red|blue}", seed=87, cleanup=True)
+        pos, neg, _ = self.node.generate(**data, locked=False)
+        self.assertEqual(package.preview(data), {"positive": pos, "negative": neg})
+        for bad in (None, {}, dict(data, seed=True), dict(data, seed=-1),
+                    dict(data, positive="__missing__"), dict(data, cleanup="false")):
+            with self.assertRaises(ValueError):
+                package.preview(bad)
