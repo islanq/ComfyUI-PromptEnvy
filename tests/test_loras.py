@@ -174,3 +174,52 @@ class LoRATests(TestCase):
             self.assertEqual(change("list")["stacks"][0]["tags"], tags[::-1])
             self.assertFalse(change("delete", name="Light")["stacks"])
             self.assertFalse(change("favorite", name="folder/model.safetensors", enabled=False)["favorites"])
+
+    def test_exact_lookup(self):
+        import hashlib
+        import json
+        from io import BytesIO
+        from PIL import Image
+        from promptenvy.history import history
+        with TemporaryDirectory() as tmp, patch("promptenvy.lora_lookup._fetch") as fetch:
+            path = Path(tmp) / "Memory_Works.safetensors"
+            path.write_bytes(b"model")
+            digest = hashlib.sha256(b"model").hexdigest()
+            folders = Mock()
+            folders.get_filename_list.return_value = [path.name]
+            folders.get_full_path.return_value = str(path)
+
+            def request(provider=None):
+                data = dict(action="lora_catalog", names=[path.name])
+                if provider:
+                    data = dict(action="lora_lookup", name=path.name, provider=provider, repo="studio/model")
+                with patch.dict(sys.modules, folder_paths=folders):
+                    return history(Path(tmp) / "db", "POST", data)["items"][0]
+
+            self.assertEqual(request()["title"], "Memory Works")
+            path.with_suffix(".civitai.info").write_text('{"model":{"name":"Friendly"}}')
+            self.assertEqual(request()["title"], "Friendly")
+            fetch.assert_not_called()
+            version = dict(model=dict(name="Published"), files=[dict(hashes=dict(SHA256=digest.upper()))],
+                           description="<p>Soft focus</p>", images=[dict(url="https://image.civitai.com/test")])
+            image = BytesIO()
+            Image.new("RGB", (10, 10)).save(image, "PNG")
+            fetch.side_effect = [json.dumps(version), image.getvalue()]
+            item = request("civitai.com")
+            self.assertTrue(item["cover"].startswith("data:image/jpeg;base64,"))
+            self.assertEqual(item["notes"], "Soft focus")
+            self.assertEqual(request()["title"], "Published")
+            version.update(description="", modelId=12, images=[])
+            fetch.side_effect = [json.dumps(version), b'{"id":12,"description":"Model notes"}']
+            self.assertEqual(request("civitai.red")["notes"], "Model notes")
+            version["files"] = []
+            fetch.side_effect = [json.dumps(version)]
+            with self.assertRaises(ValueError):
+                request("civitai.red")
+            self.assertEqual(request()["title"], "Published")
+            self.assertEqual(request("clear")["title"], "Friendly")
+            model = dict(sha="a"*40, siblings=[dict(rfilename="x", lfs=dict(sha256=digest))])
+            fetch.side_effect = [json.dumps(model), b"README"]
+            self.assertEqual(request("huggingface.co")["notes"], "README")
+            path.write_bytes(b"new model")
+            self.assertNotIn("provider", request())

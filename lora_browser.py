@@ -27,12 +27,15 @@ def _preview(path):
 
 
 def thumbnail(folders, name):
-    from PIL import Image, ImageOps
-
     path = _path(folders, name, folders.get_filename_list("loras"))
     image = _preview(path) if path else None
     if not image or image.stat().st_size > 32 * 1024 * 1024:
         return None
+    return _jpeg(image)
+
+
+def _jpeg(image):
+    from PIL import Image, ImageOps
     try:
         with Image.open(image, formats=("PNG", "JPEG", "WEBP")) as source:
             if source.width * source.height > 24000000:
@@ -51,7 +54,8 @@ def thumbnail(folders, name):
 def _summary(path, revisions):
     # The cache key includes the model and both supported sidecar revisions.
     data = metadata(path)
-    return {key: data[key] for key in ("title", "base", "author", "triggers")}
+    return dict(title=data["friendly"] or path.stem.replace("_", " ").strip() or path.stem,
+                embedded=data["title"], base=data["base"], author=data["author"], triggers=data["triggers"])
 
 
 def _revision(path):
@@ -62,7 +66,12 @@ def _revision(path):
         return None
 
 
+def ensure_matches(db):
+    db.execute("CREATE TABLE IF NOT EXISTS lora_matches (name TEXT PRIMARY KEY, revision TEXT, payload TEXT)")
+
+
 def describe(db, folders, names):
+    ensure_matches(db)
     if not isinstance(names, list) or len(names) > 48 or not all(isinstance(n, str) for n in names):
         raise ValueError("Expected up to 48 LoRA names")
     known = set(folders.get_filename_list("loras"))
@@ -74,8 +83,13 @@ def describe(db, folders, names):
             continue
         revisions = tuple(map(_revision, (path, path.with_suffix(".civitai.info"), Path(str(path)+".civitai.info"))))
         saved = db.execute("SELECT words FROM lora_words WHERE name=?", (name.replace("\\", "/"),)).fetchone()
-        items.append(dict(name=name, preview=bool(_preview(path)), words=json.loads(saved[0]) if saved else [],
-                          **_summary(path, revisions)))
+        item = dict(name=name, preview=bool(_preview(path)), words=json.loads(saved[0]) if saved else [],
+                    **_summary(path, revisions))
+        match = db.execute("SELECT payload FROM lora_matches WHERE name=? AND revision=?",
+                           (name, json.dumps(revisions[0]))).fetchone()
+        if match:
+            item.update(json.loads(match[0]))
+        items.append(item)
     return {"items": items}
 
 

@@ -44,6 +44,10 @@ export function browseLoras(field, api, getIndex, enableDragging) {
     .pe-catalog .stack {margin-top:8px}
     .pe-catalog pre {font:12px monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:80px;overflow:auto}
     .pe-catalog [role=status] {overflow-wrap:anywhere}
+    .pe-catalog dialog.pe-match {position:fixed!important;inset:0!important;margin:auto!important;
+        width:min(480px,85vw);max-height:80dvh;overflow:auto;overflow-wrap:anywhere;
+        background:var(--comfy-menu-bg,#222);color:inherit;border:1px solid #8886;border-radius:12px;padding:18px}
+    .pe-match::backdrop {background:#0008}
     </style>
     <header><strong>LoRA browser</strong><button>Refresh</button><button>Done</button></header>
     <nav><input type="search" aria-label="Search LoRA catalog" placeholder="Path, title, author or trigger">
@@ -109,16 +113,74 @@ export function browseLoras(field, api, getIndex, enableDragging) {
         status.textContent = "Added to the template. Save templates or resolve when ready.";
         render();
     }
+    function updateItem(item, meta) {
+        const words = [...(meta.words || []), ...(meta.triggers || [])];
+        item.pathKey ??= item.key;
+        Object.assign(item, {cover:"", notes:"", provider:"", digest:""}, meta,
+            {loaded:true, words, family:family(meta.base)});
+        item.key = item.pathKey + " " + [item.family, meta.base, meta.title, meta.embedded,
+            meta.notes, meta.author, ...words].join(" ").toLowerCase();
+    }
+    function showDetails(item) {
+        const panel = document.createElement("dialog");
+        panel.className = "pe-match";
+        panel.innerHTML = `<nav><strong></strong><button>Done</button></nav>
+            <small></small><p style="white-space:pre-wrap"></p>
+            <nav><select aria-label="Lookup provider"><option>civitai.com</option>
+            <option>civitai.red</option><option>huggingface.co</option></select>
+            <input type="text" aria-label="Hugging Face repository" placeholder="owner/repository" hidden></nav>
+            <p></p><nav><button>Look up</button><button>Use local name</button></nav>
+            <div role="status"></div>`;
+        const [close, lookup, clear] = panel.querySelectorAll("button");
+        const source = panel.querySelector("select"), repo = panel.querySelector("input");
+        const [notes, privacy] = panel.querySelectorAll("p");
+        const message = panel.querySelector("[role=status]");
+        function display() {
+            panel.querySelector("strong").textContent = item.title || item.path;
+            panel.querySelector("small").textContent = [item.path, item.embedded, item.provider,
+                item.digest].filter(Boolean).join(" · ");
+            notes.textContent = item.notes || (item.provider ? "No notes provided." : "");
+            clear.hidden = !item.provider;
+        }
+        source.value = item.provider || "civitai.com";
+        source.onchange = () => {
+            repo.hidden = source.value !== "huggingface.co";
+            privacy.textContent = (repo.hidden ? "Sends this file’s SHA-256 to " + source.value + "." :
+                "Checks the SHA-256 locally against the public repository’s file list.") +
+                " Saves the matched name, notes and a preview if missing. No model or prompt is uploaded.";
+        };
+        source.onchange();
+        async function run(provider) {
+            message.textContent = provider === "clear" ? "Restoring…" : "Checking file…";
+            lookup.disabled = clear.disabled = source.disabled = repo.disabled = true;
+            try {
+                const data = await post({action:"lora_lookup", name:item.path, provider, repo:repo.value.trim()});
+                if (!data.items?.length) throw new Error("Model unavailable. Refresh the browser.");
+                updateItem(item, data.items[0]);
+                display();
+                render();
+                message.textContent = item.provider ? "Exact match saved." : "Local details restored.";
+            } catch (err) { message.textContent = err.message; }
+            finally { lookup.disabled = clear.disabled = source.disabled = repo.disabled = false; }
+        }
+        lookup.onclick = () => run(source.value);
+        clear.onclick = () => run("clear");
+        close.onclick = () => panel.close();
+        panel.onclose = () => panel.remove();
+        display();
+        dialog.append(panel);
+        panel.showModal();
+    }
     function card(item, used) {
         const el = document.createElement("article");
         el.innerHTML = '<figure>No preview</figure><b></b><small></small><small></small><footer><button>★</button><button>Add</button></footer>';
         const frame = el.querySelector("figure");
-        if (item.preview) {
+        if (item.preview || item.cover) {
             const img = new Image();
             img.loading = "lazy";
             img.alt = item.title || item.path;
             img.onerror = () => frame.textContent = "Preview unavailable";
-            img.src = api.apiURL("/promptenvy/lora-thumbnail?" + new URLSearchParams({name:item.path}));
+            img.src = !item.preview ? item.cover : api.apiURL("/promptenvy/lora-thumbnail?" + new URLSearchParams({name:item.path}));
             frame.replaceChildren(img);
         }
         const [details, path] = el.querySelectorAll("small");
@@ -127,6 +189,11 @@ export function browseLoras(field, api, getIndex, enableDragging) {
         path.textContent = item.path;
         el.title = item.words?.join(", ") || item.path;
         const [star, add] = el.querySelectorAll("button");
+        const info = document.createElement("button");
+        info.textContent = "Details";
+        info.disabled = !item.loaded;
+        info.onclick = () => showDetails(item);
+        add.before(info);
         const key = pathKey(item.path);
         const favorite = favorites.has(key);
         star.setAttribute("aria-pressed", String(favorite));
@@ -168,9 +235,7 @@ export function browseLoras(field, api, getIndex, enableDragging) {
                 const byName = new Map(data.items.map(item => [item.name, item]));
                 for (const item of batch) {
                     const meta = byName.get(item.path) || {};
-                    const words = [...(meta.words || []), ...(meta.triggers || [])];
-                    Object.assign(item, meta, {loaded:true, words, family:family(meta.base)});
-                    item.key += " " + [item.family, meta.base, meta.title, meta.author, ...words].join(" ").toLowerCase();
+                    updateItem(item, meta);
                     if (!families.has(item.family)) {
                         families.add(item.family);
                         filter.add(new Option(item.family, item.family));
