@@ -6,6 +6,7 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
     page=browser.new_page()
     page.expose_function('preview',package.preview)
+    page.expose_function('testCondition', package.test_condition)
     page.expose_function('previewClients',package.preview_clients)
     page.route("http://local.test/", lambda route: route.fulfill(body="<body></body>", content_type="text/html"))
     page.goto("http://local.test/")
@@ -37,6 +38,7 @@ with sync_playwright() as pw:
         }
         if(url.endsWith("/promptenvy/lora-roots")) return {ok:true,json:()=>[
             {path:"/comfy/models/loras",state:"Available"},{path:"/extra",state:"Missing"}]};
+        if(url.endsWith("/condition")) return {ok:true,json:()=>testCondition(JSON.parse(opts.body))};
         if(url.endsWith("/models/loras")) return {ok:true,json:()=>[
             "SDXL/Sliders/lighting.safetensors".replaceAll("/",String.fromCharCode(92)),"Krea2/Sliders/lighting_v1.safetensors",
             "MOSS/Style/lighting.safetensors","Krea2/Style/light.safetensors",
@@ -84,6 +86,13 @@ with sync_playwright() as pw:
             return {ok:true,json:()=>({items:entries})};
         };
         ext.nodeCreated(node);
+        window.condition = {comfyClass:"PromptEnvyCondition", inputs:[{name:"text",link:1}],
+            widgets:Object.entries({source:"text",operator:"whole phrase",key:"",query:"cat",text:"",
+                invert:false,true_index:5,false_index:2}).map(([name,value])=>({name,value})),
+            getInputNode:()=>node,getInputLink:()=>({origin_slot:0}),setDirtyCanvas(){},
+            addWidget(t,n,v,cb){return window.ruleButton={name:n,label:n,callback:cb}}};
+        condition.widgets.push(ext.getCustomWidgets().PROMPTENVY_HISTORY_COUNT(condition,"history_count").widget);
+        ext.nodeCreated(condition);
         window.client = {comfyClass:"EnvyousClient", setDirtyCanvas(){}, widgets:Object.entries({
             name:"Hair", template:"silver", mode:"Envyous Client", director:"Main", seed_mode:"inherit",seed_value:0,family:""
         }).map(([name,value])=>({name,value}))};
@@ -97,6 +106,18 @@ with sync_playwright() as pw:
         };
         launch();
     }""")
+    page.evaluate("ruleButton.callback()")
+    assert page.evaluate("ruleButton.label") in ("Test · True · Index 5 · text", "Test · False · Index 2 · text")
+    page.evaluate('condition.onExecuted({promptenvy_branch:["True · Index 5 · text"]})')
+    assert page.evaluate("ruleButton.label").startswith("Last run · True")
+    assert page.evaluate("""async () => {
+        const fetch = api.fetchApi;
+        condition.widgets[0].value = "history matches";
+        api.fetchApi = async url => ({ok:url.includes("count=1"),json:()=>({count:42})});
+        const count = await ruleButton.serializeValue();
+        api.fetchApi = fetch;
+        return count;
+    }""") == "42"
     director = page.locator(".pe-editor")
     toggle = director.get_by_role("switch", name="Director broadcast")
     fetch_clients = director.get_by_text("Fetch clients", exact=True)

@@ -2,7 +2,7 @@
 
 ## Progress at a glance
 
-**70 of 96 active implementation items complete (73%).** 26 remain open. This is an unweighted count of [roadmap](README.md#roadmap) tasks. A small UI change counts as much as a module system. Live checks, release tasks and deferred ideas are tracked separately below.
+**73 of 96 active implementation items complete (76%).** 23 remain open. This is an unweighted count of [roadmap](README.md#roadmap) tasks. A small UI change counts as much as a module system. Live checks, release tasks and deferred ideas are tracked separately below.
 
 **Installation gap.** At the [49bd82f audit](https://github.com/islanq/ComfyUI-PromptEnvy/tree/49bd82f), the working branch was [feature/promptenvy-node](https://github.com/islanq/ComfyUI-PromptEnvy/tree/feature/promptenvy-node). The default branch [main at 97ad260](https://github.com/islanq/ComfyUI-PromptEnvy/tree/97ad260) contained only the README and `.gitignore`. A default clone at that revision cannot register the node.
 
@@ -13,9 +13,9 @@
 | Editor and preview | 14 | 0 | 14 |
 | Modules and cleanup recipes | 9 | 3 | 12 |
 | Storage and history | 12 | 6 | 18 |
-| Workflow controls | 3 | 6 | 9 |
+| Workflow controls | 6 | 3 | 9 |
 | Learning and integrations | 20 | 10 | 30 |
-| **Total** | **70** | **26** | **96** |
+| **Total** | **73** | **23** | **96** |
 
 **Verification snapshot.** A clean archive of the feature commit passed 32 Python tests and the Chromium smoke test with simulated ComfyUI services. The optional `regex` package was available. Ordinary autocomplete was confirmed working by the user after a fix. The other 18 live scenarios below still lack recorded end-to-end confirmation.
 
@@ -128,9 +128,9 @@ One user-confirmed check and 18 outstanding scenarios. Repeat the confirmed chec
 ## Workflow controls
 
 - [x] Record A/B preferences for runs with matching PromptEnvy seeds.
-- [ ] Emit boolean and index outputs based on prompt text and LoRA tags.
-- [ ] Add rules for wildcard picks, token counts, model and history.
-- [ ] Build a rule editor with test mode and visible active branches.
+- [x] Emit boolean and index outputs based on prompt text and LoRA tags.
+- [x] Add rules for wildcard picks, token counts, model and history.
+- [x] Build a rule editor with test mode and visible active branches.
 - [x] Output an ordered LoRA stack and tag-free prompts for downstream nodes.
 - [x] Apply a stack to MODEL and optional CLIP and report applied filenames to history.
 - [ ] Embed templates and results in generated image metadata. The JSON node output is separate.
