@@ -1,0 +1,225 @@
+// ComfyUI returns paths relative to its configured LoRA roots, including extra_model_paths.
+let catalog, expires = 0;
+function index(api) {
+    if (!catalog || Date.now() > expires) {
+        expires = Date.now() + 60000;
+        catalog = api.fetchApi("/models/loras", {cache:"no-store"}).then(async response => {
+            if (!response.ok) throw new Error("LoRA index unavailable");
+            const paths = await response.json();
+            return paths.filter(path => typeof path === "string" && !/[<>:{}|\r\n]/.test(path))
+                .map(path => ({path, key:path.replaceAll("\\", "/").toLowerCase()}));
+        }).catch(error => { catalog = null; throw error; });
+    }
+    return catalog;
+}
+
+export function loraSearch(field, api, limit, trigger) {
+    const menu = document.createElement("div");
+    menu.className = "pe-suggestions pe-lora-search";
+    menu.popover = "auto";
+    menu.style.cssText = "position:fixed;inset:auto;margin:0;box-sizing:border-box;width:min(510px,94vw);" +
+        "background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8887;" +
+        "padding:8px;border-radius:9px;box-shadow:0 8px 28px #0005;font:13px system-ui";
+    menu.innerHTML = '<input type="search" placeholder="Search folders and files · krea sli light" aria-label="Search LoRAs"><div></div>';
+    const [search, list] = menu.children;
+    search.style.cssText = "width:100%;background:transparent;color:inherit;padding:8px;box-sizing:border-box;border:1px solid #8886";
+    list.style.cssText = "max-height:30vh;overflow:auto";
+    let session, selected = 0;
+    function close() {
+        session = null;
+        if (menu.isConnected) {
+            menu.hidePopover();
+            menu.remove();
+        }
+    }
+    menu.onbeforetoggle = e => {
+        if (e.newState === "closed") {
+            session = null;
+            list.replaceChildren();
+        }
+    };
+    function select(i) {
+        const rows = list.children;
+        selected = (i + rows.length) % rows.length;
+        Array.from(rows).forEach((row, n) => {
+            row.style.background = n === selected ? "#28744e" : "transparent";
+            row.style.color = n === selected ? "white" : "inherit";
+        });
+        rows[selected].scrollIntoView({block:"nearest"});
+    }
+    function insert(path, comma) {
+        if (!session || field.disabled || field.value !== session.text) return close();
+        const {start, end, text, inline} = session;
+        const suffix = text.slice(end);
+        const prefix = !inline && start && !/[\s,]$/.test(text.slice(0,start)) ? ", " : "";
+        const separator = comma ? suffix.match(/^[ \t]*(?:,[ \t]*)?/)[0] : "";
+        const tag = prefix + "<lora:" + path + ":1.0>" + (comma ? ", " : "");
+        close();
+        field.focus();
+        field.setRangeText(tag, start, end + separator.length, "end");
+        field.dispatchEvent(new Event("input", {bubbles:true}));
+    }
+    async function render(query) {
+        const current = session;
+        list.textContent = "Loading LoRAs…";
+        try {
+            const items = await index(api);
+            if (!session || session !== current || query !== session.query) return;
+            const terms = query.toLowerCase().trim().split(/[\s/\\]+/).filter(Boolean);
+            list.replaceChildren();
+            const max = limit();
+            for (const {key,path} of items) {
+                if (!terms.every(term => key.includes(term))) continue;
+                const row = document.createElement("button");
+                row.type = "button";
+                row.textContent = path;
+                row.style.cssText = "display:block;width:100%;text-align:left;padding:7px;border:none;white-space:normal;overflow-wrap:anywhere;font:inherit;cursor:pointer";
+                row.onpointerdown = e => e.preventDefault();
+                row.onclick = () => insert(path, true);
+                row.onEnter = () => insert(path, false);
+                list.append(row);
+                if (list.childElementCount >= max) break;
+            }
+            if (list.childElementCount) select(0);
+            else list.textContent = items.length ? "No matching LoRAs" : "No LoRAs in ComfyUI’s configured folders";
+        } catch {
+            if (session === current) list.textContent = "Could not read ComfyUI’s LoRA index. Reopen to retry.";
+        }
+    }
+    function open(match) {
+        const end = field.selectionEnd;
+        const inline = !!match;
+        const start = inline ? end - match[0].length : field.selectionStart;
+        const query = inline ? match[1] : "";
+        session = {text:field.value, start, end, inline, query};
+        if (!menu.isConnected) (field.closest("dialog") || document.body).append(menu);
+        search.hidden = inline;
+        search.value = "";
+        if (!menu.matches(":popover-open")) menu.showPopover();
+        const box = field.getBoundingClientRect();
+        menu.style.left = Math.max(4, Math.min(box.left, innerWidth - menu.offsetWidth - 6)) + "px";
+        menu.style.top = Math.max(4, Math.min(box.top + 36, innerHeight * .58 - 65)) + "px";
+        if (!inline) search.focus();
+        render(query);
+    }
+    function keys(event) {
+        if (!session || event.isComposing) return;
+        const n = list.childElementCount;
+        if (event.key === "Escape") { close(); field.focus(); }
+        else if (n && event.key === "ArrowDown") select(selected + 1);
+        else if (n && event.key === "ArrowUp") select(selected - 1);
+        else if (n && event.key === "Enter") list.children[selected].onEnter();
+        else if (n && event.key === "Tab" && !event.shiftKey) list.children[selected].click();
+        else {
+            if (session.inline && ["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) close();
+            return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }
+    search.oninput = () => { if (session) render(session.query = search.value); };
+    search.onkeydown = keys;
+    if (trigger) trigger.onclick = event => { event.preventDefault(); open(); };
+    field.addEventListener("keydown", keys, true);
+    field.addEventListener("blur", () => { if (session?.inline) close(); });
+    return () => {
+        const match = field.value.slice(0, field.selectionEnd).match(/<lora:([^:<>\r\n]*)$/i);
+        if (!match || field.value.slice(field.selectionEnd).match(/^[^<>\n]*>/)) {
+            close();
+            return false;
+        }
+        open(match);
+        return true;
+    };
+}
+
+export function loraControls(field) {
+    const panel = document.createElement("div");
+    panel.className = "pe-lora-panel";
+    field.closest("label").append(panel);
+    function draw() {
+        const text = field.value;
+        const pattern = /<lora(-off)?:([^:<>\r\n]+):([+-]?(?:\d+(?:\.\d*)?|\.\d+))>/gi;
+        const tags = [...text.matchAll(pattern)];
+        const scroll = panel.scrollTop;
+        panel.replaceChildren();
+        function commit(next) {
+            if (field.disabled || field.value !== text) return;
+            const cursor = field.selectionStart;
+            const top = field.scrollTop;
+            field.value = next;
+            field.setSelectionRange(cursor, cursor);
+            field.scrollTop = top;
+            field.dispatchEvent(new Event("input", {bubbles:true}));
+        }
+        if (tags.length > 1) {
+            const sort = document.createElement("button");
+            sort.type = "button";
+            sort.className = "pe-check";
+            sort.textContent = "Sort LoRAs A–Z";
+            sort.title = "Order by filename, keeping all other text in place";
+            sort.onclick = event => {
+                event.preventDefault();
+                const name = tag => tag[2].split(/[\\/]/).pop();
+                const sorted = tags.slice().sort((a,b) => name(a).localeCompare(name(b), undefined,
+                    {numeric:true, sensitivity:"base"}) || a[2].localeCompare(b[2]));
+                let i = 0;
+                commit(text.replace(pattern, () => sorted[i++][0]));
+            };
+            panel.append(sort);
+        }
+        for (const [i, tag] of tags.entries()) {
+            const [, off, path, value] = tag;
+            const row = document.createElement("div");
+            row.className = "pe-lora-row";
+            row.dataset.off = !!off;
+            function edit(replacement, other) {
+                commit(text.replace(pattern, (raw, disabled, name, weight, offset) =>
+                    offset === tag.index ? replacement : offset === other?.index ? tag[0] : raw));
+            }
+            function button(symbol, title, click) {
+                const el = document.createElement("button");
+                el.type = "button";
+                el.title = title + " " + path;
+                el.setAttribute("aria-label", el.title);
+                el.textContent = symbol;
+                el.onclick = event => { event.preventDefault(); click(); };
+                row.append(el);
+                return el;
+            }
+            const name = button(path, off ? "Enable" : "Disable", () =>
+                edit("<lora" + (off ? "" : "-off") + ":" + path + ":" + value + ">"));
+            name.setAttribute("aria-pressed", String(!off));
+            const update = weight => {
+                if (!Number.isFinite(weight) || Math.abs(weight) >= 1e12) return draw();
+                const rounded = Number(weight.toFixed(6));
+                edit("<lora" + (off || "") + ":" + path + ":" + (Number.isInteger(rounded) ? rounded.toFixed(1) : rounded) + ">");
+            };
+            button("−", "Decrease", () => update(Number(value) - .1));
+            const input = document.createElement("input");
+            input.type = "number";
+            input.step = "0.1";
+            input.value = value;
+            input.setAttribute("aria-label", "Weight " + path);
+            input.onchange = () => update(input.valueAsNumber);
+            input.onkeydown = event => {
+                event.stopPropagation();
+                if (event.key === "Enter") { event.preventDefault(); input.blur(); }
+            };
+            row.append(input);
+            button("+", "Increase", () => update(Number(value) + .1));
+            button("↑", "Move up", () => edit(tags[i-1][0], tags[i-1])).disabled = i === 0;
+            button("↓", "Move down", () => edit(tags[i+1][0], tags[i+1])).disabled = i === tags.length-1;
+            button("×", "Remove", () => {
+                const left = text.slice(0, tag.index);
+                const right = text.slice(tag.index + tag[0].length);
+                commit(/^[ \t]*,/.test(right) ? left + right.replace(/^[ \t]*,[ \t]*/, "")
+                    : left.replace(/,[ \t]*$/, "") + right);
+            });
+            panel.append(row);
+        }
+        panel.scrollTop = scroll;
+    }
+    field.addEventListener("input", draw);
+    draw();
+}
