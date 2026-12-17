@@ -112,6 +112,18 @@ with sync_playwright() as pw:
     assert page.locator("textarea").nth(2).bounding_box()["width"] == template.bounding_box()["width"]
     divider.dblclick()
     assert abs(template.bounding_box()["width"] - original_width) < 2
+    template.fill("(cat:1.7), mist, blur")
+    click("recipe")
+    recipe = page.locator(".pe-recipes")
+    for kind in ("ban", "weights"):
+        recipe.get_by_label("Cleanup step").select_option(kind)
+        recipe.get_by_role("button", name="Add step").click()
+    recipe.get_by_label("Tags to remove").fill("mist, blur")
+    recipe.get_by_label("Always keep").fill("MIST, sky")
+    recipe.get_by_label("Target weight").fill("1.2")
+    recipe.get_by_text("Final · (cat:1.2), mist").wait_for()
+    recipe.get_by_role("button", name="Close").click()
+    recipe.wait_for(state="detached")
     template.fill("blue_sky, blue_sky, cloud")
     click("recipe")
     recipe = page.locator(".pe-recipes")

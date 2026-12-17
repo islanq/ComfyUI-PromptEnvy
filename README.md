@@ -63,9 +63,9 @@ The dry run shows the expanded text, each intermediate result and the final prom
 | --- | --- |
 | Normalize spacing | Collapse whitespace, trim tags and remove empty entries |
 | Remove duplicate tags | Keep the first occurrence of each exact tag |
-| Normalize weights | Rewrite explicit emphasis such as `(cat:1.200)` as `(cat:1.2)` |
+| Normalize weights | Set all explicit emphasis weights to the target, leaving unweighted tags alone. Leave blank to preserve values and format `(cat:1.200)` as `(cat:1.2)` |
 | Clamp weights | Bound explicit emphasis weights between two numbers |
-| Remove tags | Remove exact comma-separated tags, ignoring case |
+| Remove tags | Remove exact comma-separated tags, ignoring case. The comma-separated **Always keep** list takes priority within this step |
 | Find and replace | Replace a literal substring throughout the text |
 | Regex replacement | Use the Python `regex` package with capture references and a 100 ms matching timeout |
 | Order tag groups | List comma-separated tags on each line, highest priority group first. Unlisted tags follow |
