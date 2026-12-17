@@ -186,5 +186,7 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Output text, seed, LoRA stack and clean text with derived, fixed, inherit and offset seeds.
 - [ ] Live check with two samplers. Fix the master seed, change only Upscale and verify whether ComfyUI reuses Base. Repeat after saving and reopening the workflow.
 - [ ] Compare queue snapshots with actual execution and cache events.
-- [ ] Add per-variable locks, selective rerolls and generation restoration.
+- [x] Share named variables between main prompts and clients with individual locks, selective rerolls and live previews.
+- [x] Show connected CLIP loader names in recorded history and dashboard summaries.
+- [ ] Restore complete generation snapshots including variable definitions and locks.
 - [ ] Map logical LoRA names to target model families.

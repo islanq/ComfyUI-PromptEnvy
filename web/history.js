@@ -71,7 +71,34 @@ function runContext(graph, outputs, source) {
                 images.push({filename:image.filename, subfolder:image.subfolder || ""});
         }
     }
-    const models = new Set(), loras = new Set();
+    const models = new Set(), loras = new Set(), clips = new Set();
+    const clipNodes = new Set();
+    function followClip(inputs) {
+        for (const [key, link] of Object.entries(inputs)) {
+            if (/^clip(?:_?\d+)?$/i.test(key) && Array.isArray(link) && Object.hasOwn(graph, link[0]))
+                clipNodes.add(String(link[0]));
+        }
+    }
+    // Director clients are linked by name, so their encoder branches have no wire to the director.
+    const roots = [source];
+    const director = graph[source]?.inputs;
+    if (director?.broadcast === true) {
+        for (const [id, node] of Object.entries(graph)) {
+            if (node.class_type === "EnvyousClient" && node.inputs?.mode === "Envyous Client" &&
+                String(node.inputs.director ?? "Main").trim() === String(director.director ?? "Main").trim())
+                roots.push(id);
+        }
+    }
+    for (const id of walk(children, roots)) followClip(graph[id]?.inputs || {});
+    for (const id of clipNodes) {
+        const inputs = graph[id].inputs || {};
+        followClip(inputs);
+        for (const [key, value] of Object.entries(inputs)) {
+            if (typeof value !== "string" || !value.trim() || value.length > 1000) continue;
+            if (/^(clip_name|text_encoder_name)_?\d*$/i.test(key)) clips.add(value);
+            if (key === "ckpt_name") clips.add("Embedded · " + value);
+        }
+    }
     for (const id of walk(parents, downstream)) {
         const inputs = graph[id]?.inputs || {};
         if (graph[id]?.class_type === "PromptEnvyApplyLoRAs") {
@@ -85,7 +112,7 @@ function runContext(graph, outputs, source) {
                 (key === "lora_name" ? loras : models).add(value);
         }
     }
-    return {models:[...models].slice(0,64), loras:[...loras].slice(0,64), images};
+    return {clips:[...clips].slice(0,64), models:[...models].slice(0,64), loras:[...loras].slice(0,64), images};
 }
 
 function trackJobs(app, api, warn) {
@@ -355,9 +382,10 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             pos.textContent = "Positive · " + entry.positive;
             neg.textContent = "Negative · " + entry.negative;
             if (entry.context) {
-                const {models, loras} = entry.context;
+                const {models, loras, clips = []} = entry.context;
                 const details = document.createElement("div");
                 details.style.overflowWrap = "anywhere";
+                if (clips.length) details.append("CLIP · " + clips.join(", "), document.createElement("br"));
                 if (models.length) details.append("Models · " + models.join(", "), document.createElement("br"));
                 if (loras.length) details.append("LoRAs · " + loras.join(", "), document.createElement("br"));
                 neg.after(details);
@@ -517,7 +545,7 @@ function openDashboard(api, enableDragging, app, entry) {
     const [days, side, order] = dialog.querySelectorAll("select");
     const status = dialog.querySelector("p");
     const main = dialog.querySelector("main");
-    const labels = {tags:"Top tags", pairs:"Tag combinations", picks:"Wildcard picks", models:"Models", loras:"LoRAs"};
+    const labels = {tags:"Top tags", pairs:"Tag combinations", picks:"Wildcard picks", models:"Models", clips:"CLIP / text encoders", loras:"LoRAs"};
     function add(parent, tag, label = "", cls = "") {
         const el = document.createElement(tag);
         el.className = cls;

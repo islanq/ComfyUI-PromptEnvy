@@ -6,6 +6,7 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
     page=browser.new_page()
     page.expose_function('preview',package.preview)
+    page.expose_function('previewClients',package.preview_clients)
     page.route("http://local.test/", lambda route: route.fulfill(body="<body></body>", content_type="text/html"))
     page.goto("http://local.test/")
     from tempfile import TemporaryDirectory
@@ -92,8 +93,7 @@ with sync_playwright() as pw:
         const fetch = api.fetchApi;
         api.fetchApi = async (url,opts) => {
             if (!url.endsWith("/director")) return fetch(url,opts);
-            const {clients,seed} = JSON.parse(opts.body);
-            return {ok:true,json:()=>clients.map(c=>({text:c.template,seed}))};
+            return {ok:true,json:()=>previewClients(JSON.parse(opts.body))};
         };
         launch();
     }""")
@@ -104,11 +104,17 @@ with sync_playwright() as pw:
     toggle.click()
     fetch_clients.click()
     director.locator(".pe-client summary").click()
-    director.get_by_label("Hair client template").fill("gold")
+    director.locator(".pe-variables summary").click()
+    director.get_by_text("+ Add variable").click()
+    director.get_by_label("Variable name").fill("Light")
+    director.get_by_label("Variable template").fill("gold")
+    director.get_by_label("Hair client template").fill("{{Light}}")
+    director.locator(".pe-vars").get_by_text("Lock", exact=True).click()
+    assert director.locator(".pe-vars").get_by_text("Reroll").is_disabled()
     fetch_clients.click()
     page.wait_for_function("document.querySelector('.pe-client textarea[readonly]').value === 'gold'")
     director.get_by_text("Save templates", exact=True).click()
-    assert page.evaluate('client.widgets[1].value === "gold"')
+    assert page.evaluate('client.widgets[1].value === "{{Light}}" && node.properties.promptEnvyVariables[0].locked === "gold"')
     page.evaluate("launch()")
     assert director.locator(".pe-client").count() == 1
     toggle.click()
@@ -650,9 +656,14 @@ with sync_playwright() as pw:
                     json:()=>JSON.parse(opts.body).texts.map(t=>({tokens:t.split(" ").length}))};
                 if (url === "/history/job") return {ok:true,json:()=>({job:{
                     prompt:[0,"job",{
-                        1:{}, 2:{inputs:{ckpt_name:"base.safetensors"}},
+                        1:{inputs:{broadcast:true}}, 2:{inputs:{ckpt_name:"base.safetensors"}},
+                        10:{class_type:"EnvyousClient",inputs:{mode:"Envyous Client",director:"Main"}},
+                        11:{inputs:{text:["10",0],clip:["2",1]}},
                         3:{inputs:{model:["2",0],lora_name:"light.safetensors"}},
-                        4:{inputs:{text:["1",0],model:["6",0]}},
+                        4:{inputs:{text:["1",0],model:["6",0],clip:["7",0]}},
+                        7:{inputs:{clip:["8",0]}},
+                        8:{inputs:{clip_name1:"clip_l.safetensors",clip_name2:"t5.safetensors"}},
+                        9:{inputs:{clip_name:"unused.safetensors"}},
                         6:{class_type:"PromptEnvyApplyLoRAs",inputs:{model:["3",0],lora_stack:["1",3]}},
                         5:{inputs:{ckpt_name:"other.safetensors"}}
                     }],
@@ -684,6 +695,9 @@ with sync_playwright() as pw:
         card = page.locator("article")
         assert "base.safetensors" in card.inner_text() and "light.safetensors" in card.inner_text()
         assert "Krea/skin.safetensors" in card.inner_text()
+        assert "CLIP · " in card.inner_text() and "clip_l.safetensors, t5.safetensors" in card.inner_text()
+        assert "unused.safetensors" not in card.inner_text()
+        assert "Embedded · base.safetensors" in card.inner_text()
         assert "other.safetensors" not in card.inner_text()
         assert card.locator("a").count() == 1
         assert "filename=a+%26+b.png" in card.locator("a").get_attribute("href")

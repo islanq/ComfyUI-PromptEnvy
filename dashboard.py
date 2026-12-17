@@ -23,7 +23,7 @@ def dashboard(db, query):
         ORDER BY created DESC, id DESC LIMIT 1001""", (start, str(today + timedelta(days=1))))
     totals, activity = Counter(), Counter()
     gallery = []
-    groups = {key: defaultdict(Counter) for key in ("tags", "pairs", "picks", "models", "loras")}
+    groups = {key: defaultdict(Counter) for key in ("tags", "pairs", "picks", "models", "loras", "clips")}
     truncated = False
     for i, row in enumerate(rows):
         if i == 1000:
@@ -51,6 +51,7 @@ def dashboard(db, query):
             ("tags", tags),
             ("pairs", (" + ".join(pair) for pair in combinations(sorted(tags[:16]), 2))),
             ("picks", dict.fromkeys(f"{name} → {value}" for name, value in picks)),
+            ("clips", dict.fromkeys(context.get("clips", []))),
             ("models", dict.fromkeys(context.get("models", []))),
             ("loras", dict.fromkeys(context.get("loras", []))),
         ):

@@ -81,7 +81,7 @@ class StorageTests(TestCase):
         data = history(path, "GET", {"export": "1"})
         self.assertEqual(len(data["entries"]), 5)
         run = data["entries"][0]["run"]
-        context = dict(models=["base"], loras=["style"], images=[dict(filename="out.png", subfolder="day")])
+        context = dict(models=["base"], clips=["clip_l", "t5"], loras=["style"], images=[dict(filename="out.png", subfolder="day")])
         update = dict(action="context", run=run, context=context)
         self.assertTrue(history(path, "POST", update)["updated"])
         self.assertEqual(history(path, "GET", {"q":"OUT.PNG"})["entries"][0]["rating"], 4)
@@ -107,7 +107,7 @@ class StorageTests(TestCase):
         ui = result["ui"]
         first = json.loads(ui["promptenvy"][0])
         first.update(run=ui["promptenvy_run"][0], picks=ui["promptenvy_picks"][0],
-                     context={"models": ["flux"], "loras": ["light"]})
+                     context={"models": ["flux"], "clips": ["t5"], "loras": ["light"]})
         history(path, "POST", first)
         history(path, "PATCH", dict(id=1, rating=5, favorite=True, tags=""))
         second = dict(first, positive="rain", run="b"*32, picks={})
@@ -123,6 +123,7 @@ class StorageTests(TestCase):
         self.assertEqual(groups["tags"][0]["label"], "rain")
         self.assertEqual(groups["tags"][0]["rated"], 1)
         self.assertEqual(groups["models"][0]["uses"], 2)
+        self.assertEqual(groups["clips"][0]["uses"], 2)
         self.assertIn("blue sky + rain", [r["label"] for r in groups["pairs"]])
         self.assertEqual(groups["picks"][0]["label"], "lighting → " + first["positive"].split(", ")[-1])
         negative = summary(side="negative", order="likes")["groups"]

@@ -89,3 +89,36 @@ class DirectorTests(TestCase):
         prepare(self.graph)
         with self.assertRaisesRegex(ValueError, "exactly one"):
             emit(graph["3"])
+
+    def test_shared_variables(self):
+        import json
+        graph = self.graph["prompt"]
+        definitions = [dict(name="Eyes", template="{green|blue}"),
+                       dict(name="Face", template="{{Eyes}} eyes")]
+        graph["1"]["inputs"].update(variables=json.dumps(definitions), broadcast=True)
+        graph["2"]["inputs"]["template"] = "{{Face}}"
+        prepare(self.graph)
+        main = package.PromptEnvy().generate("{{Face}}", "{{Eyes}}", cleanup=False, locked=False,
+                                             **graph["1"]["inputs"])
+        self.assertEqual(main[0], emit(graph["2"])[0])
+        self.assertEqual(main[0], main[1] + " eyes")
+        self.assertIn(main[0], emit(graph["3"])[0])
+        self.assertEqual(main[0], package.preview(dict(positive="{{Face}}", negative="", seed=MAX,
+                                                       cleanup=False, variables=definitions))["positive"])
+
+    def test_variable_rolls_locks_and_errors(self):
+        variables = [dict(name="A", template="{x|y|z}"), dict(name="B", template="__lighting__")]
+        def values(seed=4):
+            return preview_clients(dict(seed=seed, clients=[], variables=variables))["values"]
+        initial = values()
+        variants = set()
+        for roll in range(16):
+            variables[0]["roll"] = roll
+            variants.add(values()["A"])
+            self.assertEqual(initial["B"], values()["B"])
+        self.assertGreater(len(variants), 1)
+        variables[0]["locked"] = initial["A"]
+        self.assertEqual(values(100)["A"], initial["A"])
+        variables[1]["template"] = "{{B}}"
+        with self.assertRaisesRegex(ValueError, "Circular"):
+            values()

@@ -45,6 +45,15 @@ Replace the example LoRAs with installed files. Connect Base and Upscale to thei
 - Use local widgets for the director seed and client settings. Queue-time resolution runs before upstream nodes execute. API submissions must include the director and referenced clients in the prompt. Preview supports up to 256 clients. Use the standard ComfyUI prompt server and keep a group in one graph.
 - Only a client's resolved text and seed enter its snapshot. Editing Upscale leaves Base's inputs unchanged. ComfyUI decides cache reuse and can still evict results. A fixed seed does not freeze wildcard files or model weights.
 
+#### Shared variables
+
+With **Director broadcast** on, expand **Variables** and choose **+ Add variable**. For example, name one `Eyes` and enter `{green|blue|brown}` as its template. Use `{{Eyes}} eyes` in the main positive or negative prompt, a client template, or another variable. Variables can use wildcard files. Only clients can reference other clients. Use unique names across variables, clients and named inputs. Up to 64 variables are supported.
+
+- **Lock** holds the displayed result across seed changes. **Unlock** returns to the template.
+- **Reroll** advances just that variable's random stream. Dependent values update too. Random choices may repeat.
+- **Save templates** commits the definitions, locks and rerolls to the workflow. Closing without saving discards variable edits. History restores prompt text separately from these workflow settings.
+- Connected main inputs need queue execution for their final result. Client previews use the current local seed.
+
 ### Storage folders and file imports
 
 In **Settings → PromptEnvy → Storage**, set **History directory** and **Snippets directory** independently. Each is a folder relative to the active ComfyUI user directory on the server. For example, `Projects/Portraits` places the selected database in that subfolder. Both default to `PromptEnvy`. Blank restores the default. Absolute paths, parent traversal and symlinks are rejected.
@@ -115,6 +124,8 @@ For API workflows, `recipe` is a JSON string such as `{"positive":[{"type":"unde
 In **Settings → PromptEnvy → History**, turn on **Record executed prompts** to save prompt pairs, templates, seeds, cleanup settings and timestamps. Recording starts off. The browser saves results when it receives a PromptEnvy execution event. Previewing, editing and headless API calls without a connected editor do not record entries. A cached result uses its existing run ID.
 
 After a successful job, the connected browser checks ComfyUI job history for the recorded run. Reopen **Prompt history** after completion to see searchable model and LoRA names and links to saved images. PromptEnvy follows downstream connections and reads literal `ckpt_name`, `unet_name` and `lora_name` inputs from those nodes and their dependencies. Merged branches can show several loaders. Custom loaders and dynamically supplied names may be missing. These details are informational and restoring text leaves the workflow loaders unchanged.
+
+The **CLIP** line lists text encoder filenames from connected CLIP loaders, including multi-encoder loaders and matching Director client branches. **Embedded** identifies the checkpoint supplying CLIP when a separate encoder filename is unavailable. These names come from graph connections, independently of the token counter setting. Custom switches, dynamically supplied filenames and inactive paths can make the list incomplete or include unused encoders. The dashboard groups recorded encoders under **CLIP / text encoders**.
 
 Each entry can include up to 64 names per category and 64 saved output links. Temporary previews are excluded. JSON exports include these details and paths. Image files stay on the server, so moving or deleting them can break links. If job history is unavailable, the prompt record still works.
 

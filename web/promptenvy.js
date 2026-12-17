@@ -30,7 +30,7 @@ function apply(node, values, original) {
     node.setDirtyCanvas(true, true);
 }
 
-function attachDirector(dialog, node, button, getSeed, splitRow) {
+function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
     const toggle = button("broadcast"), fetchClients = button("fetch");
     const setting = widget(node, "broadcast");
     const main = dialog.querySelector("main");
@@ -41,10 +41,64 @@ function attachDirector(dialog, node, button, getSeed, splitRow) {
         ["PromptEnvy", "EnvyousClient"].includes(n.comfyClass) && ![2, 4].includes(n.mode) &&
         group(n) === group(node));
     let enabled = !!setting?.value, rows = [], revision = 0, timer;
+    const variables = structuredClone(node.properties.promptEnvyVariables || []);
+    const panel = document.createElement("details");
+    panel.className = "pe-variables";
+    panel.innerHTML = `<summary>Variables</summary><div class="pe-vars"></div>
+        <button type="button">+ Add variable</button> <small role="status"></small>`;
+    main.append(panel);
+    const list = panel.querySelector(".pe-vars"), notice = panel.querySelector("small");
+    let currentValues = {};
+    function changed() {
+        preview(250);
+        onChange();
+    }
+    function draw() {
+        list.replaceChildren();
+        for (const item of variables) {
+            const line = document.createElement("div");
+            line.innerHTML = `<input aria-label="Variable name" placeholder="Hair" maxlength="64">
+                <input aria-label="Variable template" placeholder="{silver|black} or __lighting__">
+                <span></span><button>Lock</button><button>Reroll</button><button aria-label="Remove variable">×</button>`;
+            const [name, template] = line.querySelectorAll("input");
+            const [lock, roll, remove] = line.querySelectorAll("button");
+            name.value = item.name;
+            template.value = item.template;
+            name.oninput = () => { item.name = name.value.trim(); changed(); };
+            template.oninput = () => { item.template = template.value; changed(); };
+            const locked = Object.hasOwn(item, "locked");
+            lock.textContent = locked ? "Unlock" : "Lock";
+            lock.disabled = !locked;
+            template.disabled = roll.disabled = locked;
+            lock.onclick = () => {
+                if (locked) delete item.locked;
+                else item.locked = currentValues[item.name];
+                draw();
+                changed();
+            };
+            roll.onclick = () => { item.roll = (item.roll || 0) + 1; changed(); };
+            remove.onclick = () => { variables.splice(variables.indexOf(item), 1); draw(); changed(); };
+            list.append(line);
+        }
+        panel.querySelector(":scope > button").disabled = variables.length >= 64;
+    }
+    panel.querySelector("button").onclick = () => {
+        variables.push({name:"", template:""});
+        draw();
+        list.lastElementChild.querySelector("input").focus();
+        changed();
+    };
+    draw();
     function preview(delay = 0) {
         clearTimeout(timer);
         const current = ++revision;
-        if (!enabled || !rows.length) return;
+        notice.textContent = "";
+        if (!enabled || (!rows.length && !variables.length)) return;
+        for (const line of list.children) {
+            line.querySelector("span").textContent = "…";
+            const lock = line.querySelector("button");
+            lock.disabled = lock.textContent === "Lock";
+        }
         for (const row of rows) row.output.value = "Resolving…";
         timer = setTimeout(async () => {
             if (!dialog.open) return;
@@ -52,10 +106,17 @@ function attachDirector(dialog, node, button, getSeed, splitRow) {
                 seed_mode:value(client, "seed_mode"), seed_value:value(client, "seed_value")}));
             try {
                 const response = await api.fetchApi("/promptenvy/director", {method:"POST",
-                    headers:{"Content-Type":"application/json"}, body:JSON.stringify({seed:getSeed(), clients})});
-                const data = await response.json();
+                    headers:{"Content-Type":"application/json"}, body:JSON.stringify({seed:getSeed(), clients, variables})});
+                const result = await response.json();
                 if (current !== revision) return;
-                if (!response.ok) throw new Error(data.error);
+                if (!response.ok) throw new Error(result.error);
+                const data = result.clients;
+                currentValues = result.values;
+                variables.forEach((item, i) => {
+                    const line = list.children[i];
+                    line.querySelector("span").textContent = currentValues[item.name];
+                    line.querySelector("button").disabled = false;
+                });
                 rows.forEach(({output, panel}, i) => {
                     output.value = data[i].error ?? data[i].text;
                     panel.querySelector("small").textContent = data[i].error ? "Check client" :
@@ -63,7 +124,9 @@ function attachDirector(dialog, node, button, getSeed, splitRow) {
                     panel.toggleAttribute("data-error", !!data[i].error);
                 });
             } catch (error) {
-                if (current === revision) for (const row of rows) row.output.value = error.message;
+                if (current !== revision) return;
+                notice.textContent = error.message;
+                for (const row of rows) row.output.value = error.message;
             }
         }, delay);
     }
@@ -102,6 +165,8 @@ function attachDirector(dialog, node, button, getSeed, splitRow) {
     }
     function sync() {
         toggle.setAttribute("aria-checked", String(enabled));
+        if (enabled) main.append(panel);
+        else panel.remove();
         fetchClients.hidden = message.hidden = !enabled;
         for (const row of rows) row.panel.hidden = !enabled;
         if (enabled) discover();
@@ -115,11 +180,13 @@ function attachDirector(dialog, node, button, getSeed, splitRow) {
         node.graph?.afterChange?.();
         node.setDirtyCanvas(true, true);
         sync();
+        onChange();
     };
     fetchClients.onclick = discover;
     sync();
-    return {preview, save() {
+    return {preview, definitions: () => enabled ? variables : [], save() {
         if (!enabled) return;
+        node.properties.promptEnvyVariables = structuredClone(variables);
         const changed = rows.filter(row => row.input.value !== row.original);
         if (!changed.length) return;
         node.graph?.beforeChange?.();
@@ -861,7 +928,15 @@ function openEditor(node) {
     .pe-editor .pe-client[data-error] small {color:#ff937e}
     .pe-editor .pe-client textarea {height:100%;min-height:80px;resize:none;margin:0}
     .pe-editor .pe-client label {gap:6px}
-    .pe-editor .pe-client[hidden] {display:none}
+    .pe-editor details.pe-variables[open] {flex:none;min-height:0}
+    .pe-editor .pe-vars > div {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:9px 0}
+    .pe-editor .pe-vars input {min-width:0;flex:1 1 90px;border:1px solid #8886;border-radius:6px;
+        background:var(--comfy-input-bg,#151515);color:inherit;padding:7px}
+    .pe-editor .pe-vars input:nth-child(2) {flex:2 1 160px}
+    .pe-editor .pe-vars span {flex:1 1 100px;color:#86d9b1;overflow-wrap:anywhere}
+    .pe-editor .pe-vars button {padding:6px 9px}
+    .pe-editor .pe-variables small {color:#ff937e}
+    .pe-editor .pe-variables[hidden],.pe-editor .pe-client[hidden] {display:none}
     .pe-editor .pe-client-status {font-size:12px;color:#85bdfa}
     .pe-editor header span {font:12px monospace;opacity:.8}
     .pe-editor header strong::before {content:"";display:inline-block;width:10px;height:10px;
@@ -1042,7 +1117,20 @@ function openEditor(node) {
         if (connected) refresh();
         else resolve(seed, true, keep);
     });
-    const director = attachDirector(dialog, node, button, () => seed, splitRow);
+    let variableTimer, variableRevision = 0;
+    const director = attachDirector(dialog, node, button, () => seed, splitRow, () => {
+        variableRevision++;
+        valid = false;
+        past.length = future.length = 0;
+        refresh();
+        clearTimeout(variableTimer);
+        function update() {
+            if (!dialog.open || connected) return;
+            if (busy) variableTimer = setTimeout(update, 100);
+            else resolve(seed, true);
+        }
+        variableTimer = setTimeout(update, 350);
+    });
     button("undo").onclick = () => step(past, future);
     button("redo").onclick = () => step(future, past);
     button("save").onclick = () => {
@@ -1060,15 +1148,17 @@ function openEditor(node) {
         dialog.close();
     };
     async function resolve(nextSeed, initial = false, keep = {}) {
+        const revision = variableRevision;
         busy = true;
         refresh();
         status.textContent = "Resolving…";
         try {
             const response = await api.fetchApi("/promptenvy/resolve", {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ ...source, seed: nextSeed, macros: await macroData(api, {...source, locked: false}) }),
+                body: JSON.stringify({ ...source, variables: director.definitions(), seed: nextSeed, macros: await macroData(api, {...source, locked: false}) }),
             });
             const result = await response.json();
+            if (revision !== variableRevision) return;
             if (!response.ok) throw new Error(result.error || "Resolution failed");
             if (!initial && valid) past.push(snapshot());
             if (past.length > 30) past.shift();
@@ -1097,6 +1187,12 @@ app.registerExtension({
     name: "PromptEnvy.Preview",
     getCustomWidgets() {
         return {
+            PROMPTENVY_VARIABLES(node, name) {
+                const field = node.addWidget("button", name, "", () => openEditor(node), {serialize:true});
+                field.label = "Director variables";
+                field.serializeValue = () => JSON.stringify(node.properties.promptEnvyVariables || []);
+                return {widget:field};
+            },
             PROMPTENVY_RECIPE(node, name) {
                 const button = node.addWidget("button", name, "", () => {
                     const values = Object.fromEntries([...names, "seed"].map(key => [key, widget(node, key).value]));
