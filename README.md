@@ -41,6 +41,12 @@ Start a comma-separated tag with two letters, or press **Ctrl+Space** after a co
 
 Suggestions combine a tag dictionary, built-in context hints and simple tags from the last 30 saves or locks per prompt side on this node. **Save templates** teaches the template tags and **Lock preview** teaches the final tags. Learned terms appear in lowercase. Editing a field alone does not train suggestions. This history stays in browser memory and clears on page reload. The default dictionary works offline. Suggestions leave queued output unchanged unless you accept an edit.
 
+#### Autocomplete settings
+
+Under **Settings → PromptEnvy → Autocomplete**, adjust **Max suggestions** from 1 to 50 (default 6) for both tags and wildcards. Enable **Auto remove underscores** to insert `long_hair` as `long hair`. This option starts off and always preserves wildcard names.
+
+Click or press Tab to insert a suggestion followed by a comma and space. Existing commas are reused. For a wildcard inside a sentence or choice, press Enter to insert it without a comma.
+
 #### Choose a tag dictionary
 
 PromptEnvy ships with 100,000 rows in `web/autocomplete.txt`. Try typing `long ha` or `long_ha` to find `long_hair`. Matches preserve the dictionary spelling. Higher counts rank first among dictionary entries. Context and learned tags can rank above them.
