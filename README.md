@@ -214,12 +214,12 @@ Cards use the model name in a local Civitai sidecar when available, then the fil
 
 Choose **Details → Look up** on one card to save a verified match. Browsing and refreshing stay local. The server reads the file to compute SHA-256. It never uploads the model, local path or prompt.
 
-- **civitai.com** and **civitai.red** receive the hash. PromptEnvy checks it against the returned files and saves the published model name and version notes, falling back to the model description. The selected host must support the public by-hash API. Redirects and sign-in are unsupported.
+- **civitai.com** and **civitai.red** receive the hash. PromptEnvy checks it against the returned files and saves the published model name and version notes, falling back to the model description. The selected host must support the public by-hash API. API redirects and sign-in are unsupported.
 - **huggingface.co** requires a public `owner/repository`. PromptEnvy compares the repository’s LFS hashes locally and uses the repository name, README excerpt and available cover, preview and sample images, including files in the samples, examples and images folders. Repositories with multiple models share the same title and notes.
 
 Choose **Details → Edit** to set a personal display name. Save a blank name to restore automatic naming. Both names stay searchable. Your custom name survives new lookups and clearing a match.
 
-A verified lookup downloads up to six sample thumbnails, even when a local preview exists. Open **Details** and click a sample to make it the card thumbnail. **Use default thumbnail** restores the local preview or the first available sample. Repeat **Look up** for matches saved before sample support. Videos, redirects and inaccessible images are skipped. A new lookup replaces the gallery and keeps the selected image if still available.
+A verified lookup downloads up to six sample thumbnails, even when a local preview exists. Open **Details** and click a sample to make it the card thumbnail. **Use default thumbnail** restores the local preview or the first available sample. Repeat **Look up** for matches saved before sample support. Civitai thumbnails can follow HTTPS redirects between trusted Civitai image and storage hosts. Videos and inaccessible images are skipped. If no images load, Details shows the reason and keeps any cached gallery for the same file. A successful lookup replaces the gallery and keeps the selected image if still available.
 
 Names, notes and thumbnails are cached in your user history database and ignored if file size or modification time changes. **Clear match** removes the online details and samples. Model files, local images, tags and stacks stay unchanged.
 

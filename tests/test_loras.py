@@ -227,6 +227,10 @@ class LoRATests(TestCase):
             request("edit", alias="Custom")
             self.assertEqual(request()["title"], "Custom")
             self.assertEqual(request()["original"], "Published")
+            fetch.side_effect = [json.dumps(version), ValueError("HTTP 403"), ValueError("HTTP 403")]
+            failed = request("civitai.com")
+            self.assertIn("HTTP 403", failed["sampleStatus"])
+            self.assertEqual(request("samples"), samples)
             version.update(description="", modelId=12, images=[])
             fetch.side_effect = [json.dumps(version), b'{"id":12,"description":"Model notes"}']
             self.assertEqual(request("civitai.red")["notes"], "Model notes")
@@ -243,3 +247,17 @@ class LoRATests(TestCase):
             self.assertEqual(request("huggingface.co")["notes"], "README")
             path.write_bytes(b"new model")
             self.assertNotIn("provider", request())
+
+    def test_sample_redirects(self):
+        from urllib.request import Request
+        from promptenvy.lora_lookup import SampleRedirect
+        handler = SampleRedirect()
+        image = Request("https://image.civitai.com/path/width=450/file.jpeg")
+        blob = "https://blobs-b2.civitai.com/path/file.jpeg"
+        def redirect(source, target):
+            return handler.redirect_request(source, None, 301, "Moved", {}, target)
+        self.assertEqual(redirect(image, blob).full_url, blob)
+        self.assertIsNone(redirect(Request("https://civitai.com/api/v1/model-versions/by-hash/test"), blob))
+        for target in ("http://blobs-b2.civitai.com/file", "https://blobs-b2.civitai.com.evil.example/",
+                       "https://127.0.0.1/", "https://image.civitai.com@evil.example/"):
+            self.assertIsNone(redirect(image, target))
