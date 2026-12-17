@@ -85,6 +85,7 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 
 ## Learning and integrations
 
+- [x] Save personal words, add bundled tags and match suggestion display to underscore preferences.
 - [x] Bundle a frequency-ranked dictionary and support a custom URL with local fallback.
 
 - [x] Rank local tag completions by prompt context and recent saves or locks on each node.

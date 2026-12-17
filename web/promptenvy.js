@@ -1,7 +1,7 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
-import { configure, matches, normalize } from "./dictionary.js";
+import { configure, matches, normalize, setupWords, personalMatches, editWords } from "./dictionary.js";
 
 import { setupHistory, attachHistory, learned } from "./history.js";
 
@@ -114,6 +114,10 @@ function remember(node, side, value) {
 
 const maxId = "PromptEnvy.Autocomplete.MaxSuggestions";
 const spacesId = "PromptEnvy.Autocomplete.RemoveUnderscores";
+function formatTag(tag) {
+    return app.ui.settings.getSettingValue(spacesId) ? tag.replaceAll("_", " ") : tag;
+}
+
 function suggestionLimit() {
     const value = Number(app.ui.settings.getSettingValue(maxId));
     return Number.isFinite(value) && value > 0 ? Math.min(50, Math.max(1, Math.floor(value))) : 6;
@@ -143,7 +147,14 @@ function predict(node, side, text, end, manual) {
     }
     learned(app, side, used, add);
     const limit = suggestionLimit();
-    const seen = new Set(scores.keys());
+    const preferred = [];
+    for (const {tag, key} of personalMatches(query)) {
+        if (used.has(key)) continue;
+        preferred.push(tag);
+        scores.delete(key);
+        if (preferred.length === limit) break;
+    }
+    const seen = new Set([...scores.keys(), ...preferred.map(normalize)]);
     for (const {tag, key} of matches(query)) {
         if (key === query || used.has(key) || seen.has(key)) continue;
         scores.set(tag, 1);
@@ -151,7 +162,7 @@ function predict(node, side, text, end, manual) {
         if (seen.size >= limit) break;
     }
     const terms = Array.from(scores.keys()).sort((a, b) => scores.get(b) - scores.get(a));
-    if (terms.length) return {terms: terms.slice(0, limit), start: end - fragment.length};
+    if (preferred.length || terms.length) return {terms: preferred.concat(terms).slice(0, limit), start: end - fragment.length};
 }
 
 const connectedFields = new WeakSet();
@@ -219,14 +230,13 @@ function autocomplete(field, node, side) {
             for (const name of matches) {
                 const option = document.createElement("button");
                 option.type = "button";
-                option.textContent = ordinary ? name : "__" + name + "__";
+                option.textContent = ordinary ? formatTag(name) : "__" + name + "__";
                 option.style.cssText = "display:block;width:100%;text-align:left;padding:6px;border:0;font:inherit;cursor:pointer";
                 option.onpointerdown = event => event.preventDefault();
                 function accept(comma) {
                     const suffix = ordinary ? null : field.value.slice(end).match(/^[\p{L}\p{N}_./-]*?__/u);
                     let stop = end + (suffix?.[0].length ?? 0);
-                    let insertion = ordinary && app.ui.settings.getSettingValue(spacesId)
-                        ? name.replaceAll("_", " ") : option.textContent;
+                    let insertion = option.textContent;
                     if (comma) {
                         const separator = field.value.slice(stop).match(/^[ \t]*(?:,[ \t]*)?/)[0];
                         stop += separator.length;
@@ -567,7 +577,7 @@ function openEditor(node) {
     .pe-lists textarea {flex:1;min-height:120px}
     .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
     </style>
-    <header><strong>PromptEnvy</strong><span></span><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
+    <header><strong>PromptEnvy</strong><span></span><button data-action="dictionary">Dictionary</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><p role="status"></p>
     <footer><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
@@ -622,6 +632,7 @@ function openEditor(node) {
         templates[key].closest("details").open = true;
         insertSnippet(templates[key], value, append);
     }, activeSide);
+    button("dictionary").onclick = () => editWords(app.ui.settings, enableDragging, formatTag);
     button("lists").onclick = () => browseLists(dialog, seed);
     if (node.inputs?.some(input => input.link != null)) {
         button("library").disabled = true;
@@ -751,7 +762,7 @@ app.registerExtension({
         });
         app.ui.settings.addSetting({
             id: spacesId, name: "Auto remove underscores", type: "boolean", defaultValue: false,
-            tooltip: "Replace underscores with spaces when inserting tags. Wildcards stay intact.",
+            tooltip: "Replace underscores with spaces in suggestions and inserted tags. Wildcards stay intact.",
         });
         const id = "PromptEnvy.Autocomplete.DictionaryURL";
         const warn = detail => {
@@ -766,6 +777,7 @@ app.registerExtension({
             });
         }
         setupHistory(app, api, warn);
+        setupWords(app.ui.settings);
         let timer;
         app.ui.settings.addSetting({
             id, name: "Remote tag dictionary URL", type: "text", defaultValue: "",
