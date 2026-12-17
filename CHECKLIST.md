@@ -2,7 +2,7 @@
 
 ## Progress at a glance
 
-**69 of 96 active implementation items complete (72%).** 27 remain open. This is an unweighted count of [roadmap](README.md#roadmap) tasks. A small UI change counts as much as a module system. Live checks, release tasks and deferred ideas are tracked separately below.
+**70 of 96 active implementation items complete (73%).** 26 remain open. This is an unweighted count of [roadmap](README.md#roadmap) tasks. A small UI change counts as much as a module system. Live checks, release tasks and deferred ideas are tracked separately below.
 
 **Installation gap.** At the [49bd82f audit](https://github.com/islanq/ComfyUI-PromptEnvy/tree/49bd82f), the working branch was [feature/promptenvy-node](https://github.com/islanq/ComfyUI-PromptEnvy/tree/feature/promptenvy-node). The default branch [main at 97ad260](https://github.com/islanq/ComfyUI-PromptEnvy/tree/97ad260) contained only the README and `.gitignore`. A default clone at that revision cannot register the node.
 
@@ -12,10 +12,10 @@
 | Prompt resolution | 9 | 1 | 10 |
 | Editor and preview | 14 | 0 | 14 |
 | Modules and cleanup recipes | 9 | 3 | 12 |
-| Storage and history | 11 | 7 | 18 |
+| Storage and history | 12 | 6 | 18 |
 | Workflow controls | 3 | 6 | 9 |
 | Learning and integrations | 20 | 10 | 30 |
-| **Total** | **69** | **27** | **96** |
+| **Total** | **70** | **26** | **96** |
 
 **Verification snapshot.** A clean archive of the feature commit passed 32 Python tests and the Chromium smoke test with simulated ComfyUI services. The optional `regex` package was available. Ordinary autocomplete was confirmed working by the user after a fix. The other 18 live scenarios below still lack recorded end-to-end confirmation.
 
@@ -122,7 +122,7 @@ One user-confirmed check and 18 outstanding scenarios. Repeat the confirmed chec
 - [ ] Add a reader interface for wildcard data beyond TXT and import prompts from ComfyUI and A1111 PNG metadata.
 - [ ] Add optional file watching for the editor.
 - [ ] Include referenced snippets and wildcard lists in portable prompt bundles.
-- [ ] Persist named variables for reuse across templates and restarts.
+- [x] Persist named variables for reuse across client templates and restarts in saved workflows. See [Director and Envyous Clients](README.md#director-and-envyous-clients).
 - [ ] Export and restore the full setup in one bundle, including history, recipes and wildcard lists.
 
 ## Workflow controls
@@ -177,3 +177,14 @@ These two recipe ideas are on hold and excluded from active progress.
 
 - [ ] Support YAML recipe files.
 - [ ] Add recipe presets for SD1.5, SDXL, Flux and Pony.
+
+
+## Director milestones (tracked separately from the original roadmap)
+
+- [x] Discover and edit named clients from PromptEnvy and preview resolved seeds and text.
+- [x] Capture shared wildcard choices per queued prompt and isolate each client's snapshot.
+- [x] Output text, seed, LoRA stack and clean text with derived, fixed, inherit and offset seeds.
+- [ ] Live check with two samplers. Fix the master seed, change only Upscale and verify whether ComfyUI reuses Base. Repeat after saving and reopening the workflow.
+- [ ] Compare queue snapshots with actual execution and cache events.
+- [ ] Add per-variable locks, selective rerolls and generation restoration.
+- [ ] Map logical LoRA names to target model families.
