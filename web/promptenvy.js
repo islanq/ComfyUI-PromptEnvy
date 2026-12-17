@@ -80,9 +80,61 @@ function highlight(field, layer) {
     layer.scrollTop = field.scrollTop;
 }
 
+// Keep learned tags scoped to one node and the lifetime of this page.
+const historyByNode = new WeakMap();
+const vocabulary = {
+    positive: [
+        ["portrait face headshot fashion", "soft window light", "shallow depth of field", "studio lighting", "catchlights", "85mm lens"],
+        ["landscape mountains forest nature", "soft morning mist", "golden hour", "wide angle", "atmospheric perspective", "sunset"],
+        ["city cyberpunk night", "neon lights", "rainy streets", "cinematic lighting", "long exposure"],
+        ["illustration anime painting", "watercolor", "ink outlines", "soft shading", "pastel colors", "digital painting"],
+        ["photography photo", "film grain", "natural light", "sharp focus", "soft lighting", "high contrast"],
+        ["", "portrait", "landscape", "cinematic composition", "volumetric lighting", "rim lighting", "depth of field"],
+    ],
+    negative: [
+        ["", "blurry", "low resolution", "watermark", "text", "jpeg artifacts", "overexposed", "underexposed", "noise"],
+        ["portrait", "extra fingers", "distorted face", "bad anatomy", "poorly drawn hands"],
+    ],
+};
+
+function remember(node, side, value) {
+    if (!historyByNode.has(node)) historyByNode.set(node, {positive: [], negative: []});
+    const history = historyByNode.get(node)[side];
+    const tags = value.toLowerCase().split(/[,\n]/).map(t => t.trim())
+        .filter(t => /^[\p{L}\p{N}][\p{L}\p{N} '-]{1,47}$/u.test(t)).slice(0, 32);
+    if (tags.length) history.unshift(new Set(tags));
+    history.length = Math.min(30, history.length);
+}
+
+function predict(node, side, text, end, manual) {
+    const left = text.slice(0, end);
+    const fragment = left.slice(Math.max(left.lastIndexOf(","), left.lastIndexOf("\n")) + 1).trimStart();
+    if ((!manual && fragment.length < 2) || !/^[\p{L}\p{N} '-]*$/u.test(fragment)
+        || (end < text.length && !/^[ \t]*(?:,|\n|$)/.test(text.slice(end)))) return;
+    const query = fragment.toLowerCase();
+    const context = (left.slice(0, left.length - fragment.length) + text.slice(end)).toLowerCase();
+    const used = new Set(context.split(/[,\n]/).map(t => t.trim()));
+    const words = new Set(context.match(/[\p{L}\p{N}]+/gu));
+    const scores = new Map();
+    function add(term, score) {
+        if (term.startsWith(query) && term !== query && !used.has(term))
+            scores.set(term, (scores.get(term) ?? 0) + score);
+    }
+    for (const [keys, ...terms] of vocabulary[side]) {
+        const relevant = keys.split(" ").some(key => words.has(key));
+        for (const term of terms) add(term, relevant ? 5 : 1);
+    }
+    for (const tags of historyByNode.get(node)?.[side] ?? []) {
+        const related = Array.from(tags).some(tag => used.has(tag));
+        for (const term of tags) add(term, related ? 8 : 2);
+    }
+    const terms = Array.from(scores.keys()).sort((a, b) => scores.get(b) - scores.get(a));
+    if (terms.length) return {terms: terms.slice(0, 6), start: end - fragment.length};
+}
+
 const connectedFields = new WeakSet();
 
-function autocomplete(field) {
+function autocomplete(field, node, side) {
     if (!(field instanceof HTMLTextAreaElement) || connectedFields.has(field)) return;
     connectedFields.add(field);
     const menu = document.createElement("div");
@@ -90,7 +142,7 @@ function autocomplete(field) {
     menu.style.cssText = "position:fixed;z-index:2147483647;background:var(--comfy-menu-bg,#222);" +
         "color:var(--input-text,#eee);padding:6px;border:1px solid #888;border-radius:8px;" +
         "max-width:90vw;max-height:35vh;overflow:auto;font:13px monospace";
-    let index = 0, choices, loading;
+    let index = 0, choices, loading, ordinary, accepting = false;
     function close() {
         menu.remove();
         menu.replaceChildren();
@@ -122,35 +174,42 @@ function autocomplete(field) {
             choices = null;
         } finally {
             loading = false;
-            if (menu.isConnected && document.activeElement === field) suggest();
+            if (!ordinary && menu.isConnected && document.activeElement === field) suggest();
         }
     }
-    function suggest() {
+    function suggest(manual = false) {
         close();
         const end = field.selectionEnd;
         if (field.selectionStart !== end || field.disabled || field.readOnly) return;
         const before = field.value.slice(0, end).replace(/__[\p{L}\p{N}_./-]+?__/gu, " ");
         const prefix = before.match(/__([\p{L}\p{N}_./-]*)$/u);
-        if (!prefix) return;
+        ordinary = !prefix;
+        const prediction = ordinary && predict(node, side, field.value, end, manual);
+        if (ordinary && !prediction) return;
         (field.closest("dialog") || document.body).append(menu);
-        if (!choices) {
+        if (!ordinary && !choices) {
             if (choices === undefined && !loading) load();
             menu.textContent = loading ? "Loading wildcards…" : "Wildcard list unavailable. Restart ComfyUI and refresh.";
         } else {
-            const query = prefix[1].toLowerCase();
-            const matches = choices.filter(name => name.toLowerCase().includes(query)).slice(0, 10);
+            const query = prefix?.[1].toLowerCase();
+            const matches = prediction?.terms ?? choices.filter(name => name.toLowerCase().includes(query)).slice(0, 10);
             if (!matches.length) menu.textContent = choices.length ? "No matching wildcards" : "No wildcard files found";
             for (const name of matches) {
                 const option = document.createElement("button");
                 option.type = "button";
-                option.textContent = "__" + name + "__";
+                option.textContent = ordinary ? name : "__" + name + "__";
                 option.style.cssText = "display:block;width:100%;text-align:left;padding:6px;border:0;font:inherit;cursor:pointer";
                 option.onpointerdown = event => event.preventDefault();
                 option.onclick = () => {
-                    const suffix = field.value.slice(end).match(/^[\p{L}\p{N}_./-]*?__/u);
-                    field.setRangeText(option.textContent, end - prefix[0].length, end + (suffix?.[0].length ?? 0), "end");
+                    const suffix = ordinary ? null : field.value.slice(end).match(/^[\p{L}\p{N}_./-]*?__/u);
+                    field.setRangeText(option.textContent, prediction?.start ?? end - prefix[0].length, end + (suffix?.[0].length ?? 0), "end");
                     close();
-                    field.dispatchEvent(new Event("input", {bubbles: true}));
+                    accepting = true;
+                    try {
+                        field.dispatchEvent(new Event("input", {bubbles: true}));
+                    } finally {
+                        accepting = false;
+                    }
                 };
                 menu.append(option);
             }
@@ -160,10 +219,24 @@ function autocomplete(field) {
     }
     field.addEventListener("focus", () => { if (!loading) choices = undefined; });
     field.addEventListener("blur", close);
-    field.addEventListener("click", suggest);
-    field.addEventListener("input", suggest);
+    field.addEventListener("click", () => suggest());
+    field.addEventListener("input", event => {
+        if (accepting || event.isComposing) return close();
+        suggest();
+    });
     field.addEventListener("keydown", event => {
-        if (!menu.isConnected || event.isComposing) return;
+        if (event.isComposing) return;
+        if (event.ctrlKey && event.code === "Space") {
+            suggest(true);
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            return;
+        }
+        if (!menu.isConnected) return;
+        if (ordinary && (event.key === "Enter" || event.shiftKey || event.ctrlKey || event.metaKey)) {
+            close();
+            return;
+        }
         const count = menu.children.length;
         if (event.key === "Escape") close();
         else if (count && event.key === "ArrowDown") select(index + 1);
@@ -178,7 +251,7 @@ function autocomplete(field) {
     }, true);
 }
 
-function editTools(field, isTemplate = false) {
+function editTools(field, node, side) {
     const wrap = document.createElement("div");
     wrap.className = "pe-code";
     field.before(wrap);
@@ -186,9 +259,9 @@ function editTools(field, isTemplate = false) {
     layer.setAttribute("aria-hidden", "true");
     wrap.append(layer, field);
     field.spellcheck = false;
-    field.title = (isTemplate ? "Type __ for wildcard suggestions. " : "") + "Select text and press Ctrl/⌘ + ↑ or ↓ to change emphasis";
+    field.title = (side ? "Ctrl+Space for tags or type __ for wildcards. " : "") + "Select text and press Ctrl/⌘ + ↑ or ↓ to change emphasis";
     const hint = field.title;
-    if (isTemplate) autocomplete(field);
+    if (side) autocomplete(field, node, side);
     field.addEventListener("input", () => highlight(field, layer));
     field.onscroll = () => { layer.scrollTop = field.scrollTop; };
     field.onmousemove = event => {
@@ -278,7 +351,7 @@ function openEditor(node) {
         const [template, output] = row.querySelectorAll("textarea");
         templates[key] = template;
         template.value = source[key];
-        editTools(template, true);
+        editTools(template, node, key);
         repaint[key] = editTools(output);
         template.addEventListener("input", () => {
             source[key] = template.value;
@@ -339,10 +412,12 @@ function openEditor(node) {
     button("undo").onclick = () => step(past, future);
     button("redo").onclick = () => step(future, past);
     button("save").onclick = () => {
+        for (const key of names) remember(node, key, source[key]);
         apply(node, { ...source, seed, locked: false });
         dialog.close();
     };
     button("lock").onclick = () => {
+        for (const key of names) remember(node, key, fields[key].value);
         apply(node, { ...snapshot(), locked: true }, source);
         dialog.close();
     };
@@ -382,7 +457,7 @@ app.registerExtension({
         for (const key of names) {
             const w = widget(node, key);
             const el = w?.inputEl ?? w?.element;
-            autocomplete(el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea"));
+            autocomplete(el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea"), node, key);
         }
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
     },
