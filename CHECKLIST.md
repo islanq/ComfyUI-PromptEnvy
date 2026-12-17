@@ -188,5 +188,5 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Compare queue snapshots with execution and cache events in the Seed & cache inspector. Browser tests use simulated events.
 - [x] Share named variables between main prompts and clients with individual locks, selective rerolls and live previews.
 - [x] Show connected CLIP loader names in recorded history and dashboard summaries.
-- [ ] Restore complete generation snapshots including variable definitions and locks.
+- [x] Restore recorded Director snapshots including variable definitions, locks, mappings, client prompts and seed settings. Browser tests use simulated queue history.
 - [x] Map logical LoRA names to target model families with per-family paths, weights and disabled entries.

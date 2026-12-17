@@ -14,8 +14,8 @@ import { openRecipes, recipeSelectors } from "./recipes.js";
 const names = ["positive", "negative"];
 const widget = (node, name) => node.widgets.find(w => w.name === name);
 
-function apply(node, values, original) {
-    node.graph?.beforeChange?.();
+function apply(node, values, original, transaction = true) {
+    if (transaction) node.graph?.beforeChange?.();
     if (original) {
         node.properties.promptEnvyOriginal = original;
         if (values.locked) node.properties.promptEnvyLockedText = {
@@ -34,7 +34,7 @@ function apply(node, values, original) {
         field.value = value;
         field.callback?.(value, app.canvas, node);
     }
-    node.graph?.afterChange?.();
+    if (transaction) node.graph?.afterChange?.();
     node.setDirtyCanvas(true, true);
 }
 

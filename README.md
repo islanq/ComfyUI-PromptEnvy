@@ -51,7 +51,7 @@ With **Director broadcast** on, expand **Variables** and choose **+ Add variable
 
 - **Lock** holds the displayed result across seed changes. **Unlock** returns to the template.
 - **Reroll** advances just that variable's random stream. Dependent values update too. Random choices may repeat.
-- **Save templates** commits the definitions, locks and rerolls to the workflow. Closing without saving discards variable edits. History restores prompt text separately from these workflow settings.
+- **Save templates** commits the definitions, locks and rerolls to the workflow. Closing without saving discards variable edits. Use **Restore snapshot** in recorded history to restore these workflow settings.
 - Connected main inputs need queue execution for their final result. Client previews use the current local seed.
 
 #### Model-aware LoRA mappings
@@ -70,6 +70,16 @@ Turn on **Director broadcast** and expand **LoRA mappings**. Set **Default famil
 4. Connect each branch's **lora_stack** to **PromptEnvy Apply LoRAs** and its clean text to the encoder. The mapping weight applies to both model and CLIP. Literal LoRA tags keep their original files.
 
 Mapping selects LoRAs only. Choose the family to match the actual checkpoint in each branch. PromptEnvy does not switch checkpoints or verify model compatibility. Missing mappings produce an error, so use **Disabled** to intentionally skip one combination. **Lock preview** freezes the main prompt's resolved tags. Restore templates to remap them.
+
+#### Director snapshots in prompt history
+
+Enable **Record executed prompts** in the PromptEnvy history settings, turn on **Director broadcast** and queue a workflow that executes the main PromptEnvy node. After the job succeeds, open **Prompt history** and expand **Director** on its card. The connected browser reads the submitted job from ComfyUI history. Jobs that execute only clients, older entries and jobs without accessible queue history may have no snapshot.
+
+Review the variable values, client prompts, effective seeds and mappings. **Restore snapshot** prompts before replacing the main prompt pair, recipe, lock state, master seed, variable definitions, rerolls, locks, LoRA mappings and matching client templates, seed modes, seed values and families. The same director name and one active Envyous Client per saved name are required. Missing or ambiguous clients stop the restore before edits. Extra clients keep their own settings but share the restored Director values.
+
+Leave **Lock all recorded variable values** unchecked to restore the original locks. Check it to freeze the recorded values, then unlock individual variables in the editor to try variations. Client text is regenerated from templates on the next queue. The snapshot does not recreate graph wiring, external wildcard files, macro libraries, model weights or sampler settings. Changes to them can change results.
+
+Snapshots are saved with history and included in JSON exports, including client text and relative LoRA paths. Review exports before sharing. When ComfyUI reports a cached main result with different client settings, the new snapshot gets its own entry.
 
 ### Seed and cache inspector
 
