@@ -85,7 +85,7 @@ with sync_playwright() as pw:
         };
         ext.nodeCreated(node);
         window.client = {comfyClass:"EnvyousClient", setDirtyCanvas(){}, widgets:Object.entries({
-            name:"Hair", template:"silver", mode:"Envyous Client", director:"Main", seed_mode:"inherit",seed_value:0
+            name:"Hair", template:"silver", mode:"Envyous Client", director:"Main", seed_mode:"inherit",seed_value:0,family:""
         }).map(([name,value])=>({name,value}))};
         const other = (key,value) => ({...client, widgets:client.widgets.map(w=>w.name===key?{...w,value}:w)});
         node.graph = {_nodes:[node,client,{...client,mode:2},{...client,mode:4},
@@ -104,7 +104,7 @@ with sync_playwright() as pw:
     toggle.click()
     fetch_clients.click()
     director.locator(".pe-client summary").click()
-    director.locator(".pe-variables summary").click()
+    director.get_by_text("Variables", exact=True).click()
     director.get_by_text("+ Add variable").click()
     director.get_by_label("Variable name").fill("Light")
     director.get_by_label("Variable template").fill("gold")
@@ -113,10 +113,21 @@ with sync_playwright() as pw:
     assert director.locator(".pe-vars").get_by_text("Reroll").is_disabled()
     fetch_clients.click()
     page.wait_for_function("document.querySelector('.pe-client textarea[readonly]').value === 'gold'")
+    director.locator(".pe-mappings summary").click()
+    director.get_by_text("+ Add mapping").click()
+    director.get_by_label("Logical LoRA name").fill("Lighting")
+    director.get_by_label("Mapping family").fill("Krea2")
+    director.get_by_label("LoRA path", exact=True).fill("krea sli light")
+    director.get_by_label("LoRA matches").select_option("Krea2/Sliders/lighting_v1.safetensors")
+    director.get_by_label("Mapping weight").fill("0.6")
+    director.get_by_label("Hair target family").fill("Krea2")
+    director.get_by_label("Hair client template").fill("{{Light}}, {{LoRA.Lighting}}")
+    page.wait_for_function("document.querySelector('.pe-client textarea[readonly]').value === 'gold, <lora:Krea2/Sliders/lighting_v1.safetensors:0.6>'")
     director.get_by_text("Save templates", exact=True).click()
-    assert page.evaluate('client.widgets[1].value === "{{Light}}" && node.properties.promptEnvyVariables[0].locked === "gold"')
+    assert page.evaluate('client.widgets[1].value === "{{Light}}, {{LoRA.Lighting}}" && client.widgets[6].value === "Krea2" && node.properties.promptEnvyVariables[0].locked === "gold"')
     page.evaluate("launch()")
     assert director.locator(".pe-client").count() == 1
+    assert director.get_by_label("Mapping family").input_value() == "Krea2"
     toggle.click()
     assert not director.locator(".pe-client").is_visible()
     director.get_by_text("Close", exact=True).click()

@@ -122,3 +122,45 @@ class DirectorTests(TestCase):
         variables[1]["template"] = "{{B}}"
         with self.assertRaisesRegex(ValueError, "Circular"):
             values()
+
+    def test_lora_mapping_per_consumer(self):
+        import json
+        settings = dict(family="SDXL", definitions=[], mappings=[
+            dict(name="Character", family="SDXL", path="XL/alice.safetensors", weight=0.8),
+            dict(name="Character", family="Krea2", path="KR/alice.safetensors", weight=-0.4),
+            dict(name="Character", family="Flux", disabled=True)])
+        graph = self.graph["prompt"]
+        graph["1"]["inputs"].update(broadcast=True, variables=json.dumps(settings))
+        graph["2"] = client("Hair", "portrait, {{LoRA.Character}}")
+        graph["3"] = client("Base", "{{Hair}}", family="krea2")
+        graph["4"] = client("Upscale", "{{Hair}}, detailed", family="Flux")
+        prepare(self.graph)
+        self.assertEqual(emit(graph["2"])[2], [("XL/alice.safetensors", .8, .8)])
+        self.assertEqual(emit(graph["3"])[2], [("KR/alice.safetensors", -.4, -.4)])
+        self.assertEqual(emit(graph["4"])[0], "portrait, detailed")
+        self.assertEqual(emit(graph["4"])[2], [])
+        self.assertEqual(emit(graph["3"])[3], "portrait")
+        original = graph["2"]["inputs"]["snapshot"]
+        settings["mappings"][1]["weight"] = 0.9
+        graph["1"]["inputs"]["variables"] = json.dumps(settings)
+        prepare(self.graph)
+        self.assertEqual(original, graph["2"]["inputs"]["snapshot"])
+        self.assertEqual(emit(graph["3"])[2][0][1], .9)
+        result = package.PromptEnvy().generate("{{LoRA.Character}}", "", cleanup=False, locked=False,
+                                               **graph["1"]["inputs"])
+        self.assertEqual(result[3], emit(graph["2"])[2])
+        preview = package.preview(dict(positive="{{LoRA.Character}}", negative="", cleanup=False,
+                                       seed=42, variables=settings))
+        self.assertEqual(preview["positive"], result[0])
+
+    def test_mapping_errors(self):
+        from promptenvy.director import mapping_table, map_loras
+        row = dict(name="Light", family="XL", path="one.safetensors")
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            mapping_table(dict(mappings=[row, row]))
+        with self.assertRaisesRegex(ValueError, "relative"):
+            mapping_table(dict(mappings=[dict(row, path="../invalid")]))
+        with self.assertRaisesRegex(ValueError, "weight"):
+            mapping_table(dict(mappings=[dict(row, weight=float("nan"))]))
+        with self.assertRaisesRegex(ValueError, "No LoRA mapping"):
+            map_loras("{{LoRA.Light}}", mapping_table(dict(mappings=[row])), "Flux")

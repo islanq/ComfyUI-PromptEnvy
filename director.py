@@ -3,8 +3,9 @@ from collections import defaultdict
 import hashlib
 import json
 import re
+from pathlib import PureWindowsPath
 
-from .engine import VARIABLE, resolve
+from .engine import LIMIT, VARIABLE, resolve
 from .loras import extract
 
 MAX = 2**53 - 1
@@ -39,11 +40,68 @@ def client_seed(master, name, fields):
     return int.from_bytes(digest[:8], "big") & MAX
 
 
+MAPPED = re.compile(r"\{\{(?i:lora)\.([A-Za-z_][\w-]{0,63})\}\}")
+
+
+def mapping_table(state):
+    rows = state.get("mappings", [])
+    if not isinstance(rows, list) or len(rows) > 256:
+        raise ValueError("Expected up to 256 LoRA mappings")
+    table = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid LoRA mapping")
+        name = _literal(row, "name").strip()
+        family = _literal(row, "family").strip().casefold()
+        if not re.fullmatch(r"[A-Za-z_][\w-]{0,63}", name) or not family:
+            raise ValueError("Enter a logical LoRA name like Character and a target family")
+        key = name, family
+        if key in table:
+            raise ValueError(f"Duplicate LoRA mapping for {name} in {family}")
+        if row.get("disabled") is True:
+            table[key] = ""
+            continue
+        path = _literal(row, "path").strip()
+        if (not path or len(path) > 1024 or re.search(r"[<>:{}|\r\n]", path)
+                or PureWindowsPath(path).anchor or ".." in PureWindowsPath(path).parts):
+            raise ValueError(f"Choose a relative LoRA path for {name} in {family}")
+        weight = row.get("weight", 1)
+        if type(weight) not in (float, int) or not -1000 <= weight <= 1000:
+            raise ValueError(f"Invalid weight for {name} in {family}")
+        number = f"{weight:.6f}".rstrip("0").rstrip(".")
+        table[key] = f"<lora:{path}:{number}>"
+    return table
+
+
+def map_loras(text, table, family):
+    # Apply after shared choices resolve, so a nested client uses the consuming pass's family.
+    if not MAPPED.search(text):
+        return text
+    family = family.strip()
+    budget = LIMIT - len(text)
+    def replace(match):
+        nonlocal budget
+        name = match[1]
+        if not family:
+            raise ValueError(f"Set a target family for LoRA {name}")
+        tag = table.get((name, family.casefold()))
+        if tag is None:
+            raise ValueError(f"No LoRA mapping for {name} in {family}. Add a mapping or disable it explicitly.")
+        budget -= len(tag) - len(match[0])
+        if budget < 0:
+            raise ValueError("Mapped prompt too long")
+        return tag or "\x00"
+    result = MAPPED.sub(replace, text)
+    result = re.sub(r"\x00[ \t]*,[ \t]*", "", result)
+    return re.sub(r",[ \t]*\x00|\x00", "", result)
+
+
 def resolve_variables(raw, seed):
     """Each variable has a private deterministic stream and an optional literal lock."""
     items = json.loads(raw) if isinstance(raw, str) else raw
+    config = items if isinstance(items, dict) else {}
     if isinstance(items, dict):
-        items = items.get("definitions")
+        items = items.get("definitions", [])
     if not isinstance(items, list) or len(items) > 64:
         raise ValueError("Expected up to 64 variables")
     definitions = {}
@@ -80,7 +138,8 @@ def resolve_variables(raw, seed):
 
     for name in definitions:
         visit(name)
-    return {"definitions": items, "values": values}
+    return {"definitions": items, "values": values, "mappings": config.get("mappings", []),
+            "family": _literal(config, "family")}
 
 
 def prepare(data):
@@ -88,7 +147,8 @@ def prepare(data):
     if not isinstance(prompt, dict):
         return data
     directors = defaultdict(list)
-    variables, errors = {}, {}
+    defaults = {}
+    variables, errors, tables = {}, {}, {}
     groups = defaultdict(lambda: defaultdict(list))
     clients = []
     for node in prompt.values():
@@ -102,6 +162,8 @@ def prepare(data):
             if fields.get("variables"):
                 try:
                     state = resolve_variables(_literal(fields, "variables"), fields.get("seed"))
+                    tables[group] = mapping_table(state)
+                    defaults[group] = state["family"]
                     variables[group] = state["values"]
                     fields["variables"] = json.dumps(state, ensure_ascii=False)
                 except (ValueError, OSError) as exc:
@@ -146,8 +208,12 @@ def prepare(data):
             if fields.get("mode") == "Standalone":
                 seed = _seed(fields.get("seed_value", 0))
                 text = resolve(_literal(fields, "template"), seed, {})
+                if MAPPED.search(text):
+                    raise ValueError("Switch to Envyous Client mode to use LoRA mappings")
             else:
                 text, seed = shared(group, _literal(fields, "name").strip())
+                family = _literal(fields, "family").strip() or defaults.get(group, "")
+                text = map_loras(text, tables.get(group, {}), family)
             result = dict(text=text, seed=seed)
         except (ValueError, OSError) as exc:
             # A broken unused branch should not prevent another output from running.
@@ -171,9 +237,9 @@ class EnvyousClient:
             "template": ("STRING", {"multiline": True, "dynamicPrompts": False, "default": ""}),
             "seed_mode": (["derived", "inherit", "fixed", "offset"],),
             "seed_value": ("INT", {"default": 0, "min": 0, "max": MAX, "control_after_generate": False}),
-        }, "optional": {"snapshot": ("STRING", {"forceInput": True})}}
+        }, "optional": {"snapshot": ("STRING", {"forceInput": True}), "family": ("STRING", {"default": ""})}}
 
-    def emit(self, name, mode, director, template, seed_mode, seed_value, snapshot=None):
+    def emit(self, name, mode, director, template, seed_mode, seed_value, snapshot=None, family=""):
         if not snapshot:
             raise ValueError("Missing Envyous Client snapshot. Queue through ComfyUI's prompt server.")
         value = json.loads(snapshot)
@@ -197,7 +263,7 @@ def preview_clients(data):
     prepare({"prompt": prompt})
     state = json.loads(main["variables"])
     if not isinstance(state, dict) or "values" not in state:
-        resolve_variables(data.get("variables", []), main["seed"])
+        mapping_table(resolve_variables(data.get("variables", []), main["seed"]))
         raise ValueError("Invalid variables")
     clients = [json.loads(prompt[i]["inputs"]["snapshot"]) for i in range(len(data["clients"]))]
     return {"clients": clients, "values": state["values"]} if "variables" in data else clients
