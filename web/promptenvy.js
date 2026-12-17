@@ -1,3 +1,4 @@
+import { openMemory, rememberPicks } from "./memory.js";
 import { attachImageImport } from "./image_import.js";
 import { setupInspector, openInspector } from "./inspector.js";
 import { loraSearch, loraControls, loraIndex } from "./loras.js";
@@ -281,7 +282,12 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
     };
     fetchClients.onclick = discover;
     sync();
-    return {preview, definitions: config, save() {
+    return {preview, definitions: config, restoreVariables(items) {
+        variables.splice(0, variables.length, ...structuredClone(items));
+        draw();
+        panel.open = true;
+        changed();
+    }, save() {
         if (!enabled) return;
         node.properties.promptEnvyVariables = structuredClone(variables);
         node.properties.promptEnvyMappings = structuredClone(mappings);
@@ -1191,7 +1197,7 @@ function openEditor(node) {
     .pe-lists textarea {flex:1;min-height:120px}
     .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
     </style>
-    <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast">Director broadcast</button><span></span><button data-action="import-image">Import image</button><button data-action="dictionary">Dictionary</button><button data-action="pairs">Pairs</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
+    <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast">Director broadcast</button><span></span><button data-action="import-image">Import image</button><button data-action="dictionary">Dictionary</button><button data-action="memory">Memory</button><button data-action="pairs">Pairs</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><div class="pe-client-status" aria-live="polite" hidden></div><p role="status"></p>
     <footer><button data-action="recipe">Manage recipes</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
@@ -1295,7 +1301,7 @@ function openEditor(node) {
     function refresh() {
         for (const select of dialog.querySelectorAll(".pe-plan,.pe-chip button")) select.disabled = busy;
         for (const panel of dialog.querySelectorAll(".pe-lora-panel,.pe-lora-add")) panel.inert = busy;
-        button("import-image").disabled = button("pairs").disabled = button("library").disabled = busy;
+        button("memory").disabled = button("import-image").disabled = button("pairs").disabled = button("library").disabled = busy;
         queueMicrotask(count);
         dialog.querySelector("header span").textContent = "Seed " + seed;
         for (const key of names) {
@@ -1350,6 +1356,31 @@ function openEditor(node) {
         }
         variableTimer = setTimeout(update, 350);
     });
+    button("memory").onclick = () => {
+        const field = templates[activeSide];
+        const config = director.definitions();
+        openMemory(api, node, enableDragging, {
+            side: activeSide, selection: field.value.slice(field.selectionStart, field.selectionEnd),
+            variables: config.definitions || [], enabled: !!config.definitions,
+            snapshot: valid ? {...snapshot(), templates: {positive: source.positive, negative: source.negative}} : null,
+            restore(kind, value) {
+                if (kind === "variables") return director.restoreVariables(value);
+                if (kind === "preview") {
+                    clearTimeout(variableTimer);
+                    variableRevision++;
+                    for (const key of names) {
+                        templates[key].value = value.templates[key];
+                        templates[key].dispatchEvent(new Event("input", {bubbles:true}));
+                    }
+                    show(value);
+                    status.textContent = "Restored draft. Lock preview to keep the exact text or resolve again with current settings.";
+                    return;
+                }
+                field.closest("details").open = true;
+                insertSnippet(field, value, false);
+            },
+        });
+    };
     button("undo").onclick = () => step(past, future);
     button("redo").onclick = () => step(future, past);
     button("save").onclick = () => {
@@ -1374,7 +1405,7 @@ function openEditor(node) {
         try {
             const response = await api.fetchApi("/promptenvy/resolve", {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ ...source, variables: director.definitions(), seed: nextSeed, macros: await macroData(api, {...source, locked: false}) }),
+                body: JSON.stringify({ ...source, includePicks:true, variables: director.definitions(), seed: nextSeed, macros: await macroData(api, {...source, locked: false}) }),
             });
             const result = await response.json();
             if (revision !== variableRevision) return;
@@ -1382,6 +1413,7 @@ function openEditor(node) {
             if (!initial && valid) past.push(snapshot());
             if (past.length > 30) past.shift();
             future.length = 0;
+            rememberPicks(api, result.picks);
             show({ ...result, ...keep, seed: nextSeed });
         } catch (error) {
             status.textContent = error.message;
@@ -1591,6 +1623,11 @@ app.registerExtension({
             autocomplete(el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea"), node, key);
         }
         attachHistory(node, app, api, apply, enableDragging);
+        const recorded = node.onExecuted;
+        node.onExecuted = function(message, ...args) {
+            for (const picks of message?.promptenvy_picks || []) rememberPicks(api, picks);
+            return recorded?.call(this, message, ...args);
+        };
         node.addWidget("button", "Seed & cache inspector", null, () => openInspector(enableDragging), {serialize:false});
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
     },

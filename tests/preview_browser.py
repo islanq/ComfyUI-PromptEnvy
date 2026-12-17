@@ -11,14 +11,17 @@ with sync_playwright() as pw:
     page.route("http://local.test/", lambda route: route.fulfill(body="<body></body>", content_type="text/html"))
     page.goto("http://local.test/")
     from tempfile import TemporaryDirectory
+    from promptenvy.memory import memory
     from promptenvy.history import history
     collections_dir = TemporaryDirectory()
+    page.expose_function("memoryApi", lambda data: memory(Path(collections_dir.name)/"memory", data))
     page.expose_function("collectionsApi", lambda data: history(Path(collections_dir.name)/"db", "POST", data))
     page.route("**/promptenvy/lora-thumbnail?*", lambda route: route.fulfill(content_type="image/svg+xml",
                body='<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"/>'))
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
     window.api={apiURL:path=>path, async fetchApi(url,opts){
+        if(url.endsWith("/promptenvy/memory")) return {ok:true,json:()=>memoryApi(JSON.parse(opts.body))};
         if(url.endsWith("/promptenvy/history")) {
             const data=JSON.parse(opts.body);
             if (data.action === "lora_collection") {
@@ -69,7 +72,7 @@ with sync_playwright() as pw:
     }""")
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
-    editor = Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
+    editor = Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = Path("web/history.js").read_text().replace("export ", "")
@@ -130,7 +133,20 @@ with sync_playwright() as pw:
     director.get_by_label("Variable name").fill("Light")
     director.get_by_label("Variable template").fill("gold")
     director.get_by_label("Hair client template").fill("{{Light}}")
+    page.wait_for_function("document.querySelector('.pe-vars span').textContent === 'gold'")
     director.locator(".pe-vars").get_by_text("Lock", exact=True).click()
+    assert director.locator(".pe-vars").get_by_text("Reroll").is_disabled()
+    mem = page.locator(".pe-memory")
+    page.locator('[data-action=memory]').click()
+    mem.get_by_label("Memory name").fill("Light set")
+    mem.get_by_text("Save variables", exact=True).click()
+    mem.get_by_text("Restore variables", exact=True).wait_for()
+    mem.get_by_text("Done").click()
+    director.locator(".pe-vars").get_by_text("Unlock", exact=True).click()
+    page.locator('[data-action=memory]').click()
+    page.once("dialog", lambda confirm: confirm.accept())
+    mem.get_by_text("Restore variables", exact=True).click()
+    page.wait_for_selector(".pe-memory", state="detached")
     assert director.locator(".pe-vars").get_by_text("Reroll").is_disabled()
     fetch_clients.click()
     page.wait_for_function("document.querySelector('.pe-client textarea[readonly]').value === 'gold'")
@@ -160,6 +176,29 @@ with sync_playwright() as pw:
     def click(action): page.locator('[data-action='+action+']').click()
     out=page.locator('textarea').nth(1)
     page.wait_for_selector('[data-action=lock]:enabled')
+    click("memory")
+    mem = page.locator(".pe-memory")
+    mem.get_by_label("Memory name").fill("Test note")
+    mem.get_by_label("Temporary snippet").fill("misty forest")
+    mem.get_by_text("Save snippet", exact=True).click()
+    mem.get_by_text("Saved to session.").wait_for()
+    mem.locator("input").first.fill("Film")
+    mem.get_by_text("Copy to project").click()
+    mem.get_by_text("Saved to project.").wait_for()
+    mem.get_by_text("Copy to global").click()
+    mem.get_by_text("Saved to global.").wait_for()
+    mem.get_by_label("Memory scope").select_option("session")
+    mem.get_by_text("Save preview", exact=True).click()
+    mem.get_by_text("Restore preview").wait_for()
+    mem.get_by_text("Done").click()
+    page.wait_for_selector(".pe-memory", state="detached")
+    saved_output = out.input_value()
+    out.fill("temporary edit")
+    click("memory")
+    page.once("dialog", lambda confirm: confirm.accept())
+    mem.get_by_text("Restore preview", exact=True).click()
+    page.wait_for_selector(".pe-memory", state="detached")
+    assert out.input_value() == saved_output
     editor = page.locator("dialog")
     def centered():
         box = editor.bounding_box()
@@ -793,6 +832,7 @@ with sync_playwright() as pw:
     page.evaluate("document.querySelector('dialog').close()")
     page.wait_for_selector("dialog", state="detached")
     from tempfile import TemporaryDirectory
+    from promptenvy.memory import memory
     from promptenvy.history import history
     with TemporaryDirectory() as tmp:
         db = Path(tmp) / "history.sqlite3"
