@@ -176,6 +176,25 @@ Choose **Import file** in Prompt history or the snippet library. Use UTF-8 files
 
 For CSV and JSON, snippets require `name` and `text`. History requires `positive` and defaults to empty negative text and seed 0. Quote CSV values containing commas or line breaks. History JSON exports preserve templates, timestamps and annotations. Imports skip existing snippet names and history run IDs. Without run IDs, identical imported prompt settings are deduplicated. Invalid records roll back the import.
 
+### Memory
+
+Open **Resolve / Preview → Memory**. The panel opens in Session. Choose a scope before saving, or select an entry and use **Copy to project** or **Copy to global**. Copying preserves the source. Entries with identical names are separate snapshots.
+
+| Scope | Lifetime and visibility |
+| --- | --- |
+| Session | Shared by tabs and workflows in the current ComfyUI profile until the server process restarts. Refreshing the browser keeps it. |
+| Project | Enter a name and click **Open project**. Workflows using the same case-sensitive name in this profile share the entries. The node remembers the last project name when you save the workflow. |
+| Global | Available to all workflows in this ComfyUI profile. |
+
+Project and global entries live in the profile's `PromptEnvy/memory.sqlite3`. Each scope holds 100 named entries. Delete removes just the selected copy. Memory is separate from recorded history and the macro library.
+
+- **Snippets** — Select text in either template before opening Memory or type a snippet in the panel. Give it a name and choose **Save snippet**. To reuse it, place the cursor in the desired template, open Memory and insert the entry.
+- **Recent picks** — The browser automatically sends wildcard selections from preview resolutions and node execution messages to Session, even with history recording off. Up to 20 distinct picks are kept separately from named entries. Picks are the selected wildcard options and can still contain nested syntax.
+- **Save variables** — With Director broadcast enabled, save the current definitions, reroll counters and locks. Restoring replaces the variable list after confirmation. Unlocked variables resolve against the current seed. Client connections and LoRA mappings stay as they are.
+- **Save preview** — Save both templates, the exact editable preview text and prompt seed. Restoring replaces the editor draft after confirmation. Choose **Lock preview** to keep the exact result, or **Resolve** to use current recipes, variables and lists.
+
+Opening a project never applies entries automatically. Save templates or lock the preview to commit restored drafts to the node.
+
 ### Snippet library and macros
 
 Open **Snippet library** on the node or **Library** inside Resolve / Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text and mark favorites for quick access.

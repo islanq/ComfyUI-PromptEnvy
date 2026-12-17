@@ -120,11 +120,14 @@ def preview(data):
     if type(data.get("cleanup")) is not bool:
         raise ValueError("Invalid cleanup setting")
     trace = {"positive": [], "negative": []} if data.get("dryRun") else None
-    pos, neg, *_ = PromptEnvy().generate(data["positive"], data["negative"], seed,
+    pos, neg, metadata, *_ = PromptEnvy().generate(data["positive"], data["negative"], seed,
                                        data["cleanup"], False, macros=data.get("macros", "{}"),
                                        recipe=data.get("recipe", ""), trace=trace, broadcast=True,
                                        variables=json.dumps(data.get("variables", [])))
-    return {"positive": pos, "negative": neg, **({"trace": trace} if trace else {})}
+    result = {"positive": pos, "negative": neg, **({"trace": trace} if trace else {})}
+    if data.get("includePicks"):
+        result["picks"] = json.loads(metadata)["picks"]
+    return result
 
 
 def test_condition(data):
@@ -243,6 +246,20 @@ else:
 
     from .history import history
     import sqlite3
+
+    @PromptServer.instance.routes.post("/promptenvy/memory")
+    async def prompt_memory(request):
+        from .memory import memory
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        try:
+            path = database(PromptServer.instance.user_manager, request, "memory")
+            result = await asyncio.to_thread(memory, path, await request.json())
+            return web.json_response(result, headers={"Cache-Control": "no-store"})
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except (OSError, sqlite3.Error):
+            return web.json_response({"error": "Memory unavailable"}, status=500)
 
     @PromptServer.instance.routes.get("/promptenvy/history")
     @PromptServer.instance.routes.post("/promptenvy/history")
