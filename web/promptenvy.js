@@ -915,7 +915,7 @@ async function browseLists(editor, seed) {
     const text = panel.querySelector("textarea");
     const status = panel.querySelector("p");
     const [close, test, save] = panel.querySelectorAll("button");
-    let revision, name, dirty = false;
+    let revision, name, suffix, dirty = false;
     const discard = () => !dirty || confirm("Discard unsaved list edits?");
     close.onclick = () => { if (discard()) panel.close(); };
     panel.oncancel = event => { if (!discard()) event.preventDefault(); };
@@ -942,8 +942,18 @@ async function browseLists(editor, seed) {
             } else {
                 revision = result.revision;
                 dirty = false;
-                if (action === "read") text.value = result.text;
-                status.textContent = action === "read" ? "One option per line. # starts a comment." : "Saved. Resolve again to refresh the preview.";
+                if (action === "read") {
+                    text.value = result.text;
+                    suffix = result.suffix || ".txt";
+                    const hints = {
+                        ".txt": "One option per line. # starts a comment.",
+                        ".csv": "First column or a text, prompt, value or option header. Optional weight column.",
+                        ".json": "Use a JSON array of strings.",
+                        ".yaml": "Use a YAML sequence of strings.",
+                        ".md": "Use a bulleted or numbered list.",
+                    };
+                    status.textContent = name + suffix + " · " + hints[suffix === ".yml" ? ".yaml" : suffix === ".markdown" ? ".md" : suffix];
+                } else status.textContent = "Saved. Resolve again to refresh the preview.";
             }
         } catch (error) { status.textContent = error.message; }
         finally { busy(false); }
@@ -958,7 +968,7 @@ async function browseLists(editor, seed) {
     };
     test.onclick = () => run("test");
     save.onclick = () => {
-        if (confirm("Replace " + name + ".txt for all users of this ComfyUI server?")) run("save");
+        if (confirm("Replace " + name + suffix + " for all users of this ComfyUI server?")) run("save");
     };
     busy(true);
     try {

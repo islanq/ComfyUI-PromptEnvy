@@ -314,7 +314,7 @@ Counting sends the four fields to your ComfyUI server after a typing pause. Coun
 
 ### Wildcard lists
 
-**Wildcards** opens existing lists in the extension's shared wildcards folder. Edit one option per line. **Test draft** samples without saving and advances the test seed. **Save shared list** replaces that file for all users of this server after confirmation. Reopen the list if another edit changed it. Resolve again to see changes. The editor accepts up to 65,536 characters. Only expose this feature to trusted users with permission to edit these shared files.
+**Wildcards** opens existing lists in the extension's shared wildcards folder. Edit the original file using its [wildcard format](#wildcard-file-formats). **Test draft** samples without saving and advances the test seed. **Save shared list** replaces that file for all users of this server after confirmation. Reopen the list if another edit changed it. Resolve again to see changes. The editor accepts up to 65,536 characters. Only expose this feature to trusted users with permission to edit these shared files.
 
 Restart ComfyUI and refresh the browser after updating. Opening the editor resolves the current templates locally on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed. Undo and redo navigate up to 30 recent resolutions within the dialog. Closing discards uncommitted changes.
 
@@ -438,9 +438,45 @@ The browser downloads the file on startup or when the setting changes. Use a tru
 ### Template reference
 
 - Use `{2::red|1::blue}` for relative weights. Plain choices have weight 1. Nest choices directly, as in `{2::{red|blue}|1::green}`, or reference a file inside a choice.
-- Add UTF-8 files such as `wildcards/styles/night.txt` and reference them with `__styles/night__`. Each nonblank line is an option. Lines starting with # are ignored. Lines can reference other lists or contain inline choices.
+- Add UTF-8 files such as `wildcards/styles/night.txt` and reference them with `__styles/night__`. In TXT files each nonblank line is an option. Lines starting with # are ignored. Lines can reference other lists or contain inline choices.
 - Connect strings to `caption` or `input_1` and insert them with `{{caption}}` or `{{input_1}}`. Unconnected values become empty strings. Inserted text participates in expansion.
 - With no custom recipe, enable **cleanup** to trim comma-separated tags and remove empty tags and exact duplicates in first-seen order. Keep it off for prose or intentional repetition.
+
+### Wildcard file formats
+
+Place a UTF-8 file in `wildcards/` and type its name without the extension between double underscores. For example, `wildcards/styles/night.json` becomes `__styles/night__`. Each file defines one list. All formats support nested references, inline choices and relative weights such as `3::moonlight`. The editor, autocomplete, queued prompts and Sweep use the same list names.
+
+**JSON** accepts an array of strings or an object with an `options` array.
+
+```json
+["moonlight", "soft window light", "__lighting__"]
+```
+
+**YAML** accepts a sequence or an `options` sequence. Quote values containing YAML punctuation. PyYAML is required only for YAML files. Aliases are unsupported.
+
+```yaml
+options:
+  - moonlight
+  - "2::soft window light"
+```
+
+**CSV** reads the first column in a headerless file. A header can identify a `text`, `prompt`, `value` or `option` column and an optional nonnegative `weight`. Quote prompts containing commas.
+
+```csv
+prompt,weight
+"moonlight, blue shadows",3
+soft window light,1
+```
+
+**Markdown** reads bulleted or numbered items, ignoring surrounding prose. Without list markers it follows TXT rules.
+
+```md
+# Night
+- moonlight
+- soft window light
+```
+
+Use lowercase extensions. If several files share the same relative name, the first matching extension wins in this order — `.txt`, `.csv`, `.json`, `.yaml`, `.yml`, `.md`, `.markdown`. Rename duplicates to use them separately.
 
 ### Conditional wildcards
 

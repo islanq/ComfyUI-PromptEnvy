@@ -121,7 +121,7 @@ class TestPromptEnvy(unittest.TestCase):
             root = Path(directory) / "wildcards"
             (root / "style").mkdir(parents=True)
             (root / "style/night.txt").write_text("moonlight")
-            (root / "unused.csv").touch()
+            (root / "unused.bin").touch()
             (root / "bad name.txt").touch()
             (root / "lighting.txt").touch()
             outside = root.parent / "outside.txt"

@@ -1,0 +1,79 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from test_node import package
+from promptenvy.engine import resolve
+from promptenvy.wildcard_editor import edit_list
+from promptenvy.wildcard_readers import read_list, wildcard_signature
+
+
+class WildcardReaders(TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def write(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_nested_formats(self):
+        self.write("scene.json", '{"options":["__style/night__"]}')
+        self.write("style/night.yaml", "- __mood__")
+        self.write("mood.md", "# Mood\nSome notes\n1. __light__")
+        self.write("light.csv", 'weight,prompt\n0,day\n3,"moonlight, soft"')
+        self.assertEqual(package.wildcard_names(self.root), ["light", "mood", "scene", "style/night"])
+        self.assertEqual(resolve("__scene__", 4, {}, root=self.root), "moonlight, soft")
+        self.write("light.csv", "__scene__")
+        with self.assertRaisesRegex(ValueError, "Circular"):
+            resolve("__scene__", 4, {}, root=self.root)
+
+    def test_sweep_and_change(self):
+        self.write("light.csv", 'text,weight\nday,0\nnight,1\ndawn,2')
+        with patch("promptenvy.comparison.WILDCARDS", self.root):
+            result = package.Sweep().generate("wildcard", "__light__", "", 1, 2, 4, "light", "")
+            self.assertEqual(result[3], ["night", "dawn"])
+            previous = package.Sweep.IS_CHANGED()
+            self.write("light.csv", "night")
+            self.assertNotEqual(previous, package.Sweep.IS_CHANGED())
+
+    def test_edit_each_format(self):
+        for suffix, text in [(".txt", "# note\nnight"), (".json", '["night"]'),
+                             (".csv", "id,value\n1,night"), (".yaml", "options: [night]"),
+                             (".yml", "- night"), (".md", "* night"), (".markdown", "night")]:
+            with self.subTest(suffix=suffix):
+                name = suffix[1:]
+                path = self.write(name + suffix, text)
+                draft = edit_list(dict(name=name, action="read"), self.root)
+                self.assertEqual(draft["suffix"], suffix)
+                new = text.replace("night", "day")
+                draft.update(name=name, seed=0, action="test", text=new)
+                self.assertEqual(edit_list(draft, self.root)["sample"], "day")
+                self.assertEqual(path.read_text(), text)
+                edit_list(dict(draft, action="save"), self.root)
+                self.assertEqual(path.read_text(), new)
+
+    def test_invalid_edits(self):
+        for suffix, text in [(".json", "[1]"), (".yaml", "[broken"), (".csv", "value,weight\na,-1"),
+                             (".yml", "- &a day\n- *a"), (".md", "# Empty")]:
+            name = suffix[1:]
+            path = self.write(name + suffix, "original")
+            item = edit_list(dict(name=name, action="read"), self.root)
+            with self.assertRaises(ValueError):
+                edit_list(dict(item, name=name, action="save", seed=0, text=text), self.root)
+            self.assertEqual(path.read_text(), "original")
+
+    def test_collision_and_cache(self):
+        self.write("light.yml", "- yes\n- on")
+        self.assertEqual(read_list(self.root, "light"), ["yes", "on"])
+        before = wildcard_signature(self.root)
+        self.write("light.txt", "sun")
+        self.assertNotEqual(before, wildcard_signature(self.root))
+        self.assertEqual(package.wildcard_names(self.root), ["light"])
+        self.assertEqual(read_list(self.root, "light"), ["sun"])
+        with self.assertRaises(ValueError):
+            read_list(self.root, "../light")
