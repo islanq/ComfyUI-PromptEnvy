@@ -54,6 +54,15 @@ With **Director broadcast** on, expand **Variables** and choose **+ Add variable
 - **Save templates** commits the definitions, locks and rerolls to the workflow. Closing without saving discards variable edits. History restores prompt text separately from these workflow settings.
 - Connected main inputs need queue execution for their final result. Client previews use the current local seed.
 
+### Seed and cache inspector
+
+Click **Seed & cache inspector** on a PromptEnvy node, choose **Start monitoring**, then close the inspector and queue two jobs. For a controlled test, fix the master seed and change only the Upscale client template between runs. Reopen the inspector after both finish. Filter by **Changed** to see which inputs differ, then **Seeds and clients** to check whether Base kept its seed. The inspector compares nodes by graph ID, so use the run selectors to compare jobs from the same workflow.
+
+- **Seed** shows the queued seed, a client’s effective seed and mode, or the client seed feeding a sampler directly. The arrow points to its source node ID. Other linked seed sources show Unknown. Numeric values outside JavaScript’s safe integer range are flagged.
+- **Observed** uses ComfyUI events. Cached means the server reported a cache hit. Started means the node began execution, even if the job later failed. Unknown can indicate an unused branch or a missing event. A cache hit alone does not prove the output was consumed.
+- **Input changes** compares queued input signatures, resolved client text, variable values and upstream graph links. Upstream IDs identify branches to investigate. A changed input does not prove why a node executed. Unchanged inputs can still run after cache eviction, file changes or custom node invalidation.
+- Monitoring is independent of prompt history recording. It reads ComfyUI job history after completion, including failed and interrupted jobs when available. It keeps summaries of up to 12 jobs in this browser tab, including other workflows queued while monitoring. **Stop monitoring** stops capturing new jobs. **Clear** discards the summaries. Reloading the tab clears them and turns monitoring off. The inspector does not change seeds or cache contents.
+
 ### Storage folders and file imports
 
 In **Settings → PromptEnvy → Storage**, set **History directory** and **Snippets directory** independently. Each is a folder relative to the active ComfyUI user directory on the server. For example, `Projects/Portraits` places the selected database in that subfolder. Both default to `PromptEnvy`. Blank restores the default. Absolute paths, parent traversal and symlinks are rejected.

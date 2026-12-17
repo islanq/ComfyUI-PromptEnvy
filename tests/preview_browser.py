@@ -51,7 +51,7 @@ with sync_playwright() as pw:
     }};
     window.node={comfyClass:"PromptEnvy",properties:{},widgets:Object.entries({
       positive:"{cat|dog}",negative:"blur",seed:4,cleanup:false,locked:false,broadcast:false
-    }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){if(n==="Prompt history") window.openHistory=cb; else window.launch=cb},setDirtyCanvas(){}};
+    }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){if(n==="Prompt history") window.openHistory=cb; else if(n==="Seed & cache inspector") window.inspectSeeds=cb; else window.launch=cb},setDirtyCanvas(){}};
     }""")
     page.expose_function("bundledTags", lambda: Path("web/autocomplete.txt").read_text())
     page.evaluate("""() => {
@@ -67,7 +67,7 @@ with sync_playwright() as pw:
     }""")
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
-    editor = Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
+    editor = Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = Path("web/history.js").read_text().replace("export ", "")
@@ -595,6 +595,51 @@ with sync_playwright() as pw:
         api.apiURL = path => path;
         ext.setup();
     }""")
+    page.evaluate("inspectSeeds()")
+    inspector = page.locator(".pe-inspector")
+    inspector.get_by_text("Start monitoring", exact=True).click()
+    page.evaluate("""() => {
+        window.realApi = api.fetchApi;
+        const history = {};
+        api.fetchApi = async url => ({ok:true,json:()=>history});
+        window.runInspected = (id, color, seed) => {
+            const graph = {
+                1:{class_type:"PromptEnvy", inputs:{seed:7,broadcast:true,variables:JSON.stringify({values:{Hair:color}})}},
+                2:{class_type:"EnvyousClient", inputs:{mode:"Envyous Client",name:"Upscale",seed_mode:"derived",
+                    template:"{{Hair}}", snapshot:JSON.stringify({text:color,seed})}},
+                3:{class_type:"KSampler",inputs:{seed:["2",1]}},
+                4:{class_type:"KSampler",inputs:{seed:8}},
+                5:{class_type:"Unused",inputs:{secret:"never display this"}}
+            };
+            history[id]={prompt:[0,id,graph]};
+            function send(type, data={}) {
+                events.dispatchEvent(new CustomEvent(type,{detail:{prompt_id:id,...data}}));
+            }
+            send("execution_start");
+            send("execution_cached",{nodes:["4"]});
+            send("executing",{node:"2"});
+            events.dispatchEvent(new CustomEvent("executing",{detail:"3"}));
+            send("execution_success");
+        };
+        runInspected("jobA","blue",15);
+    }""")
+    inspector.get_by_text("No baseline").first.wait_for()
+    page.evaluate('runInspected("jobB","green",9007199254740991)')
+    inspector.get_by_text("9007199254740991 ← #2", exact=True).wait_for()
+    rows = inspector.locator("tbody tr")
+    assert "Started" in rows.nth(1).inner_text() and "{{Hair}}" in rows.nth(1).inner_text()
+    assert "upstream #2" in rows.nth(2).inner_text() and "previous seed 15" in rows.nth(2).inner_text()
+    assert "Cached" in rows.nth(3).inner_text() and "Unchanged" in rows.nth(3).inner_text()
+    assert "Unknown" in rows.nth(4).inner_text() and "never display this" not in inspector.inner_text()
+    inspector.get_by_label("Show nodes").select_option(label="Changed")
+    assert rows.count() == 3
+    inspector.get_by_label("Inspected run").select_option("jobA")
+    assert rows.count() == 0
+    inspector.get_by_text("Stop monitoring").click()
+    inspector.get_by_text("Clear", exact=True).click()
+    inspector.get_by_text("Close", exact=True).click()
+    page.evaluate("api.fetchApi = realApi")
+    negative.focus()
     negative.fill("long ha")
     page.get_by_text("long_hair", exact=True).wait_for()
     negative.press("Tab")

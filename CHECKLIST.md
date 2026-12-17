@@ -185,7 +185,7 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Capture shared wildcard choices per queued prompt and isolate each client's snapshot.
 - [x] Output text, seed, LoRA stack and clean text with derived, fixed, inherit and offset seeds.
 - [ ] Live check with two samplers. Fix the master seed, change only Upscale and verify whether ComfyUI reuses Base. Repeat after saving and reopening the workflow.
-- [ ] Compare queue snapshots with actual execution and cache events.
+- [x] Compare queue snapshots with execution and cache events in the Seed & cache inspector. Browser tests use simulated events.
 - [x] Share named variables between main prompts and clients with individual locks, selective rerolls and live previews.
 - [x] Show connected CLIP loader names in recorded history and dashboard summaries.
 - [ ] Restore complete generation snapshots including variable definitions and locks.
