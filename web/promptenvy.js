@@ -23,7 +23,75 @@ function apply(node, values, original) {
     node.setDirtyCanvas(true, true);
 }
 
+function splitColumns(dialog, library) {
+    const key = library ? "PromptEnvy.library.split" : "PromptEnvy.editor.split";
+    const rows = dialog.querySelectorAll(library ? "main" : "section");
+    const style = document.createElement("style");
+    style.textContent = `
+        .pe-editor section.pe-split,.pe-library main.pe-split {
+            display:grid;gap:0;grid-template-columns:minmax(0,var(--pe-left)) 16px minmax(0,1fr)}
+        .pe-split > .pe-grip {display:grid;place-items:center;cursor:col-resize;
+            touch-action:none;user-select:none;outline-offset:-3px}
+        .pe-grip::before {content:"";height:38px;width:4px;border-radius:4px;background:#8888}
+        .pe-grip:is(:hover,:focus-visible,:active)::before {background:#45c78c}
+        .pe-editor main,.pe-library .pe-container {container-type:inline-size}
+        @container (max-width:630px) {
+            .pe-editor section.pe-split,.pe-library main.pe-split {grid-template-columns:1fr;gap:12px}
+            .pe-split > .pe-grip {display:none}
+        }`;
+    dialog.append(style);
+    let ratio = 50;
+    try { ratio = Number(localStorage.getItem(key)) || 50; } catch {}
+    const grips = [];
+    function set(value) {
+        ratio = Math.round(Math.max(25, Math.min(75, value)));
+        dialog.style.setProperty("--pe-left", "clamp(220px, calc(" + ratio + "% - 8px), 100% - 236px)");
+        for (const grip of grips) grip.setAttribute("aria-valuenow", ratio);
+    }
+    function save() {
+        try { localStorage.setItem(key, ratio); } catch {}
+    }
+    for (const row of rows) {
+        row.classList.add("pe-split");
+        const grip = document.createElement("div");
+        grip.className = "pe-grip";
+        grip.tabIndex = 0;
+        grip.title = "Drag to resize · Double-click to reset";
+        grip.setAttribute("role", "separator");
+        grip.setAttribute("aria-label", library ? "Snippet columns" : "Template and preview");
+        grip.setAttribute("aria-orientation", "vertical");
+        grip.setAttribute("aria-valuemin", "25");
+        grip.setAttribute("aria-valuemax", "75");
+        row.firstElementChild.after(grip);
+        grips.push(grip);
+        grip.onpointerdown = event => {
+            if (!event.isPrimary || event.button !== 0) return;
+            grip.setPointerCapture(event.pointerId);
+            event.stopPropagation();
+        };
+        grip.onpointermove = event => {
+            if (!grip.hasPointerCapture(event.pointerId)) return;
+            const box = row.getBoundingClientRect();
+            set(100 * (event.clientX - box.left) / box.width);
+        };
+        grip.onlostpointercapture = save;
+        grip.ondblclick = () => { set(50); save(); };
+        grip.onkeydown = event => {
+            if (!["ArrowLeft", "ArrowRight", "Home"].includes(event.key)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            set(event.key === "Home" ? 50 : ratio + (event.key === "ArrowLeft" ? -2 : 2));
+            save();
+        };
+    }
+    set(ratio);
+}
+
 function enableDragging(dialog) {
+    if (dialog.classList.contains("pe-library")) {
+        editorLayout(dialog, "PromptEnvy.library.layout.v1");
+        splitColumns(dialog, true);
+    }
     const header = dialog.querySelector("header");
     header.title = "Drag to move · Double-click to center";
     let drag = null;
@@ -340,8 +408,7 @@ function editTools(field, node, side) {
     return () => highlight(field, layer);
 }
 
-function editorLayout(dialog) {
-    const key = "PromptEnvy.editor.layout.v1";
+function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1") {
     const panels = Array.from(dialog.querySelectorAll("details"));
     const expand = dialog.querySelector("[data-action=expand]");
     let prefs = {};
@@ -365,7 +432,7 @@ function editorLayout(dialog) {
         panel.open = prefs.open?.[i] !== false;
         panel.ontoggle = save;
     });
-    expand.onclick = () => {
+    if (expand) expand.onclick = () => {
         const expanded = dialog.classList.toggle("expanded");
         expand.textContent = expanded ? "Exit focus" : "Focus";
         if (expanded) {
@@ -624,6 +691,7 @@ function openEditor(node) {
         apply(node, original);
         dialog.close();
     };
+    splitColumns(dialog, false);
     editorLayout(dialog);
     dialog.showModal();
     enableDragging(dialog);
@@ -634,13 +702,8 @@ function openEditor(node) {
     }, activeSide);
     button("dictionary").onclick = () => editWords(app.ui.settings, enableDragging, formatTag);
     button("lists").onclick = () => browseLists(dialog, seed);
-    if (node.inputs?.some(input => input.link != null)) {
-        button("library").disabled = true;
-        status.textContent = "Connected inputs need workflow execution. Queue to see their results.";
-        dialog.querySelectorAll("footer button:not([data-action=restore]),textarea").forEach(el => el.disabled = true);
-        return;
-    }
-
+    const connected = node.inputs?.some(input => input.link != null);
+    const connectedHint = "Connected inputs need workflow execution. Save templates, then queue to see results.";
     const count = liveCounts(dialog);
     let busy = false;
     let valid = false;
@@ -655,6 +718,8 @@ function openEditor(node) {
             fields[key].disabled = busy || !valid;
         }
         for (const el of dialog.querySelectorAll("footer button")) el.disabled = busy;
+        button("resolve").disabled = button("reroll").disabled = busy || connected;
+        if (connected) status.textContent = connectedHint;
         button("lock").disabled = busy || !valid;
         button("undo").disabled = busy || !past.length;
         button("redo").disabled = busy || !future.length;
@@ -709,7 +774,8 @@ function openEditor(node) {
     }
     button("resolve").onclick = () => resolve(seed);
     button("reroll").onclick = () => resolve(seed === Number.MAX_SAFE_INTEGER ? 0 : seed + 1);
-    if (widget(node, "locked").value) {
+    if (connected) refresh();
+    else if (widget(node, "locked").value) {
         show({ seed, positive: widget(node, "positive").value, negative: widget(node, "negative").value });
     } else resolve(seed, true);
 }

@@ -1,6 +1,6 @@
 async function snippets(api, data = {action: "list"}) {
     const response = await api.fetchApi("/promptenvy/snippets", {
-        method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
+        method: "POST", signal: AbortSignal.timeout(15000), headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Library unavailable");
@@ -30,9 +30,13 @@ export function openLibrary(api, enableDragging, insert, initial = "positive") {
     dialog.innerHTML = `
     <style>
     dialog.pe-library {position:fixed!important;inset:0!important;margin:auto!important;transform:none!important;
-        width:min(790px,94vw);max-height:90dvh;box-sizing:border-box;overflow:auto;
+        width:min(790px,94vw);height:min(540px,88dvh);max-width:96vw;max-height:94dvh;
+        min-width:min(350px,95vw);min-height:min(360px,85dvh);resize:both!important;translate:none!important;box-sizing:border-box;overflow:auto;
         background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);
         border:1px solid #8886;border-radius:14px;padding:20px;font:14px system-ui}
+    dialog.pe-library[open] {display:flex;flex-direction:column}
+    .pe-library .pe-container {flex:1;overflow:auto;min-height:160px}
+    .pe-library main {min-height:100%}
     .pe-library header,.pe-library footer,.pe-library .tools {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
     .pe-library header {cursor:grab;touch-action:none;user-select:none;margin-bottom:16px}
     .pe-library strong {font-size:18px;margin-right:auto}
@@ -43,14 +47,14 @@ export function openLibrary(api, enableDragging, insert, initial = "positive") {
     .pe-library button {cursor:pointer}
     .pe-library button:hover {border-color:#52bc90}
     .pe-library button[data-save] {background:#96e5b9;color:#103c2b}
-    .pe-library textarea {flex:1;min-height:140px;font:14px/1.5 monospace}
+    .pe-library textarea {resize:vertical;flex:1 0 auto;min-height:140px;font:14px/1.5 monospace}
     .pe-library select[size] {flex:1}
     .pe-library option {padding:6px}
     .pe-library p {overflow-wrap:anywhere}
     .pe-library footer {border-top:1px solid #8885;padding-top:14px}
     </style>
     <header><strong>PromptEnvy Library · Snippets</strong><button>Close</button></header>
-    <main>
+    <div class="pe-container"><main>
       <div class="column">
         <input type="search" placeholder="Search names, categories or text" aria-label="Search snippets">
         <label><input type="checkbox"> Favorites only</label>
@@ -64,7 +68,7 @@ export function openLibrary(api, enableDragging, insert, initial = "positive") {
         <textarea aria-label="Snippet text" placeholder="Prompt text, wildcards or {{@another_snippet}}" maxlength="16384"></textarea>
         <div class="tools"><label><input type="checkbox"> Favorite</label><button data-save>Save snippet</button><button>Delete</button></div>
       </div>
-    </main>
+    </main></div>
     <p role="status"></p>
     <footer><select aria-label="Prompt side"><option value="positive">Positive</option><option value="negative">Negative</option></select>
         <button>Insert text</button><button>Append text</button><button>Insert macro</button></footer>`;
