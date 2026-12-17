@@ -52,7 +52,7 @@ def prepare(data):
         fields = node["inputs"]
         group = fields.get("director", "Main")
         group = group.strip() if isinstance(group, str) else ""
-        if node.get("class_type") == "PromptEnvy":
+        if node.get("class_type") == "PromptEnvy" and fields.get("broadcast", True) is True:
             directors[group].append(fields.get("seed"))
         elif node.get("class_type") == CLIENT:
             fields.pop("snapshot", None)
@@ -65,7 +65,7 @@ def prepare(data):
 
     def shared(group, name, trail=()):
         if not group or len(directors[group]) != 1:
-            raise ValueError(f"Expected exactly one PromptEnvy director named '{group}'")
+            raise ValueError(f"Enable Director broadcast on exactly one PromptEnvy node named '{group}'")
         if not re.fullmatch(r"[A-Za-z_]\w*", name):
             raise ValueError("Use a client name like Hair_Color without spaces")
         if name in trail or len(trail) >= 32:

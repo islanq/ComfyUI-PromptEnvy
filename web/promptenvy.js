@@ -30,96 +30,107 @@ function apply(node, values, original) {
     node.setDirtyCanvas(true, true);
 }
 
-function openDirector(node) {
+function attachDirector(dialog, node, button, getSeed, splitRow) {
+    const toggle = button("broadcast"), fetchClients = button("fetch");
+    const setting = widget(node, "broadcast");
+    const main = dialog.querySelector("main");
+    const message = dialog.querySelector(".pe-client-status");
     const value = (n, key) => widget(n, key)?.value;
-    const group = String(value(node, "director") ?? "Main").trim();
-    const nodes = (node.graph?._nodes ?? []).filter(n =>
+    const group = n => String(value(n, "director") ?? "Main").trim();
+    const active = () => (node.graph?._nodes ?? []).filter(n =>
         ["PromptEnvy", "EnvyousClient"].includes(n.comfyClass) && ![2, 4].includes(n.mode) &&
-        String(value(n, "director") ?? "Main").trim() === group);
-    const clients = nodes.filter(n => n.comfyClass === "EnvyousClient" && value(n, "mode") === "Envyous Client");
-    const panel = document.createElement("dialog");
-    panel.className = "pe-director";
-    panel.innerHTML = `<style>
-        dialog.pe-director {position:fixed!important;inset:0!important;margin:auto!important;resize:both;
-            width:min(900px,92vw);height:min(640px,88dvh);max-width:95vw;max-height:95dvh;
-            background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);padding:18px;
-            border:1px solid #8886;border-radius:12px;font:14px/1.5 system-ui}
-        .pe-director[open] {display:flex;flex-direction:column;gap:14px}
-        .pe-director header,.pe-director footer {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-        .pe-director header {cursor:grab;touch-action:none}
-        .pe-director strong,.pe-director [role=status] {flex:1;overflow-wrap:anywhere}
-        .pe-director main {overflow:auto;flex:1}
-        .pe-director section {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px;
-            padding:12px 0;border-top:1px solid #8885;overflow-wrap:anywhere}
-        .pe-director :is(button,textarea) {color:inherit;background:var(--comfy-input-bg,#151515);
-            border-radius:7px;border:1px solid #8886;padding:8px}
-        .pe-director button {cursor:pointer}
-        .pe-director footer button:last-child {background:#286947;color:white}
-        .pe-director textarea {display:block;width:100%;min-height:100px;box-sizing:border-box;resize:vertical}
-        .pe-director output {white-space:pre-wrap}
-        .pe-director output[data-error] {color:#ffa48e}
-    </style><header><strong></strong><button>Cancel</button></header>
-    <main></main><footer><span role="status"></span><button>Preview</button><button>Save clients</button></footer>`;
-    const [cancel, preview, save] = panel.querySelectorAll("button");
-    const status = panel.querySelector("[role=status]");
-    const seed = value(node, "seed");
-    panel.querySelector("strong").textContent = "Director · " + group + " · Master seed " + seed;
-    const rows = clients.map(client => {
-        const row = document.createElement("section");
-        row.innerHTML = "<label><b></b><textarea></textarea></label><output></output>";
-        const input = row.querySelector("textarea");
-        const original = value(client, "template");
-        input.value = original;
-        row.querySelector("b").textContent = "{{" + value(client, "name") + "}} · " + value(client, "seed_mode");
-        panel.querySelector("main").append(row);
-        return {client, input, original, output:row.querySelector("output")};
-    });
-    let revision = 0;
-    panel.oninput = () => {
-        revision++;
-        for (const row of rows) row.output.textContent = "";
-        status.textContent = "Unsaved edits · Preview to check shared values";
-    };
-    preview.onclick = async () => {
+        group(n) === group(node));
+    let enabled = !!setting?.value, rows = [], revision = 0, timer;
+    function preview(delay = 0) {
+        clearTimeout(timer);
         const current = ++revision;
-        status.textContent = "Resolving…";
-        try {
+        if (!enabled || !rows.length) return;
+        for (const row of rows) row.output.value = "Resolving…";
+        timer = setTimeout(async () => {
+            if (!dialog.open) return;
             const clients = rows.map(({client, input}) => ({name:value(client, "name"), template:input.value,
                 seed_mode:value(client, "seed_mode"), seed_value:value(client, "seed_value")}));
-            const response = await api.fetchApi("/promptenvy/director", {method:"POST",
-                headers:{"Content-Type":"application/json"}, body:JSON.stringify({seed, clients})});
-            const data = await response.json();
-            if (current !== revision) return;
-            if (!response.ok) throw new Error(data.error);
-            rows.forEach(({output}, i) => {
-                output.toggleAttribute("data-error", !!data[i].error);
-                output.textContent = data[i].error || "Seed " + data[i].seed + "\n" + data[i].text;
-            });
-            status.textContent = data.some(v => v.error) ? "Check highlighted clients" : "Preview · " + rows.length + " clients";
-        } catch (error) { if (current === revision) status.textContent = error.message; }
+            try {
+                const response = await api.fetchApi("/promptenvy/director", {method:"POST",
+                    headers:{"Content-Type":"application/json"}, body:JSON.stringify({seed:getSeed(), clients})});
+                const data = await response.json();
+                if (current !== revision) return;
+                if (!response.ok) throw new Error(data.error);
+                rows.forEach(({output, panel}, i) => {
+                    output.value = data[i].error ?? data[i].text;
+                    panel.querySelector("small").textContent = data[i].error ? "Check client" :
+                        value(rows[i].client, "seed_mode") + " · Seed " + data[i].seed;
+                    panel.toggleAttribute("data-error", !!data[i].error);
+                });
+            } catch (error) {
+                if (current === revision) for (const row of rows) row.output.value = error.message;
+            }
+        }, delay);
+    }
+    function discover() {
+        const nodes = active();
+        const unique = group(node) && nodes.filter(n => n.comfyClass === "PromptEnvy" &&
+            (n === node || value(n, "broadcast"))).length === 1;
+        const clients = unique ? nodes.filter(n => n.comfyClass === "EnvyousClient" &&
+            value(n, "mode") === "Envyous Client") : [];
+        const previous = new Map(rows.map(row => [row.client, row]));
+        for (const row of rows) row.panel.remove();
+        rows = clients.map(client => {
+            const panel = document.createElement("details");
+            panel.className = "pe-client";
+            panel.innerHTML = `<summary><b></b><small></small></summary>
+                <section><label>Template<textarea></textarea></label>
+                <label>Resolved preview<textarea readonly></textarea></label></section>`;
+            const name = value(client, "name");
+            panel.querySelector("b").textContent = name || "Unnamed client";
+            const [input, output] = panel.querySelectorAll("textarea");
+            const old = previous.get(client);
+            const original = value(client, "template");
+            input.value = old && old.input.value !== old.original ? old.input.value : original;
+            panel.open = !!old?.panel.open;
+            input.setAttribute("aria-label", name + " client template");
+            output.setAttribute("aria-label", name + " client preview");
+            input.oninput = () => preview(300);
+            splitRow(panel.querySelector("section"));
+            main.append(panel);
+            return {client, panel, input, output, original};
+        });
+        message.textContent = !unique ? "Choose one active director per name." : !rows.length ?
+            "No Envyous Clients found for “" + group(node) + "”." :
+            group(node) + " · " + rows.length + (rows.length === 1 ? " client" : " clients");
+        preview();
+    }
+    function sync() {
+        toggle.setAttribute("aria-checked", String(enabled));
+        fetchClients.hidden = message.hidden = !enabled;
+        for (const row of rows) row.panel.hidden = !enabled;
+        if (enabled) discover();
+        else preview();
+    }
+    toggle.onclick = () => {
+        enabled = !enabled;
+        node.graph?.beforeChange?.();
+        setting.value = enabled;
+        setting.callback?.(enabled, app.canvas, node);
+        node.graph?.afterChange?.();
+        node.setDirtyCanvas(true, true);
+        sync();
     };
-    save.onclick = () => {
-        node.graph.beforeChange?.();
-        for (const {client, input, original} of rows) {
-            if (input.value === original) continue;
+    fetchClients.onclick = discover;
+    sync();
+    return {preview, save() {
+        if (!enabled) return;
+        const changed = rows.filter(row => row.input.value !== row.original);
+        if (!changed.length) return;
+        node.graph?.beforeChange?.();
+        for (const {client, input} of changed) {
             const field = widget(client, "template");
             field.value = input.value;
             field.callback?.(field.value, app.canvas, client);
             client.setDirtyCanvas(true, true);
         }
-        node.graph.afterChange?.();
-        panel.close();
-    };
-    cancel.onclick = () => panel.close();
-    panel.onclose = () => panel.remove();
-    document.body.append(panel);
-    panel.showModal();
-    enableDragging(panel);
-    if (!group || nodes.filter(n => n.comfyClass === "PromptEnvy").length !== 1 || !rows.length) {
-        preview.disabled = save.disabled = true;
-        status.textContent = !rows.length ? "Add an Envyous Client with the same director name." :
-            "Choose a unique, nonempty director name.";
-    } else preview.click();
+        node.graph?.afterChange?.();
+    }};
 }
 
 function splitColumns(dialog, library) {
@@ -141,16 +152,15 @@ function splitColumns(dialog, library) {
     dialog.append(style);
     let ratio = 50;
     try { ratio = Number(localStorage.getItem(key)) || 50; } catch {}
-    const grips = [];
     function set(value) {
         ratio = Math.round(Math.max(25, Math.min(75, value)));
         dialog.style.setProperty("--pe-left", "clamp(220px, calc(" + ratio + "% - 8px), 100% - 236px)");
-        for (const grip of grips) grip.setAttribute("aria-valuenow", ratio);
+        for (const grip of dialog.querySelectorAll(".pe-grip")) grip.setAttribute("aria-valuenow", ratio);
     }
     function save() {
         try { localStorage.setItem(key, ratio); } catch {}
     }
-    for (const row of rows) {
+    function splitRow(row) {
         row.classList.add("pe-split");
         const grip = document.createElement("div");
         grip.className = "pe-grip";
@@ -162,7 +172,7 @@ function splitColumns(dialog, library) {
         grip.setAttribute("aria-valuemin", "25");
         grip.setAttribute("aria-valuemax", "75");
         row.firstElementChild.after(grip);
-        grips.push(grip);
+        grip.setAttribute("aria-valuenow", ratio);
         grip.onpointerdown = event => {
             if (!event.isPrimary || event.button !== 0) return;
             grip.setPointerCapture(event.pointerId);
@@ -183,7 +193,9 @@ function splitColumns(dialog, library) {
             save();
         };
     }
+    rows.forEach(splitRow);
     set(ratio);
+    return splitRow;
 }
 
 function enableDragging(dialog) {
@@ -839,6 +851,18 @@ function openEditor(node) {
         min-height:min(380px,90dvh);padding:18px;box-shadow:0 16px 70px #0005}
     dialog.pe-editor.expanded {width:96vw!important;height:94dvh!important;resize:none}
     .pe-editor.expanded header {cursor:default}
+    .pe-editor header strong {margin-right:0}
+    .pe-editor button[role=switch] {display:flex;align-items:center;gap:7px;margin-right:auto;padding:5px 8px;border:0;background:transparent}
+    .pe-editor button[role=switch]::before {content:"";width:36px;height:20px;border-radius:12px;
+        background:radial-gradient(circle at 10px 10px,#eee 7px,transparent 8px),#686868}
+    .pe-editor button[aria-checked=true]::before {background:radial-gradient(circle at 26px 10px,white 7px,transparent 8px),#09855c}
+    .pe-editor details.pe-client summary::marker {color:#68afff}
+    .pe-editor .pe-client small {float:right;opacity:.8;font:12px/22px monospace}
+    .pe-editor .pe-client[data-error] small {color:#ff937e}
+    .pe-editor .pe-client textarea {height:100%;min-height:80px;resize:none;margin:0}
+    .pe-editor .pe-client label {gap:6px}
+    .pe-editor .pe-client[hidden] {display:none}
+    .pe-editor .pe-client-status {font-size:12px;color:#85bdfa}
     .pe-editor header span {font:12px monospace;opacity:.8}
     .pe-editor header strong::before {content:"";display:inline-block;width:10px;height:10px;
         margin-right:9px;border-radius:50%;background:#45c78c}
@@ -863,7 +887,7 @@ function openEditor(node) {
     .pe-editor details[open]:has(.pe-chip) {min-height:210px}
     .pe-editor .pe-plan:hover {border-color:#45c78c}
     .pe-editor summary::marker {color:#38b77d}
-    .pe-editor details:last-child summary::marker {color:#db8079}
+    .pe-editor details:nth-child(2) summary::marker {color:#db8079}
     .pe-editor section {margin:0;padding-top:8px;height:100%;box-sizing:border-box}
     .pe-editor label {display:grid;grid-template-rows:auto 1fr;font-size:13px;min-width:0}
     .pe-editor label:has(.pe-lora-panel:not(:empty)) {grid-template-rows:auto minmax(76px,1fr) auto}
@@ -893,11 +917,11 @@ function openEditor(node) {
     .pe-lists textarea {flex:1;min-height:120px}
     .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
     </style>
-    <header><strong>PromptEnvy</strong><span></span><button data-action="dictionary">Dictionary</button><button data-action="pairs">Pairs</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
-    <main></main><p role="status"></p>
+    <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast">Director broadcast</button><span></span><button data-action="dictionary">Dictionary</button><button data-action="pairs">Pairs</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
+    <main></main><div class="pe-client-status" aria-live="polite" hidden></div><p role="status"></p>
     <footer><button data-action="recipe">Manage recipes</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
-    <button data-action="save">Save templates</button>
+    <button data-action="save">Save templates</button><button data-action="fetch" hidden>Fetch clients</button>
     <button data-action="restore">Restore templates</button>
     <button data-action="lock">Lock preview</button></footer>`;
     const button = name => dialog.querySelector('[data-action="' + name + '"]');
@@ -949,7 +973,7 @@ function openEditor(node) {
         apply(node, original);
         dialog.close();
     };
-    splitColumns(dialog, false);
+    const splitRow = splitColumns(dialog, false);
     editorLayout(dialog);
     dialog.showModal();
     enableDragging(dialog);
@@ -995,6 +1019,7 @@ function openEditor(node) {
     function show(state) {
         valid = true;
         seed = state.seed;
+        director.preview();
         for (const key of names) {
             fields[key].value = state[key];
             repaint[key]();
@@ -1017,16 +1042,19 @@ function openEditor(node) {
         if (connected) refresh();
         else resolve(seed, true, keep);
     });
+    const director = attachDirector(dialog, node, button, () => seed, splitRow);
     button("undo").onclick = () => step(past, future);
     button("redo").onclick = () => step(future, past);
     button("save").onclick = () => {
         for (const key of names) remember(node, key, source[key]);
+        director.save();
         node.properties.promptEnvyAssignments = assignments;
         apply(node, { ...source, seed, locked: false });
         dialog.close();
     };
     button("lock").onclick = () => {
         for (const key of names) remember(node, key, fields[key].value);
+        director.save();
         node.properties.promptEnvyAssignments = assignments;
         apply(node, { ...snapshot(), recipe: source.recipe, cleanup: source.cleanup, locked: true }, source);
         dialog.close();
@@ -1158,7 +1186,6 @@ app.registerExtension({
             autocomplete(el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea"), node, key);
         }
         attachHistory(node, app, api, apply, enableDragging);
-        node.addWidget("button", "Director", null, () => openDirector(node), { serialize: false });
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
     },
 });

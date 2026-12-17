@@ -181,7 +181,7 @@ These two recipe ideas are on hold and excluded from active progress.
 
 ## Director milestones (tracked separately from the original roadmap)
 
-- [x] Discover and edit named clients from PromptEnvy and preview resolved seeds and text.
+- [x] Toggle Director broadcast, fetch eligible clients and edit collapsible client rows with seed and text previews inside the main editor.
 - [x] Capture shared wildcard choices per queued prompt and isolate each client's snapshot.
 - [x] Output text, seed, LoRA stack and clean text with derived, fixed, inherit and offset seeds.
 - [ ] Live check with two samplers. Fix the master seed, change only Upscale and verify whether ComfyUI reuses Base. Repeat after saving and reopening the workflow.

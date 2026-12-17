@@ -37,6 +37,7 @@ class PromptEnvy:
                 "recipe": ("PROMPTENVY_RECIPE",),
                 "macros": ("PROMPTENVY_LIBRARY",),
                 "director": ("STRING", {"default": "Main"}),
+                "broadcast": ("BOOLEAN", {"default": False}),
             },
         }
 
@@ -48,7 +49,7 @@ class PromptEnvy:
         return sorted((str(path), path.stat().st_mtime_ns, path.stat().st_size)
                       for path in WILDCARDS.rglob("*.txt") if path.is_file())
 
-    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main"):
+    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
         picks = {"positive": [], "negative": []}
