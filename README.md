@@ -19,6 +19,19 @@ No extra Python dependencies are required.
 3. Click **Resolve / Preview** to inspect the positive and negative results before queuing. Edit either result and choose **Lock preview** to use both exactly as shown.
 4. The optional metadata output is a JSON string with both templates, results, seed and settings.
 
+### Snippet library and macros
+
+Open **Snippet library** on the node or **Library** inside Resolve / Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text and mark favorites for quick access.
+
+- **Insert macro** places `{{@studio_light}}` at the cursor. You can also type it directly in either template. Editing the saved snippet affects future resolutions.
+- **Insert text** copies the body into the selected prompt. **Append text** places it at the end. The copied body can still contain references to other snippets.
+- For a nested example, save `portrait_style` with the body `{{caption}}, {{@studio_light}}, {film|digital}`. Use `{{@portrait_style}}` in the positive template. Macros expand before input substitution, wildcard selection and cleanup. Only template text and nested snippets are scanned for macros. Locked output bypasses expansion.
+- **Export JSON** downloads all saved snippets. **Import JSON** accepts an array such as `[{"name":"studio_light","text":"soft light","category":"Lighting","favorite":true}]`. Existing names are skipped. Invalid entries cancel the entire import.
+
+The library lives in the current ComfyUI user's `PromptEnvy/snippets.sqlite3`. Names accept letters A–Z, digits, underscores, dots and hyphens, starting with a letter, digit or underscore. Missing names, circular references and excessive expansion raise errors. Snippets are limited to 16,384 characters each and nesting to 16 levels.
+
+The browser includes referenced definitions with each queue request. These can appear in API exports and image metadata. A shared workflow using live macros needs the matching snippets in the recipient's library. For direct API calls pass the optional `macros` input as a JSON **string** mapping names to bodies, such as `{"studio_light":"soft light"}`.
+
 ### Prompt history and learning
 
 In **Settings → PromptEnvy → History**, turn on **Record executed prompts** to save prompt pairs, templates, seeds, cleanup settings and timestamps. Recording starts off. The browser saves results when it receives a PromptEnvy execution event. Previewing, editing and headless API calls without a connected editor do not record entries. A cached result uses its existing run ID.

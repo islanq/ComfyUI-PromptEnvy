@@ -199,3 +199,30 @@ class TestPromptEnvy(unittest.TestCase):
             handle.get_tensor.assert_called_with("spiece_model")
             with self.assertRaises(RuntimeError):
                 sentencepiece("Gemma 2", "../unknown.safetensors")
+
+    def test_macro_resolution(self):
+        data = dict(positive="{{@style}}", negative="{{@tone}}", seed=5, cleanup=False,
+                    macros=json.dumps({"style": "{{@tone}}, __lighting__, {{caption}}",
+                                       "tone": "{1::soft|0::hard}"}))
+        result = self.node.generate(**data, locked=False, caption="cat")
+        self.assertTrue(result[0].startswith("soft, "))
+        self.assertTrue(result[0].endswith(", cat"))
+        self.assertEqual(result[1], "soft")
+        self.assertEqual(package.preview(data)["positive"], self.node.generate(**data, locked=False)[0])
+        self.assertEqual(self.node.generate(**data, locked=True)[0], "{{@style}}")
+        for definitions in ({}, {"style": "{{@style}}"}, {"style": "{{@a}}" * 100, "a": "x" * 1000}):
+            with self.assertRaises(ValueError):
+                package.preview(dict(data, macros=json.dumps(definitions)))
+
+    def test_snippet_library(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "snippets.sqlite3"
+            item = dict(name="studio", text="light", category="style", favorite=True)
+            self.assertEqual(package.library(path, dict(action="save", item=item))["items"], [item])
+            result = package.library(path, dict(action="import", items=[dict(item, text="changed")]))
+            self.assertEqual(result["changed"], 0)
+            with self.assertRaises(ValueError):
+                package.library(path, dict(action="import", items=[dict(item, name="new"), {}]))
+            self.assertEqual(package.library(path, dict(action="list"))["items"], [item])
+            package.library(path, dict(action="save", update=True, item=dict(item, text="new")))
+            self.assertEqual(package.library(path, dict(action="delete", name="studio"))["items"], [])

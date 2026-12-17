@@ -2,6 +2,7 @@ import json
 import uuid
 
 from .engine import WILDCARDS, resolve
+from .snippets import decode, expand, library
 from .inputs import PromptEnvyInput, merge
 
 
@@ -30,6 +31,7 @@ class PromptEnvy:
                 "input_1": ("STRING", {"forceInput": True}),
                 "caption": ("STRING", {"forceInput": True}),
                 "inputs": ("PROMPTENVY_INPUTS",),
+                "macros": ("PROMPTENVY_LIBRARY",),
             },
         }
 
@@ -41,12 +43,13 @@ class PromptEnvy:
         return sorted((str(path), path.stat().st_mtime_ns, path.stat().st_size)
                       for path in WILDCARDS.rglob("*.txt") if path.is_file())
 
-    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None):
+    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}"):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
         if not locked:
-            pos, pos_vars = merge(positive, "positive", inputs, direct)
-            neg, neg_vars = merge(negative, "negative", inputs, direct)
+            definitions = decode(macros)
+            pos, pos_vars = merge(expand(positive, definitions), "positive", inputs, direct)
+            neg, neg_vars = merge(expand(negative, definitions), "negative", inputs, direct)
             pos = resolve(pos, seed, pos_vars, cleanup)
             neg = resolve(neg, seed + 2**53, neg_vars, cleanup)
         metadata = json.dumps({
@@ -76,7 +79,7 @@ def preview(data):
     if type(data.get("cleanup")) is not bool:
         raise ValueError("Invalid cleanup setting")
     pos, neg, _ = PromptEnvy().generate(data["positive"], data["negative"], seed,
-                                       data["cleanup"], False)
+                                       data["cleanup"], False, macros=data.get("macros", "{}"))
     return {"positive": pos, "negative": neg}
 
 
@@ -165,3 +168,19 @@ else:
             return web.json_response({"error": str(exc)}, status=400)
         except (OSError, RuntimeError):
             return web.json_response({"error": "List unavailable or read-only"}, status=400)
+
+    @PromptServer.instance.routes.post("/promptenvy/snippets")
+    async def snippets_request(request):
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        try:
+            manager = PromptServer.instance.user_manager
+            path = manager.get_request_user_filepath(request, "PromptEnvy/snippets.sqlite3")
+            if not path:
+                raise web.HTTPForbidden()
+            result = await asyncio.to_thread(library, path, await request.json())
+            return web.json_response(result, headers={"Cache-Control": "no-store"})
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except (OSError, sqlite3.Error):
+            return web.json_response({"error": "Snippet storage unavailable"}, status=500)

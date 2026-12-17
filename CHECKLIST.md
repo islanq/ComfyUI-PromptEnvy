@@ -59,7 +59,9 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 
 - [ ] Store session variables, recent picks, snippets and locks in memory.
 - [x] Persist history, favorites, ratings and tags locally with SQLite.
-- [ ] Store reusable snippets in SQLite.
+- [x] Store reusable snippets in SQLite with categories, favorites, search and JSON import/export.
+- [x] Insert or append snippet text and expand nested named macros in templates.
+- [ ] Verify snippet library and macro queueing in a live ComfyUI workflow.
 - [ ] Record seed, model, LoRAs and output image links with resolved prompts.
 - [x] Search, filter, favorite and reroll history entries.
 - [x] Adjust autocomplete using recent ratings, favorites and co-occurring tags.
@@ -67,7 +69,7 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [ ] Add session, project and global scopes with promotion between them.
 - [ ] Add pluggable CSV, JSON, YAML, Markdown and PNG metadata readers.
 - [ ] Add optional file watching for the editor.
-- [ ] Support named snippets, paired prompt presets and portable bundle import/export.
+- [ ] Support paired prompt presets and portable bundle import/export.
 
 ## Workflow controls
 
