@@ -369,7 +369,12 @@ with sync_playwright() as pw:
     assert negative.input_value() == "jpeg artifacts, "
     negative.fill("ed")
     assert not menu.count()
-    page.evaluate("ext.setup()")
+    page.evaluate("""() => {
+        window.events = new EventTarget();
+        api.addEventListener = events.addEventListener.bind(events);
+        api.apiURL = path => path;
+        ext.setup();
+    }""")
     negative.fill("long ha")
     page.get_by_text("long_hair", exact=True).wait_for()
     negative.press("Tab")
@@ -440,8 +445,19 @@ with sync_playwright() as pw:
         page.evaluate("""ui => {
             window.output = ui;
             api.fetchApi = async (url, opts) => {
+                if (url === "/history/job") return {ok:true,json:()=>({job:{
+                    prompt:[0,"job",{
+                        1:{}, 2:{inputs:{ckpt_name:"base.safetensors"}},
+                        3:{inputs:{model:["2",0],lora_name:"light.safetensors"}},
+                        4:{inputs:{text:["1",0],model:["3",0]}},
+                        5:{inputs:{ckpt_name:"other.safetensors"}}
+                    }],
+                    outputs:{1:output,4:{images:[{type:"output",filename:"a & b.png",subfolder:"Feb"},
+                        {type:"temp",filename:"preview.png"}]},5:{images:[{type:"output",filename:"other.png"}]}}
+                }})};
                 const data = opts.body ? JSON.parse(opts.body) : Object.fromEntries(new URL(url, "http://test").searchParams);
                 const payload = await storage(opts.method || "GET", data);
+                if (data.action === "context") window.contextSaved = payload.updated;
                 return {ok:true,json:()=>payload};
             };
             node.onExecuted(output);
@@ -452,11 +468,20 @@ with sync_playwright() as pw:
             prefs["PromptEnvy.History.Learning"]=100;
             node.onExecuted(output);
             node.onExecuted(output);
+            const detail = {prompt_id:"job", output};
+            events.dispatchEvent(new CustomEvent("executed", {detail}));
+            events.dispatchEvent(new CustomEvent("execution_success", {detail}));
         }""")
 
+        page.wait_for_function("() => window.contextSaved", timeout=4000)
         page.evaluate("openHistory()")
         page.get_by_text("Positive · quartzite").wait_for()
         assert page.locator("article").count() == 1
+        card = page.locator("article")
+        assert "base.safetensors" in card.inner_text() and "light.safetensors" in card.inner_text()
+        assert "other.safetensors" not in card.inner_text()
+        assert card.locator("a").count() == 1
+        assert "filename=a+%26+b.png" in card.locator("a").get_attribute("href")
         page.get_by_role("button", name="Compare", exact=True).click()
         assert "quartzite" in page.locator("aside").inner_text()
         page.locator("article input[type=checkbox]").check()

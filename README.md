@@ -88,6 +88,10 @@ For API workflows, `recipe` is a JSON string such as `{"positive":[{"type":"unde
 
 In **Settings → PromptEnvy → History**, turn on **Record executed prompts** to save prompt pairs, templates, seeds, cleanup settings and timestamps. Recording starts off. The browser saves results when it receives a PromptEnvy execution event. Previewing, editing and headless API calls without a connected editor do not record entries. A cached result uses its existing run ID.
 
+After a successful job, the connected browser checks ComfyUI job history for the recorded run. Reopen **Prompt history** after completion to see searchable model and LoRA names and links to saved images. PromptEnvy follows downstream connections and reads literal `ckpt_name`, `unet_name` and `lora_name` inputs from those nodes and their dependencies. Merged branches can show several loaders. Custom loaders and dynamically supplied names may be missing. These details are informational and restoring text leaves the workflow loaders unchanged.
+
+Each entry can include up to 64 names per category and 64 saved output links. Temporary previews are excluded. JSON exports include these details and paths. Image files stay on the server, so moving or deleting them can break links. If job history is unavailable, the prompt record still works.
+
 Open **Prompt history** on a node to search across entries for the current ComfyUI user. Check Favorite, choose a rating or enter tags, then click **Save**. Select **Compare** on two entries to see their texts together across pages. **Delete** removes an entry after confirmation.
 
 - **Use exact text** locks both resolved prompts on the current node.
