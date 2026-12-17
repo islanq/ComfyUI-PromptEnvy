@@ -21,9 +21,10 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [x] Substitute `{{caption}}` and `{{input_1}}` before wildcard expansion.
 - [x] Trim comma-separated tags and remove empty tags and exact duplicates.
 - [x] Pass both prompt fields through unchanged when locked.
-- [ ] Add conditional wildcard selection based on earlier choices.
-- [ ] Support dynamic named inputs with append, prepend, replace and cleanup rules.
-- [ ] Test chaining two PromptEnvy nodes.
+- [x] Add conditional wildcard selection based on earlier choices.
+- [x] Support dynamic named inputs through chained PromptEnvy Input nodes with append, prepend, replace and cleanup rules.
+- [x] Test chaining two PromptEnvy nodes in Python.
+- [ ] Verify the named input chain in a saved ComfyUI workflow.
 
 ## Editor and preview
 
