@@ -17,11 +17,59 @@ function apply(node, values, original) {
     node.setDirtyCanvas(true, true);
 }
 
+function enableDragging(dialog) {
+    const header = dialog.querySelector("header");
+    header.title = "Drag to move · Double-click to center";
+    let drag = null;
+
+    function place(x, y) {
+        const { width, height } = dialog.getBoundingClientRect();
+        const left = Math.max(0, Math.min(x, window.innerWidth - width));
+        const top = Math.max(0, Math.min(y, window.innerHeight - height));
+        dialog.style.setProperty("margin", "0", "important");
+        dialog.style.setProperty("inset", top + "px auto auto " + left + "px", "important");
+    }
+
+    header.onpointerdown = event => {
+        if (!event.isPrimary || event.button !== 0 || event.target.closest("button")) return;
+        const box = dialog.getBoundingClientRect();
+        drag = { id: event.pointerId, x: event.clientX - box.left, y: event.clientY - box.top };
+        header.setPointerCapture(event.pointerId);
+    };
+    header.onpointermove = event => {
+        if (drag?.id === event.pointerId) place(event.clientX - drag.x, event.clientY - drag.y);
+    };
+    header.onlostpointercapture = () => { drag = null; };
+    header.ondblclick = event => {
+        if (event.target.closest("button")) return;
+        dialog.style.removeProperty("margin");
+        dialog.style.removeProperty("inset");
+    };
+
+    function constrain() {
+        if (!dialog.style.margin) return;
+        const box = dialog.getBoundingClientRect();
+        place(box.left, box.top);
+    }
+    const observer = new ResizeObserver(constrain);
+    observer.observe(dialog);
+    window.addEventListener("resize", constrain);
+    dialog.addEventListener("close", () => {
+        observer.disconnect();
+        window.removeEventListener("resize", constrain);
+    }, { once: true });
+}
+
 function openEditor(node) {
     const dialog = document.createElement("dialog");
     dialog.className = "pe-editor";
     dialog.innerHTML = `
     <style>
+    dialog.pe-editor {position:fixed!important;inset:0!important;margin:auto!important;
+        transform:none!important;translate:none!important;box-sizing:border-box;
+        max-height:94dvh;overflow:auto;height:fit-content}
+    .pe-editor header {cursor:grab;touch-action:none;user-select:none}
+    .pe-editor header:active {cursor:grabbing}
     .pe-editor {width:min(860px,90vw);background:var(--comfy-menu-bg,#222);
         color:var(--input-text,#eee);border:1px solid var(--border-color,#555);
         border-radius:14px;padding:22px;font:14px system-ui}
@@ -71,6 +119,7 @@ function openEditor(node) {
         dialog.close();
     };
     dialog.showModal();
+    enableDragging(dialog);
     if (node.inputs?.some(input => input.link != null)) {
         status.textContent = "Connected inputs need workflow execution. Queue to see their results.";
         dialog.querySelectorAll("footer button:not([data-action=restore]),textarea").forEach(el => el.disabled = true);

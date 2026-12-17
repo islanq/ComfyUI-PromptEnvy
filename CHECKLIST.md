@@ -27,6 +27,7 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [ ] Verify the named input chain in a saved ComfyUI workflow.
 
 ## Editor and preview
+- [x] Center the preview and support dragging and recentering the window.
 
 - [ ] Verify preview, lock and restore after reloading a real ComfyUI workflow.
 

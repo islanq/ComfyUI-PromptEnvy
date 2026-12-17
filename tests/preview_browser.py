@@ -18,10 +18,33 @@ with sync_playwright() as pw:
     }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){window.launch=cb},setDirtyCanvas(){}};
     }""")
     page.add_script_tag(content=Path('web/promptenvy.js').read_text().split('\n',2)[2])
+    page.add_style_tag(content="dialog {position:absolute!important; inset:0 auto auto 0!important; margin:0!important}")
     page.evaluate('ext.nodeCreated(node); launch()')
     page.set_default_timeout(3000)
     def click(action): page.locator('[data-action='+action+']').click()
     out=page.locator('textarea').nth(1)
+    page.wait_for_selector('[data-action=lock]:enabled')
+    editor = page.locator("dialog")
+    def centered():
+        box = editor.bounding_box()
+        for axis, size in (("x", "width"), ("y", "height")):
+            assert abs(2 * box[axis] + box[size] - page.viewport_size[size]) < 2
+    centered()
+    title = page.locator("header strong")
+    handle = title.bounding_box()
+    x, y = handle["x"] + 10, handle["y"] + 10
+    start = editor.bounding_box()
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 100, y + 35)
+    page.mouse.up()
+    moved = editor.bounding_box()
+    assert abs(moved["x"] - start["x"] - 100) < 1
+    assert abs(moved["y"] - start["y"] - 35) < 1
+    page.set_viewport_size({"width": 880, "height": 640})
+    page.wait_for_function("() => document.querySelector('dialog').getBoundingClientRect().right <= innerWidth")
+    title.dblclick()
+    centered()
     out.fill('edited')
     click('reroll')
     click('undo')

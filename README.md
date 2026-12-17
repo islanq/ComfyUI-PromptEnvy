@@ -20,6 +20,7 @@ No extra Python dependencies are required.
 4. The optional metadata output is a JSON string with both templates, results, seed and settings.
 
 ### Preview controls
+The editor opens centered. Drag the title bar to move it or double-click the title bar to recenter it.
 
 Restart ComfyUI and refresh the browser after updating. Opening the editor resolves the current templates locally on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed. Undo and redo navigate up to 30 recent resolutions within the dialog. Closing discards uncommitted changes.
 
