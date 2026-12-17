@@ -13,15 +13,28 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 from .lora_browser import _path, _revision, _jpeg, describe, ensure_matches
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args):
+IMAGE_HOSTS = {"image.civitai.com", "image.civitai.red", "blobs-b2.civitai.com", "blobs-b2.civitai.red"}
+
+
+def _image_url(url):
+    parts = urlsplit(url)
+    return parts.scheme == "https" and parts.netloc in IMAGE_HOSTS
+
+
+class SampleRedirect(HTTPRedirectHandler):
+    max_redirections = 3
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Keep hash and repository requests on their original host.
+        if _image_url(req.full_url) and _image_url(newurl):
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
         return None
 
 
 def _fetch(url, limit=4_000_000):
     try:
         req = Request(url, headers={"User-Agent": "PromptEnvy/1.0"})
-        with build_opener(NoRedirect).open(req, timeout=8) as response:
+        with build_opener(SampleRedirect).open(req, timeout=8) as response:
             data = response.read(limit + 1)
             if len(data) > limit:
                 raise ValueError("Provider response too large")
@@ -72,10 +85,14 @@ def _match(provider, digest, repo):
                 notes = _notes(model.get("description"))
         except (ValueError, RecursionError):
             pass
-    covers = [i["url"] for i in version.get("images") or []
-                  if i.get("type","image") == "image" and
-                  urlsplit(i.get("url") or "").netloc in ("image.civitai.com", "image.civitai.red")
-                  and i["url"].startswith("https://")]
+    covers = []
+    for image in version.get("images") or []:
+        url = image.get("url")
+        if image.get("type", "image") == "image" and url and _image_url(url):
+            # Ask the image service for a thumbnail before it redirects to blob storage.
+            if urlsplit(url).netloc.startswith("image."):
+                url = url.replace("/original=true/", "/width=450/")
+            covers.append(url)
     return title, notes, covers
 
 
@@ -126,6 +143,7 @@ def lookup(db, folders, data):
         if not isinstance(title, str) or not title.strip():
             raise ValueError("Missing model name")
         images = []
+        failure = ""
         for url in list(dict.fromkeys(urls))[:6]:
             try:
                 jpeg = _jpeg(BytesIO(_fetch(url, 8000000)))
@@ -133,17 +151,28 @@ def lookup(db, folders, data):
                     image = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
                     if image not in images:
                         images.append(image)
-            except ValueError:
-                pass
+                else:
+                    failure = "Unsupported or invalid image"
+            except ValueError as exc:
+                failure = str(exc)
         if not revision or revision != _revision(path):
             raise ValueError("File changed during lookup")
         previous = db.execute("SELECT payload FROM lora_matches WHERE name=? AND revision=?", key).fetchone()
         old = json.loads(previous[0]) if previous else {}
+        sample_status = ""
+        if not images:
+            sample_status = (f"Sample download failed. {failure}." if failure else
+                             "The provider returned no supported sample images.")
+            if old.get("digest") == digest and old.get("sampleCount"):
+                row = db.execute("SELECT images FROM lora_samples WHERE name=? AND revision=?", key).fetchone()
+                if row:
+                    images = json.loads(row[0])
+                    sample_status += " Kept the previous samples."
         selected = -1
         if old.get("selected", -1) >= 0 and old.get("cover") in images:
             selected = images.index(old["cover"])
         result = dict(title=title.strip()[:180], notes=notes, provider=provider, digest=digest,
-                      cover=images[max(0, selected)] if images else "", sampleCount=len(images), selected=selected)
+                      sampleStatus=sample_status, cover=images[max(0, selected)] if images else "", sampleCount=len(images), selected=selected)
         db.execute("INSERT OR REPLACE INTO lora_samples VALUES (?,?,?)", (*key, json.dumps(images)))
         db.execute("INSERT OR REPLACE INTO lora_matches VALUES (?,?,?)",
                    (name, json.dumps(revision), json.dumps(result)))

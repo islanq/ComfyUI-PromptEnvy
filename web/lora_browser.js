@@ -120,7 +120,7 @@ export function browseLoras(field, api, getIndex, enableDragging) {
     function updateItem(item, meta) {
         const words = [...(meta.words || []), ...(meta.triggers || [])];
         item.pathKey ??= item.key;
-        Object.assign(item, {original:"", selected:-1, sampleCount:0, cover:"", notes:"", provider:"", digest:""}, meta,
+        Object.assign(item, {original:"", selected:-1, sampleCount:0, sampleStatus:"", cover:"", notes:"", provider:"", digest:""}, meta,
             {loaded:true, words, family:family(meta.base)});
         item.key = item.pathKey + " " + [item.family, meta.base, meta.title, meta.embedded, meta.original,
             meta.notes, meta.author, ...words].join(" ").toLowerCase();
@@ -197,7 +197,7 @@ export function browseLoras(field, api, getIndex, enableDragging) {
         };
         source.onchange();
         async function run(provider, extra = {}) {
-            const messages = {clear:"Match cleared.", edit:"Name saved.", select:"Thumbnail updated.", samples:""};
+            const messages = {clear:"Match cleared.", edit:"Name saved.", select:"Thumbnail updated.", samples:item.sampleStatus};
             message.textContent = provider in messages ? "Loading…" : "Checking file and fetching samples…";
             panel.querySelectorAll("button,input,select").forEach(el => el.disabled = el !== close);
             try {
@@ -210,7 +210,7 @@ export function browseLoras(field, api, getIndex, enableDragging) {
                     render();
                 }
                 display();
-                message.textContent = messages[provider] ?? (samples.length ? "Exact match saved." : "Match saved. No samples available.");
+                message.textContent = messages[provider] ?? ("Exact match saved. " + (item.sampleStatus || ""));
             } catch (err) { message.textContent = err.message; }
             finally { panel.querySelectorAll("button,input,select").forEach(el => el.disabled = false); }
         }
@@ -222,6 +222,7 @@ export function browseLoras(field, api, getIndex, enableDragging) {
         dialog.append(panel);
         panel.showModal();
         if (item.sampleCount) run("samples");
+        else if (item.provider) message.textContent = item.sampleStatus || "Look up again to fetch samples.";
     }
     function card(item, used) {
         const el = document.createElement("article");
