@@ -727,8 +727,14 @@ with sync_playwright() as pw:
                     json:()=>JSON.parse(opts.body).texts.map(t=>({tokens:t.split(" ").length}))};
                 if (url === "/history/job") return {ok:true,json:()=>({job:{
                     prompt:[0,"job",{
-                        1:{inputs:{broadcast:true}}, 2:{inputs:{ckpt_name:"base.safetensors"}},
-                        10:{class_type:"EnvyousClient",inputs:{mode:"Envyous Client",director:"Main"}},
+                        1:{inputs:{broadcast:true,variables:JSON.stringify({
+                            definitions:[{name:"Light",template:"{gold|red}",roll:3}],
+                            values:{Light:"gold"},family:"XL",
+                            mappings:[{name:"Mood",family:"XL",path:"mood.safetensors",weight:0.6}]
+                        })}}, 2:{inputs:{ckpt_name:"base.safetensors"}},
+                        10:{class_type:"EnvyousClient",inputs:{mode:"Envyous Client",director:"Main",
+                            name:"Hair",template:"{{Light}} hair",family:"Flux",seed_mode:"fixed",seed_value:128,
+                            snapshot:JSON.stringify({text:"gold hair",seed:128})}},
                         11:{inputs:{text:["10",0],clip:["2",1]}},
                         3:{inputs:{model:["2",0],lora_name:"light.safetensors"}},
                         4:{inputs:{text:["1",0],model:["6",0],clip:["7",0]}},
@@ -781,11 +787,27 @@ with sync_playwright() as pw:
         assert "2/2" in card.locator("figcaption").inner_text()
         panel.get_by_label("Previous image").click()
         assert "a & b.png" in panel.locator("figcaption").inner_text()
-        page.locator("article input[type=checkbox]").check()
+        card.get_by_role("checkbox", name="Favorite", exact=True).check()
         page.get_by_label("Rating").select_option("5")
         page.get_by_label("Tags", exact=True).fill("crystal")
         page.get_by_role("button", name="Save", exact=True).click()
         page.get_by_text("Saved", exact=True).wait_for()
+        card.locator("summary").click()
+        assert "gold hair" in card.inner_text()
+        page.evaluate("node.graph={_nodes:[node]}; node.widgets[2].value=999")
+        card.get_by_text("Restore snapshot").click()
+        page.get_by_text("Expected one active client",exact=False).wait_for()
+        assert page.evaluate("node.widgets[2].value===999")
+        page.evaluate("node.graph._nodes.push(client)")
+        card.get_by_label("Lock all recorded variable values").check()
+        page.once("dialog", lambda d: d.accept())
+        card.get_by_text("Restore snapshot").click()
+        assert page.evaluate("""node.widgets[2].value===72 && node.widgets[5].value &&
+            node.properties.promptEnvyVariables[0].roll===3 && node.properties.promptEnvyVariables[0].locked==="gold" &&
+            node.properties.promptEnvyMappings[0].weight===0.6 && node.properties.promptEnvyFamily==="XL" &&
+            client.widgets[1].value==="{{Light}} hair" && client.widgets[4].value==="fixed" &&
+            client.widgets[5].value===128 && client.widgets[6].value==="Flux" """)
+        page.evaluate("delete node.graph; node.widgets[5].value=false; openHistory()")
         page.get_by_role("button", name="Use exact text").click()
         assert page.evaluate('node.widgets[0].value==="quartzite" && node.widgets[4].value')
         page.locator("textarea").first.fill("quar")

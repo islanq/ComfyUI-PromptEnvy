@@ -9,10 +9,82 @@ import sqlite3
 from contextlib import closing
 
 
+def validate_snapshot(data):
+    """Accept only editable Director fields, without resolving files on import."""
+    import re
+    from .director import _literal, _seed, mapping_table
+
+    if (not isinstance(data, dict) or data.get("version") != 1 or
+            len(json.dumps(data, ensure_ascii=False).encode()) > 512 * 1024):
+        raise ValueError("Invalid or oversized Director snapshot")
+
+    def text(item, key, limit=65536):
+        if not isinstance(item, dict):
+            raise ValueError("Invalid snapshot row")
+        value = _literal(item, key)
+        if len(value) > limit:
+            raise ValueError("Snapshot field too long")
+        return value
+
+    def rows(key, limit):
+        items = data.get(key, [])
+        if not isinstance(items, list) or len(items) > limit:
+            raise ValueError(f"Invalid snapshot {key}")
+        return items
+
+    names = set()
+    def row_name(row):
+        name = text(row, "name").strip()
+        if not re.fullmatch(r"[A-Za-z_]\w*", name) or name in names:
+            raise ValueError("Invalid or duplicate snapshot name")
+        names.add(name)
+        return name
+
+    group = text(data, "director").strip()
+    if not group:
+        raise ValueError("Missing director name")
+    result = dict(version=1, director=group, family=text(data, "family"), definitions=[],
+                  mappings=[], clients=[], values={})
+    values = data.get("values", {})
+    for item in rows("definitions", 64):
+        name = row_name(item)
+        definition = dict(name=name, template=text(item, "template"), roll=_seed(item.get("roll", 0)))
+        if "locked" in item:
+            definition["locked"] = text(item, "locked")
+        result["definitions"].append(definition)
+        result["values"][name] = text(values, name)
+    for item in rows("mappings", 256):
+        name = text(item, "name")
+        if type(item.get("disabled", False)) is not bool:
+            raise ValueError("Invalid mapping state")
+        weight = item.get("weight", 1)
+        if item.get("disabled") and weight is None:
+            weight = 1
+        if type(weight) not in (int, float) or not -1000 <= weight <= 1000:
+            raise ValueError("Invalid snapshot weight")
+        result["mappings"].append(dict(name=name, family=text(item, "family"),
+            path=text(item, "path"), disabled=item.get("disabled") is True,
+            weight=weight))
+    mapping_table(result)
+    for item in rows("clients", 256):
+        name = row_name(item)
+        mode = item.get("seed_mode")
+        if mode not in ("inherit", "derived", "fixed", "offset"):
+            raise ValueError("Invalid client seed mode")
+        result["clients"].append(dict(name=name, template=text(item, "template"), family=text(item, "family"),
+            seed_mode=mode, seed_value=_seed(item.get("seed_value")), seed=_seed(item.get("seed")),
+            resolved=text(item, "resolved")))
+    if "original" in data:
+        result["original"] = {side: text(data["original"], side) for side in ("positive", "negative")}
+    return result
+
+
 def validate_context(value):
     if not isinstance(value, dict):
         raise ValueError("Invalid generation details")
     result = {}
+    if "snapshot" in value:
+        result["snapshot"] = validate_snapshot(value["snapshot"])
     for key in ("models", "loras", "clips", "images"):
         if key == "clips" and key not in value:
             continue
@@ -170,6 +242,17 @@ def history(path, method, data):
             if not row:
                 return {"updated": False}
             payload = json.loads(row["payload"])
+            # Cached main outputs can share a run ID while a client branch changes.
+            previous = payload.get("context", {}).get("snapshot")
+            snapshot = context.get("snapshot")
+            if previous and not snapshot:
+                return {"updated": False}
+            if previous and previous != snapshot:
+                identity = json.dumps([run, snapshot], sort_keys=True, ensure_ascii=False)
+                run = hashlib.sha256(identity.encode()).hexdigest()[:32]
+                db.execute("INSERT OR IGNORE INTO prompts(run,payload) VALUES (?,?)", (run, row["payload"]))
+            if snapshot and payload.get("locked") and "original" in snapshot:
+                payload["templates"] = snapshot["original"]
             payload["context"] = context
             db.execute("UPDATE prompts SET payload=? WHERE run=?",
                        (json.dumps(payload, ensure_ascii=False), run))

@@ -209,3 +209,30 @@ class StorageTests(TestCase):
         self.assertFalse(summary(side="negative")["cloud"])
         self.assertEqual([item["seed"] for item in data["gallery"]], [29, 23, 17, 11, 5, 28])
         self.assertEqual(data["gallery"][0]["image"]["filename"], "29.png")
+
+    def test_director_snapshot_transfer_and_cache(self):
+        path = self.root / "history"
+        run = "a" * 32
+        item = dict(run=run, positive="p", negative="n", seed=3, locked=False, cleanup=False,
+                    templates=dict(positive="p", negative="n"))
+        history(path, "POST", item)
+        snapshot = dict(version=1, director="Main", family="XL",
+                        definitions=[dict(name="Hair", template="{red|blue}", roll=1, locked="red")],
+                        values=dict(Hair="red"), mappings=[dict(name="Light", family="XL", disabled=True)],
+                        clients=[dict(name="Base", seed_mode="inherit", seed=3, seed_value=0,
+                                      template="{{Hair}}", resolved="red", family="XL")])
+        update = dict(action="context", run=run, context=dict(snapshot=snapshot))
+        history(path, "POST", update)
+        snapshot["clients"][0].update(template="silver", resolved="silver")
+        for _ in range(2):
+            history(path, "POST", update)
+        exported = history(path, "GET", dict(export="1"))
+        self.assertEqual([entry["context"]["snapshot"]["clients"][0]["resolved"]
+                          for entry in exported["entries"]], ["red", "silver"])
+        restored = self.root / "restored"
+        history(restored, "POST", dict(action="import", filename="data.json", content=json.dumps(exported)))
+        self.assertEqual(history(restored, "GET", dict(export="1")), exported)
+        snapshot["clients"][0]["seed"] = 2**53
+        with self.assertRaises(ValueError):
+            history(path, "POST", update)
+        self.assertEqual(history(path, "GET", dict(export="1")), exported)
