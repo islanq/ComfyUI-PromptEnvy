@@ -81,6 +81,14 @@ Leave **Lock all recorded variable values** unchecked to restore the original lo
 
 Snapshots are saved with history and included in JSON exports, including client text and relative LoRA paths. Review exports before sharing. When ComfyUI reports a cached main result with different client settings, the new snapshot gets its own entry.
 
+### Standalone image prompt reader for Windows
+
+Download [PromptEnvy.html](standalone/PromptEnvy.html) using GitHub’s **Download raw file** button. Keep the `.html` extension. Double-click the file to open it in a current Edge or Chrome browser. You can move it anywhere or create a desktop shortcut. No installation, server, internet connection or ComfyUI workflow is needed.
+
+Drop a PNG, JPEG or WebP file into the window or use **Choose image**. Choose a source to inspect a template, resolved prompt or grid tile, then copy either prompt or save both as UTF-8 text. **Clear** removes the current image and prompts from the page. The same metadata limitations as the editor apply.
+
+For maintainers, run `python standalone/sync_reader.py` after editing the shared image parser. The offline browser test in `tests/standalone_browser.py` verifies the embedded reader is current.
+
 ### Import prompts from an image
 
 Drop a PNG, WebP, JPG or JPEG file onto the open PromptEnvy editor, or click **Import image**. Choose a source, review the two text fields and check the templates you want to replace. **Apply to templates** edits the draft. Use **Resolve** to preview or **Save templates** to commit. Empty fields start unchecked, and **Cancel** leaves your draft alone.
