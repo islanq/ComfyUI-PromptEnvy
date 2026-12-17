@@ -18,7 +18,10 @@ def validate(item):
         raise ValueError("Invalid seed")
     if any(type(item.get(key)) is not bool for key in ("locked", "cleanup")):
         raise ValueError("Invalid prompt settings")
-    return {key: item[key] for key in ("positive", "negative", "templates", "seed", "locked", "cleanup")}
+    from .recipes import parse
+    if item.get("recipe"):
+        parse(item["recipe"])
+    return {key: item[key] for key in ("positive", "negative", "templates", "seed", "locked", "cleanup", "recipe") if key in item}
 
 
 def history(path, method, data):

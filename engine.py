@@ -69,7 +69,7 @@ def read_list(root, name):
     return options
 
 
-def clean(text):
+def split_tags(text):
     # Preserve commas inside emphasis, LoRA tags and other grouped syntax.
     tags, start, depth = [], 0, 0
     for index, char in enumerate(text + ","):
@@ -82,7 +82,11 @@ def clean(text):
             start = index + 1
     if start < len(text):
         tags.append(text[start:].strip())
-    return ", ".join(dict.fromkeys(filter(None, tags)))
+    return list(filter(None, tags))
+
+
+def clean(text):
+    return ", ".join(dict.fromkeys(split_tags(text)))
 
 
 def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=None):

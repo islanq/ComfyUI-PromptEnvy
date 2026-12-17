@@ -38,9 +38,10 @@ with sync_playwright() as pw:
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
     editor = Path("web/promptenvy.js").read_text()
+    recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = Path("web/history.js").read_text().replace("export ", "")
-    page.add_script_tag(content=dictionary + "\n{\n" + history_js + "\n" + library_js + "\n" + "\n".join(
+    page.add_script_tag(content=dictionary + "\n{\n" + history_js + "\n" + recipe_js + "\n" + library_js + "\n" + "\n".join(
         line for line in editor.splitlines() if not line.startswith("import ")) + "\n}")
     page.add_style_tag(content="dialog {position:absolute!important; inset:0 auto auto 0!important; margin:0!important}")
     page.evaluate("""() => {
@@ -111,6 +112,30 @@ with sync_playwright() as pw:
     assert page.locator("textarea").nth(2).bounding_box()["width"] == template.bounding_box()["width"]
     divider.dblclick()
     assert abs(template.bounding_box()["width"] - original_width) < 2
+    template.fill("blue_sky, blue_sky, cloud")
+    click("recipe")
+    recipe = page.locator(".pe-recipes")
+    recipe.get_by_label("Cleanup step").select_option("underscores")
+    recipe.get_by_role("button", name="Add step").click()
+    recipe.get_by_text("Final · blue sky, cloud").wait_for()
+    recipe.get_by_title("Move up").last.click()
+    assert "Underscores" in recipe.locator(".steps article").first.inner_text()
+    cards = recipe.locator(".steps article")
+    cards.first.drag_to(cards.last)
+    assert "duplicate" in cards.first.inner_text()
+    cards.last.locator("input").uncheck()
+    recipe.get_by_text("Final · blue_sky, cloud").wait_for()
+    cards.last.locator("input").check()
+    recipe.get_by_text("Final · blue sky, cloud").wait_for()
+    recipe.get_by_label("Recipe name").fill("Sky")
+    recipe.get_by_role("button", name="Save", exact=True).click()
+    with page.expect_download() as exported:
+        recipe.get_by_role("button", name="Export JSON").click()
+    recipe.locator("input[type=file]").set_input_files(exported.value.path())
+    recipe.get_by_text("Final · blue sky, cloud").wait_for()
+    recipe.get_by_role("button", name="Apply recipe").click()
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "blue sky, cloud"
     template.fill("portrait, ")
     click("library")
     library = page.locator(".pe-library")

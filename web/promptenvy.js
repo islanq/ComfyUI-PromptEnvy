@@ -7,6 +7,8 @@ import { setupHistory, attachHistory, learned } from "./history.js";
 
 import { macroData, openLibrary, insertSnippet } from "./library.js";
 
+import { openRecipes } from "./recipes.js";
+
 const names = ["positive", "negative"];
 const widget = (node, name) => node.widgets.find(w => w.name === name);
 
@@ -15,6 +17,10 @@ function apply(node, values, original) {
     if (original) node.properties.promptEnvyOriginal = original;
     else delete node.properties.promptEnvyOriginal;
     for (const [name, value] of Object.entries(values)) {
+        if (name === "recipe") {
+            node.properties.promptEnvyRecipe = value;
+            continue;
+        }
         const field = widget(node, name);
         field.value = value;
         field.callback?.(value, app.canvas, node);
@@ -646,7 +652,7 @@ function openEditor(node) {
     </style>
     <header><strong>PromptEnvy</strong><span></span><button data-action="dictionary">Dictionary</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><p role="status"></p>
-    <footer><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
+    <footer><button data-action="recipe">Recipe</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
     <button data-action="save">Save templates</button>
     <button data-action="restore">Restore templates</button>
@@ -657,6 +663,7 @@ function openEditor(node) {
     const source = (widget(node, "locked").value && original) ? { ...original } : Object.fromEntries(
         [...names, "seed", "cleanup", "locked"].map(key => [key, widget(node, key).value])
     );
+    source.recipe ??= node.properties.promptEnvyRecipe || "";
     let activeSide = "positive";
     const fields = {}, templates = {}, repaint = {};
     for (const key of names) {
@@ -738,6 +745,15 @@ function openEditor(node) {
         to.push(snapshot());
         show(from.pop());
     }
+    button("recipe").onclick = () => openRecipes(api, enableDragging, source.recipe,
+        () => recipeSample({...source, seed}), value => {
+            source.recipe = value;
+            source.cleanup = true;
+            valid = false;
+            past.length = future.length = 0;
+            if (connected) refresh();
+            else resolve(seed, true);
+        }, connected);
     button("undo").onclick = () => step(past, future);
     button("redo").onclick = () => step(future, past);
     button("save").onclick = () => {
@@ -747,7 +763,7 @@ function openEditor(node) {
     };
     button("lock").onclick = () => {
         for (const key of names) remember(node, key, fields[key].value);
-        apply(node, { ...snapshot(), locked: true }, source);
+        apply(node, { ...snapshot(), recipe: source.recipe, cleanup: source.cleanup, locked: true }, source);
         dialog.close();
     };
     async function resolve(nextSeed, initial = false) {
@@ -780,10 +796,33 @@ function openEditor(node) {
     } else resolve(seed, true);
 }
 
+async function recipeSample(values) {
+    return {...values, locked: false, macros: await macroData(api, {...values, locked: false})};
+}
+
 app.registerExtension({
     name: "PromptEnvy.Preview",
     getCustomWidgets() {
         return {
+            PROMPTENVY_RECIPE(node, name) {
+                const button = node.addWidget("button", name, "", () => {
+                    const values = Object.fromEntries([...names, "seed"].map(key => [key, widget(node, key).value]));
+                    openRecipes(api, enableDragging, node.properties.promptEnvyRecipe,
+                        () => recipeSample(values), recipe => {
+                            node.graph?.beforeChange?.();
+                            node.properties.promptEnvyRecipe = recipe;
+                            widget(node, "cleanup").value = true;
+                            if (node.properties.promptEnvyOriginal) {
+                                Object.assign(node.properties.promptEnvyOriginal, {recipe, cleanup:true});
+                            }
+                            node.graph?.afterChange?.();
+                            node.setDirtyCanvas(true, true);
+                        }, node.inputs?.some(input => input.link != null));
+                }, {serialize:true});
+                button.label = "Cleanup recipe";
+                button.serializeValue = () => node.properties.promptEnvyRecipe || "";
+                return {widget:button};
+            },
             PROMPTENVY_LIBRARY(node, name) {
                 const library = node.addWidget("button", name, "", () => {
                     openLibrary(api, enableDragging, (side, value, append) => {

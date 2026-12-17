@@ -2,6 +2,7 @@ import json
 import uuid
 
 from .engine import WILDCARDS, resolve
+from . import recipes
 from .storage import database
 from .snippets import decode, expand, library
 from .inputs import PromptEnvyInput, merge
@@ -32,6 +33,7 @@ class PromptEnvy:
                 "input_1": ("STRING", {"forceInput": True}),
                 "caption": ("STRING", {"forceInput": True}),
                 "inputs": ("PROMPTENVY_INPUTS",),
+                "recipe": ("PROMPTENVY_RECIPE",),
                 "macros": ("PROMPTENVY_LIBRARY",),
             },
         }
@@ -44,17 +46,22 @@ class PromptEnvy:
         return sorted((str(path), path.stat().st_mtime_ns, path.stat().st_size)
                       for path in WILDCARDS.rglob("*.txt") if path.is_file())
 
-    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}"):
+    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
         if not locked:
             definitions = decode(macros)
             pos, pos_vars = merge(expand(positive, definitions), "positive", inputs, direct)
             neg, neg_vars = merge(expand(negative, definitions), "negative", inputs, direct)
-            pos = resolve(pos, seed, pos_vars, cleanup)
-            neg = resolve(neg, seed + 2**53, neg_vars, cleanup)
+            pos = resolve(pos, seed, pos_vars, cleanup and not recipe)
+            neg = resolve(neg, seed + 2**53, neg_vars, cleanup and not recipe)
+            if cleanup and recipe:
+                plan = recipes.parse(recipe)
+                pos = recipes.run(pos, plan["positive"], trace["positive"] if trace else None)
+                neg = recipes.run(neg, plan["negative"], trace["negative"] if trace else None)
         metadata = json.dumps({
             "seed": seed, "locked": locked, "cleanup": cleanup,
+            "recipe": recipe,
             "templates": {"positive": positive, "negative": negative},
             "positive": pos, "negative": neg,
         }, ensure_ascii=False)
@@ -79,9 +86,11 @@ def preview(data):
         raise ValueError("Invalid seed")
     if type(data.get("cleanup")) is not bool:
         raise ValueError("Invalid cleanup setting")
+    trace = {"positive": [], "negative": []} if data.get("dryRun") else None
     pos, neg, _ = PromptEnvy().generate(data["positive"], data["negative"], seed,
-                                       data["cleanup"], False, macros=data.get("macros", "{}"))
-    return {"positive": pos, "negative": neg}
+                                       data["cleanup"], False, macros=data.get("macros", "{}"),
+                                       recipe=data.get("recipe", ""), trace=trace)
+    return {"positive": pos, "negative": neg, **({"trace": trace} if trace else {})}
 
 
 def wildcard_names(root=WILDCARDS):
