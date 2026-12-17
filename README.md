@@ -19,6 +19,23 @@ No extra Python dependencies are required.
 3. Click **Resolve / Preview** to inspect the positive and negative results before queuing. Edit either result and choose **Lock preview** to use both exactly as shown.
 4. The optional metadata output is a JSON string with both templates, results, seed and settings.
 
+### Storage folders and file imports
+
+In **Settings → PromptEnvy → Storage**, set **History directory** and **Snippets directory** independently. Each is a folder relative to the active ComfyUI user directory on the server. For example, `Projects/Portraits` places the selected database in that subfolder. Both default to `PromptEnvy`. Blank restores the default. Absolute paths, parent traversal and symlinks are rejected.
+
+Changing a folder switches databases. To transfer records, export from the old folder first, set the new folder, refresh the page and import the export there. Switching back still shows the original records. History exports include all pages, regardless of filters.
+
+Choose **Import file** in Prompt history or the snippet library. Use UTF-8 files up to 8 MiB and 10,000 records per import. Split larger exports before importing.
+
+| Format | Snippets | History |
+| --- | --- | --- |
+| JSON | Object, array or library export | Object, array or history export |
+| JSONL | One snippet object per line | One history object per line |
+| CSV | Header `name,text,category,favorite` | Header `positive,negative,seed,rating,favorite,tags` |
+| TXT or Markdown | Whole file as one snippet, named from the filename | Each nonblank line becomes one positive prompt |
+
+For CSV and JSON, snippets require `name` and `text`. History requires `positive` and defaults to empty negative text and seed 0. Quote CSV values containing commas or line breaks. History JSON exports preserve templates, timestamps and annotations. Imports skip existing snippet names and history run IDs. Without run IDs, identical imported prompt settings are deduplicated. Invalid records roll back the import.
+
 ### Snippet library and macros
 
 Open **Snippet library** on the node or **Library** inside Resolve / Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text and mark favorites for quick access.
@@ -26,9 +43,9 @@ Open **Snippet library** on the node or **Library** inside Resolve / Preview. Gi
 - **Insert macro** places `{{@studio_light}}` at the cursor. You can also type it directly in either template. Editing the saved snippet affects future resolutions.
 - **Insert text** copies the body into the selected prompt. **Append text** places it at the end. The copied body can still contain references to other snippets.
 - For a nested example, save `portrait_style` with the body `{{caption}}, {{@studio_light}}, {film|digital}`. Use `{{@portrait_style}}` in the positive template. Macros expand before input substitution, wildcard selection and cleanup. Only template text and nested snippets are scanned for macros. Locked output bypasses expansion.
-- **Export JSON** downloads all saved snippets. **Import JSON** accepts an array such as `[{"name":"studio_light","text":"soft light","category":"Lighting","favorite":true}]`. Existing names are skipped. Invalid entries cancel the entire import.
+- **Export JSON** downloads all saved snippets. **Import file** accepts an array such as `[{"name":"studio_light","text":"soft light","category":"Lighting","favorite":true}]`. Existing names are skipped. Invalid entries cancel the entire import.
 
-The library lives in the current ComfyUI user's `PromptEnvy/snippets.sqlite3`. Names accept letters A–Z, digits, underscores, dots and hyphens, starting with a letter, digit or underscore. Missing names, circular references and excessive expansion raise errors. Snippets are limited to 16,384 characters each and nesting to 16 levels.
+By default the library lives in the current ComfyUI user's `PromptEnvy/snippets.sqlite3`. Names accept letters A–Z, digits, underscores, dots and hyphens, starting with a letter, digit or underscore. Missing names, circular references and excessive expansion raise errors. Snippets are limited to 16,384 characters each and nesting to 16 levels.
 
 The browser includes referenced definitions with each queue request. These can appear in API exports and image metadata. A shared workflow using live macros needs the matching snippets in the recipient's library. For direct API calls pass the optional `macros` input as a JSON **string** mapping names to bodies, such as `{"studio_light":"soft light"}`.
 
@@ -44,7 +61,7 @@ Open **Prompt history** on a node to search across entries for the current Comfy
 
 **History influence** ranges from 0 (off) to 100. Increasing it boosts frequent tags and combinations in the latest 20 entries across nodes, separately for positive and negative prompts. Favorites and ratings of 4–5 get extra weight. Ratings of 1–2 are skipped. This control is independent of recording and the existing in-memory suggestions.
 
-The database is stored in plain text within SQLite at `PromptEnvy/history.sqlite3` under the ComfyUI user directory on the server. Users sharing a ComfyUI profile share its history. Turning off recording keeps existing entries. History records node results even if downstream image generation fails.
+By default the database is stored in plain text within SQLite at `PromptEnvy/history.sqlite3` under the ComfyUI user directory on the server. Users sharing a ComfyUI profile share its history. Turning off recording keeps existing entries. History records node results even if downstream image generation fails.
 
 ### Preview controls
 The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus** temporarily expands the window.

@@ -320,5 +320,11 @@ with sync_playwright() as pw:
         page.once("dialog", lambda d: d.accept())
         page.get_by_role("button", name="Delete").click()
         page.get_by_text("No matching prompts.").wait_for()
+        page.locator(".pe-history input[type=file]").set_input_files({
+            "name": "test.csv", "mimeType": "text/csv", "buffer": b'positive,seed\nclouds,43'})
+        page.get_by_text("Positive · clouds").wait_for()
+        with page.expect_download() as export:
+            page.get_by_text("Export all JSON").click()
+        assert '"clouds"' in export.value.path().read_text()
     print("Browser checks passed")
     browser.close()

@@ -57,6 +57,9 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 
 ## Storage and history
 
+- [x] Configure separate history and snippet folders per ComfyUI user.
+- [x] Import JSON, JSONL, CSV, TXT and Markdown and export both libraries as JSON.
+
 - [ ] Store session variables, recent picks, snippets and locks in memory.
 - [x] Persist history, favorites, ratings and tags locally with SQLite.
 - [x] Store reusable snippets in SQLite with categories, favorites, search and JSON import/export.

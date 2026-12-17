@@ -5,6 +5,7 @@ import sqlite3
 from contextlib import closing
 
 from .engine import LIMIT
+from .storage import records
 
 NAME = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}"
 MACRO = re.compile(r"\{\{@(" + NAME + r")\}\}")
@@ -79,7 +80,7 @@ def library(path, data):
             elif not db.execute("INSERT OR IGNORE INTO snippets VALUES (?,?,?,?)", row).rowcount:
                 raise ValueError("Name already exists. Select the saved snippet to edit it.")
         elif action == "import":
-            items = data.get("items")
+            items = list(records(data, "snippets")) if "content" in data else data.get("items")
             if not isinstance(items, list) or not items:
                 raise ValueError("Expected a JSON array of snippets")
             db.executemany("INSERT OR IGNORE INTO snippets VALUES (?,?,?,?)", map(validate, items))

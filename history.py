@@ -1,5 +1,8 @@
 """Per-ComfyUI-user prompt history. Connections are scoped to one request."""
 import json
+import hashlib
+from datetime import datetime
+from .storage import records
 import sqlite3
 from contextlib import closing
 
@@ -28,6 +31,33 @@ def history(path, method, data):
             created TEXT DEFAULT CURRENT_TIMESTAMP,
             run TEXT UNIQUE NOT NULL, payload TEXT NOT NULL, favorite INTEGER DEFAULT 0,
             rating INTEGER DEFAULT 0, tags TEXT DEFAULT '')""")
+        if method == "GET" and data.get("export") == "1":
+            entries = []
+            for row in db.execute("SELECT * FROM prompts ORDER BY id"):
+                entry = dict(row)
+                entry.update(json.loads(entry.pop("payload")))
+                entries.append(entry)
+            return {"entries": entries}
+        if method == "POST" and data.get("action") == "import":
+            for row in records(data, "history"):
+                payload = json.dumps(validate(row), ensure_ascii=False)
+                run = row.get("run") or hashlib.sha256(payload.encode()).hexdigest()[:32]
+                tags, rating = row.get("tags", ""), row.get("rating", 0)
+                if not isinstance(run, str) or len(run) != 32:
+                    raise ValueError("Invalid run ID")
+                if (not isinstance(tags, str) or len(tags) > 512 or type(rating) is not int
+                        or not 0 <= rating <= 5):
+                    raise ValueError("Expected tags and a rating from 0 to 5")
+                created = row.get("created") or None
+                if created is not None:
+                    if not isinstance(created, str):
+                        raise ValueError("Invalid timestamp")
+                    datetime.strptime(created, "%Y-%m-%d %H:%M:%S")
+                db.execute("""INSERT OR IGNORE INTO prompts
+                    (run,payload,favorite,rating,tags,created)
+                    VALUES (?,?,?,?,?,coalesce(?,CURRENT_TIMESTAMP))""",
+                           (run, payload, row["favorite"], rating, tags, created))
+            return {"changed": db.total_changes}
         if method == "POST":
             payload = json.dumps(validate(data), ensure_ascii=False)
             run = data.get("run")
@@ -39,6 +69,10 @@ def history(path, method, data):
             identifier = data.get("id")
             if type(identifier) is not int or not 0 < identifier < 2**63:
                 raise ValueError("Invalid entry")
+            if "run" in data:
+                row = db.execute("SELECT run FROM prompts WHERE id=?", (identifier,)).fetchone()
+                if not row or row["run"] != data["run"]:
+                    raise ValueError("History changed. Reopen the history window.")
             if method == "DELETE":
                 result = db.execute("DELETE FROM prompts WHERE id=?", (identifier,))
             else:

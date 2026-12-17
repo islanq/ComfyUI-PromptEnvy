@@ -105,6 +105,8 @@ export function attachHistory(node, app, api, apply, enableDragging) {
         <header><strong>Prompt history</strong><button>Close</button></header>
         <form><input type="search" placeholder="Search prompts or tags" aria-label="Search history">
         <label><input type="checkbox"> Favorites only</label><button>Search</button></form>
+        <div class="controls"><button>Import file</button><button>Export all JSON</button>
+            <input type="file" hidden accept=".json,.jsonl,.csv,.txt,.md"></div>
         <p role="status"></p><aside></aside><main></main><footer><button>Previous</button><button>Next</button></footer>`;
         const status = dialog.querySelector("p");
         const main = dialog.querySelector("main");
@@ -126,7 +128,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
                 back.disabled = !offset;
                 next.disabled = !data.more;
                 dialog.scrollTop = 0;
-            } catch { status.textContent = "History unavailable. Check the server and restart ComfyUI after updating."; }
+            } catch (error) { status.textContent = "History unavailable. " + error.message; }
         }
         const comparison = new Map();
         function compare(entry) {
@@ -171,7 +173,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             const [save, exact, templates, reroll, compareButton, remove] = el.querySelectorAll("button");
             async function update(method) {
                 try {
-                    await request(api, method, {id: entry.id, favorite: fav.checked, rating: +rating.value, tags: tags.value});
+                    await request(api, method, {id: entry.id, run: entry.run, favorite: fav.checked, rating: +rating.value, tags: tags.value});
                     refreshLearning(app, api, warn);
                     if (method === "DELETE" && comparison.has(entry.id)) compare(entry);
                     if (method === "DELETE" || favorites.checked && !fav.checked) await load(offset);
@@ -192,6 +194,34 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             reroll.onclick = () => restore({...original, seed: (entry.seed + 1) % (2 ** 53)});
             return el;
         }
+        const [upload, download] = dialog.querySelectorAll(".controls button");
+        const file = dialog.querySelector('input[type="file"]');
+        upload.onclick = () => file.click();
+        file.onchange = async () => {
+            const source = file.files[0];
+            if (!source) return;
+            file.value = "";
+            try {
+                if (source.size > 8388608) throw new Error("Choose a file up to 8 MiB.");
+                const content = new TextDecoder("utf-8", {fatal: true}).decode(await source.arrayBuffer());
+                const result = await request(api, "POST", {action: "import", filename: source.name, content});
+                search.value = "";
+                favorites.checked = false;
+                await load();
+                refreshLearning(app, api, warn);
+                status.textContent = "Imported " + result.changed + " entries. Duplicates were skipped.";
+            } catch (error) { status.textContent = error.message; }
+        };
+        download.onclick = async () => {
+            try {
+                const result = await request(api, "GET", {export: "1"});
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(new Blob([JSON.stringify(result)], {type: "application/json"}));
+                link.download = "promptenvy-history.json";
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            } catch (error) { status.textContent = error.message; }
+        };
         dialog.querySelector("header button").onclick = () => dialog.close();
         dialog.querySelector("form").onsubmit = event => { event.preventDefault(); load(); };
         favorites.onchange = () => load();
