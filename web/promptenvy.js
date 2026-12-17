@@ -3,7 +3,7 @@ import { api } from "../../scripts/api.js";
 
 import { configure, matches, normalize, setupWords, personalMatches, editWords } from "./dictionary.js";
 
-import { setupHistory, attachHistory, learned } from "./history.js";
+import { setupHistory, attachHistory, learned, wordingOptions, wordingCounts } from "./history.js";
 
 import { macroData, openPairs, openLibrary, insertSnippet } from "./library.js";
 
@@ -378,6 +378,105 @@ function autocomplete(field, node, side) {
     }, true);
 }
 
+function editorWording(dialog, templates, fields, checkpoint) {
+    const popup = document.createElement("div");
+    popup.popover = "auto";
+    popup.className = "pe-wording-review";
+    popup.setAttribute("role", "region");
+    popup.setAttribute("aria-label", "Wording suggestions");
+    dialog.append(popup);
+    let active;
+    function clear() {
+        if (active) highlight(active.field, active.layer);
+        active = null;
+        popup.hidePopover();
+    }
+    popup.addEventListener("beforetoggle", event => {
+        if (event.newState === "closed" && active) {
+            highlight(active.field, active.layer);
+            active = null;
+        }
+    });
+    dialog.addEventListener("close", clear, {once:true});
+    const controls = [];
+    for (const [side, template] of Object.entries(templates)) {
+        for (const field of [template, fields[side]]) {
+            const layer = field.previousElementSibling;
+            const trigger = document.createElement("button");
+            trigger.type = "button";
+            trigger.className = "pe-check";
+            trigger.textContent = "Wording";
+            trigger.setAttribute("aria-label", "Check " + side + " wording in " + (field === template ? "template" : "preview"));
+            field.closest("label").querySelector("output").before(trigger);
+            controls.push({field, trigger});
+            field.addEventListener("input", () => { if (active?.field === field) clear(); });
+            trigger.onclick = async event => {
+                event.preventDefault();
+                const text = field.value;
+                const token = active = {field, layer};
+                const current = () => active === token && field.value === text && !field.disabled && dialog.open;
+                popup.innerHTML = '<button type="button">Dismiss</button><strong>Wording</strong><p aria-live="polite"></p>';
+                popup.querySelector("button").onclick = clear;
+                const note = popup.querySelector("p");
+                note.textContent = "Checking saved prompts…";
+                popup.showPopover();
+                const box = trigger.getBoundingClientRect();
+                popup.style.left = Math.max(6, Math.min(box.left, innerWidth - popup.offsetWidth - 8)) + "px";
+                const top = Math.min(box.bottom + 32, innerHeight * .55);
+                popup.style.top = top + "px";
+                popup.style.maxHeight = (innerHeight - top - 10) + "px";
+                try {
+                    const options = await wordingOptions(api, text, side);
+                    if (!current()) return;
+                    if (!options.length) {
+                        note.textContent = "No repeated tags or similar phrases found in history.";
+                        return;
+                    }
+                    const marked = new Set(options.flatMap(option => option.indices));
+                    layer.replaceChildren();
+                    text.split(",").forEach((part, index) => {
+                        if (index) layer.append(",");
+                        if (!marked.has(index)) return layer.append(part);
+                        const mark = document.createElement("span");
+                        mark.className = "pe-wording-mark";
+                        mark.textContent = part;
+                        layer.append(mark);
+                    });
+                    layer.append("\n");
+                    layer.scrollTop = field.scrollTop;
+                    const {counts, family} = await wordingCounts(api, app, text, options);
+                    if (!current()) return;
+                    note.textContent = family + (counts ? " · Full prompt tokens" : " · Token counts unavailable");
+                    options.forEach((option, i) => {
+                        const choice = document.createElement("button");
+                        choice.type = "button";
+                        choice.textContent = option.label;
+                        if (counts) choice.append(" · " + counts[0].tokens + " → " + counts[i+1].tokens);
+                        const detail = document.createElement("small");
+                        detail.textContent = option.evidence;
+                        choice.append(detail);
+                        choice.onclick = () => {
+                            if (!current()) return;
+                            if (field !== template) checkpoint();
+                            clear();
+                            field.focus();
+                            field.setRangeText(option.text, 0, text.length, "end");
+                            field.dispatchEvent(new Event("input", {bubbles:true}));
+                        };
+                        popup.append(choice);
+                    });
+                } catch (error) {
+                    if (current()) note.textContent = error.message;
+                }
+            };
+        }
+    }
+    return () => {
+        for (const {field, trigger} of controls) trigger.disabled = field.disabled;
+        if (active && active.field.disabled) clear();
+    };
+}
+
 function editTools(field, node, side) {
     const wrap = document.createElement("div");
     wrap.className = "pe-code";
@@ -618,6 +717,14 @@ function openEditor(node) {
     .pe-editor .pe-code textarea {position:relative;background:transparent;color:transparent;
         caret-color:var(--input-text,#eee);border-color:#8886}
     .pe-editor .pe-code textarea::selection {background:#5896ff66;color:transparent}
+    .pe-editor button.pe-check {padding:1px 5px;font-size:11px;margin-left:5px}
+    .pe-editor .pe-wording-mark {text-decoration:underline dotted #53c59b 2px;text-underline-offset:3px}
+    .pe-editor .pe-wording-review {position:fixed;inset:auto;margin:0;width:min(360px,94vw);box-sizing:border-box;
+        padding:12px;background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8887;
+        border-radius:12px;overflow:auto;box-shadow:0 10px 32px #0005;font:14px/1.5 system-ui}
+    .pe-editor .pe-wording-review button:first-child {float:right;padding:4px 8px}
+    .pe-editor .pe-wording-review button:not(:first-child) {width:100%;text-align:left;margin-top:8px;white-space:normal;overflow-wrap:anywhere}
+    .pe-editor .pe-wording-review small {display:block;opacity:.8;margin-top:4px}
     .pe-editor .pe-token-0 {opacity:.68}
     .pe-editor .pe-token-1 {color:color-mix(in srgb,currentColor 35%,#c865fa)}
     .pe-editor .pe-token-2 {color:color-mix(in srgb,currentColor 30%,#19c886)}
@@ -734,6 +841,12 @@ function openEditor(node) {
     let busy = false;
     let valid = false;
     const past = [], future = [];
+    const refreshWording = editorWording(dialog, templates, fields, () => {
+        past.push(snapshot());
+        if (past.length > 30) past.shift();
+        future.length = 0;
+        refresh();
+    });
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
         for (const select of dialog.querySelectorAll(".pe-plan,.pe-chip button")) select.disabled = busy;
@@ -744,6 +857,7 @@ function openEditor(node) {
             templates[key].disabled = busy;
             fields[key].disabled = busy || !valid;
         }
+        refreshWording();
         for (const el of dialog.querySelectorAll("footer button")) el.disabled = busy;
         button("resolve").disabled = button("reroll").disabled = busy || connected;
         if (connected) status.textContent = connectedHint;

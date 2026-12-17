@@ -119,14 +119,16 @@ def alternatives(db, data):
     options = []
     seen = set()
     unique = []
-    for part, key in zip(parts, inputs):
+    repeats = []
+    for index, (part, key) in enumerate(zip(parts, inputs)):
         if key and key in seen:
+            repeats.append(index)
             continue
         if key:
             seen.add(key)
         unique.append(part)
     if len(unique) < len(parts):
-        options.append(dict(label="Remove repeated tags", text=",".join(unique), evidence="Repeated wording can affect emphasis."))
+        options.append(dict(indices=repeats, label="Remove repeated tags", text=",".join(unique), evidence="Repeated wording can affect emphasis."))
 
     def norm(vector):
         return math.sqrt(sum(n*n for n in vector.values()))
@@ -159,6 +161,6 @@ def alternatives(db, data):
         part = parts[idx]
         replacement = parts.copy()
         replacement[idx] = part.replace(part.strip(), originals[alt])
-        options.append(dict(label=f"{part.strip()} → {originals[alt]}", text=",".join(replacement),
+        options.append(dict(indices=[idx], label=f"{part.strip()} → {originals[alt]}", text=",".join(replacement),
                             evidence=f"Shared context · {', '.join(common)} · Alternative uses · {count}"))
     return {"options": options}

@@ -590,7 +590,58 @@ with sync_playwright() as pw:
         with page.expect_download() as export:
             page.get_by_text("Export all JSON").click()
         assert '"clouds"' in export.value.path().read_text()
-    page.locator(".pe-history header button").click()
+        page.locator(".pe-history header button").click()
+        page.wait_for_selector("dialog", state="detached")
+        page.evaluate("""() => {
+            const fetch = api.fetchApi;
+            api.fetchApi = async (url, opts) => {
+                if (url.endsWith("/resolve")) {
+                    const result = await preview(JSON.parse(opts.body));
+                    return {ok:true, json:()=>result};
+                }
+                return fetch(url, opts);
+            };
+            launch();
+        }""")
+        page.get_by_label("positive template").fill("sun, sun, trees")
+        click("resolve")
+        review = page.locator(".pe-wording-review")
+        page.get_by_label("Check positive wording in preview").click(timeout=4000)
+        review.get_by_text("Remove repeated tags", exact=False).wait_for(timeout=4000)
+        assert page.locator(".pe-wording-mark").count() == 1
+        review.get_by_text("Remove repeated tags", exact=False).click()
+        assert page.get_by_label("positive preview").input_value() == "sun, trees"
+        assert page.get_by_label("positive template").input_value() == "sun, sun, trees"
+        click("undo")
+        assert page.get_by_label("positive preview").input_value() == "sun, sun, trees"
+        page.get_by_label("Check positive wording in template").click()
+        review.get_by_text("Dismiss").click()
+        assert not page.locator(".pe-wording-mark").count()
+        history(db, "POST", dict(action="import", filename="phrases.json", content=json.dumps([
+            {"positive":"early morning light, river, forest"}, {"positive":"dawn, river, forest"}])))
+        draft = page.get_by_label("positive template")
+        draft.fill("early morning light, river")
+        check = page.get_by_label("Check positive wording in template")
+        check.click()
+        review.get_by_text("early morning light → dawn", exact=False).click(timeout=4000)
+        assert draft.input_value() == "dawn, river"
+        assert page.locator('[data-action=lock]').is_disabled()
+        page.evaluate("""() => {
+            const fetch = api.fetchApi;
+            api.fetchApi = async (url, opts) => {
+                if (url.endsWith("/history") && opts.method === "POST") {
+                    await new Promise(resolve => window.releaseWording = resolve);
+                }
+                return fetch(url, opts);
+            };
+        }""")
+        check.click()
+        page.wait_for_function("!!window.releaseWording", timeout=3000)
+        draft.fill("new text")
+        page.evaluate("releaseWording()")
+        assert not review.is_visible()
+        assert draft.input_value() == "new text"
+        click("close")
     page.wait_for_selector("dialog", state="detached")
     page.evaluate("node.inputs=[{link:0}]; launch()")
     assert page.locator('[data-action=resolve]').is_disabled()
