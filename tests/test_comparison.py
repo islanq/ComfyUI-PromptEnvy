@@ -18,7 +18,7 @@ class SweepTests(TestCase):
         return self.node.generate(**{**args, **kwargs})
 
     def test_order_and_shared_seed(self):
-        pos, neg, seed, labels, seeds = self.sweep()
+        pos, neg, seed, labels, seeds, _ = self.sweep()
         self.assertEqual(labels, ["golden hour", "soft window light", "moonlight"])
         self.assertEqual(neg, labels)
         self.assertEqual(len({p[-1] for p in pos}), 1)
@@ -31,7 +31,7 @@ class SweepTests(TestCase):
             path = Path(tmp) / "lighting.txt"
             path.write_text("# skip\n0::disabled\n2::day\n{dusk|dawn}\n")
             before = self.node.IS_CHANGED()
-            pos, _, _, labels, _ = self.sweep()
+            pos, _, _, labels, _, _ = self.sweep()
             self.assertEqual(labels[0], "day")
             self.assertIn(labels[1], ["dusk", "dawn"])
             self.assertEqual(pos[0][-1], pos[1][-1])
@@ -40,7 +40,7 @@ class SweepTests(TestCase):
 
     def test_pair_and_values(self):
         args = dict(positive="{{variant}}", negative="", values="ink\n\noil", count=1)
-        pos, _, seed, labels, seeds = self.sweep(mode="A/B", **args)
+        pos, _, seed, labels, seeds, _ = self.sweep(mode="A/B", **args)
         self.assertEqual((pos, seed, labels, seeds), (["ink", "oil"], 77, ["A · ink", "B · oil"], [12, 12]))
         self.assertEqual(self.sweep(mode="values", **args)[0], ["ink"])
         with self.assertRaisesRegex(ValueError, "two"):
@@ -60,7 +60,7 @@ class GridTests(TestCase):
         batch = torch.zeros(2, 20, 30, 3)
         batch[1, :, :, 1] = 1
         frames = [batch, torch.ones(1, 30, 20, 3)]
-        grid, pick, label = node.assemble(frames, [0], [128], [2], ["a", "b", "c"])
+        grid, pick, label, _, _ = node.assemble(frames, [0], [128], [2], ["a", "b", "c"])
         self.assertEqual(grid.shape, (1, 360, 272, 3))
         self.assertEqual(grid[0, 68, 204].tolist(), [0, 1, 0])
         self.assertEqual(grid[0, 248, 68].tolist(), [1, 1, 1])

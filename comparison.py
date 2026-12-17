@@ -1,7 +1,9 @@
 """List-based prompt comparisons and contact sheets for ComfyUI."""
+import json
 import math
 import textwrap
 
+from .png_metadata import parse_record
 from .engine import WILDCARDS, resolve, read_list, TOKEN, weighted_option
 
 MAX_SEED = 2**53 - 1
@@ -11,9 +13,9 @@ TEXT = {"multiline": True, "dynamicPrompts": False}
 class Sweep:
     CATEGORY = "PromptEnvy"
     FUNCTION = "generate"
-    RETURN_TYPES = ("STRING", "STRING", "INT", "STRING", "INT")
-    RETURN_NAMES = ("positive", "negative", "sampler_seed", "labels", "prompt_seeds")
-    OUTPUT_IS_LIST = (True, True, False, True, True)
+    RETURN_TYPES = ("STRING", "STRING", "INT", "STRING", "INT", "STRING")
+    RETURN_NAMES = ("positive", "negative", "sampler_seed", "labels", "prompt_seeds", "metadata")
+    OUTPUT_IS_LIST = (True, True, False, True, True, True)
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -36,6 +38,7 @@ class Sweep:
     def generate(self, mode, positive, negative, prompt_seed, sampler_seed, count, wildcard, values):
         if not 1 <= count <= 32:
             raise ValueError("Choose a count between 1 and 32")
+        templates = {"positive": positive, "negative": negative}
         key = "variant"
         marker = "{{variant}}"
         if mode == "wildcard":
@@ -81,15 +84,20 @@ class Sweep:
             seeds.append(seed)
             label = f"Prompt seed {seed}" if mode == "variations" else row
             labels.append(f"{'AB'[i]} · {label}" if mode == "A/B" else label)
-        return pos, neg, sampler_seed, labels, seeds
+        records = [json.dumps({
+            "templates": templates, "positive": pos[i], "negative": neg[i],
+            "seed": seeds[i], "sampler_seed": sampler_seed,
+            "mode": mode, "row": i + 1, "label": label,
+        }, ensure_ascii=False) for i, label in enumerate(labels)]
+        return pos, neg, sampler_seed, labels, seeds, records
 
 
 class ComparisonGrid:
     CATEGORY = "PromptEnvy"
     FUNCTION = "assemble"
     INPUT_IS_LIST = True
-    RETURN_TYPES = ("IMAGE", "IMAGE", "STRING")
-    RETURN_NAMES = ("grid", "selected_image", "selected_label")
+    RETURN_TYPES = ("IMAGE", "IMAGE", "STRING", "STRING", "STRING")
+    RETURN_NAMES = ("grid", "selected_image", "selected_label", "grid_metadata", "selected_metadata")
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -98,9 +106,12 @@ class ComparisonGrid:
             "columns": ("INT", {"default": 0, "min": 0, "max": 8}),
             "tile_size": ("INT", {"default": 384, "min": 128, "max": 768}),
             "select": ("INT", {"default": 1, "min": 1, "max": 64}),
-        }, "optional": {"labels": ("STRING", {"forceInput": True})}}
+        }, "optional": {
+            "labels": ("STRING", {"forceInput": True}),
+            "metadata": ("STRING", {"forceInput": True}),
+        }}
 
-    def assemble(self, images, columns, tile_size, select, labels=None):
+    def assemble(self, images, columns, tile_size, select, labels=None, metadata=None):
         import numpy as np
         import torch
         from PIL import Image, ImageDraw, ImageFont
@@ -120,6 +131,13 @@ class ComparisonGrid:
         if not 1 <= cols <= 8 or not 128 <= size <= 768:
             raise ValueError("Invalid grid dimensions")
         width, height = size + 8, size + 52
+        grid_metadata = selected_metadata = ""
+        if metadata is not None:
+            if len(metadata) != n:
+                raise ValueError("Connect one metadata record per grid image")
+            tiles = [parse_record(item) for item in metadata]
+            grid_metadata = json.dumps({"columns": cols, "tiles": tiles}, ensure_ascii=False)
+            selected_metadata = metadata[index]
         sheet = Image.new("RGB", (cols * width, math.ceil(n / cols) * height), "#181a1c")
         try:
             font = ImageFont.truetype("DejaVuSans.ttf", 15)
@@ -144,4 +162,4 @@ class ComparisonGrid:
                     pen.text((0, 2 + 20*j), line.encode("ascii", "replace").decode(), font=font, fill="white")
             sheet.paste(caption, (x, y + size))
         grid = torch.from_numpy(np.array(sheet)).float().div_(255).unsqueeze(0)
-        return grid, frames[index].unsqueeze(0), labels[index]
+        return grid, frames[index].unsqueeze(0), labels[index], grid_metadata, selected_metadata
