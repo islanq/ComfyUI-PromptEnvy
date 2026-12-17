@@ -20,7 +20,9 @@ with sync_playwright() as pw:
     }""")
     page.expose_function("bundledTags", lambda: Path("web/autocomplete.txt").read_text())
     page.evaluate("""() => {
-        app.ui = {settings: {addSetting(s){window.setting=s}, getSettingValue(){return ""}}};
+        window.prefs = {};
+        app.ui = {settings: {addSetting(s){window.setting=s; prefs[s.id]=s.defaultValue},
+            getSettingValue(id){return prefs[id]}}};
         window.fetch = async (url, options) => {
             window.lastFetch = [String(url), options.credentials];
             if (url.hostname === "local.test") return new Response(await bundledTags());
@@ -88,7 +90,7 @@ with sync_playwright() as pw:
     page.wait_for_function("() => document.querySelector('.pe-code div').scrollTop === 120")
     template.fill("__lig")
     template.press("Tab")
-    assert template.input_value() == "__lighting__"
+    assert template.input_value() == "__lighting__, "
     assert page.locator(".pe-token-2").first.inner_text() == "__lighting__"
     click("resolve")
     page.wait_for_selector('[data-action=lock]:enabled')
@@ -124,7 +126,7 @@ with sync_playwright() as pw:
     assert page.evaluate('node.widgets[0].value === "__style/night__"')
     field.press_sequentially(", __LIG")
     page.get_by_text("__lighting__").click()
-    assert field.input_value() == "__style/night__, __lighting__"
+    assert field.input_value() == "__style/night__, __lighting__, "
     field.blur()
     page.evaluate("api.fetchApi = async () => ({ok:false})")
     field.fill("__")
@@ -136,7 +138,7 @@ with sync_playwright() as pw:
     field.fill("portrait, so")
     assert menu.first.inner_text() == "soft window light"
     field.press("Tab")
-    assert field.input_value() == "portrait, soft window light"
+    assert field.input_value() == "portrait, soft window light, "
     field.fill("landscape, so")
     assert menu.first.inner_text() == "soft morning mist"
     field.press("Enter")
@@ -165,14 +167,14 @@ with sync_playwright() as pw:
     negative.fill("jp")
     assert menu.first.inner_text() == "jpeg artifacts"
     negative.press("Tab")
-    assert negative.input_value() == "jpeg artifacts"
+    assert negative.input_value() == "jpeg artifacts, "
     negative.fill("ed")
     assert not menu.count()
     page.evaluate("ext.setup()")
     negative.fill("long ha")
     page.get_by_text("long_hair", exact=True).wait_for()
     negative.press("Tab")
-    assert negative.input_value() == "long_hair"
+    assert negative.input_value() == "long_hair, "
     negative.fill("long_hair, long_ha")
     assert "long_hair" not in menu.all_inner_texts()
     page.evaluate("setting.onChange('https://custom.test/tags.txt')")
@@ -186,5 +188,19 @@ with sync_playwright() as pw:
     page.get_by_text("long_hair", exact=True).wait_for()
     page.evaluate("setting.onChange('')")
     page.wait_for_function("source === '' && active.size > 0")
+    page.evaluate("prefs[maxId] = 2; prefs[spacesId] = true")
+    negative.fill("lo")
+    assert menu.count() == 2
+    page.evaluate("prefs[maxId] = 15")
+    negative.fill("bl")
+    assert menu.count() == 15
+    negative.fill("long ha, portrait")
+    negative.evaluate("el => {el.setSelectionRange(7,7); el.dispatchEvent(new Event('input'))}")
+    page.get_by_text("long_hair", exact=True).click()
+    assert negative.input_value() == "long hair, portrait"
+    assert negative.evaluate("el => el.selectionStart") == len("long hair, ")
+    negative.fill("long_ha")
+    negative.press("Tab")
+    assert negative.input_value() == "long hair, "
     print("Browser checks passed")
     browser.close()

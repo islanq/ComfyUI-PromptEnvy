@@ -108,6 +108,13 @@ function remember(node, side, value) {
     history.length = Math.min(30, history.length);
 }
 
+const maxId = "PromptEnvy.Autocomplete.MaxSuggestions";
+const spacesId = "PromptEnvy.Autocomplete.RemoveUnderscores";
+function suggestionLimit() {
+    const value = Number(app.ui.settings.getSettingValue(maxId));
+    return Number.isFinite(value) && value > 0 ? Math.min(50, Math.max(1, Math.floor(value))) : 6;
+}
+
 function predict(node, side, text, end, manual) {
     const left = text.slice(0, end);
     const fragment = left.slice(Math.max(left.lastIndexOf(","), left.lastIndexOf("\n")) + 1).trimStart();
@@ -130,15 +137,16 @@ function predict(node, side, text, end, manual) {
         const related = Array.from(tags).some(tag => used.has(tag));
         for (const term of tags) add(term, related ? 8 : 2);
     }
+    const limit = suggestionLimit();
     const seen = new Set(scores.keys());
     for (const {tag, key} of matches(query)) {
         if (key === query || used.has(key) || seen.has(key)) continue;
         scores.set(tag, 1);
         seen.add(key);
-        if (seen.size >= 12) break;
+        if (seen.size >= limit) break;
     }
     const terms = Array.from(scores.keys()).sort((a, b) => scores.get(b) - scores.get(a));
-    if (terms.length) return {terms: terms.slice(0, 6), start: end - fragment.length};
+    if (terms.length) return {terms: terms.slice(0, limit), start: end - fragment.length};
 }
 
 const connectedFields = new WeakSet();
@@ -201,7 +209,7 @@ function autocomplete(field, node, side) {
             menu.textContent = loading ? "Loading wildcards…" : "Wildcard list unavailable. Restart ComfyUI and refresh.";
         } else {
             const query = prefix?.[1].toLowerCase();
-            const matches = prediction?.terms ?? choices.filter(name => name.toLowerCase().includes(query)).slice(0, 10);
+            const matches = prediction?.terms ?? choices.filter(name => name.toLowerCase().includes(query)).slice(0, suggestionLimit());
             if (!matches.length) menu.textContent = choices.length ? "No matching wildcards" : "No wildcard files found";
             for (const name of matches) {
                 const option = document.createElement("button");
@@ -209,9 +217,17 @@ function autocomplete(field, node, side) {
                 option.textContent = ordinary ? name : "__" + name + "__";
                 option.style.cssText = "display:block;width:100%;text-align:left;padding:6px;border:0;font:inherit;cursor:pointer";
                 option.onpointerdown = event => event.preventDefault();
-                option.onclick = () => {
+                function accept(comma) {
                     const suffix = ordinary ? null : field.value.slice(end).match(/^[\p{L}\p{N}_./-]*?__/u);
-                    field.setRangeText(option.textContent, prediction?.start ?? end - prefix[0].length, end + (suffix?.[0].length ?? 0), "end");
+                    let stop = end + (suffix?.[0].length ?? 0);
+                    let insertion = ordinary && app.ui.settings.getSettingValue(spacesId)
+                        ? name.replaceAll("_", " ") : option.textContent;
+                    if (comma) {
+                        const separator = field.value.slice(stop).match(/^[ \t]*(?:,[ \t]*)?/)[0];
+                        stop += separator.length;
+                        insertion += field.value[stop] === "\n" ? "," : ", ";
+                    }
+                    field.setRangeText(insertion, prediction?.start ?? end - prefix[0].length, stop, "end");
                     close();
                     accepting = true;
                     try {
@@ -220,6 +236,8 @@ function autocomplete(field, node, side) {
                         accepting = false;
                     }
                 };
+                option.onclick = () => accept(true);
+                option.onEnter = () => accept(false);
                 menu.append(option);
             }
         }
@@ -257,7 +275,8 @@ function autocomplete(field, node, side) {
         if (event.key === "Escape") close();
         else if (count && event.key === "ArrowDown") select(index + 1);
         else if (count && event.key === "ArrowUp") select(index - 1);
-        else if (count && ["Tab", "Enter"].includes(event.key)) menu.children[index].click();
+        else if (count && event.key === "Tab") menu.children[index].click();
+        else if (count && event.key === "Enter") menu.children[index].onEnter();
         else {
             if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) close();
             return;
@@ -469,6 +488,15 @@ function openEditor(node) {
 app.registerExtension({
     name: "PromptEnvy.Preview",
     setup() {
+        app.ui.settings.addSetting({
+            id: maxId, name: "Max suggestions", type: "slider", defaultValue: 6,
+            attrs: {min: 1, max: 50, step: 1},
+            tooltip: "Maximum number of tag or wildcard suggestions.",
+        });
+        app.ui.settings.addSetting({
+            id: spacesId, name: "Auto remove underscores", type: "boolean", defaultValue: false,
+            tooltip: "Replace underscores with spaces when inserting tags. Wildcards stay intact.",
+        });
         const id = "PromptEnvy.Autocomplete.DictionaryURL";
         const warn = detail => {
             console.warn("PromptEnvy:", detail);
