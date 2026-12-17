@@ -55,8 +55,8 @@ export function openLibrary(api, enableDragging, insert, initial = "positive") {
         <input type="search" placeholder="Search names, categories or text" aria-label="Search snippets">
         <label><input type="checkbox"> Favorites only</label>
         <select size="9" aria-label="Saved snippets"></select>
-        <div class="tools"><button>New</button><button>Import JSON</button><button>Export JSON</button></div>
-        <input type="file" accept=".json" hidden>
+        <div class="tools"><button>New</button><button>Import file</button><button>Export JSON</button></div>
+        <input type="file" accept=".json,.jsonl,.csv,.txt,.md" hidden>
       </div>
       <div class="column">
         <input aria-label="Snippet name" placeholder="Name, e.g. studio_light" maxlength="64">
@@ -128,8 +128,11 @@ export function openLibrary(api, enableDragging, insert, initial = "positive") {
         const source = file.files[0];
         if (!source) return;
         file.value = "";
-        try { await update({action: "import", items: JSON.parse(await source.text())}); }
-        catch { status.textContent = "Choose a valid snippet JSON file."; }
+        try {
+            if (source.size > 8388608) throw new Error("Choose a file up to 8 MiB.");
+            const content = new TextDecoder("utf-8", {fatal: true}).decode(await source.arrayBuffer());
+            await update({action: "import", filename: source.name, content});
+        } catch (error) { status.textContent = error.message; }
     };
     download.onclick = () => {
         const link = document.createElement("a");

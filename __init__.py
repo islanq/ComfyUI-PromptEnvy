@@ -2,6 +2,7 @@ import json
 import uuid
 
 from .engine import WILDCARDS, resolve
+from .storage import database
 from .snippets import decode, expand, library
 from .inputs import PromptEnvyInput, merge
 
@@ -128,9 +129,7 @@ else:
     async def prompt_history(request):
         try:
             manager = PromptServer.instance.user_manager
-            path = manager.get_request_user_filepath(request, "PromptEnvy/history.sqlite3")
-            if not path:
-                raise web.HTTPForbidden()
+            path = database(manager, request, "history")
             if request.method == "GET":
                 data = dict(request.query)
             else:
@@ -175,9 +174,7 @@ else:
             raise web.HTTPUnsupportedMediaType()
         try:
             manager = PromptServer.instance.user_manager
-            path = manager.get_request_user_filepath(request, "PromptEnvy/snippets.sqlite3")
-            if not path:
-                raise web.HTTPForbidden()
+            path = database(manager, request, "snippets")
             result = await asyncio.to_thread(library, path, await request.json())
             return web.json_response(result, headers={"Cache-Control": "no-store"})
         except ValueError as exc:

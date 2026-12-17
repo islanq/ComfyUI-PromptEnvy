@@ -1,0 +1,63 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import Mock
+
+from test_node import package
+from promptenvy.storage import database
+from promptenvy.history import history
+
+
+class StorageTests(TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.manager = Mock()
+        self.manager.get_request_user_filepath.return_value = str(self.root / "user")
+        self.settings = {}
+        self.manager.settings.get_settings.return_value = self.settings
+
+    def test_folders(self):
+        original = database(self.manager, None, "snippets")
+        self.assertEqual(original, self.root / "user/PromptEnvy/snippets.sqlite3")
+        package.library(original, dict(action="save", item=dict(name="first", text="one")))
+        self.settings["PromptEnvy.Storage.SnippetsDirectory"] = "projects/art"
+        other = database(self.manager, None, "snippets")
+        self.assertEqual(package.library(other, dict(action="list"))["items"], [])
+        self.assertEqual(database(self.manager, None, "history").parent, original.parent)
+        self.settings.clear()
+        self.assertEqual(package.library(database(self.manager, None, "snippets"),
+                                         dict(action="list"))["items"][0]["name"], "first")
+        for bad in ("../outside", "/tmp", "C:\\test", "folder/../test", "a//b"):
+            self.settings["PromptEnvy.Storage.HistoryDirectory"] = bad
+            with self.assertRaises(ValueError):
+                database(self.manager, None, "history")
+
+    def test_snippet_formats(self):
+        path = self.root / "snippets"
+        for suffix, content in (("csv", 'name,text,category,favorite\nlight,"red, blue",style,true'),
+                                ("jsonl", '{"name":"sky","text":"cloudy"}'),
+                                ("txt", "first\nsecond"), ("md", "# art"), ("json", '{"name":"test","text":"ok"}')):
+            result = package.library(path, dict(action="import", filename="a_" + suffix + "." + suffix, content=content))
+            self.assertEqual(result["changed"], 1)
+        self.assertEqual(result["items"][0]["text"], "red, blue")
+        self.assertIn("first\nsecond", [r["text"] for r in result["items"]])
+
+    def test_history_transfer(self):
+        path = self.root / "history"
+        def load(target, ext, content):
+            return history(target, "POST", dict(action="import", filename="data." + ext, content=content))
+        load(path, "csv", 'positive,negative,seed,rating,favorite,tags\n"red, blue",blur,55,4,true,sky')
+        load(path, "txt", "cat\ndog")
+        load(path, "md", "fox")
+        load(path, "jsonl", '{"positive":"moon"}')
+        with self.assertRaises(ValueError):
+            load(path, "jsonl", '{"positive":"bad"}\n{"positive":"invalid","rating":8}')
+        data = history(path, "GET", {"export": "1"})
+        self.assertEqual(len(data["entries"]), 5)
+        other = self.root / "restored"
+        self.assertEqual(load(other, "json", json.dumps(data))["changed"], 5)
+        self.assertEqual(load(other, "json", json.dumps(data))["changed"], 0)
+        self.assertEqual(history(other, "GET", {"export": "1"}), data)

@@ -758,6 +758,13 @@ app.registerExtension({
             console.warn("PromptEnvy:", detail);
             app.extensionManager?.toast?.add({severity: "warn", summary: "PromptEnvy", detail, life: 7000});
         };
+        for (const kind of ["History", "Snippets"]) {
+            app.ui.settings.addSetting({
+                id: "PromptEnvy.Storage." + kind + "Directory",
+                name: kind + " directory", type: "text", defaultValue: "PromptEnvy",
+                tooltip: "Folder relative to your ComfyUI user directory. Switching does not move files. Reload after changing.",
+            });
+        }
         setupHistory(app, api, warn);
         let timer;
         app.ui.settings.addSetting({
