@@ -511,5 +511,32 @@ with sync_playwright() as pw:
     page.get_by_label("positive cleanup").select_option("off")
     assert not page.locator("details").first.locator(".pe-chip").count()
     assert page.locator("details").last.locator(".pe-chip").count() == 1
+    click("pairs")
+    pairs = page.locator(".pe-pairs")
+    pairs.get_by_label("Pair name").fill("Studio")
+    pairs.get_by_text("Save current templates").click()
+    with page.expect_download() as export:
+        pairs.get_by_text("Export all").click()
+    data = json.loads(export.value.path().read_text())
+    assert data[0]["positive"] == "{{caption}}, {{@studio}}"
+    upload = pairs.locator("input[type=file]")
+    def import_pairs(records):
+        upload.set_input_files({"name":"pairs.json", "mimeType":"application/json",
+                                "buffer":json.dumps(records).encode()})
+    other = {"name":"Outdoor", "positive":"forest\n__lighting__", "negative":"rain"}
+    import_pairs([other, {"name":"broken"}])
+    pairs.get_by_text("Invalid prompt pair file.").wait_for()
+    assert pairs.locator("option").count() == 2
+    import_pairs(data + [other])
+    pairs.get_by_text("Imported 1. Skipped 1 duplicate names.").wait_for()
+    assert pairs.get_by_label("Pair negative").input_value() == "rain"
+    pairs.get_by_text("Replace both templates").click()
+    assert page.get_by_label("positive template").input_value() == other["positive"]
+    assert page.get_by_label("negative template").input_value() == "rain"
+    assert page.locator("details").last.locator(".pe-chip").count() == 1
+    click("pairs")
+    pairs.get_by_label("Saved pairs").select_option("Studio")
+    pairs.get_by_text("Replace both templates").click()
+    assert page.get_by_label("positive template").input_value() == data[0]["positive"]
     print("Browser checks passed")
     browser.close()

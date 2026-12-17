@@ -79,7 +79,8 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [ ] Add session, project and global scopes with promotion between them.
 - [ ] Add pluggable CSV, JSON, YAML, Markdown and PNG metadata readers.
 - [ ] Add optional file watching for the editor.
-- [ ] Support paired prompt presets and portable bundle import/export.
+- [x] Save and restore paired prompt templates and transfer collections as JSON.
+- [ ] Include referenced snippets and wildcard lists in portable prompt bundles.
 
 ## Workflow controls
 
