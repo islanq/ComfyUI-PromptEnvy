@@ -587,9 +587,19 @@ with sync_playwright() as pw:
     assert page.evaluate("window.communityRequest === undefined")
     community.get_by_text("Look up model").click()
     community.get_by_text("40 distinct matching images", exact=False).wait_for()
-    assert page.evaluate("communityRequest") == dict(action="lookup", kind="checkpoints", name="Example.safetensors")
+    assert page.evaluate("communityRequest") == dict(action="lookup", kind="checkpoints", name="Example.safetensors", rating="PG")
     community.get_by_text("Next page").click()
     page.wait_for_function("communityRequest.action === 'more' && communityRequest.version === 7")
+    community.get_by_label("Maximum rating").select_option("R")
+    assert community.get_by_text("Next page").is_disabled()
+    community.get_by_label("Optional Civitai API key").fill("fake-test-only")
+    community.get_by_text("Look up model").click()
+    page.wait_for_function("communityRequest.rating === 'R' && communityRequest.token === 'fake-test-only'")
+    community.get_by_text("Done").click()
+    community.wait_for(state="detached")
+    ideas.get_by_text("Community", exact=True).click()
+    assert community.get_by_label("Maximum rating").input_value() == "R"
+    assert community.get_by_label("Optional Civitai API key").input_value() == ""
     community.get_by_text("Done").click()
     ideas.get_by_role("button", name="soft light").click()
     assert template.input_value() == "portrait, soft light"

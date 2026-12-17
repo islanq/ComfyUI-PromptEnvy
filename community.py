@@ -13,6 +13,7 @@ from .lora_lookup import _fetch
 
 API = "https://civitai.com/api/v1/"
 CATEGORIES = ("checkpoints", "diffusion_models")
+RATINGS = {"PG": 1, "PG-13": 2, "R": 4, "X": 8, "XXX": 16}
 PAGE_SIZE = 50
 MAX_PAGES = 5
 TTL = 86400
@@ -24,13 +25,13 @@ def installed(folders):
     return {kind: folders.get_filename_list(kind) for kind in CATEGORIES}
 
 
-def _get(endpoint):
+def _get(endpoint, token=""):
     global _next_request
     # Called under the process-wide lookup lock, outside SQLite transactions.
     time.sleep(max(0, _next_request - time.monotonic()))
     _next_request = time.monotonic() + 1
     try:
-        payload = json.loads(_fetch(API + endpoint, limit=8_000_000))
+        payload = json.loads(_fetch(API + endpoint, limit=8_000_000, token=token))
     except ValueError as exc:
         if getattr(exc.__cause__, "code", None) == 429:
             _next_request = time.monotonic() + 60
@@ -67,8 +68,8 @@ def _text(value, limit=16384):
     return value.strip()[:limit] if isinstance(value, str) else ""
 
 
-def _version(digest):
-    info = _get("model-versions/by-hash/" + digest)
+def _version(digest, token=""):
+    info = _get("model-versions/by-hash/" + digest, token)
     model = info.get("model")
     if not isinstance(model, dict) or model.get("type") != "Checkpoint":
         raise ValueError("Civitai did not identify this file as a checkpoint")
@@ -78,9 +79,12 @@ def _version(digest):
                 version=_text(info.get("name"), 256), base=_text(info.get("baseModel"), 128))
 
 
-def _sample(item, version):
+def _sample(item, version, maximum=1):
     if (not isinstance(item, dict) or type(item.get("id")) is not int
-            or item.get("type", "image") != "image" or item.get("browsingLevel") != 1):
+            or item.get("type", "image") != "image"):
+        return None
+    level = item.get("browsingLevel")
+    if type(level) is not int or level not in RATINGS.values() or level > maximum:
         return None
     meta = item.get("meta")
     if not isinstance(meta, dict):
@@ -103,23 +107,25 @@ def _sample(item, version):
         if key not in loras or weight is not None:
             loras[key] = weight
     author = _text(item.get("username"), 256)
-    return dict(id=item["id"], author=hashlib.sha256(author.encode()).hexdigest() if author else None,
+    return dict(id=item["id"], level=level, author=hashlib.sha256(author.encode()).hexdigest() if author else None,
                 positive=_text(meta.get("prompt")), negative=_text(meta.get("negativePrompt")),
                 loras=[dict(version=k, weight=w) for k, w in list(loras.items())[:64]])
 
 
-def _page(state):
+def _page(state, token=""):
+    maximum = RATINGS[state.get("rating", "PG")]
+    # Request every rating up to the selected ceiling, inclusive.
     params = dict(modelVersionId=state["model"]["id"], sort="Most Collected",
-                  limit=PAGE_SIZE, withMeta="true", browsingLevel=1)
+                  limit=PAGE_SIZE, withMeta="true", browsingLevel=2 * maximum - 1)
     if state["cursor"]:
         params["cursor"] = state["cursor"]
-    page = _get("images?" + urlencode(params))
+    page = _get("images?" + urlencode(params), token)
     items = page.get("items")
     if not isinstance(items, list) or len(items) > PAGE_SIZE:
         raise ValueError("Unexpected Civitai image collection")
     seen = {entry["id"] for entry in state["samples"]}
     for item in items:
-        sample = _sample(item, state["model"]["id"])
+        sample = _sample(item, state["model"]["id"], maximum)
         if sample and sample["id"] not in seen:
             state["samples"].append(sample)
             seen.add(sample["id"])
@@ -135,6 +141,9 @@ def _page(state):
 def _summary(state, cached):
     rows = state["samples"]
     return dict(model=state["model"], cached=cached, fetched=state["fetched"],
+                rating=state.get("rating", "PG"),
+                counts={label: sum(item.get("level", 1) == level for item in rows)
+                        for label, level in RATINGS.items()},
                 pages=state["pages"], received=state["received"], matched=len(rows),
                 prompts=sum(bool(row["positive"]) for row in rows),
                 weighted=sum(any(lora["weight"] is not None for lora in row["loras"]) for row in rows),
@@ -144,6 +153,12 @@ def _summary(state, cached):
 def collect(path, folders, data):
     if not isinstance(data, dict):
         raise ValueError("Expected a model lookup")
+    rating = data.get("rating", "PG")
+    if not isinstance(rating, str) or rating not in RATINGS:
+        raise ValueError("Unknown Civitai rating")
+    token = data.get("token", "")
+    if not isinstance(token, str) or len(token) > 512 or any(not 33 <= ord(c) <= 126 for c in token):
+        raise ValueError("Invalid Civitai API key")
     kind, name, action = data.get("kind"), data.get("name"), data.get("action")
     if action not in ("lookup", "refresh", "more") or kind not in CATEGORIES:
         raise ValueError("Invalid lookup or model category")
@@ -159,7 +174,12 @@ def collect(path, folders, data):
             db.execute("CREATE TABLE IF NOT EXISTS hashes(file TEXT PRIMARY KEY,revision TEXT,sha TEXT)")
             db.execute("CREATE TABLE IF NOT EXISTS collections(sha TEXT PRIMARY KEY,payload TEXT)")
             digest = _digest(db, Path(file))
-            row = db.execute("SELECT payload FROM collections WHERE sha=?", (digest,)).fetchone()
+            # Keep legacy anonymous PG collections. Never share cursors across audiences.
+            cache_key = digest
+            if rating != "PG" or token:
+                audience = hashlib.sha256(token.encode()).hexdigest() if token else "public"
+                cache_key = f"{digest}/{rating}/{audience}"
+            row = db.execute("SELECT payload FROM collections WHERE sha=?", (cache_key,)).fetchone()
             state = json.loads(row[0]) if row else None
             if action == "lookup" and state and time.time() - state["fetched"] < TTL:
                 return _summary(state, True)
@@ -169,11 +189,11 @@ def collect(path, folders, data):
                 if not state or not _summary(state, True)["more"] or state["model"]["id"] != data.get("version"):
                     raise ValueError("Collection changed or finished. Look up the model again.")
             else:
-                state = dict(model=_version(digest), cursor=None, pages=0, received=0,
+                state = dict(model=_version(digest, token), rating=rating, cursor=None, pages=0, received=0,
                              samples=[], fetched=int(time.time()))
-            _page(state)
+            _page(state, token)
             with db:
-                db.execute("INSERT OR REPLACE INTO collections VALUES(?,?)", (digest, json.dumps(state)))
+                db.execute("INSERT OR REPLACE INTO collections VALUES(?,?)", (cache_key, json.dumps(state)))
             return _summary(state, False)
     finally:
         _busy.release()
