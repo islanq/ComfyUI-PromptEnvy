@@ -49,6 +49,31 @@ By default the library lives in the current ComfyUI user's `PromptEnvy/snippets.
 
 The browser includes referenced definitions with each queue request. These can appear in API exports and image metadata. A shared workflow using live macros needs the matching snippets in the recipient's library. For direct API calls pass the optional `macros` input as a JSON **string** mapping names to bodies, such as `{"studio_light":"soft light"}`.
 
+### Cleanup recipes
+
+Open **Cleanup recipe** on the node, or **Recipe** in Resolve / Preview. Choose Positive or Negative, add steps and drag them into order or use the arrows. Uncheck a step to skip it. An empty list passes that side through unchanged.
+
+The dry run shows the expanded text, each intermediate result and the final prompt. For example, try `blue_sky, blue sky, cloud` with **Underscores to spaces** before **Remove duplicate tags**. Reversing those steps leaves both copies of blue sky. With connected inputs the dry run only samples local template text.
+
+- **Apply recipe** enables cleanup and embeds the steps in the workflow. In the preview editor, commit with **Save templates** or **Lock preview** before closing. Locked text always bypasses cleanup.
+- **Save** and **Duplicate** keep named recipes in this browser's local storage for the current server address. Use JSON export and import to transfer them. Each side supports up to 24 steps.
+- **Use basic cleanup** returns to the original spacing and duplicate removal behavior. Turn off the node's cleanup toggle to bypass all steps.
+
+| Step | Behavior |
+| --- | --- |
+| Normalize spacing | Collapse whitespace, trim tags and remove empty entries |
+| Remove duplicate tags | Keep the first occurrence of each exact tag |
+| Normalize weights | Rewrite explicit emphasis such as `(cat:1.200)` as `(cat:1.2)` |
+| Clamp weights | Bound explicit emphasis weights between two numbers |
+| Remove tags | Remove exact comma-separated tags, ignoring case |
+| Find and replace | Replace a literal substring throughout the text |
+| Regex replacement | Use the Python `regex` package with capture references and a 100 ms matching timeout |
+| Order tag groups | List comma-separated tags on each line, highest priority group first. Unlisted tags follow |
+| Underscores to spaces | Keep LoRA tags and wildcard references intact |
+| Remove # comment lines | Drop lines beginning with # after optional whitespace |
+
+For API workflows, `recipe` is a JSON string such as `{"positive":[{"type":"underscores"},{"type":"dedupe"}],"negative":[]}`. Set `cleanup` to true. Existing workflows without a recipe retain basic cleanup. The regex step needs the `regex` package, normally installed with Transformers.
+
 ### Prompt history and learning
 
 In **Settings → PromptEnvy → History**, turn on **Record executed prompts** to save prompt pairs, templates, seeds, cleanup settings and timestamps. Recording starts off. The browser saves results when it receives a PromptEnvy execution event. Previewing, editing and headless API calls without a connected editor do not record entries. A cached result uses its existing run ID.
@@ -144,7 +169,7 @@ The browser downloads the file on startup or when the setting changes. Use a tru
 - Use `{2::red|1::blue}` for relative weights. Plain choices have weight 1. Nest choices directly, as in `{2::{red|blue}|1::green}`, or reference a file inside a choice.
 - Add UTF-8 files such as `wildcards/styles/night.txt` and reference them with `__styles/night__`. Each nonblank line is an option. Lines starting with # are ignored. Lines can reference other lists or contain inline choices.
 - Connect strings to `caption` or `input_1` and insert them with `{{caption}}` or `{{input_1}}`. Unconnected values become empty strings. Inserted text participates in expansion.
-- Enable **cleanup** to trim comma-separated tags and remove empty tags and exact duplicates in first-seen order. Keep it off for prose or intentional repetition.
+- With no custom recipe, enable **cleanup** to trim comma-separated tags and remove empty tags and exact duplicates in first-seen order. Keep it off for prose or intentional repetition.
 
 ### Conditional wildcards
 

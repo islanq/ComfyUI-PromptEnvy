@@ -49,11 +49,13 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 
 - [ ] Define module manifests and hooks for parse, expand, predict, clean and output.
 - [ ] Load a sample module without modifying the core.
-- [ ] Save and load ordered JSON and YAML recipes.
-- [ ] Add weight normalization, banned-term removal and category sorting.
+- [x] Save, duplicate, import and export ordered JSON recipes.
+- [ ] Support YAML recipe files.
+- [x] Add weight normalization, banned-term removal and category sorting.
 - [ ] Add recipe presets for SD1.5, SDXL, Flux and Pony.
-- [ ] Support custom regex and trusted local Python steps.
-- [ ] Reorder steps by dragging and preview each change in a dry run.
+- [x] Support time-limited regex replacement steps.
+- [ ] Support trusted local Python steps.
+- [x] Reorder steps by dragging and preview each change in a dry run.
 
 ## Storage and history
 

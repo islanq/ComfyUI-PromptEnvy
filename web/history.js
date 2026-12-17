@@ -184,7 +184,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             compareButton.onclick = () => compare(entry);
             save.onclick = () => update("PATCH");
             remove.onclick = () => { if (confirm("Delete this prompt pair from history?")) update("DELETE"); };
-            const original = {...entry.templates, seed: entry.seed, cleanup: entry.cleanup, locked: false};
+            const original = {...entry.templates, recipe: entry.recipe || "", seed: entry.seed, cleanup: entry.cleanup, locked: false};
             function restore(values, backup) {
                 apply(node, values, backup);
                 dialog.close();
