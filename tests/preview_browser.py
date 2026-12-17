@@ -14,6 +14,15 @@ with sync_playwright() as pw:
     from promptenvy.memory import memory
     from promptenvy.history import history
     collections_dir = TemporaryDirectory()
+    from promptenvy.transfer import export_data, restore
+    def transfer_api(data):
+        paths = {key:Path(collections_dir.name)/key for key in ("snippets","memory","history")}
+        root = Path(collections_dir.name) / "wildcards"
+        root.mkdir(exist_ok=True)
+        if data["action"] == "restore":
+            return restore(paths, data["bundle"], root)
+        return export_data(paths, data.get("templates"), root)
+    page.expose_function("transferApi", transfer_api)
     page.expose_function("memoryApi", lambda data: memory(Path(collections_dir.name)/"memory", data))
     page.expose_function("collectionsApi", lambda data: history(Path(collections_dir.name)/"db", "POST", data))
     page.route("**/promptenvy/lora-thumbnail?*", lambda route: route.fulfill(content_type="image/svg+xml",
@@ -21,6 +30,7 @@ with sync_playwright() as pw:
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
     window.api={apiURL:path=>path, async fetchApi(url,opts){
+        if(url.endsWith("/promptenvy/transfer")) return {ok:true,json:()=>transferApi(JSON.parse(opts.body))};
         if(url.endsWith("/promptenvy/memory")) return {ok:true,json:()=>memoryApi(JSON.parse(opts.body))};
         if(url.endsWith("/promptenvy/history")) {
             const data=JSON.parse(opts.body);
@@ -72,7 +82,7 @@ with sync_playwright() as pw:
     }""")
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
-    editor = Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
+    editor = Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = Path("web/history.js").read_text().replace("export ", "")
@@ -199,6 +209,30 @@ with sync_playwright() as pw:
     mem.get_by_text("Restore preview", exact=True).click()
     page.wait_for_selector(".pe-memory", state="detached")
     assert out.input_value() == saved_output
+    import json
+    click("transfer")
+    transfer = page.locator(".pe-transfer")
+    with page.expect_download() as exported:
+        transfer.get_by_text("Download profile backup").click()
+    backup_file = exported.value.path()
+    bundle = json.loads(backup_file.read_text())
+    assert bundle["kind"] == "backup" and "browser" in bundle
+    bundle["browser"]["pairs"] = [dict(name="Travel", positive="sea", negative="haze")]
+    bundle["browser"]["recipes"] = [["Travel", json.dumps({"steps":[{"type":"dedupe"}]})]]
+    bundle["browser"]["preferences"]["Wildcards.Watch"] = True
+    upload_bundle = transfer.locator('input[type="file"]')
+    upload_bundle.set_input_files({"name":"restore.json", "mimeType":"application/json", "buffer":json.dumps(bundle).encode()})
+    transfer.get_by_text("Merge backup", exact=True).click()
+    transfer.get_by_text("Backup merged.", exact=False).wait_for()
+    assert not page.evaluate("prefs['PromptEnvy.Wildcards.Watch']")
+    assert page.evaluate("JSON.parse(localStorage.getItem('PromptEnvy.recipes.v1'))[0][0]") == "Travel"
+    page.evaluate("localStorage.removeItem('PromptEnvy.recipes.v1');localStorage.removeItem('promptenvy.pairs.v1')")
+    with page.expect_download() as portable:
+        transfer.get_by_text("Export prompt bundle", exact=True).click()
+    draft = json.loads(portable.value.path().read_text())
+    assert draft["kind"] == "prompt" and "browser" not in draft
+    transfer.get_by_text("Done").click()
+    transfer.wait_for(state="detached")
     editor = page.locator("dialog")
     def centered():
         box = editor.bounding_box()

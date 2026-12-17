@@ -247,6 +247,33 @@ else:
     from .history import history
     import sqlite3
 
+    @PromptServer.instance.routes.post("/promptenvy/transfer")
+    async def transfer_data(request):
+        from .transfer import MAX_BYTES, export_data, restore
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        try:
+            if request.content_length and request.content_length > MAX_BYTES:
+                raise ValueError("Transfer exceeds 64 MiB")
+            data = await request.json()
+            kinds = ["snippets", "history", "memory"]
+            paths = {key: database(PromptServer.instance.user_manager, request, key) for key in kinds}
+            if data["action"] == "restore":
+                result = await asyncio.to_thread(restore, paths, data["bundle"])
+            elif data["action"] == "backup":
+                result = await asyncio.to_thread(export_data, paths)
+            elif data["action"] == "prompt" and isinstance(data.get("templates"), dict):
+                result = await asyncio.to_thread(export_data, paths, data["templates"])
+            else:
+                raise ValueError("Unknown transfer operation")
+            return web.json_response(result, headers={"Cache-Control": "no-store"})
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except (KeyError, TypeError, AttributeError, RecursionError, OverflowError):
+            return web.json_response({"error": "Malformed PromptEnvy bundle"}, status=400)
+        except (OSError, sqlite3.Error, RuntimeError):
+            return web.json_response({"error": "Transfer failed. Check storage and file permissions."}, status=400)
+
     @PromptServer.instance.routes.post("/promptenvy/memory")
     async def prompt_memory(request):
         from .memory import memory
