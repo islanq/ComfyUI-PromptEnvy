@@ -836,7 +836,7 @@ function openEditor(node) {
         addLora.setAttribute("aria-label", "Add LoRA to " + key);
         row.querySelector("output").before(addLora);
         editTools(template, node, key);
-        loraControls(template);
+        loraControls(template, api);
         repaint[key] = editTools(output);
         template.addEventListener("input", () => {
             source[key] = template.value;

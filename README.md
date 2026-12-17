@@ -198,6 +198,15 @@ Try `krea sli light` or `light KREA sli`. Every fragment must occur somewhere in
 - Use **↑** and **↓** to swap tags, **Sort LoRAs A–Z** to order by filename, or **×** to remove one. Reordering swaps only the tags, leaving surrounding words in their original positions.
 - **Save templates** retains disabled entries as `<lora-off:path:weight>`. **Resolve** omits them. **Lock preview** uses the literal preview. Manually locking an unresolved template also passes through its literal markers.
 
+### LoRA triggers and recommendations
+
+Select a LoRA with **+ LoRA** or template autocomplete. Up to five personal or declared triggers appear under its row. Click a phrase to insert it after the tag. **ⓘ** opens the full details for a single-weight tag, including title, author and base model where available.
+
+- **Trigger words** come from explicit fields in local safetensors headers or a neighboring `name.civitai.info` or `name.safetensors.civitai.info` file. PromptEnvy reads headers up to 8 MiB and sidecars up to 1 MiB. It does not download metadata or load weights for this lookup.
+- **My triggers** stores up to 32 comma-separated plain phrases per relative LoRA path in your current history database. Save a blank field to clear them. This works with history recording off. Personal triggers are separate from history JSON exports.
+- **Frequent training tags** summarizes the 12 most frequent remaining tags in `ss_tag_frequency`. These are caption statistics and may have no special activation effect.
+- **From your history** checks the latest 1,000 history records and keeps those with the selected LoRA in their loader context, skipping ratings of 1–2. It shows up to six other installed LoRAs ranked by liked runs, then total shared runs. A favorite, rating of 4–5 or A/B win counts once as liked. The most frequent observed single weight gets suggested, with liked runs counting twice. A partner without a recorded weight defaults to 1. Click a suggestion to apply it to the template. Check base model compatibility yourself, especially for workflows with merged branches.
+
 ### Apply a LoRA stack
 
 The original `positive`, `negative` and `metadata` sockets keep their positions. The three new outputs follow them. If a saved node does not show the new sockets after a restart and hard refresh, try adding a fresh PromptEnvy node.

@@ -11,6 +11,13 @@ with sync_playwright() as pw:
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
     window.api={async fetchApi(url,opts){
+        if(url.endsWith("/promptenvy/history")) {
+            const data=JSON.parse(opts.body);
+            if (data.words) window.myTriggers=data.words;
+            return {ok:true,json:()=>({title:"Lighting",base:"Krea2",triggers:["lit_style"],
+                training:[["sky",50]],words:window.myTriggers||[],current:{weight:0.75},
+                partners:[{name:"Krea2/Style/light.safetensors",weight:-0.5,uses:4,liked:3}]})};
+        }
         if(url.endsWith("/promptenvy/lora-roots")) return {ok:true,json:()=>[
             {path:"/comfy/models/loras",state:"Available"},{path:"/extra",state:"Missing"}]};
         if(url.endsWith("/models/loras")) return {ok:true,json:()=>[
@@ -316,6 +323,23 @@ with sync_playwright() as pw:
     template.press("Tab")
     path = "Krea2/Sliders/lighting_v1.safetensors"
     assert template.input_value() == f"portrait, <lora:{path}:1.0>, "
+    page.get_by_role("button", name="+ lit_style", exact=True).click()
+    assert template.input_value().endswith(">, lit_style, ")
+    info = page.get_by_label("LoRA info " + path)
+    info.click()
+    details = page.locator(".pe-lora-info")
+    assert "Krea2" in details.inner_text()
+    details.get_by_label("Personal triggers").fill("sunbeams")
+    details.get_by_text("Save triggers").click()
+    details.get_by_role("button", name="sunbeams").click()
+    assert "sunbeams, lit_style" in template.input_value()
+    info.click()
+    details.get_by_text("Use weight 0.75").click()
+    assert ":0.75>" in template.input_value()
+    info.click()
+    details.get_by_text("3 liked / 4 runs", exact=False).click()
+    assert "<lora:Krea2/Style/light.safetensors:-0.5>" in template.input_value()
+    template.fill(f"portrait, <lora:{path}:1.0>, ")
     page.get_by_label("Add LoRA to positive").click()
     search = page.get_by_label("Search LoRAs")
     folders = page.locator(".pe-lora-search details")

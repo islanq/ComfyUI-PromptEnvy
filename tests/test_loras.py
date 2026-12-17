@@ -63,3 +63,61 @@ class LoRATests(TestCase):
             self.assertEqual([c.args[0] for c in calls], ["loras", "loras"])
             folders.get_folder_paths.return_value = [c.args[1] for c in calls]
             self.assertEqual([r["state"] for r in loras.roots(folders)], ["Available", "Missing"])
+
+    def test_local_metadata(self):
+        import json
+        from promptenvy.lora_info import metadata, HEADER_LIMIT
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "light.safetensors"
+            header = json.dumps({"__metadata__": {
+                "modelspec.title":"Light",
+                "trigger_words":json.dumps(["sun", "rain", "__unsafe__", "<lora:bad:1>"]),
+                "ss_tag_frequency":json.dumps({"a":{"sun":8, "sky":3}, "b":{"sky":6}}),
+            }}).encode()
+            path.write_bytes(len(header).to_bytes(8, "little") + header + b"weights")
+            path.with_suffix(".civitai.info").write_text(json.dumps(
+                {"baseModel":"Krea2", "trainedWords":["Sun", "glow"]}))
+            result = metadata(path)
+            self.assertEqual(result["triggers"], ["Sun", "glow", "rain"])
+            self.assertEqual(result["training"], [("sky", 9)])
+            self.assertEqual(result["base"], "Krea2")
+            self.assertEqual(result["title"], "Light")
+            path.write_bytes((HEADER_LIMIT + 1).to_bytes(8, "little") + header)
+            self.assertFalse(metadata(path)["title"])
+            path.write_bytes(b"bad")
+            path.with_suffix(".civitai.info").write_text("bad")
+            self.assertFalse(metadata(path)["triggers"])
+
+    def test_lora_memory_and_recommendations(self):
+        from promptenvy.history import history
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folders = Mock()
+            folders.get_filename_list.return_value = ["A/light.safetensors", "sky.pt", "bad.pt"]
+            file = root / "light.safetensors"
+            file.touch()
+            folders.get_full_path.return_value = str(file)
+            name = "A/light.safetensors"
+            def info(user="me", **kwargs):
+                with patch.dict(sys.modules, folder_paths=folders):
+                    return history(root/user, "POST", dict(action="lora_info", name=name, **kwargs))
+            info(words=["light_style", "sun"])
+            self.assertEqual(info()["words"], ["light_style", "sun"])
+            self.assertEqual(info("other")["words"], [])
+            self.assertNotIn("partners", info(hints=True))
+            with self.assertRaises(ValueError):
+                info(words=["{a|b}"])
+            for i, rating in enumerate([0, 5, 1]):
+                partner = "bad.pt" if rating == 1 else "sky.pt"
+                weight = 0.5 if rating == 5 else 1
+                text = f"<lora:{name}:0.8>, <lora:{partner}:{weight}>"
+                item = dict(positive=text, negative="", templates=dict(positive=text, negative=""),
+                            locked=False, cleanup=False, seed=i, run=str(i)*32,
+                            context=dict(loras=[name, partner, "removed.pt"]))
+                history(root/"me", "POST", item)
+                history(root/"me", "PATCH", dict(id=i+1, favorite=False, rating=rating, tags=""))
+            result = info()
+            self.assertEqual(result["partners"], [dict(name="sky.pt", uses=2, liked=1, weight=0.5)])
+            self.assertEqual(result["current"]["weight"], .8)
+            info(words=[])
+            self.assertFalse(info()["words"])
