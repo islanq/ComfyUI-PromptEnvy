@@ -54,3 +54,46 @@ class TestPromptEnvy(unittest.TestCase):
                 child.write_text(bad)
                 with self.subTest(bad=bad), self.assertRaises(ValueError):
                     run()
+
+    def test_lazy_nested_choices(self):
+        prompt = "{1::{0::dog|1::Portrait}|0::__missing__}, {if portrait?{soft|soft}|__missing__}"
+        self.assertEqual(package.resolve(prompt, 2, {}), "Portrait, soft")
+        self.assertEqual(package.resolve("portraiture {if portrait?yes|no}", 2, {}), "portraiture no")
+        self.assertEqual(package.resolve("{if cat?yes|no} cat", 2, {}), "no cat")
+
+    def test_file_condition_uses_previous_pick(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "subject.txt").write_text("portrait")
+            (root / "style.txt").write_text("{if portrait?__light__|wide}")
+            (root / "light.txt").write_text("soft")
+            self.assertEqual(package.resolve("__subject__, __style__", 7, {}, root=root),
+                             "portrait, soft")
+
+    def test_chain(self):
+        upstream = package.PromptEnvy()
+        subject = upstream.generate("{1::portrait|0::landscape}", "", 4, False, False)[0]
+        bind = package.NODE_CLASS_MAPPINGS["PromptEnvyInput"]().bind
+        chain, = bind("subject", subject, "replace", "both", False)
+        chain, = bind("start", "oil, oil", "prepend", "positive", True, chain)
+        chain, = bind("end", "{if portrait?soft|wide}", "append", "positive", False, chain)
+        template = "{{subject}}, {{caption}}"
+        result = self.node.generate(template, "{{subject}}", 9, False, False,
+                                    caption="cat", inputs=chain)
+        self.assertEqual(result[:2], ("oil, portrait, cat, soft", "portrait"))
+        locked = self.node.generate(template, "", 9, True, True, inputs=chain)
+        self.assertEqual(locked[:2], (template, ""))
+
+    def test_input_validation(self):
+        bind = package.PromptEnvyInput().bind
+        chain, = bind("subject", "cat", "replace", "both", False)
+        for name in ("subject", "caption", "input_1", "bad name", ""):
+            with self.assertRaises(ValueError):
+                bind(name, "dog", "append", "both", False, chain)
+
+    def test_limits_and_literals(self):
+        for text in ("{if ?a|b}", "{if cat?a|b|c}", "{a|b}" * 1025, "{{x}}" * 20):
+            with self.assertRaises(ValueError):
+                package.resolve(text, 1, {"x": "z" * 4096})
+        literal = "{{unknown}} {ordinary} (cat:1.2) <lora:x:1>"
+        self.assertEqual(package.resolve(literal, 0, {}), literal)

@@ -1,6 +1,7 @@
 import json
 
 from .engine import WILDCARDS, resolve
+from .inputs import PromptEnvyInput, merge
 
 
 class PromptEnvy:
@@ -26,6 +27,7 @@ class PromptEnvy:
             "optional": {
                 "input_1": ("STRING", {"forceInput": True}),
                 "caption": ("STRING", {"forceInput": True}),
+                "inputs": ("PROMPTENVY_INPUTS",),
             },
         }
 
@@ -37,12 +39,14 @@ class PromptEnvy:
         return sorted((str(path), path.stat().st_mtime_ns, path.stat().st_size)
                       for path in WILDCARDS.rglob("*.txt") if path.is_file())
 
-    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption=""):
-        inputs = {"input_1": input_1, "caption": caption}
+    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=()):
+        direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
         if not locked:
-            pos = resolve(positive, seed, inputs, cleanup)
-            neg = resolve(negative, seed + 2**53, inputs, cleanup)
+            pos, pos_vars = merge(positive, "positive", inputs, direct)
+            neg, neg_vars = merge(negative, "negative", inputs, direct)
+            pos = resolve(pos, seed, pos_vars, cleanup)
+            neg = resolve(neg, seed + 2**53, neg_vars, cleanup)
         metadata = json.dumps({
             "seed": seed, "locked": locked, "cleanup": cleanup,
             "templates": {"positive": positive, "negative": negative},
@@ -51,5 +55,5 @@ class PromptEnvy:
         return pos, neg, metadata
 
 
-NODE_CLASS_MAPPINGS = {"PromptEnvy": PromptEnvy}
-NODE_DISPLAY_NAME_MAPPINGS = {"PromptEnvy": "PromptEnvy"}
+NODE_CLASS_MAPPINGS = {"PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput}
+NODE_DISPLAY_NAME_MAPPINGS = {"PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input"}

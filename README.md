@@ -21,10 +21,27 @@ No extra Python dependencies are required.
 
 ### Template reference
 
-- Use `{2::red|1::blue}` for relative weights. Plain choices have weight 1. Use separate files for nesting choices.
+- Use `{2::red|1::blue}` for relative weights. Plain choices have weight 1. Nest choices directly, as in `{2::{red|blue}|1::green}`, or reference a file inside a choice.
 - Add UTF-8 files such as `wildcards/styles/night.txt` and reference them with `__styles/night__`. Each nonblank line is an option. Lines starting with # are ignored. Lines can reference other lists or contain inline choices.
 - Connect strings to `caption` or `input_1` and insert them with `{{caption}}` or `{{input_1}}`. Unconnected values become empty strings. Inserted text participates in expansion.
 - Enable **cleanup** to trim comma-separated tags and remove empty tags and exact duplicates in first-seen order. Keep it off for prose or intentional repetition.
+
+### Conditional wildcards
+
+Try `{portrait|landscape}, {if portrait?__lighting__|wide angle}`.
+A portrait gets one of the bundled lighting options. A landscape gets “wide angle”.
+The condition checks whole words or phrases in the text already resolved on that side of the prompt, ignoring case. Only the chosen branch runs. Conditions also work inside wildcard files. Use a nested choice such as `{if portrait?{soft|dramatic}|wide}` for multiple alternatives.
+
+### Named inputs
+
+1. Connect a string output (including another PromptEnvy node's positive output) to **PromptEnvy Input → text**.
+2. Name it `subject`, select **replace** and choose **positive**. Connect the node's **inputs** output to the main PromptEnvy node's **inputs** socket.
+3. Try `{{subject}}, {if portrait?__lighting__|wide angle}` as the positive template.
+4. To add another name, insert another PromptEnvy Input in the chain. Each node accepts the previous bundle through **inputs**.
+
+**Replace** fills matching placeholders. **Prepend** and **append** add comma-separated text in chain order without a placeholder. Target either prompt or both. Each input's cleanup runs before merging. The main cleanup runs after expansion. Locking bypasses the whole chain's effect on the prompts.
+
+Use unique names like `style_2`. The built-in names `caption` and `input_1` are reserved. Unknown placeholders stay visible so you can spot typos. Expansion is limited to 32 levels, 1,024 expansion steps and 65,536 characters per prompt.
 
 Run tests from the repository root with `python -m unittest discover -s tests`.
 
