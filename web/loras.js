@@ -114,6 +114,7 @@ export function loraSearch(field, api, limit, trigger) {
         field.focus();
         field.setRangeText(tag, start, end + separator.length, "end");
         field.dispatchEvent(new Event("input", {bubbles:true}));
+        if (trigger) field.dispatchEvent(new CustomEvent("pe-lora-insert", {detail:path}));
     }
     async function render(query) {
         const current = session;
@@ -198,7 +199,99 @@ export function loraSearch(field, api, limit, trigger) {
     };
 }
 
-export function loraControls(field) {
+async function readLora(api, name, {words, hints} = {}) {
+    const response = await api.fetchApi("/promptenvy/history", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"lora_info", name, words, hints}), signal:AbortSignal.timeout(15000),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "LoRA information unavailable");
+    return result;
+}
+
+function loraDetails(api, path, info, insert, update) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "pe-lora-info";
+    dialog.innerHTML = `<style>
+    dialog.pe-lora-info {position:fixed!important;inset:0!important;margin:auto!important;transform:none!important;
+        width:min(580px,92vw);max-height:86dvh;overflow:auto;box-sizing:border-box;overflow-wrap:anywhere;
+        padding:18px;border-radius:14px;border:1px solid #8887;background:var(--comfy-menu-bg,#222);
+        color:var(--input-text,#eee);font:14px/1.5 system-ui}
+    .pe-lora-info :is(button,input) {background:var(--comfy-input-bg,#151515);border-radius:6px;color:inherit;
+        padding:7px;border:1px solid #8886;max-width:100%;box-sizing:border-box}
+    .pe-lora-info button {margin:3px;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+    .pe-lora-info button:hover {border-color:#52bc90}
+    .pe-lora-info strong {display:block;margin:14px 0 5px}
+    .pe-lora-info input {width:100%}
+    .pe-lora-info small {display:block;opacity:.8}
+    </style><button style="float:right">Close</button><b></b><small></small><div role="status">Reading metadata…</div><main></main>`;
+    const main = dialog.querySelector("main");
+    const status = dialog.querySelector("[role=status]");
+    dialog.querySelector("b").textContent = path;
+    dialog.querySelector("button").onclick = () => dialog.close();
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+
+    function add(tag, text) {
+        const el = document.createElement(tag);
+        el.textContent = text;
+        main.append(el);
+        return el;
+    }
+    function action(label, callback) {
+        const button = add("button", label);
+        button.onclick = () => {
+            if (callback() === false) status.textContent = "Already in this prompt.";
+            else dialog.close();
+        };
+    }
+    function render(data) {
+        main.replaceChildren();
+        dialog.querySelector("small").textContent = [data.title,data.base,data.author].filter(Boolean).join(" · ");
+        add("strong", "Trigger words");
+        if (!data.triggers.length) add("small", "No declared trigger words found.");
+        for (const word of data.triggers) action(word, () => insert(word));
+        add("strong", "My triggers");
+        for (const word of data.words) action(word, () => insert(word));
+        const input = add("input", "");
+        input.setAttribute("aria-label", "Personal triggers");
+        input.placeholder = "Comma-separated phrases";
+        input.value = data.words.join(", ");
+        const save = add("button", "Save triggers");
+        save.onclick = async () => {
+            save.disabled = true;
+            try {
+                const words = input.value.split(",").map(s => s.trim()).filter(Boolean);
+                const result = await readLora(api, path, {words});
+                data.words = result.words;
+                render(data);
+                status.textContent = "Personal triggers saved.";
+            } catch (error) { status.textContent = error.message; }
+            finally { save.disabled = false; }
+        };
+        if (data.training.length) {
+            add("strong", "Frequent training tags");
+            add("small", "Training counts only. These may not activate the LoRA.");
+            for (const [word, count] of data.training) action(word + " · " + count, () => insert(word));
+        }
+        add("strong", "From your history");
+        if (data.current.weight != null)
+            action("Use weight " + data.current.weight, () => update(data.current.weight));
+        add("small", data.partners.length ? "Used together in recorded runs. Check model compatibility before adding." :
+            "No other installed LoRAs found in matching runs.");
+        for (const partner of data.partners) {
+            const weight = partner.weight ?? 1;
+            action("+ " + partner.name + " · " + weight + (partner.weight == null ? " (default)" : "") +
+                " · " + partner.liked + " liked / " + partner.uses + " runs",
+                () => insert("<lora:" + partner.name + ":" + weight + ">", partner.name));
+        }
+    }
+    info.then(data => { status.textContent = ""; render(data); })
+        .catch(error => { status.textContent = error.message; });
+}
+
+export function loraControls(field, api) {
     const panel = document.createElement("div");
     panel.className = "pe-lora-panel";
     field.closest("label").append(panel);
@@ -260,6 +353,16 @@ export function loraControls(field) {
                 const rounded = Number(weight.toFixed(6));
                 edit("<lora" + (off || "") + ":" + path + ":" + (Number.isInteger(rounded) ? rounded.toFixed(1) : rounded) + ">");
             };
+            function insert(word, partner) {
+                if (partner) {
+                    const key = name => name.replaceAll("\\", "/").toLowerCase();
+                    if (tags.some(t => key(t[2]) === key(partner))) return false;
+                } else if (text.split(/[,\n]/).some(tag => tag.trim().toLowerCase() === word.toLowerCase())) return false;
+                const end = tag.index + tag[0].length;
+                commit(text.slice(0,end) + ", " + word + text.slice(end));
+                return true;
+            }
+            button("ⓘ", "LoRA info", () => loraDetails(api, path, readLora(api, path), insert, update));
             button("−", "Decrease", () => update(Number(value) - .1));
             const input = document.createElement("input");
             input.type = "number";
@@ -282,9 +385,30 @@ export function loraControls(field) {
                     : left.replace(/,[ \t]*$/, "") + right);
             });
             panel.append(row);
+            if (path === selectedPath && !off) {
+                selectedPath = null;
+                const hints = document.createElement("div");
+                row.after(hints);
+                hints.style.overflowWrap = "anywhere";
+                readLora(api, path, {hints:true}).then(data => {
+                    if (!hints.isConnected) return;
+                    for (const word of [...new Set([...data.words, ...data.triggers])].slice(0, 5)) {
+                        const chip = document.createElement("button");
+                        chip.type = "button";
+                        chip.className = "pe-check";
+                        chip.textContent = "+ " + word;
+                        chip.style.maxWidth = "100%";
+                        chip.title = "Insert trigger for " + path;
+                        chip.onclick = () => { if (!insert(word)) chip.disabled = true; };
+                        hints.append(chip);
+                    }
+                }).catch(() => { /* The info button can retry and show the error. */ });
+            }
         }
         panel.scrollTop = scroll;
     }
+    let selectedPath;
+    field.addEventListener("pe-lora-insert", event => { selectedPath = event.detail; draw(); });
     field.addEventListener("input", draw);
     draw();
 }
