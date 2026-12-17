@@ -80,7 +80,105 @@ function highlight(field, layer) {
     layer.scrollTop = field.scrollTop;
 }
 
-function editTools(field, choices) {
+const connectedFields = new WeakSet();
+
+function autocomplete(field) {
+    if (!(field instanceof HTMLTextAreaElement) || connectedFields.has(field)) return;
+    connectedFields.add(field);
+    const menu = document.createElement("div");
+    menu.className = "pe-suggestions";
+    menu.style.cssText = "position:fixed;z-index:2147483647;background:var(--comfy-menu-bg,#222);" +
+        "color:var(--input-text,#eee);padding:6px;border:1px solid #888;border-radius:8px;" +
+        "max-width:90vw;max-height:35vh;overflow:auto;font:13px monospace";
+    let index = 0, choices, loading;
+    function close() {
+        menu.remove();
+        menu.replaceChildren();
+    }
+    function position() {
+        const rect = field.getBoundingClientRect();
+        menu.style.left = Math.max(0, Math.min(rect.left, innerWidth - menu.offsetWidth)) + "px";
+        const y = rect.bottom + menu.offsetHeight <= innerHeight ? rect.bottom : rect.top - menu.offsetHeight;
+        menu.style.top = Math.max(0, y) + "px";
+    }
+    function select(i) {
+        const options = menu.children;
+        index = (i + options.length) % options.length;
+        Array.from(options).forEach((button, n) => {
+            button.style.background = n === index ? "#28744e" : "transparent";
+            button.style.color = n === index ? "white" : "inherit";
+        });
+        options[index].scrollIntoView({block: "nearest"});
+    }
+    async function load() {
+        loading = true;
+        try {
+            const response = await api.fetchApi("/promptenvy/wildcards", {cache: "no-store"});
+            if (!response.ok) throw new Error();
+            const list = await response.json();
+            if (!Array.isArray(list) || !list.every(n => typeof n === "string")) throw new Error();
+            choices = list;
+        } catch {
+            choices = null;
+        } finally {
+            loading = false;
+            if (menu.isConnected && document.activeElement === field) suggest();
+        }
+    }
+    function suggest() {
+        close();
+        const end = field.selectionEnd;
+        if (field.selectionStart !== end || field.disabled || field.readOnly) return;
+        const before = field.value.slice(0, end).replace(/__[\p{L}\p{N}_./-]+?__/gu, " ");
+        const prefix = before.match(/__([\p{L}\p{N}_./-]*)$/u);
+        if (!prefix) return;
+        (field.closest("dialog") || document.body).append(menu);
+        if (!choices) {
+            if (choices === undefined && !loading) load();
+            menu.textContent = loading ? "Loading wildcards…" : "Wildcard list unavailable. Restart ComfyUI and refresh.";
+        } else {
+            const query = prefix[1].toLowerCase();
+            const matches = choices.filter(name => name.toLowerCase().includes(query)).slice(0, 10);
+            if (!matches.length) menu.textContent = choices.length ? "No matching wildcards" : "No wildcard files found";
+            for (const name of matches) {
+                const option = document.createElement("button");
+                option.type = "button";
+                option.textContent = "__" + name + "__";
+                option.style.cssText = "display:block;width:100%;text-align:left;padding:6px;border:0;font:inherit;cursor:pointer";
+                option.onpointerdown = event => event.preventDefault();
+                option.onclick = () => {
+                    const suffix = field.value.slice(end).match(/^[\p{L}\p{N}_./-]*?__/u);
+                    field.setRangeText(option.textContent, end - prefix[0].length, end + (suffix?.[0].length ?? 0), "end");
+                    close();
+                    field.dispatchEvent(new Event("input", {bubbles: true}));
+                };
+                menu.append(option);
+            }
+        }
+        position();
+        if (menu.children.length) select(0);
+    }
+    field.addEventListener("focus", () => { if (!loading) choices = undefined; });
+    field.addEventListener("blur", close);
+    field.addEventListener("click", suggest);
+    field.addEventListener("input", suggest);
+    field.addEventListener("keydown", event => {
+        if (!menu.isConnected || event.isComposing) return;
+        const count = menu.children.length;
+        if (event.key === "Escape") close();
+        else if (count && event.key === "ArrowDown") select(index + 1);
+        else if (count && event.key === "ArrowUp") select(index - 1);
+        else if (count && ["Tab", "Enter"].includes(event.key)) menu.children[index].click();
+        else {
+            if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) close();
+            return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }, true);
+}
+
+function editTools(field, isTemplate = false) {
     const wrap = document.createElement("div");
     wrap.className = "pe-code";
     field.before(wrap);
@@ -88,39 +186,10 @@ function editTools(field, choices) {
     layer.setAttribute("aria-hidden", "true");
     wrap.append(layer, field);
     field.spellcheck = false;
-    field.title = (choices ? "Type __ for wildcard suggestions. " : "") + "Select text and press Ctrl/⌘ + ↑ or ↓ to change emphasis";
+    field.title = (isTemplate ? "Type __ for wildcard suggestions. " : "") + "Select text and press Ctrl/⌘ + ↑ or ↓ to change emphasis";
     const hint = field.title;
-    const suggestions = document.createElement("div");
-    suggestions.className = "pe-suggestions";
-    wrap.after(suggestions);
-    let index = 0;
-    function suggest() {
-        suggestions.replaceChildren();
-        index = 0;
-        const end = field.selectionEnd;
-        const before = field.value.slice(0, end);
-        const prefix = before.match(/__([\p{L}\p{N}_./-]*)$/u);
-        if (before.match(/__/g)?.length % 2 !== 1) return;
-        if (!choices || !prefix || field.selectionStart !== end || prefix[1].includes("__")) return;
-        for (const name of choices.filter(n => n.startsWith(prefix[1])).slice(0, 5)) {
-            const option = document.createElement("button");
-            option.type = "button";
-            option.title = "Insert wildcard · Tab or Enter";
-            option.textContent = "__" + name + "__";
-            option.onmousedown = e => e.preventDefault();
-            option.onclick = () => {
-                field.setRangeText(option.textContent, end - prefix[0].length, end, "end");
-                field.focus();
-                field.dispatchEvent(new Event("input"));
-                suggestions.replaceChildren();
-            };
-            suggestions.append(option);
-        }
-        suggestions.firstChild?.classList.add("active");
-    }
-    field.onblur = () => suggestions.replaceChildren();
-    field.onclick = suggest;
-    field.addEventListener("input", () => { highlight(field, layer); suggest(); });
+    if (isTemplate) autocomplete(field);
+    field.addEventListener("input", () => highlight(field, layer));
     field.onscroll = () => { layer.scrollTop = field.scrollTop; };
     field.onmousemove = event => {
         const token = Array.from(layer.children).find(span =>
@@ -132,7 +201,6 @@ function editTools(field, choices) {
     field.onkeydown = e => {
         if (e.isComposing) return;
         const arrow = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
-        const options = suggestions.children;
         if ((e.ctrlKey || e.metaKey) && arrow && field.selectionStart !== field.selectionEnd) {
             const selected = field.value.slice(field.selectionStart, field.selectionEnd);
             const match = selected.match(/^\(([\s\S]+):([+-]?\d+(?:\.\d+)?)\)$/);
@@ -141,18 +209,7 @@ function editTools(field, choices) {
             field.setRangeText("(" + (match?.[1] ?? selected) + ":" + Number(weight.toFixed(4)) + ")",
                 field.selectionStart, field.selectionEnd, "select");
             field.dispatchEvent(new Event("input"));
-        } else if (options.length && arrow) {
-            options[index].classList.remove("active");
-            index = (index - arrow + options.length) % options.length;
-            options[index].classList.add("active");
-        } else if (options.length && ["Enter", "Tab"].includes(e.key)) {
-            options[index].click();
-        } else if (options.length && e.key === "Escape") {
-            suggestions.replaceChildren();
-        } else {
-            suggestions.replaceChildren();
-            return;
-        }
+        } else return;
         e.preventDefault();
         e.stopPropagation();
     };
@@ -199,8 +256,6 @@ function openEditor(node) {
     .pe-editor .pe-token-1 {color:color-mix(in srgb,currentColor 35%,#c865fa)}
     .pe-editor .pe-token-2 {color:color-mix(in srgb,currentColor 30%,#19c886)}
     .pe-editor .pe-token-3 {color:color-mix(in srgb,currentColor 30%,#f89c25)}
-    .pe-editor .pe-suggestions button {font:13px monospace;padding:5px;overflow-wrap:anywhere}
-    .pe-editor .pe-suggestions .active {border-color:#52bc90}
     </style>
     <header><strong>PromptEnvy</strong><span></span><button data-action="close">Close</button></header>
     <main></main><p role="status"></p>
@@ -216,10 +271,6 @@ function openEditor(node) {
         [...names, "seed", "cleanup", "locked"].map(key => [key, widget(node, key).value])
     );
     const fields = {}, templates = {}, repaint = {};
-    const choices = [];
-    api.fetchApi("/promptenvy/wildcards").then(async response => {
-        if (response.ok) choices.push(...await response.json());
-    }).catch(() => {}); // Editing still works when discovery is unavailable.
     for (const key of names) {
         const row = document.createElement("section");
         row.innerHTML = `<label>${key === "positive" ? "Positive" : "Negative"} template<textarea></textarea></label>
@@ -227,7 +278,7 @@ function openEditor(node) {
         const [template, output] = row.querySelectorAll("textarea");
         templates[key] = template;
         template.value = source[key];
-        editTools(template, choices);
+        editTools(template, true);
         repaint[key] = editTools(output);
         template.addEventListener("input", () => {
             source[key] = template.value;
@@ -328,6 +379,11 @@ app.registerExtension({
     name: "PromptEnvy.Preview",
     nodeCreated(node) {
         if (node.comfyClass !== "PromptEnvy") return;
+        for (const key of names) {
+            const w = widget(node, key);
+            const el = w?.inputEl ?? w?.element;
+            autocomplete(el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea"));
+        }
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
     },
 });
