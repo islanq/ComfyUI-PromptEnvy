@@ -121,3 +121,56 @@ class LoRATests(TestCase):
             self.assertEqual(result["current"]["weight"], .8)
             info(words=[])
             self.assertFalse(info()["words"])
+
+    def test_catalog_thumbnails_and_metadata(self):
+        from io import BytesIO
+        from promptenvy.lora_browser import thumbnail
+        from promptenvy.history import history
+        from PIL import Image
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            file = root / "sun.safetensors"
+            file.touch()
+            folders = Mock()
+            folders.get_filename_list.return_value = [file.name]
+            folders.get_full_path.return_value = str(file)
+            def describe():
+                with patch.dict(sys.modules, folder_paths=folders):
+                    return history(root / "db", "POST", dict(action="lora_catalog",
+                                   names=[file.name, "../other.pt"]))["items"]
+            self.assertIsNone(thumbnail(folders, "../sun.safetensors"))
+            folders.get_full_path.assert_not_called()
+            self.assertEqual(len(describe()), 1)
+            self.assertFalse(describe()[0]["preview"])
+            file.with_suffix(".civitai.info").write_text('{"baseModel":"SDXL","trainedWords":["sun"]}')
+            preview = root / "sun.preview.png"
+            Image.new("RGB", (768, 400)).save(preview)
+            item = describe()[0]
+            self.assertTrue(item["preview"])
+            self.assertEqual(item["base"], "SDXL")
+            self.assertEqual(item["triggers"], ["sun"])
+            with Image.open(BytesIO(thumbnail(folders, file.name))) as image:
+                self.assertEqual(image.size, (384, 200))
+                self.assertEqual(image.format, "JPEG")
+            preview.write_bytes(b"missing")
+            self.assertIsNone(thumbnail(folders, file.name))
+
+    def test_collections(self):
+        from promptenvy.history import history
+        with TemporaryDirectory() as tmp:
+            def change(op, user="a", **data):
+                return history(Path(tmp) / user, "POST", dict(action="lora_collection", operation=op, **data))
+            tags = ["<lora-off:folder/model.safetensors:-0.2>", "<lora:test:1:0.7>"]
+            change("favorite", name=r"folder\model.safetensors", enabled=True)
+            change("save", name="Light", tags=tags)
+            self.assertEqual(change("list", "b"), dict(stacks=[], favorites=[]))
+            self.assertEqual(change("list")["favorites"], ["folder/model.safetensors"])
+            with self.assertRaises(ValueError):
+                change("save", name="Light", tags=tags)
+            with self.assertRaises(ValueError):
+                change("save", name="Unsafe", tags=["cat, <lora:test:0.5>"])
+            self.assertEqual(change("list")["stacks"][0]["tags"], tags)
+            change("save", name="Light", tags=tags[::-1], overwrite=True)
+            self.assertEqual(change("list")["stacks"][0]["tags"], tags[::-1])
+            self.assertFalse(change("delete", name="Light")["stacks"])
+            self.assertFalse(change("favorite", name="folder/model.safetensors", enabled=False)["favorites"])

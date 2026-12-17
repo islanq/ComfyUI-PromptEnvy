@@ -1,3 +1,5 @@
+import { browseLoras } from "./lora_browser.js";
+
 // ComfyUI returns paths relative to its configured LoRA roots, including extra_model_paths.
 let catalog, expires = 0;
 function index(api) {
@@ -64,7 +66,7 @@ function folderPanel(api, refresh) {
     return panel;
 }
 
-export function loraSearch(field, api, limit, trigger) {
+export function loraSearch(field, api, limit, trigger, enableDragging) {
     const menu = document.createElement("div");
     menu.className = "pe-lora-search";
     menu.popover = "auto";
@@ -75,7 +77,17 @@ export function loraSearch(field, api, limit, trigger) {
     const [search, list] = menu.children;
     list.className = "pe-suggestions";
     const folders = trigger && folderPanel(api, () => { if (session) render(session.query); });
-    if (folders) menu.append(folders);
+    if (folders) {
+        const browse = document.createElement("button");
+        browse.textContent = "Browse LoRAs";
+        browse.type = "button";
+        browse.onclick = () => {
+            close();
+            browseLoras(field, api, () => { catalog = null; return index(api); }, enableDragging);
+        };
+        menu.prepend(browse);
+        menu.append(folders);
+    }
     menu.style.maxHeight = "80dvh";
     menu.style.overflow = "auto";
     search.style.cssText = "width:100%;background:transparent;color:inherit;padding:8px;box-sizing:border-box;border:1px solid #8886";
@@ -152,6 +164,7 @@ export function loraSearch(field, api, limit, trigger) {
         if (!menu.isConnected) (field.closest("dialog") || document.body).append(menu);
         search.hidden = inline;
         if (folders) {
+            menu.firstElementChild.hidden = inline;
             folders.hidden = inline;
             folders.style.display = inline ? "none" : "block";
             folders.open = false;

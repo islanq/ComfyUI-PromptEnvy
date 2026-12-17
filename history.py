@@ -108,6 +108,13 @@ def history(path, method, data):
             second TEXT REFERENCES prompts(run) ON DELETE CASCADE,
             winner TEXT NOT NULL, PRIMARY KEY(first,second))""")
         db.execute("CREATE INDEX IF NOT EXISTS preference_winners ON preferences(winner)")
+        if method == "POST" and data.get("action") == "lora_collection":
+            from .lora_browser import collection
+            return collection(db, data)
+        if method == "POST" and data.get("action") == "lora_catalog":
+            import folder_paths
+            from .lora_browser import describe
+            return describe(db, folder_paths, data.get("names"))
         if method == "POST" and data.get("action") == "lora_info":
             import folder_paths
             from .lora_info import inspect_lora

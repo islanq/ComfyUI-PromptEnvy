@@ -120,6 +120,17 @@ else:
 
     loras.register_paths(folder_paths)
 
+    @PromptServer.instance.routes.get("/promptenvy/lora-thumbnail")
+    async def lora_thumbnail(request):
+        from .lora_browser import thumbnail
+        try:
+            image = await asyncio.to_thread(thumbnail, folder_paths, request.query.get("name"))
+        except (OSError, ValueError, ImportError):
+            image = None
+        if not image:
+            raise web.HTTPNotFound()
+        return web.Response(body=image, content_type="image/jpeg", headers={"Cache-Control": "private, max-age=60"})
+
     @PromptServer.instance.routes.get("/promptenvy/lora-roots")
     async def lora_roots(request):
         return web.json_response(await asyncio.to_thread(loras.roots, folder_paths),
