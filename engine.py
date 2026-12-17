@@ -89,7 +89,7 @@ def clean(text):
     return ", ".join(dict.fromkeys(split_tags(text)))
 
 
-def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=None):
+def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=None, picks=None):
     rng = random.Random(seed)
     lists = dict(overrides or {})
     remaining = 1024
@@ -122,6 +122,8 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
                 if name not in lists:
                     lists[name] = read_list(root.resolve(), name)
                 selected = choose(lists[name], rng)
+                if picks is not None and len(picks) < 32 and max(len(name), len(selected)) <= 128:
+                    picks.append([name, selected])
             else:
                 options, start = group(text, start)
                 if len(options) < 2:

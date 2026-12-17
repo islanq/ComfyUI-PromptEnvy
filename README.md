@@ -106,6 +106,14 @@ Preferences stay in the local history database and are excluded from JSON export
 
 By default the database is stored in plain text within SQLite at `PromptEnvy/history.sqlite3` under the ComfyUI user directory on the server. Users sharing a ComfyUI profile share its history. Turning off recording keeps existing entries. History records node results even if downstream image generation fails.
 
+### Prompt dashboard
+
+Open **Prompt history → Dashboard** to explore the current history database, including imports. Use **Refresh** after recording more prompts. Pick the last 7 days, last 30 days or all time. The dashboard summarizes up to the latest 1,000 entries in that period and flags truncated results. Dates use UTC. The daily chart shows the last 30 days for All time. Select a bar for the exact count. Busiest day and longest streak cover the selected sample.
+
+- **Most used** counts distinct runs. **Most liked** counts runs marked favorite, rated 4–5 or chosen as an A/B winner, once per run. Star averages exclude unrated entries. Counts describe associations with a prompt, not the effect of a particular tag.
+- Choose positive or negative for tags, pairs and wildcard selections. Each ranking shows up to six results. Tags are comma-separated, case-insensitive and treat underscores as spaces. Analysis uses the first 32 distinct tags up to 96 characters and pairs the first 16. Model and LoRA rankings cover both sides.
+- New unlocked runs record the selected wildcard list lines before nested expansion and cleanup, up to 32 per side with names and lines up to 128 characters each. These selections travel with history JSON exports. Older or locked runs have no inferred picks. Image counts refer to recorded links, including files that may have moved.
+
 ### Preview controls
 Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. The Library has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
 
