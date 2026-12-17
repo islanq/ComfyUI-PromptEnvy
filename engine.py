@@ -4,6 +4,8 @@ import random
 import re
 from pathlib import Path
 
+from .wildcard_readers import read_list
+
 WILDCARDS = Path(__file__).parent / "wildcards"
 DISABLED_LORA = re.compile(r"<lora-off:[^:<>\r\n]+:[+-]?(?:\d+(?:\.\d*)?|\.\d+)>", re.I)
 TOKEN = re.compile(r"(?i:<lora:[^<>{}\r\n]+\.(?:safetensors|ckpt|pt|bin|pth):[+-]?[\d.]+>)|__([\w./-]+?)__|\{")
@@ -61,18 +63,6 @@ def choose(options, rng):
     if not 0 < sum(weights) < math.inf:
         raise ValueError("Expected a positive finite total weight")
     return rng.choices(values, weights=weights)[0]
-
-
-def read_list(root, name):
-    path = (root / (name + ".txt")).resolve()
-    if root not in path.parents or not path.is_file():
-        raise ValueError(f"Unknown or unsafe wildcard: {name}")
-    with path.open(encoding="utf-8-sig") as stream:
-        options = [line.strip() for line in stream
-                   if line.strip() and not line.lstrip().startswith("#")]
-    if not options:
-        raise ValueError(f"Empty wildcard: {name}")
-    return options
 
 
 def split_tags(text):

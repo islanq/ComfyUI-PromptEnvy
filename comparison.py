@@ -4,6 +4,7 @@ import math
 import textwrap
 
 from .png_metadata import parse_record
+from .wildcard_readers import wildcard_signature
 from .engine import WILDCARDS, resolve, read_list, TOKEN, weighted_option
 
 MAX_SEED = 2**53 - 1
@@ -32,8 +33,7 @@ class Sweep:
 
     @classmethod
     def IS_CHANGED(cls, **kwargs):
-        return sorted((str(p), p.stat().st_mtime_ns, p.stat().st_size)
-                      for p in WILDCARDS.rglob("*.txt") if p.is_file())
+        return wildcard_signature(WILDCARDS)
 
     def generate(self, mode, positive, negative, prompt_seed, sampler_seed, count, wildcard, values):
         if not 1 <= count <= 32:

@@ -1,6 +1,7 @@
 import json
 import uuid
 
+from .wildcard_readers import wildcard_files, wildcard_signature
 from .engine import WILDCARDS, resolve
 from . import recipes, loras, conditions
 from .comparison import Sweep, ComparisonGrid
@@ -49,8 +50,7 @@ class PromptEnvy:
         # Wildcard files can change independently of the graph.
         if kwargs["locked"]:
             return True
-        return sorted((str(path), path.stat().st_mtime_ns, path.stat().st_size)
-                      for path in WILDCARDS.rglob("*.txt") if path.is_file())
+        return wildcard_signature(WILDCARDS)
 
     def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False, variables="[]"):
         direct = {"input_1": input_1, "caption": caption}
@@ -150,12 +150,11 @@ def test_condition(data):
 def wildcard_names(root=WILDCARDS):
     from .engine import TOKEN
     root = root.resolve()
-    names = []
-    for path in root.rglob("*.txt"):
+    names = set()
+    for path in wildcard_files(root):
         name = path.relative_to(root).with_suffix("").as_posix()
-        if (path.is_file() and root in path.resolve().parents
-                and TOKEN.fullmatch(f"__{name}__") and "__" not in name):
-            names.append(name)
+        if TOKEN.fullmatch(f"__{name}__") and "__" not in name:
+            names.add(name)
     return sorted(names)
 
 

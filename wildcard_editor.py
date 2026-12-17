@@ -4,6 +4,7 @@ import os
 import tempfile
 from threading import Lock
 
+from .wildcard_readers import parse_options, wildcard_path
 from .engine import LIMIT, TOKEN, WILDCARDS, resolve
 
 _lock = Lock()
@@ -17,24 +18,21 @@ def edit_list(data, root=WILDCARDS):
             or "__" in name or any(part in ("", ".", "..") for part in name.split("/"))):
         raise ValueError("Invalid list name")
     root = root.resolve()
-    path = root / (name + ".txt")
     with _lock:
+        path = wildcard_path(root, name)
         if path.resolve() != path or not path.is_file() or root not in path.parents:
             raise ValueError("Choose an existing list")
         if path.stat().st_size > LIMIT * 4:
             raise ValueError("List too large for editing")
         raw = path.read_bytes()
-        revision = hashlib.sha256(raw).hexdigest()
+        revision = hashlib.sha256(path.suffix.encode() + raw).hexdigest()
         action = data.get("action")
         if action == "read":
-            return {"text": raw.decode("utf-8-sig"), "revision": revision}
+            return {"suffix": path.suffix, "text": raw.decode("utf-8-sig"), "revision": revision}
         text = data.get("text")
         if not isinstance(text, str) or len(text) > LIMIT:
             raise ValueError("List must be at most 65,536 characters")
-        options = [line.strip() for line in text.splitlines()
-                   if line.strip() and not line.lstrip().startswith("#")]
-        if not options:
-            raise ValueError("Add at least one option")
+        options = parse_options(path.suffix, text, name)
         seed = data.get("seed")
         if type(seed) is not int or not 0 <= seed < 2**53:
             raise ValueError("Invalid seed")
@@ -54,4 +52,4 @@ def edit_list(data, root=WILDCARDS):
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
-        return {"revision": hashlib.sha256(encoded).hexdigest()}
+        return {"revision": hashlib.sha256(path.suffix.encode() + encoded).hexdigest()}
