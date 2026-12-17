@@ -1,17 +1,60 @@
 # PromptEnvy project checklist
 
-Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[x]` when a task is complete and save the change with the work. Keep live verification separate from implementation.
+## Progress at a glance
 
-## First milestone · Verify the node in ComfyUI
+**58 of 86 active implementation items complete (67%).** 28 remain open. This is an unweighted count of [roadmap](README.md#roadmap) tasks. A small UI change counts as much as a module system. Live checks, release tasks and deferred ideas are tracked separately below.
 
-- [x] Register the PromptEnvy node with positive, negative and JSON metadata outputs.
-- [x] Document installation and include a working lighting list and example template.
-- [x] Add automated tests for seeded output, piped inputs, cleanup, locking and wildcard errors.
+**Installation gap.** At the [49bd82f audit](https://github.com/islanq/ComfyUI-PromptEnvy/tree/49bd82f), the working branch was [feature/promptenvy-node](https://github.com/islanq/ComfyUI-PromptEnvy/tree/feature/promptenvy-node). The default branch [main at 97ad260](https://github.com/islanq/ComfyUI-PromptEnvy/tree/97ad260) contained only the README and `.gitignore`. A default clone at that revision cannot register the node.
+
+| Implementation area | Done | Open | Total |
+| --- | ---: | ---: | ---: |
+| Node and setup | 3 | 0 | 3 |
+| Prompt resolution | 9 | 1 | 10 |
+| Editor and preview | 14 | 0 | 14 |
+| Modules and cleanup recipes | 9 | 3 | 12 |
+| Storage and history | 11 | 7 | 18 |
+| Workflow controls | 1 | 7 | 8 |
+| Learning and integrations | 11 | 10 | 21 |
+| **Total** | **58** | **28** | **86** |
+
+**Verification snapshot.** A clean archive of the feature commit passed 32 Python tests and the Chromium smoke test with simulated ComfyUI services. The optional `regex` package was available. Ordinary autocomplete was confirmed working by the user after a fix. The other 15 live scenarios below still lack recorded end-to-end confirmation.
+
+**Suggested next pass.** Start with installation, a fixed-seed queue and a locked workflow round trip. Then check the saved recipe chain and history links. These exercise the boundaries between the browser, ComfyUI and the saved workflow.
+
+Mark completed tasks with `[x]`. Update the table when implementation rows change. Keep live checks open until the full scenario passes and record the ComfyUI version, frontend version and result.
+
+## Release follow-up
+
+- [ ] Publish the node on the intended install branch or document the feature branch explicitly on the default branch.
+- [ ] Add a minimal importable workflow and verify it using the published installation instructions.
+- [ ] Check licensing and redistribution terms for the code and bundled autocomplete data before distribution.
+
+## Live ComfyUI verification
+
+One user-confirmed check and 15 outstanding scenarios. Repeat the confirmed check when testing a release candidate.
+
 - [ ] Install from a clean checkout and confirm the node appears after restart.
 - [ ] Connect both prompts to CLIP Text Encode nodes and queue a generation.
 - [ ] Repeat with a fixed seed and compare the resolved text with the metadata.
 - [ ] Edit a wildcard file and verify that the next run picks up the change.
 - [ ] Save and reopen a workflow with locked prompts and verify exact text preservation.
+- [ ] Verify the named input chain in a saved ComfyUI workflow.
+- [ ] Verify preview, lock and restore after reloading a real ComfyUI workflow.
+- [ ] Verify the editor in live ComfyUI light and dark themes.
+- [ ] Cross-check counts against the installed ComfyUI tokenizer.
+- [ ] Verify snippet library and macro queueing in a live ComfyUI workflow.
+- [ ] Verify recording and restoration across a live ComfyUI restart.
+- [x] Verify ordinary tag suggestions in live ComfyUI (user confirmed after the fix).
+- [ ] Save and reopen a mixed chain with one paused item. Compare preview, queued output and the untouched opposite prompt.
+- [ ] Queue two output branches with different loaders and a batch. Check image links, gallery, cache reuse and missing files.
+- [ ] Confirm A/B preferences, vocabulary and history survive restart and stay isolated across ComfyUI users.
+- [ ] Exercise dashboard filters, resizing and wording suggestions with an installed encoder. Check Undo and token deltas.
+
+## Node and setup
+
+- [x] Register the PromptEnvy node with positive, negative and JSON metadata outputs.
+- [x] Document installation and include a working lighting list and example template.
+- [x] Add automated tests for seeded output, piped inputs, cleanup, locking and wildcard errors.
 
 ## Prompt resolution
 
@@ -22,15 +65,13 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [x] Trim comma-separated tags and remove empty tags and exact duplicates.
 - [x] Pass both prompt fields through unchanged when locked.
 - [x] Add conditional wildcard selection based on earlier choices.
-- [x] Support dynamic named inputs through chained PromptEnvy Input nodes with append, prepend, replace and cleanup rules.
+- [x] Support dynamic named inputs through chained PromptEnvy Input nodes with append, prepend, replace and basic cleanup.
 - [x] Test chaining two PromptEnvy nodes in Python.
-- [ ] Verify the named input chain in a saved ComfyUI workflow.
+- [ ] Allow a saved cleanup recipe on an individual named input before merging. The current switch only trims and deduplicates.
 
 ## Editor and preview
+
 - [x] Center the preview and support dragging and recentering the window.
-
-- [ ] Verify preview, lock and restore after reloading a real ComfyUI workflow.
-
 - [x] Add a Resolve button and show the result beside the original template.
 - [x] Allow edits to the preview and lock the result without losing the template.
 - [x] Add Reroll and undo/redo for resolutions.
@@ -38,12 +79,12 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [x] Add wildcard autocomplete, tooltips and shortcuts for adjusting weights.
 - [x] Collapse prompt sections and remember window position, size and panel state.
 - [x] Expand the editor in focus mode.
-- [ ] Verify the editor in live ComfyUI light and dark themes.
 - [x] Browse, edit and test wildcard lists inside ComfyUI.
 - [x] Show standard CLIP-L token counts and overflow warnings.
 - [x] Select tokenizer families and configure non-CLIP warning budgets.
-- [ ] Cross-check counts against the installed ComfyUI tokenizer.
 - [x] Compare two history entries side by side.
+- [x] Resize template and preview columns with the draggable divider or keyboard.
+- [x] Resize the snippet library and adjust the split between browsing and editing.
 
 ## Modules and cleanup recipes
 
@@ -51,55 +92,52 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [x] Rename recipes and bundles and test the full sequence from the manager footer.
 - [x] Mix, reorder and remove recipes and bundles in separate numbered prompt chains.
 - [x] Pause and resume individual chain items while preserving their order and saved state.
-
+- [x] Save, duplicate, import and export ordered JSON recipes.
+- [x] Add weight normalization, banned-term removal and category sorting.
+- [x] Support time-limited regex replacement steps.
+- [x] Reorder steps by dragging and preview each change in a dry run.
+- [x] Protect excluded tags during removal and accept an explicit target weight for normalization.
 - [ ] Define module manifests and hooks for parse, expand, predict, clean and output.
 - [ ] Load a sample module without modifying the core.
-- [x] Save, duplicate, import and export ordered JSON recipes.
-- [ ] Support YAML recipe files.
-- [x] Add weight normalization, banned-term removal and category sorting.
-- [ ] Add recipe presets for SD1.5, SDXL, Flux and Pony.
-- [x] Support time-limited regex replacement steps.
 - [ ] Support trusted local Python steps.
-- [x] Reorder steps by dragging and preview each change in a dry run.
 
 ## Storage and history
 
 - [x] Configure separate history and snippet folders per ComfyUI user.
 - [x] Import JSON, JSONL, CSV, TXT and Markdown and export both libraries as JSON.
-
-- [ ] Store session variables, recent picks, snippets and locks in memory.
 - [x] Persist history, favorites, ratings and tags locally with SQLite.
 - [x] Store reusable snippets in SQLite with categories, favorites, search and JSON import/export.
 - [x] Insert or append snippet text and expand nested named macros in templates.
-- [ ] Verify snippet library and macro queueing in a live ComfyUI workflow.
-- [x] Record seed, model, LoRAs and output image links with resolved prompts.
+- [x] Record seeds and resolved prompts when enabled. Attach recognized loader names and linked saved outputs after successful browser-observed jobs.
 - [x] Show output thumbnails and compare images alongside seeds and prompts with batch navigation.
 - [x] Search, filter, favorite and reroll history entries.
 - [x] Adjust autocomplete using recent ratings, favorites and co-occurring tags.
-- [ ] Verify recording and restoration across a live ComfyUI restart.
-- [ ] Add session, project and global scopes with promotion between them.
-- [ ] Add pluggable CSV, JSON, YAML, Markdown and PNG metadata readers.
-- [ ] Add optional file watching for the editor.
 - [x] Save and restore paired prompt templates and transfer collections as JSON.
+- [x] Capture actual wildcard selections for new unlocked runs and preserve them in history JSON.
+- [ ] Store session variables, recent picks, snippets and locks in memory.
+- [ ] Add session, project and global scopes with promotion between them.
+- [ ] Add a reader interface for wildcard data beyond TXT and import prompts from ComfyUI and A1111 PNG metadata.
+- [ ] Add optional file watching for the editor.
 - [ ] Include referenced snippets and wildcard lists in portable prompt bundles.
+- [ ] Persist named variables for reuse across templates and restarts.
+- [ ] Export and restore the full setup in one bundle, including history, recipes and wildcard lists.
 
 ## Workflow controls
 
+- [x] Record A/B preferences for runs with matching PromptEnvy seeds.
 - [ ] Emit boolean and index outputs based on prompt text and LoRA tags.
 - [ ] Add rules for wildcard picks, token counts, model and history.
 - [ ] Build a rule editor with test mode and visible active branches.
-- [ ] Output a LoRA stack and embed templates and results in image metadata.
+- [ ] Output a LoRA stack for downstream nodes.
+- [ ] Embed templates and results in generated image metadata. The JSON node output is separate.
 - [ ] Generate batches and wildcard comparison grids.
-- [x] Record preferences in same-seed A/B comparisons.
+- [ ] Run paired variants with a shared sampler seed. Voting currently checks only the PromptEnvy seed.
 
 ## Learning and integrations
 
 - [x] Save personal words, add bundled tags and match suggestion display to underscore preferences.
 - [x] Bundle a frequency-ranked dictionary and support a custom URL with local fallback.
-
 - [x] Rank local tag completions by prompt context and recent saves or locks on each node.
-- [ ] Verify ordinary tag suggestions in live ComfyUI.
-
 - [x] Analyze local ratings for terms, wildcard picks and combinations.
 - [x] Add a history dashboard with daily activity, longest streak, favorites, A/B winners and model usage.
 - [x] Explore an interactive tag cloud, calendar heatmap, personal milestones and top-rated output gallery.
@@ -107,10 +145,21 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [x] Manage preferred wording, custom synonyms and hidden suggestions separately per prompt side.
 - [x] Export and merge personal vocabulary backups without overwriting existing rules.
 - [x] Review underlined wording suggestions and token costs directly in templates and editable previews.
-- [ ] Suggest relevant terms and flag weak or conflicting combinations.
-- [ ] Use prompt context and prior choices to guide predictions and wildcards.
+- [x] Set the suggestion limit, optionally replace underscores and insert commas on click or Tab.
+- [ ] Inspect prompts for contradictory tags, conflicting weights and redundant wording before generation.
+- [ ] Use model information, upstream text and learned preferences to guide prediction beyond local tag ranking and explicit wildcard conditions.
 - [ ] Remember LoRA triggers and suggest compatible LoRAs and weights.
 - [ ] Add an optional local language model for prompt expansion.
 - [ ] Build connectors with authentication, caching and rate limiting.
 - [ ] Import Civitai reference prompts and analyze top-rated examples by model or genre.
 - [ ] Support sharing recipes and wildcard packs.
+- [ ] Flag underperforming terms using rating comparisons and show sample sizes.
+- [ ] Turn an imported reference prompt into a reusable template with wildcard substitutions.
+- [ ] Select wildcard candidates by semantic similarity to a requested mood.
+
+## Deferred pending a decision
+
+These two recipe ideas are on hold and excluded from active progress.
+
+- [ ] Support YAML recipe files.
+- [ ] Add recipe presets for SD1.5, SDXL, Flux and Pony.
