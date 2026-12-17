@@ -116,7 +116,13 @@ class LoRATests(TestCase):
                             context=dict(loras=[name, partner, "removed.pt"]))
                 history(root/"me", "POST", item)
                 history(root/"me", "PATCH", dict(id=i+1, favorite=False, rating=rating, tags=""))
+            sky = root / "sky.pt"
+            sky.touch()
+            file.with_suffix(".civitai.info").write_text('{"baseModel":"Krea2"}')
+            sky.with_suffix(".civitai.info").write_text('{"baseModel":"SDXL"}')
+            folders.get_full_path.side_effect = lambda _, key: str(sky if key == "sky.pt" else file)
             result = info()
+            self.assertEqual(result["bases"], {name:"Krea2", "sky.pt":"SDXL"})
             self.assertEqual(result["partners"], [dict(name="sky.pt", uses=2, liked=1, weight=0.5)])
             self.assertEqual(result["current"]["weight"], .8)
             info(words=[])

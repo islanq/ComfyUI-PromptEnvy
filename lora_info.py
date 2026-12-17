@@ -149,4 +149,10 @@ def inspect_lora(db, data, folders):
     result["words"] = json.loads(row[0]) if row else []
     if not data.get("hints"):
         result.update(recommendations(db, key, files))
+        if result["partners"]:
+            from .lora_browser import describe
+            names = [name, *(item["name"] for item in result["partners"])]
+            catalog = describe(db, folders, names)["items"]
+            result["bases"] = {item["name"]: item["base"] for item in catalog}
+            result["base"] = result["bases"].get(name) or result["base"]
     return result

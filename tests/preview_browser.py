@@ -47,7 +47,9 @@ with sync_playwright() as pw:
             if (data.words) window.myTriggers=data.words;
             return {ok:true,json:()=>({title:"Lighting",base:"Krea2",triggers:["lit_style"],
                 training:[["sky",50]],words:window.myTriggers||[],current:{weight:0.75},
-                partners:[{name:"Krea2/Style/light.safetensors",weight:-0.5,uses:4,liked:3}]})};
+                bases:{"Krea2/Style/light.safetensors":"Krea 2","other.pt":"SDXL"},
+                partners:[{name:"Krea2/Style/light.safetensors",weight:-0.5,uses:4,liked:3},
+                    {name:"other.pt",weight:0.5,uses:2,liked:2}]})};
         }
         if(url.endsWith("/promptenvy/lora-roots")) return {ok:true,json:()=>[
             {path:"/comfy/models/loras",state:"Available"},{path:"/extra",state:"Missing"}]};
@@ -82,11 +84,11 @@ with sync_playwright() as pw:
     }""")
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
-    editor = Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
+    editor = Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
-    history_js = Path("web/history.js").read_text().replace("export ", "")
-    page.add_script_tag(content=dictionary + "\n{\n" + history_js + "\nwindow.testLearned = learned;\n" + recipe_js + "\n" + library_js + "\n" + "\n".join(
+    history_js = "\n".join(line for line in Path("web/history.js").read_text().replace("export ", "").splitlines() if not line.startswith("import "))
+    page.add_script_tag(content=dictionary + "\n{\n" + history_js + "\nwindow.testLearned = learned; window.loadSuggestions = () => refreshLearning(app, api, console.warn);\n" + recipe_js + "\n" + library_js + "\n" + "\n".join(
         line for line in editor.splitlines() if not line.startswith("import ")) + "\n}")
     page.add_style_tag(content="dialog {position:absolute!important; inset:0 auto auto 0!important; margin:0!important}")
     page.evaluate("""() => {
@@ -557,6 +559,27 @@ with sync_playwright() as pw:
     assert out.input_value() == "(cat:1.1)"
     out.press("Control+ArrowDown")
     assert out.input_value() == "(cat:1)"
+    page.evaluate("""async () => {
+        const original = api.fetchApi;
+        prefs["PromptEnvy.History.Learning"] = 50;
+        api.fetchApi = async () => ({ok:true, json:()=>({entries:[
+            {positive:"portrait, soft light", negative:"blur", rating:5, context:{models:["Krea2/base.safetensors"]}},
+            {positive:"portrait, weak light", negative:"", rating:1},
+        ]})});
+        await loadSuggestions();
+        api.fetchApi = original;
+    }""")
+    template.fill("portrait")
+    page.get_by_label("Suggestions for positive").click()
+    ideas = page.locator(".pe-recommendations")
+    ideas.get_by_text("1 run · 1 liked · with portrait", exact=True).wait_for()
+    assert not ideas.get_by_text("weak light").count()
+    ideas.get_by_role("button", name="soft light").click()
+    assert template.input_value() == "portrait, soft light"
+    page.evaluate("""async () => {
+        prefs["PromptEnvy.History.Learning"] = 0;
+        await loadSuggestions();
+    }""")
     template.fill("portrait, <lora:lighting")
     matches = page.locator(".pe-lora-search .pe-suggestions button")
     matches.first.wait_for()
@@ -583,6 +606,8 @@ with sync_playwright() as pw:
     details.get_by_text("Use weight 0.75").click()
     assert ":0.75>" in template.input_value()
     info.click()
+    details.get_by_text("Potential mismatch", exact=False).wait_for()
+    assert not details.get_by_role("button", name="+ other.pt", exact=False).count()
     details.get_by_text("3 liked / 4 runs", exact=False).click()
     assert "<lora:Krea2/Style/light.safetensors:-0.5>" in template.input_value()
     template.fill(f"portrait, <lora:{path}:1.0>, ")

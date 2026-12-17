@@ -2,7 +2,7 @@
 
 ## Progress at a glance
 
-**83 of 96 active implementation items complete (86%).** 13 remain open. This is an unweighted count of [roadmap](README.md#roadmap) tasks. A small UI change counts as much as a module system. Live checks, release tasks and deferred ideas are tracked separately below.
+**85 of 96 active implementation items complete (89%).** 11 remain open. This is an unweighted count of [roadmap](README.md#roadmap) tasks. A small UI change counts as much as a module system. Live checks, release tasks and deferred ideas are tracked separately below.
 
 **Installation gap.** At the [49bd82f audit](https://github.com/islanq/ComfyUI-PromptEnvy/tree/49bd82f), the working branch was [feature/promptenvy-node](https://github.com/islanq/ComfyUI-PromptEnvy/tree/feature/promptenvy-node). The default branch [main at 97ad260](https://github.com/islanq/ComfyUI-PromptEnvy/tree/97ad260) contained only the README and `.gitignore`. A default clone at that revision cannot register the node.
 
@@ -14,8 +14,8 @@
 | Modules and cleanup recipes | 9 | 3 | 12 |
 | Storage and history | 18 | 0 | 18 |
 | Workflow controls | 9 | 0 | 9 |
-| Learning and integrations | 21 | 9 | 30 |
-| **Total** | **83** | **13** | **96** |
+| Learning and integrations | 23 | 7 | 30 |
+| **Total** | **85** | **11** | **96** |
 
 **Verification snapshot.** A clean archive of the feature commit passed 32 Python tests and the Chromium smoke test with simulated ComfyUI services. The optional `regex` package was available. Ordinary autocomplete was confirmed working by the user after a fix. The other 18 live scenarios below still lack recorded end-to-end confirmation.
 
@@ -159,10 +159,10 @@ One user-confirmed check and 18 outstanding scenarios. Repeat the confirmed chec
 - [x] Review underlined wording suggestions and token costs directly in templates and editable previews.
 - [x] Set the suggestion limit, optionally replace underscores and insert commas on click or Tab.
 - [x] Inspect prompts for contradictory tags, conflicting weights and redundant wording before generation.
-- [ ] Use model information, upstream text and learned preferences to guide prediction beyond local tag ranking and explicit wildcard conditions.
+- [x] Use model information, upstream text and learned preferences to guide prediction beyond local tag ranking and explicit wildcard conditions.
 - [x] Read local LoRA metadata, distinguish training tags and remember personal trigger phrases.
 - [x] Suggest installed LoRAs used together and their observed weights from recorded history.
-- [ ] Verify model family compatibility before recommending LoRA combinations.
+- [x] Check model family metadata before recommending LoRA combinations. Unknown families remain unverified.
 - [ ] Add an optional local language model for prompt expansion.
 - [ ] Build connectors with authentication, caching and rate limiting.
 - [ ] Import Civitai reference prompts and analyze top-rated examples by model or genre.

@@ -1,0 +1,41 @@
+import assert from "node:assert/strict";
+import { modelContext, familyCheck, inputTags, rankContext, explainSuggestion } from "../web/recommendations.js";
+
+const widget = (name,value) => ({name,value});
+const parent = (name,source) => ({inputs:[{name,link:1}],getInputNode:()=>source});
+const links = (...nodes) => ({outputs:[{links:[1]}],getOutputNodes:()=>nodes});
+const sampler = model => ({comfyClass:"KSampler",...parent("model",parent("model",
+    {widgets:[widget("unet_name",model)]}))});
+const main = sampler("Krea2\\base.safetensors");
+const node = {...links(links(main)),...parent("caption",{widgets:[widget("text","Portrait, blue_eyes")]})};
+const context = modelContext(node);
+assert.equal(context.model,"krea2/base.safetensors");
+assert.equal(context.family,"Krea2");
+assert.equal(modelContext(links(main,sampler("SDXL/base"))).ambiguous,true);
+assert.equal(modelContext(links(main,sampler("SDXL/base"))).model,"");
+assert.equal(modelContext(node,"SDXL").family,"SDXL");
+assert.equal(familyCheck("Krea 2", "Krea2", context.family),"Family match");
+assert.equal(familyCheck("SDXL", "SDXL", context.family),"Potential mismatch");
+assert.equal(familyCheck("Flux.1","Flux.2",""),"Potential mismatch");
+assert.equal(familyCheck("", "SDXL", ""),"Unverified");
+assert.equal(familyCheck("SDXL", "SDXL", ""),"Pair matches · target unknown");
+const tags = inputTags(node,"positive","{{caption}}");
+assert.deepEqual([...tags],["portrait","blue eyes"]);
+assert.equal(inputTags(node,"negative","").size,0);
+const binding = {comfyClass:"PromptEnvyInput",widgets:[widget("target","negative"),widget("mode","append")],
+    ...parent("text",{widgets:[widget("value","bad hands")]})};
+assert.equal(inputTags(parent("inputs",binding),"positive","").size,0);
+assert.ok(inputTags(parent("inputs",binding),"negative","").has("bad hands"));
+const entry = (tag,model,boost=1) => ({positive:new Set(tag.split(",")),models:[model],boost});
+const rows = rankContext([
+    entry("portrait,moonlight","Krea2/base.safetensors",2),
+    entry("moonlight,soft focus","krea2/other.safetensors"),
+    entry("portrait,wide angle","SDXL/base.safetensors",4),
+    entry("generic","unrecognized"),
+], "positive", new Set(["soft focus"]), tags, context);
+assert.deepEqual(rows.map(row=>row.tag),["moonlight","generic"]);
+assert.equal(rows[0].uses,2);
+assert.equal(rows[0].models,1);
+assert.equal(rows[0].liked,1);
+assert.match(explainSuggestion(rows[0]), /input · portrait/);
+console.log("Contextual recommendations passed");

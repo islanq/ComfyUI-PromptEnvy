@@ -297,6 +297,15 @@ Preferences stay in the local history database and are excluded from JSON export
 
 By default the database is stored in plain text within SQLite at `PromptEnvy/history.sqlite3` under the ComfyUI user directory on the server. Users sharing a ComfyUI profile share its history. Turning off recording keeps existing entries. History records node results even if downstream image generation fails.
 
+### Contextual suggestions
+
+Set **History influence** above zero, then open **Resolve / Preview → Suggestions** beside either template. Click a suggestion to append it to that side. This uses the same local history signal as tag autocomplete. Hover a history-backed autocomplete entry for its evidence. No language model or external lookup is involved.
+
+- The panel checks the last 20 recorded entries. It counts distinct runs containing each simple tag on the selected side, skips ratings of 1–2 and omits tags already present. “Liked” counts runs with a favorite, a 4–5 rating or an A/B win. The counts describe your history, not a prediction of quality.
+- A shared prompt tag or connected input tag boosts a run's contribution. The reader checks referenced `caption` and `input_1` inputs and applicable PromptEnvy Input chains for literal text widgets. It cannot see text generated only during execution.
+- An exact checkpoint or UNet path match gets a larger boost than a family match. Runs identified solely with a different recognized family are skipped unless the exact model matches. Unknown models remain eligible.
+- The editor follows downstream links to sampler or guider model inputs and looks for a single checkpoint or UNet. Multiple detected models are shown as ambiguous. The active Director default family takes priority over filename hints. Unusual loaders, custom routing and runtime switches can make detection incomplete. Check the indicated model before relying on the suggestions.
+
 ### Prompt dashboard
 
 Open **Prompt history → Dashboard** to explore the current history database, including imports. Use **Refresh** after recording more prompts. Pick the last 7 days, last 30 days or all time. The dashboard summarizes up to the latest 1,000 entries in that period and flags truncated results. Dates use UTC. The daily chart shows the last 30 days for All time. Select a bar for the exact count. Busiest day and longest streak cover the selected sample.
@@ -428,7 +437,8 @@ Select a LoRA with **+ LoRA** or template autocomplete. Up to five personal or d
 - **Trigger words** come from explicit fields in local safetensors headers or a neighboring `name.civitai.info` or `name.safetensors.civitai.info` file. PromptEnvy reads headers up to 8 MiB and sidecars up to 1 MiB. It does not download metadata or load weights for this lookup.
 - **My triggers** stores up to 32 comma-separated plain phrases per relative LoRA path in your current history database. Save a blank field to clear them. This works with history recording off. Personal triggers are separate from history JSON exports.
 - **Frequent training tags** summarizes the 12 most frequent remaining tags in `ss_tag_frequency`. These are caption statistics and may have no special activation effect.
-- **From your history** checks the latest 1,000 history records and keeps those with the selected LoRA in their loader context, skipping ratings of 1–2. It shows up to six other installed LoRAs ranked by liked runs, then total shared runs. A favorite, rating of 4–5 or A/B win counts once as liked. The most frequent observed single weight gets suggested, with liked runs counting twice. A partner without a recorded weight defaults to 1. Click a suggestion to apply it to the template. Check base model compatibility yourself, especially for workflows with merged branches.
+- **From your history** checks the latest 1,000 history records and keeps those with the selected LoRA in their loader context, skipping ratings of 1–2. It shows up to six other installed LoRAs ranked by liked runs, then total shared runs. A favorite, rating of 4–5 or A/B win counts once as liked. The most frequent observed single weight gets suggested, with liked runs counting twice. A partner without a recorded weight defaults to 1. Click a suggestion to apply it to the template.
+- **LoRA info → From your history** compares local or previously matched base metadata for each suggested pair with the target family when available. A known conflict shows **Potential mismatch** and omits the insertion button. Missing or ambiguous metadata stays **Unverified**. A pair can match even if the target is unknown. These are family hints only. They do not validate tensor shapes, guarantee results or block manual LoRA selection.
 
 ### Apply a LoRA stack
 

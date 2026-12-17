@@ -1,3 +1,4 @@
+import { familyCheck } from "./recommendations.js";
 import { browseLoras } from "./lora_browser.js";
 
 // ComfyUI returns paths relative to its configured LoRA roots, including extra_model_paths.
@@ -222,7 +223,7 @@ async function readLora(api, name, {words, hints} = {}) {
     return result;
 }
 
-function loraDetails(api, path, info, insert, update) {
+function loraDetails(api, path, info, insert, update, context) {
     const dialog = document.createElement("dialog");
     dialog.className = "pe-lora-info";
     dialog.innerHTML = `<style>
@@ -291,9 +292,17 @@ function loraDetails(api, path, info, insert, update) {
         add("strong", "From your history");
         if (data.current.weight != null)
             action("Use weight " + data.current.weight, () => update(data.current.weight));
-        add("small", data.partners.length ? "Used together in recorded runs. Check model compatibility before adding." :
+        add("small", data.partners.length ? "Recorded together. Family checks use metadata and cannot guarantee compatibility." :
             "No other installed LoRAs found in matching runs.");
         for (const partner of data.partners) {
+            const base = data.bases?.[partner.name];
+            const check = familyCheck(data.base, base, context.family);
+            add("small", [check, data.base || "Unknown", base || "Unknown",
+                context.label ? "Director " + context.label : context.family ? "Inferred " + context.family : "Target unknown"].join(" · "));
+            if (check === "Potential mismatch") {
+                add("small", partner.name + " · excluded from suggestions");
+                continue;
+            }
             const weight = partner.weight ?? 1;
             action("+ " + partner.name + " · " + weight + (partner.weight == null ? " (default)" : "") +
                 " · " + partner.liked + " liked / " + partner.uses + " runs",
@@ -304,7 +313,7 @@ function loraDetails(api, path, info, insert, update) {
         .catch(error => { status.textContent = error.message; });
 }
 
-export function loraControls(field, api) {
+export function loraControls(field, api, getContext = () => ({})) {
     const panel = document.createElement("div");
     panel.className = "pe-lora-panel";
     field.closest("label").append(panel);
@@ -375,7 +384,7 @@ export function loraControls(field, api) {
                 commit(text.slice(0,end) + ", " + word + text.slice(end));
                 return true;
             }
-            button("ⓘ", "LoRA info", () => loraDetails(api, path, readLora(api, path), insert, update));
+            button("ⓘ", "LoRA info", () => loraDetails(api, path, readLora(api, path), insert, update, getContext()));
             button("−", "Decrease", () => update(Number(value) - .1));
             const input = document.createElement("input");
             input.type = "number";

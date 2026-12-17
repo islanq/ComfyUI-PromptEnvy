@@ -1,3 +1,4 @@
+import { inputTags, modelContext, explainSuggestion } from "./recommendations.js";
 import { attachCritique } from "./critique.js";
 import { openTransfer } from "./transfer.js";
 import { openMemory, rememberPicks } from "./memory.js";
@@ -486,7 +487,46 @@ function suggestionLimit() {
     return Number.isFinite(value) && value > 0 ? Math.min(50, Math.max(1, Math.floor(value))) : 6;
 }
 
-function predict(node, side, text, end, manual) {
+function showRecommendations(field, side, results, context, upstream) {
+    const panel = document.createElement("dialog");
+    panel.className = "pe-editor pe-lists pe-recommendations";
+    panel.innerHTML = `<header><strong></strong><button>Done</button></header>
+        <p></p><div style="overflow:auto;min-height:0"></div>`;
+    panel.querySelector("strong").textContent = "Suggestions · " + side;
+    const hint = panel.querySelector("p");
+    hint.textContent = [context.model || (context.ambiguous ? "Multiple models" : "Model unknown"),
+        context.label ? "Director · " + context.label : context.family && "Inferred · " + context.family,
+        upstream.size && upstream.size + " upstream tags"].filter(Boolean).join(" · ");
+    const list = panel.querySelector("div");
+    if (!results.length) list.textContent = Number(app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) ?
+        "No new tags from recent history for this prompt. Try recording and rating more runs." :
+        "Set History influence above zero in PromptEnvy settings to use recorded prompts.";
+    for (const row of results.slice(0, suggestionLimit())) {
+        const option = document.createElement("button");
+        option.style.cssText = "display:block;margin:10px 0 4px;white-space:normal";
+        option.textContent = formatTag(row.tag);
+        option.onclick = () => {
+            panel.close();
+            insertSnippet(field, option.textContent, true);
+        };
+        const reason = document.createElement("small");
+        reason.textContent = explainSuggestion(row);
+        list.append(option, reason);
+    }
+    panel.querySelector("button").onclick = () => panel.close();
+    panel.onclose = () => panel.remove();
+    document.body.append(panel);
+    panel.showModal();
+    enableDragging(panel);
+}
+
+function recommendationModel(node, field) {
+    const editor = field?.closest(".pe-editor");
+    const active = editor?.querySelector('[data-action="broadcast"]')?.getAttribute("aria-checked") === "true";
+    return modelContext(node, active ? editor.querySelector('[aria-label="Default family"]')?.value : "");
+}
+
+function predict(node, side, text, end, manual, field) {
     const left = text.slice(0, end);
     const fragment = left.slice(Math.max(left.lastIndexOf(","), left.lastIndexOf("\n")) + 1).trimStart();
     if ((!manual && fragment.length < 2) || !/^[\p{L}\p{N}_ '-]*$/u.test(fragment)
@@ -494,7 +534,8 @@ function predict(node, side, text, end, manual) {
     const query = normalize(fragment);
     const context = (left.slice(0, left.length - fragment.length) + text.slice(end)).toLowerCase();
     const used = new Set(context.split(/[,\n]/).map(t => normalize(t.trim())));
-    const words = new Set(context.match(/[\p{L}\p{N}]+/gu));
+    const upstream = inputTags(node, side, text);
+    const words = new Set([context, ...upstream].join(" ").match(/[\p{L}\p{N}]+/gu));
     const scores = new Map();
     function add(term, score) {
         if (term.startsWith(query) && term !== query && !used.has(term))
@@ -508,7 +549,13 @@ function predict(node, side, text, end, manual) {
         const related = Array.from(tags).some(tag => used.has(tag));
         for (const term of tags) add(term, related ? 8 : 2);
     }
-    learned(app, side, used, add);
+    const reasons = new Map();
+    if (app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) {
+        learned(app, side, used, (tag, score, row) => {
+            add(tag, score);
+            if (scores.has(tag)) reasons.set(tag, row);
+        }, upstream, recommendationModel(node, field));
+    }
     const limit = suggestionLimit();
     const preferred = [];
     for (const {tag, key} of personalMatches(query)) {
@@ -525,7 +572,7 @@ function predict(node, side, text, end, manual) {
         if (seen.size >= limit) break;
     }
     const terms = Array.from(scores.keys()).sort((a, b) => scores.get(b) - scores.get(a));
-    if (preferred.length || terms.length) return {terms: preferred.concat(terms).slice(0, limit), start: end - fragment.length};
+    if (preferred.length || terms.length) return {reasons, terms: preferred.concat(terms).slice(0, limit), start: end - fragment.length};
 }
 
 const connectedFields = new WeakSet();
@@ -583,7 +630,7 @@ function autocomplete(field, node, side) {
         const before = field.value.slice(0, end).replace(/__[\p{L}\p{N}_./-]+?__/gu, " ");
         const prefix = before.match(/__([\p{L}\p{N}_./-]*)$/u);
         ordinary = !prefix;
-        const prediction = ordinary && predict(node, side, field.value, end, manual);
+        const prediction = ordinary && predict(node, side, field.value, end, manual, field);
         if (ordinary && !prediction) return;
         (field.closest("dialog") || document.body).append(menu);
         if (!ordinary && !choices) {
@@ -598,6 +645,8 @@ function autocomplete(field, node, side) {
                 option.type = "button";
                 option.textContent = ordinary ? formatTag(name) : "__" + name + "__";
                 option.style.cssText = "display:block;width:100%;text-align:left;padding:6px;border:0;font:inherit;cursor:pointer";
+                const reason = prediction?.reasons?.get(normalize(name));
+                if (reason) option.title = explainSuggestion(reason);
                 option.onpointerdown = event => event.preventDefault();
                 function accept(comma) {
                     const suffix = ordinary ? null : field.value.slice(end).match(/^[\p{L}\p{N}_./-]*?__/u);
@@ -1254,7 +1303,22 @@ function openEditor(node) {
         addLora.setAttribute("aria-label", "Add LoRA to " + key);
         row.querySelector("output").before(addLora);
         editTools(template, node, key);
-        loraControls(template, api);
+        loraControls(template, api, () => recommendationModel(node, template));
+        const suggestions = document.createElement("button");
+        suggestions.className = "pe-check";
+        suggestions.textContent = "Suggestions";
+        suggestions.setAttribute("aria-label", "Suggestions for " + key);
+        addLora.before(suggestions);
+        suggestions.onclick = event => {
+            event.preventDefault();
+            if (busy) return;
+            const context = recommendationModel(node, template);
+            const used = new Set([template.value, valid ? output.value : ""].join(",").split(/[,\n]/)
+                .map(t => normalize(t.trim())));
+            const upstream = inputTags(node, key, template.value);
+            const results = learned(app, key, used, () => {}, upstream, context);
+            showRecommendations(template, key, results, context, upstream);
+        };
         loraSizes.observe(row.querySelector(".pe-lora-panel"));
         repaint[key] = editTools(output);
         template.addEventListener("input", () => {
