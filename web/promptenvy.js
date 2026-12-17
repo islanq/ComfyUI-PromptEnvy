@@ -1,3 +1,4 @@
+import { attachImageImport } from "./image_import.js";
 import { setupInspector, openInspector } from "./inspector.js";
 import { loraSearch, loraControls, loraIndex } from "./loras.js";
 import { app } from "../../scripts/app.js";
@@ -1104,7 +1105,7 @@ function openEditor(node) {
     .pe-lists textarea {flex:1;min-height:120px}
     .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
     </style>
-    <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast">Director broadcast</button><span></span><button data-action="dictionary">Dictionary</button><button data-action="pairs">Pairs</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
+    <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast">Director broadcast</button><span></span><button data-action="import-image">Import image</button><button data-action="dictionary">Dictionary</button><button data-action="pairs">Pairs</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><div class="pe-client-status" aria-live="polite" hidden></div><p role="status"></p>
     <footer><button data-action="recipe">Manage recipes</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
@@ -1190,6 +1191,7 @@ function openEditor(node) {
     }, activeSide);
     button("dictionary").onclick = () => editWords(app.ui.settings, enableDragging, formatTag);
     button("lists").onclick = () => browseLists(dialog, seed);
+    attachImageImport(dialog, button("import-image"), templates, enableDragging);
     const connected = node.inputs?.some(input => input.link != null);
     const connectedHint = "Connected inputs need workflow execution. Save templates, then queue to see results.";
     const count = liveCounts(dialog);
@@ -1206,7 +1208,7 @@ function openEditor(node) {
     function refresh() {
         for (const select of dialog.querySelectorAll(".pe-plan,.pe-chip button")) select.disabled = busy;
         for (const panel of dialog.querySelectorAll(".pe-lora-panel,.pe-lora-add")) panel.inert = busy;
-        button("pairs").disabled = button("library").disabled = busy;
+        button("import-image").disabled = button("pairs").disabled = button("library").disabled = busy;
         queueMicrotask(count);
         dialog.querySelector("header span").textContent = "Seed " + seed;
         for (const key of names) {
