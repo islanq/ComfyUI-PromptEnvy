@@ -76,6 +76,7 @@ export function openCommunity(api, context, drag, settings) {
                 data.weighted + " with recorded LoRA weights",
                 "Metadata only. These samples do not affect suggestions yet.",
             ].join("\n");
+            renderIntelligenceLab(result, data.lab);
         } catch (error) {
             status.textContent = error.message;
         } finally { busy(false); }
@@ -109,4 +110,31 @@ export function openCommunity(api, context, drag, settings) {
         select.onchange();
         if (!choices.length) status.textContent = "No installed models found.";
     }).catch(error => { status.textContent = error.message; });
+}
+
+function renderIntelligenceLab(result, lab) {
+    if (!lab) return;
+    const box = document.createElement("section");
+    box.style.cssText = "margin-top:14px;border-top:1px solid #8885;padding-top:12px;display:grid;gap:8px;white-space:normal";
+    box.innerHTML = `<strong>Intelligence Lab · Tag associations</strong><p></p>
+        <select aria-label="Explore tag" style="min-width:0;width:100%"></select>
+        <div aria-live="polite" style="white-space:pre-line"></div>
+        <p>Cosine similarity measures overlap. Small samples can score highly. Only pairs shared by at least two distinct tag sets appear.</p>
+        <strong>LoRA usage · Mean recorded weight</strong><div style="white-space:pre-line"></div>`;
+    box.querySelector("p").textContent = lab.documents + " distinct positive tag sets · " + lab.unique + " unique tags";
+    const picker = box.querySelector("select");
+    for (const [i, term] of lab.terms.entries()) picker.add(new Option(term.tag + " · " + term.count, i));
+    picker.hidden = !lab.terms.length;
+    picker.onchange = () => {
+        const term = lab.terms[picker.selectedIndex];
+        box.querySelector("div").textContent = term?.neighbors.map(n =>
+            n.cosine.toFixed(2) + "   " + n.tag + " · " + n.shared + " shared"
+        ).join("\n") || "No recurring pairs yet. Try collecting another page.";
+    };
+    picker.onchange();
+    box.lastElementChild.textContent = lab.loras.map(l =>
+        "Version " + l.version + " · " + l.images + " images · " +
+        (l.mean == null ? "No weights recorded" : l.mean + " mean from " + l.recorded)
+    ).join("\n") || "No LoRA versions recorded.";
+    result.append(box);
 }

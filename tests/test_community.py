@@ -121,3 +121,16 @@ class CommunityTests(TestCase):
                 with self.assertRaises(ValueError):
                     self.lookup(**data)
         self.assertNotIn(b"fake-key", self.db.read_bytes())
+
+    def test_lab(self):
+        rows = [community._sample(sample(i), 7) for i in range(4)]
+        for row, prompt in zip(rows, ["Rain, rain, (rim_light:1.2), street", "rim light, STREET, rain",
+                                      "rain, rim light, fog", "rain, forest, <lora:hidden:1>"]):
+            row["positive"] = prompt
+        lab = community.analyze(rows)
+        self.assertEqual((lab["documents"], lab["unique"]), (3, 5))
+        rain, light = lab["terms"]
+        self.assertEqual((rain["tag"], rain["count"], light["tag"]), ("rain", 3, "rim light"))
+        self.assertEqual(rain["neighbors"], [dict(tag="rim light", shared=2, cosine=0.8165)])
+        self.assertEqual([l["mean"] for l in lab["loras"]], [0, -0.5, None])
+        self.assertEqual(community.analyze([])["terms"], [])
