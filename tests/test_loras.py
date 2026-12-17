@@ -189,12 +189,13 @@ class LoRATests(TestCase):
             folders.get_filename_list.return_value = [path.name]
             folders.get_full_path.return_value = str(path)
 
-            def request(provider=None):
+            def request(provider=None, **extra):
                 data = dict(action="lora_catalog", names=[path.name])
                 if provider:
-                    data = dict(action="lora_lookup", name=path.name, provider=provider, repo="studio/model")
+                    data = dict(action="lora_lookup", name=path.name, provider=provider, repo="studio/model", **extra)
                 with patch.dict(sys.modules, folder_paths=folders):
-                    return history(Path(tmp) / "db", "POST", data)["items"][0]
+                    response = history(Path(tmp) / "db", "POST", data)
+                    return response["samples"] if provider == "samples" else response["items"][0]
 
             self.assertEqual(request()["title"], "Memory Works")
             path.with_suffix(".civitai.info").write_text('{"model":{"name":"Friendly"}}')
@@ -204,11 +205,28 @@ class LoRATests(TestCase):
                            description="<p>Soft focus</p>", images=[dict(url="https://image.civitai.com/test")])
             image = BytesIO()
             Image.new("RGB", (10, 10)).save(image, "PNG")
-            fetch.side_effect = [json.dumps(version), image.getvalue()]
+            second = BytesIO()
+            Image.new("RGB", (10, 10), "red").save(second, "PNG")
+            path.with_suffix(".png").write_bytes(image.getvalue())
+            version["images"].extend([dict(url="https://image.civitai.com/2"),
+                                      dict(url="https://example.org/3")])
+            fetch.side_effect = [json.dumps(version), image.getvalue(), second.getvalue()]
             item = request("civitai.com")
             self.assertTrue(item["cover"].startswith("data:image/jpeg;base64,"))
             self.assertEqual(item["notes"], "Soft focus")
             self.assertEqual(request()["title"], "Published")
+            samples = request("samples")
+            self.assertEqual(len(samples), 2)
+            self.assertTrue(item["preview"])
+            self.assertNotIn("samples", request())
+            request("select", index=1)
+            self.assertEqual(request()["cover"], samples[1])
+            with self.assertRaises(ValueError):
+                request("select", index=2)
+            self.assertEqual(request("select", index=-1)["cover"], samples[0])
+            request("edit", alias="Custom")
+            self.assertEqual(request()["title"], "Custom")
+            self.assertEqual(request()["original"], "Published")
             version.update(description="", modelId=12, images=[])
             fetch.side_effect = [json.dumps(version), b'{"id":12,"description":"Model notes"}']
             self.assertEqual(request("civitai.red")["notes"], "Model notes")
@@ -216,8 +234,10 @@ class LoRATests(TestCase):
             fetch.side_effect = [json.dumps(version)]
             with self.assertRaises(ValueError):
                 request("civitai.red")
-            self.assertEqual(request()["title"], "Published")
-            self.assertEqual(request("clear")["title"], "Friendly")
+            self.assertEqual(request()["title"], "Custom")
+            self.assertEqual(request("clear")["title"], "Custom")
+            self.assertEqual(request("samples"), [])
+            self.assertEqual(request("edit", alias="")["title"], "Friendly")
             model = dict(sha="a"*40, siblings=[dict(rfilename="x", lfs=dict(sha256=digest))])
             fetch.side_effect = [json.dumps(model), b"README"]
             self.assertEqual(request("huggingface.co")["notes"], "README")

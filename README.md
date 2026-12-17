@@ -215,9 +215,13 @@ Cards use the model name in a local Civitai sidecar when available, then the fil
 Choose **Details → Look up** on one card to save a verified match. Browsing and refreshing stay local. The server reads the file to compute SHA-256. It never uploads the model, local path or prompt.
 
 - **civitai.com** and **civitai.red** receive the hash. PromptEnvy checks it against the returned files and saves the published model name and version notes, falling back to the model description. The selected host must support the public by-hash API. Redirects and sign-in are unsupported.
-- **huggingface.co** requires a public `owner/repository`. PromptEnvy compares the repository’s LFS hashes locally and uses the repository name, README excerpt and an optional root-level cover, preview or thumbnail image. Repositories with multiple models share the same title and notes.
+- **huggingface.co** requires a public `owner/repository`. PromptEnvy compares the repository’s LFS hashes locally and uses the repository name, README excerpt and available cover, preview and sample images, including files in the samples, examples and images folders. Repositories with multiple models share the same title and notes.
 
-When there is no local preview, lookup also tries to download a thumbnail from the provider or Civitai image host. Notes and previews are optional. Saved results live in your history database and are ignored if the file size or modification time changes. Search includes saved notes. **Use local name** clears the saved match, including its notes and thumbnail. Neither action changes model files, prompt tags or stacks.
+Choose **Details → Edit** to set a personal display name. Save a blank name to restore automatic naming. Both names stay searchable. Your custom name survives new lookups and clearing a match.
+
+A verified lookup downloads up to six sample thumbnails, even when a local preview exists. Open **Details** and click a sample to make it the card thumbnail. **Use default thumbnail** restores the local preview or the first available sample. Repeat **Look up** for matches saved before sample support. Videos, redirects and inaccessible images are skipped. A new lookup replaces the gallery and keeps the selected image if still available.
+
+Names, notes and thumbnails are cached in your user history database and ignored if file size or modification time changes. **Clear match** removes the online details and samples. Model files, local images, tags and stacks stay unchanged.
 
 ### LoRA triggers and recommendations
 
