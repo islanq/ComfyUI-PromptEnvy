@@ -434,6 +434,25 @@ export function attachHistory(node, app, api, apply, enableDragging) {
     }, {serialize: false});
 }
 
+export async function wordingOptions(api, text, side, days = "all") {
+    const {options} = await request(api, "POST", {action:"alternatives", text, side, days});
+    return options;
+}
+
+export async function wordingCounts(api, app, text, options) {
+    const family = app.ui.settings.getSettingValue("PromptEnvy.Tokens.Encoder") || "CLIP-L";
+    const filename = app.ui.settings.getSettingValue("PromptEnvy.Tokens.SentencePieceFile") || "";
+    let counts;
+    try {
+        const response = await api.fetchApi("/promptenvy/tokens", {
+            method:"POST", headers:{"Content-Type":"application/json"}, signal:AbortSignal.timeout(15000),
+            body:JSON.stringify({texts:[text, ...options.map(o => o.text)], family, filename}),
+        });
+        if (response.ok) counts = await response.json();
+    } catch { /* Alternatives still work without the configured tokenizer. */ }
+    return {family, counts};
+}
+
 function openDashboard(api, enableDragging, app, entry) {
     const dialog = document.createElement("dialog");
     dialog.className = "pe-history pe-dashboard";
@@ -571,22 +590,13 @@ function openDashboard(api, enableDragging, app, entry) {
         const text = input.value;
         results.textContent = "Checking history…";
         try {
-            const {options} = await request(api, "POST", {action:"alternatives", text, side:side.value, days:days.value});
+            const options = await wordingOptions(api, text, side.value, days.value);
             if (ticket !== analysis) return;
             if (!options.length) {
                 results.textContent = "No repeats or related phrases found. Try All time or a phrase from a saved prompt.";
                 return;
             }
-            const family = app.ui.settings.getSettingValue("PromptEnvy.Tokens.Encoder") || "CLIP-L";
-            const filename = app.ui.settings.getSettingValue("PromptEnvy.Tokens.SentencePieceFile") || "";
-            let counts;
-            try {
-                const response = await api.fetchApi("/promptenvy/tokens", {
-                    method:"POST", headers:{"Content-Type":"application/json"}, signal:AbortSignal.timeout(15000),
-                    body:JSON.stringify({texts:[text, ...options.map(o => o.text)], family, filename}),
-                });
-                if (response.ok) counts = await response.json();
-            } catch { /* Alternatives still work without the configured tokenizer. */ }
+            const {family, counts} = await wordingCounts(api, app, text, options);
             if (ticket !== analysis) return;
             results.replaceChildren();
             add(results, "small", family + (counts ? " · Full prompt token counts" : " · Token counts unavailable"));
