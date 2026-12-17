@@ -51,17 +51,17 @@ The browser includes referenced definitions with each queue request. These can a
 
 ### Cleanup recipes
 
-Use **Manage recipes** to create, test and save reusable rules. Choosing a test prompt only changes the dry run. Assign rules separately in **Resolve / Preview**.
+Use **Manage recipes** to create, test, save and rename recipes and bundles. The test selector at the bottom right defaults to the positive prompt and runs the entire recipe or bundle without changing your prompts. Assign rules separately in **Resolve / Preview**.
 
 1. Create a recipe called **Replacements**. Add **Find and replace**, enter `cloud` and `blue sky`, then save.
 2. Click **New recipe** and save **Remove duplicate tags** as **Cleanup**.
 3. Click **New bundle**. Add **Replacements**, then **Cleanup**. Name the bundle and save it. Drag entries or use the arrows to reorder. Uncheck one to skip it.
-4. Close the manager. In the **Positive prompt** header, choose the bundle. For `cloud, blue sky`, the first recipe produces `blue sky, blue sky` and the second produces `blue sky`. The negative prompt keeps its own selection.
+4. Close the manager. In the **Positive prompt** header, use **+ Add cleanup** to append the bundle. For `cloud, blue sky`, the first recipe produces `blue sky, blue sky` and the second produces `blue sky`. The negative prompt keeps its own chain.
 5. Choose **Save templates** to keep the workflow editable or **Lock preview** to use literal results. Closing without saving discards assignment changes. With connected inputs, queue to see the full result.
 
-Both prompt headers offer **No cleanup**, **Basic cleanup**, saved recipes and saved bundles, even while collapsed. Basic cleanup trims and deduplicates tags. The node's cleanup toggle bypasses both sides when off. Locked output bypasses cleanup.
+Each prompt header shows a numbered chain, even while collapsed. Add any combination of **Basic cleanup**, saved recipes and bundles. Each item processes the previous result. Drag items or use the arrows to reorder them. Remove individual items or choose **Clear chain** to remove all items from that prompt. Basic cleanup trims and deduplicates tags. The node's cleanup toggle bypasses both sides when off. Locked output bypasses cleanup.
 
-Recipes and bundles are stored in this browser's local storage for the current server address. Use JSON export and import to transfer them. Bundles copy their component recipes when added, and the workflow stores a copy of the assigned steps. To pick up later changes, re-add the edited recipe to the bundle and reselect the updated bundle. **Workflow steps** identifies an embedded selection with no matching local recipe. Each side supports up to 24 steps across enabled recipes. Older recipes with different positive and negative rules appear as two reusable recipes.
+Recipes and bundles are stored in this browser's local storage for the current server address. Use JSON export and import to transfer them. Bundles copy their component recipes when added, and the workflow stores a copy of the assigned steps. To pick up later changes, re-add the edited recipe to the bundle and remove the old bundle from the chain and add the updated one. **Workflow steps** identifies embedded steps without a saved chain label. Each side supports up to 24 steps across enabled recipes. Older recipes with different positive and negative rules appear as two reusable recipes.
 
 | Step | Behavior |
 | --- | --- |

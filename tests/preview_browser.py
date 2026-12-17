@@ -163,19 +163,37 @@ with sync_playwright() as pw:
     recipe.get_by_title("Move up").last.click()
     recipe.get_by_text("Final · blue sky, blue_sky", exact=True).wait_for()
     recipe.get_by_title("Move down").first.click()
-    recipe.get_by_label("Recipe name").fill("Swap then clean")
+    assert recipe.locator("footer select").input_value() == "positive"
+    recipe.get_by_placeholder("Bundle name").fill("Bundle draft")
     recipe.get_by_role("button", name="Save", exact=True).click()
+    page.once("dialog", lambda d: d.accept("Swap then clean"))
+    recipe.get_by_role("button", name="Rename").click()
+    assert recipe.get_by_label("Bundle name").input_value() == "Swap then clean"
+    recipe.get_by_label("Saved recipes").select_option("Swap")
+    page.once("dialog", lambda d: d.accept("Replace"))
+    recipe.get_by_role("button", name="Rename").click()
+    recipe.get_by_label("Saved recipes").select_option("Swap then clean")
+    assert "Replace" in recipe.locator(".steps article").first.inner_text()
     recipe.get_by_role("button", name="Close").click()
     recipe.wait_for(state="detached")
-    assert page.get_by_label("positive cleanup").input_value() == "off"
+    assert page.get_by_label("positive cleanup").input_value() == ""
     page.locator("summary").first.click()
     page.get_by_label("positive cleanup").select_option(label="Bundle · Swap then clean")
     page.wait_for_selector('[data-action=lock]:enabled')
     assert out.input_value() == "blue sky"
-    assert page.get_by_label("negative cleanup").input_value() == "off"
+    assert page.get_by_label("negative cleanup").input_value() == ""
     assert not page.locator("details").first.evaluate("el=>el.open")
     page.locator("summary").first.click()
     page.get_by_label("positive cleanup").select_option(label="Recipe · Sky")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    chips = page.locator("details").first.locator(".pe-chip")
+    assert chips.count() == 2
+    assert out.input_value() == "blue sky"
+    chips.first.drag_to(chips.last)
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert "Recipe · Sky" in chips.first.inner_text()
+    assert out.input_value() == "blue sky, blue sky"
+    chips.last.get_by_role("button", name="Remove Bundle · Swap then clean").click()
     page.wait_for_selector('[data-action=lock]:enabled')
     assert out.input_value() == "blue sky, cloud"
     template.fill("portrait, ")
@@ -464,14 +482,21 @@ with sync_playwright() as pw:
     assert page.locator('[data-action=library]').is_enabled()
     page.get_by_label("positive template").fill("{{caption}}, {{@studio}}")
     page.get_by_label("positive cleanup").select_option(label="Bundle · Swap then clean")
-    page.get_by_label("negative cleanup").select_option(label="Recipe · Swap")
+    page.get_by_label("positive cleanup").select_option(label="Recipe · Sky")
+    page.get_by_label("negative cleanup").select_option(label="Recipe · Replace")
     click("save")
     assert page.evaluate('node.widgets[0].value === "{{caption}}, {{@studio}}"')
     import json
     plan = json.loads(page.evaluate("node.properties.promptEnvyRecipe"))
-    assert [s["type"] for s in plan["positive"]] == ["replace", "dedupe", "underscores"]
+    assert [s["type"] for s in plan["positive"]] == ["replace", "dedupe", "underscores", "dedupe", "underscores"]
     assert [s["type"] for s in plan["negative"]] == ["replace"]
     assert package.PromptEnvy().generate("cloud, blue_sky", "cloud", 4, True, False,
         recipe=json.dumps(plan))[:2] == ("blue sky", "blue_sky")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("launch()")
+    assert page.locator("details").first.locator(".pe-chip").count() == 2
+    page.get_by_label("positive cleanup").select_option("off")
+    assert not page.locator("details").first.locator(".pe-chip").count()
+    assert page.locator("details").last.locator(".pe-chip").count() == 1
     print("Browser checks passed")
     browser.close()

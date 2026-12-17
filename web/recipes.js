@@ -63,45 +63,120 @@ export function recipeSelectors(dialog, source, assignments, changed) {
     const plan = source.cleanup && source.recipe ? decodeRecipe(source.recipe) : {
         positive: source.cleanup ? basic : [], negative: source.cleanup ? basic : [],
     };
-    const selectors = {};
+    const controls = [];
+    const flatten = chain => chain.flatMap(item => item.steps);
     for (const [index, side] of ["positive","negative"].entries()) {
+        const header = dialog.querySelectorAll("summary")[index];
         const select = document.createElement("select");
         select.className = "pe-plan";
         select.setAttribute("aria-label", side + " cleanup");
         select.onclick = event => event.stopPropagation();
-        dialog.querySelectorAll("summary")[index].append(select);
-        selectors[side] = select;
-    }
-    function refresh() {
-        let catalog = new Map();
-        try { catalog = readRecipes(); } catch { /* Keep embedded steps available. */ }
-        for (const [side, select] of Object.entries(selectors)) {
-            const current = JSON.stringify(plan[side]);
-            const previous = select.value || assignments[side];
-            select.replaceChildren();
-            const choices = new Map();
-            function option(label, id, steps) {
-                choices.set(id, steps);
-                select.add(new Option(label, id));
+        const strip = document.createElement("span");
+        strip.className = "pe-chain";
+        strip.setAttribute("aria-label", side + " chain order");
+        strip.onclick = event => event.stopPropagation();
+        header.append(select, strip);
+        let chain, dragging;
+        const choices = new Map();
+
+        function commit(next) {
+            if (select.disabled) return;
+            const steps = flatten(next);
+            const raw = JSON.stringify({...plan, [side]:steps});
+            if (steps.length > 24 || raw.length > 65536) {
+                dialog.querySelector('[role="status"]').textContent =
+                    "Chain unchanged. Use up to 24 steps per prompt and 64 KiB total.";
+                return;
             }
-            option("No cleanup", "off", []);
+            chain = next;
+            plan[side] = steps;
+            source.cleanup = !!(plan.positive.length || plan.negative.length);
+            source.recipe = source.cleanup ? raw : "";
+            render();
+            changed(side);
+        }
+
+        function move(from, to) {
+            if (!Number.isInteger(from) || from === to || to < 0 || to >= chain.length) return;
+            const next = chain.slice();
+            next.splice(to, 0, next.splice(from, 1)[0]);
+            commit(next);
+        }
+
+        function render() {
+            assignments[side] = chain;
+            strip.replaceChildren();
+            chain.forEach((entry, i) => {
+                const chip = document.createElement("span");
+                chip.className = "pe-chip";
+                chip.draggable = true;
+                const label = document.createElement("span");
+                label.textContent = (i + 1) + " · " + entry.title;
+                chip.title = entry.title + " · " + entry.steps.length + " steps";
+                chip.append(label);
+                function action(symbol, title, handler) {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.textContent = symbol;
+                    button.title = title + " " + entry.title;
+                    button.setAttribute("aria-label", button.title);
+                    button.onclick = event => { event.preventDefault(); handler(); };
+                    chip.append(button);
+                }
+                if (i) action("←", "Move earlier", () => move(i, i - 1));
+                if (i + 1 < chain.length) action("→", "Move later", () => move(i, i + 1));
+                action("×", "Remove", () => commit(chain.filter((_, n) => n !== i)));
+                chip.ondragstart = event => { dragging = i; event.dataTransfer.setData("text/plain", entry.title); };
+                chip.ondragend = () => { dragging = undefined; };
+                chip.ondragover = event => event.preventDefault();
+                chip.ondrop = event => {
+                    event.preventDefault();
+                    move(dragging, i);
+                    dragging = undefined;
+                };
+                strip.append(chip);
+            });
+        }
+
+        function updateChoices(catalog, rename) {
+            choices.clear();
+            select.replaceChildren(new Option("+ Add cleanup", ""));
+            select.add(new Option("Clear chain", "off"));
+            function option(title, id, steps) {
+                if (!steps.length) return;
+                choices.set(id, {title, steps});
+                select.add(new Option(title, id));
+            }
             option("Basic cleanup", "basic", basic);
             for (const [name, raw] of catalog) {
                 const entry = JSON.parse(raw);
                 option((entry.parts ? "Bundle · " : "Recipe · ") + name, "saved:" + name, flattenRecipe(entry));
             }
-            let selected = [...choices.keys()].find(id => JSON.stringify(choices.get(id)) === current);
-            if (JSON.stringify(choices.get(previous)) === current) selected = previous;
-            if (!selected) option("Workflow steps", "embedded", plan[side]);
-            select.value = selected || "embedded";
-            select.onchange = () => {
-                assignments[side] = select.value;
-                plan[side] = choices.get(select.value);
-                source.cleanup = !!(plan.positive.length || plan.negative.length);
-                source.recipe = source.cleanup ? JSON.stringify(plan) : "";
-                changed(side);
-            };
+            if (!chain) {
+                const previous = assignments[side];
+                const same = steps => JSON.stringify(steps) === JSON.stringify(plan[side]);
+                if (Array.isArray(previous) && previous.every(p => p && Array.isArray(p.steps)) && same(flatten(previous))) {
+                    chain = previous.slice();
+                } else {
+                    const match = [choices.get(previous), ...choices.values()].find(item => item && same(item.steps));
+                    chain = plan[side].length ? [match || {title:"Workflow steps", steps:plan[side]}] : [];
+                }
+            }
+            if (rename) chain = chain.map(item => item.title === rename.from ? {...item, title:rename.to} : item);
+            render();
         }
+        select.onchange = () => {
+            const id = select.value;
+            select.value = "";
+            if (id === "off") commit([]);
+            else if (choices.has(id)) commit([...chain, choices.get(id)]);
+        };
+        controls.push(updateChoices);
+    }
+    function refresh(event) {
+        let catalog = new Map();
+        try { catalog = readRecipes(); } catch { /* Keep embedded steps available. */ }
+        for (const update of controls) update(catalog, event?.detail);
     }
     refresh();
     document.addEventListener("promptenvy-recipes", refresh);
@@ -127,7 +202,8 @@ export function openRecipes(api, enableDragging, sample, connected = false) {
     .pe-recipes button {cursor:pointer}
     .pe-recipes button:hover {border-color:#45c78c}
     .pe-recipes button:disabled {opacity:.5}
-    .pe-recipes footer button:last-child {margin-left:auto;background:#96e5b9;color:#103c2b}
+    .pe-recipes footer select {margin-left:auto}
+    .pe-recipes nav button:first-of-type {background:#96e5b9;color:#103c2b}
     .pe-recipes main {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:14px;
         flex:1;min-height:230px;overflow:auto}
     .pe-recipes section {min-width:0;overflow:auto}
@@ -140,17 +216,17 @@ export function openRecipes(api, enableDragging, sample, connected = false) {
     </style>
     <header><strong>Recipes &amp; bundles</strong><button>Close</button></header>
     <nav><select aria-label="Saved recipes"></select><input aria-label="Recipe name" placeholder="Recipe name" maxlength="80">
-    <button>Save</button><button>Duplicate</button><button>Delete</button>
+    <button>Save</button><button>Rename</button><button>Duplicate</button><button>Delete</button>
     <button>Import JSON</button><input type="file" accept=".json" hidden><button>Export JSON</button></nav>
-    <main><section><b class="mode"></b><div class="row"><select aria-label="Dry run sample"><option value="positive">Test positive</option>
-    <option value="negative">Test negative</option></select><select aria-label="Cleanup step"></select>
+    <main><section><b class="mode"></b><div class="row"><select aria-label="Cleanup step"></select>
     <button>Add step</button></div><div class="steps"></div></section>
     <section><b>Dry run</b> · <small>Resolved prompt and each change</small><div class="trace"></div></section></main>
     <div role="status"></div>
     <footer><button>New recipe</button><button>New bundle</button>
-    <small>Assign saved items in the positive or negative prompt header.</small></footer>`;
-    const [close, save, duplicate, remove, upload, download, add, fresh, bundle] = dialog.querySelectorAll("button");
-    const [saved, side, operation] = dialog.querySelectorAll("select");
+    <small>Chain saved items in each prompt header.</small><select aria-label="Dry run sample"><option value="positive">Test positive</option>
+    <option value="negative">Test negative</option></select></footer>`;
+    const [close, save, rename, duplicate, remove, upload, download, add, fresh, bundle] = dialog.querySelectorAll("button");
+    const [saved, operation, side] = dialog.querySelectorAll("select");
     const [name, file] = dialog.querySelectorAll("input");
     if (connected) dialog.querySelector("small").textContent = "Template sample only · upstream inputs are unavailable until execution";
     const steps = dialog.querySelector(".steps");
@@ -164,14 +240,15 @@ export function openRecipes(api, enableDragging, sample, connected = false) {
     } catch { status.textContent = "Browser storage unavailable. Export JSON to keep your recipe."; }
 
     function catalogView() {
-        saved.replaceChildren(new Option("Load saved recipe…", ""));
+        saved.replaceChildren(new Option("Load recipe or bundle…", ""));
         for (const [title, raw] of catalog) saved.add(new Option((JSON.parse(raw).parts ? "Bundle · " : "Recipe · ") + title, title));
         saved.value = catalog.has(name.value) ? name.value : "";
+        rename.disabled = remove.disabled = !saved.value;
     }
-    function persist() {
+    function persist(detail = null) {
         try {
             localStorage.setItem(storageKey, JSON.stringify([...catalog]));
-            document.dispatchEvent(new Event("promptenvy-recipes"));
+            document.dispatchEvent(new CustomEvent("promptenvy-recipes", {detail}));
             status.textContent = "Saved. Choose it in a prompt header.";
         } catch { status.textContent = "Browser storage unavailable. Export JSON to keep your recipe."; }
         catalogView();
@@ -226,6 +303,8 @@ export function openRecipes(api, enableDragging, sample, connected = false) {
     }
     function render() {
         const items = draft.parts || draft.steps;
+        name.placeholder = draft.parts ? "Bundle name" : "Recipe name";
+        name.setAttribute("aria-label", name.placeholder);
         dialog.querySelector(".mode").textContent = draft.parts ? "Bundle · runs top to bottom" : "Recipe steps";
         const previous = operation.value;
         operation.replaceChildren();
@@ -320,17 +399,42 @@ export function openRecipes(api, enableDragging, sample, connected = false) {
         else draft.steps.push(type === "clamp" ? {type,a:"0",b:"2"} : {type});
         render();
     };
-    saved.onchange = () => { if (saved.value) load(catalog.get(saved.value), saved.value); };
+    saved.onchange = () => {
+        if (saved.value) load(catalog.get(saved.value), saved.value);
+        else fresh.onclick();
+    };
+    rename.onclick = () => {
+        const old = saved.value;
+        const item = JSON.parse(catalog.get(old));
+        const kind = item.parts ? "Bundle" : "Recipe";
+        const title = prompt("Rename " + kind.toLowerCase(), old)?.trim();
+        if (title == null || title === old) return;
+        if (!title || title.length > 80 || catalog.has(title)) {
+            status.textContent = "Choose an unused name between 1 and 80 characters.";
+            return;
+        }
+        const updated = new Map();
+        for (const [key, raw] of catalog) {
+            const entry = JSON.parse(raw);
+            if (!item.parts && entry.parts) {
+                for (const part of entry.parts) if (part.name === old) part.name = title;
+            }
+            updated.set(key === old ? title : key, JSON.stringify(entry));
+        }
+        catalog = updated;
+        name.value = title;
+        persist({from:kind + " · " + old, to:kind + " · " + title});
+    };
     save.onclick = () => {
         const title = name.value.trim();
-        if (!title) { status.textContent = "Enter a recipe name first."; return; }
-        if (catalog.has(title) && !confirm("Replace saved recipe " + title + "?")) return;
+        if (!title) { status.textContent = "Enter a " + name.placeholder.toLowerCase() + " first."; return; }
+        if (catalog.has(title) && !confirm("Replace saved item " + title + "?")) return;
         catalog.set(title, JSON.stringify(draft));
         persist();
     };
-    duplicate.onclick = () => { name.value = (name.value.trim() || "Recipe") + " copy"; save.onclick(); };
+    duplicate.onclick = () => { name.value = (name.value.trim() || (draft.parts ? "Bundle" : "Recipe")) + " copy"; save.onclick(); };
     remove.onclick = () => {
-        if (saved.value && confirm("Delete saved recipe " + saved.value + "?")) {
+        if (saved.value && confirm("Delete saved item " + saved.value + "?")) {
             catalog.delete(saved.value);
             name.value = "";
             persist();
@@ -347,7 +451,7 @@ export function openRecipes(api, enableDragging, sample, connected = false) {
     download.onclick = () => {
         const link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([JSON.stringify(draft)], {type:"application/json"}));
-        link.download = (name.value.trim() || "recipe") + ".json";
+        link.download = (name.value.trim() || (draft.parts ? "bundle" : "recipe")) + ".json";
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     };
