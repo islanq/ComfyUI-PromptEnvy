@@ -44,7 +44,88 @@ export function learned(app, side, used, add) {
     }
 }
 
+const pendingWrites = new Map();
+
+function runContext(graph, outputs, source) {
+    const parents = new Map(), children = new Map();
+    for (const [id, node] of Object.entries(graph)) {
+        const inputs = Object.values(node.inputs || {}).filter(v =>
+            Array.isArray(v) && v.length === 2 && Number.isInteger(v[1]) && Object.hasOwn(graph, v[0]));
+        parents.set(id, inputs.map(v => String(v[0])));
+        for (const [parent] of inputs) {
+            const key = String(parent);
+            if (!children.has(key)) children.set(key, []);
+            children.get(key).push(id);
+        }
+    }
+    function walk(edges, start) {
+        const seen = new Set(start);
+        for (const id of seen) for (const next of edges.get(id) || []) seen.add(next);
+        return seen;
+    }
+    const downstream = walk(children, [source]);
+    const images = [];
+    for (const id of downstream) {
+        for (const image of outputs[id]?.images || []) {
+            if (image?.type === "output" && typeof image.filename === "string" && images.length < 64)
+                images.push({filename:image.filename, subfolder:image.subfolder || ""});
+        }
+    }
+    const models = new Set(), loras = new Set();
+    for (const id of walk(parents, downstream)) {
+        const inputs = graph[id]?.inputs || {};
+        for (const key of ["ckpt_name", "unet_name", "lora_name"]) {
+            const value = inputs[key];
+            if (typeof value === "string" && value.trim())
+                (key === "lora_name" ? loras : models).add(value);
+        }
+    }
+    return {models:[...models].slice(0,64), loras:[...loras].slice(0,64), images};
+}
+
+function trackJobs(app, api, warn) {
+    const jobs = new Map();
+    const enabled = () => app.ui.settings.getSettingValue(recordId);
+    api.addEventListener("executed", ({detail}) => {
+        const runs = detail.output?.promptenvy_run;
+        if (!enabled() || !detail.prompt_id || !Array.isArray(runs)) return;
+        if (!jobs.has(detail.prompt_id)) jobs.set(detail.prompt_id, new Set());
+        for (const run of runs) jobs.get(detail.prompt_id).add(run);
+        if (jobs.size > 100) jobs.delete(jobs.keys().next().value);
+    });
+    for (const event of ["execution_error", "execution_interrupted"])
+        api.addEventListener(event, ({detail}) => jobs.delete(detail.prompt_id));
+    api.addEventListener("execution_success", async ({detail}) => {
+        const id = detail.prompt_id, runs = jobs.get(id);
+        jobs.delete(id);
+        if (!runs || !enabled()) return;
+        try {
+            // ComfyUI emits success just before publishing the queue's history record.
+            for (const delay of [150, 500, 1500]) {
+                await new Promise(resolve => setTimeout(resolve, delay));
+                if (!enabled()) return;
+                const response = await api.fetchApi("/history/" + encodeURIComponent(id));
+                if (!response.ok) continue;
+                const job = (await response.json())[id];
+                if (!job?.prompt?.[2] || !job.outputs) continue;
+                for (const [node, output] of Object.entries(job.outputs)) {
+                    for (const run of output.promptenvy_run || []) {
+                        if (!runs.has(run)) continue;
+                        await pendingWrites.get(run);
+                        if (!enabled()) return;
+                        const context = runContext(job.prompt[2], job.outputs, node);
+                        await request(api, "POST", {action:"context", run, context});
+                    }
+                }
+                return;
+            }
+        } catch (error) { console.warn("PromptEnvy history", error); }
+        warn("Could not attach generation details to prompt history.");
+    });
+}
+
 export function setupHistory(app, api, warn) {
+    trackJobs(app, api, warn);
     app.ui.settings.addSetting({
         id: recordId, type: "boolean", defaultValue: false, name: "Record executed prompts",
         tooltip: "Save prompt pairs to SQLite on this ComfyUI server when this browser receives results.",
@@ -74,8 +155,13 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             if (item.locked && saved) {
                 item.templates = {positive: saved.positive, negative: saved.negative};
             }
-            request(api, "POST", item).then(() => refreshLearning(app, api, warn))
-                .catch(() => warn("Could not save prompt history."));
+            const write = request(api, "POST", item);
+            pendingWrites.set(item.run, write);
+            write.then(() => refreshLearning(app, api, warn))
+                .catch(() => warn("Could not save prompt history."))
+                .finally(() => {
+                    if (pendingWrites.get(item.run) === write) pendingWrites.delete(item.run);
+                });
         }
     };
     node.addWidget("button", "Prompt history", null, () => {
@@ -164,6 +250,22 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             const [pos, neg] = el.querySelectorAll("p");
             pos.textContent = "Positive · " + entry.positive;
             neg.textContent = "Negative · " + entry.negative;
+            if (entry.context) {
+                const {models, loras, images} = entry.context;
+                const details = document.createElement("div");
+                details.style.overflowWrap = "anywhere";
+                if (models.length) details.append("Models · " + models.join(", "), document.createElement("br"));
+                if (loras.length) details.append("LoRAs · " + loras.join(", "), document.createElement("br"));
+                for (const image of images) {
+                    const link = document.createElement("a");
+                    link.textContent = image.filename;
+                    link.href = api.apiURL("/view?" + new URLSearchParams({...image, type:"output"}));
+                    link.target = "_blank";
+                    link.rel = "noopener noreferrer";
+                    details.append(link, " ");
+                }
+                neg.after(details);
+            }
             const [fav, tags] = el.querySelectorAll("input");
             fav.checked = !!entry.favorite;
             tags.value = entry.tags;

@@ -57,6 +57,17 @@ class StorageTests(TestCase):
             load(path, "jsonl", '{"positive":"bad"}\n{"positive":"invalid","rating":8}')
         data = history(path, "GET", {"export": "1"})
         self.assertEqual(len(data["entries"]), 5)
+        run = data["entries"][0]["run"]
+        context = dict(models=["base"], loras=["style"], images=[dict(filename="out.png", subfolder="day")])
+        update = dict(action="context", run=run, context=context)
+        self.assertTrue(history(path, "POST", update)["updated"])
+        self.assertEqual(history(path, "GET", {"q":"OUT.PNG"})["entries"][0]["rating"], 4)
+        with self.assertRaises(ValueError):
+            history(path, "POST", dict(update, context={"images":[{"filename":"../bad"}]}))
+        data = history(path, "GET", {"export": "1"})
+        self.assertEqual(data["entries"][0]["context"], context)
+        history(path, "DELETE", dict(id=data["entries"][0]["id"], run=run))
+        self.assertFalse(history(path, "POST", update)["updated"])
         other = self.root / "restored"
         self.assertEqual(load(other, "json", json.dumps(data))["changed"], 5)
         self.assertEqual(load(other, "json", json.dumps(data))["changed"], 0)

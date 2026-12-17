@@ -7,6 +7,35 @@ import sqlite3
 from contextlib import closing
 
 
+def validate_context(value):
+    if not isinstance(value, dict):
+        raise ValueError("Invalid generation details")
+    result = {}
+    for key in ("models", "loras", "images"):
+        items = value.get(key, [])
+        if not isinstance(items, list) or len(items) > 64:
+            raise ValueError("Invalid generation details")
+        result[key] = []
+        for item in items:
+            if key != "images":
+                if not isinstance(item, str) or not 0 < len(item) <= 1024:
+                    raise ValueError("Invalid loader name")
+                result[key].append(item)
+                continue
+            if not isinstance(item, dict):
+                raise ValueError("Invalid output image")
+            name, folder = item.get("filename"), item.get("subfolder", "")
+            if (not isinstance(name, str) or not 0 < len(name) <= 255
+                    or not isinstance(folder, str) or len(folder) > 1024
+                    or "/" in name or chr(92) in name or name in (".", "..")
+                    or folder.startswith(("/", chr(92))) or ":" in folder + name
+                    or ".." in folder.replace(chr(92), "/").split("/")
+                    or chr(0) in folder + name):
+                raise ValueError("Invalid output image path")
+            result[key].append({"filename": name, "subfolder": folder})
+    return result
+
+
 def validate(item):
     if not isinstance(item, dict) or not isinstance(item.get("templates"), dict):
         raise ValueError("Expected a prompt pair")
@@ -21,7 +50,10 @@ def validate(item):
     from .recipes import parse
     if item.get("recipe"):
         parse(item["recipe"])
-    return {key: item[key] for key in ("positive", "negative", "templates", "seed", "locked", "cleanup", "recipe") if key in item}
+    payload = {key: item[key] for key in ("positive", "negative", "templates", "seed", "locked", "cleanup", "recipe") if key in item}
+    if "context" in item:
+        payload["context"] = validate_context(item["context"])
+    return payload
 
 
 def history(path, method, data):
@@ -61,6 +93,20 @@ def history(path, method, data):
                     VALUES (?,?,?,?,?,coalesce(?,CURRENT_TIMESTAMP))""",
                            (run, payload, row["favorite"], rating, tags, created))
             return {"changed": db.total_changes}
+        if method == "POST" and data.get("action") == "context":
+            run = data.get("run")
+            if not isinstance(run, str) or len(run) != 32:
+                raise ValueError("Invalid run")
+            context = validate_context(data.get("context"))
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT payload FROM prompts WHERE run=?", (run,)).fetchone()
+            if not row:
+                return {"updated": False}
+            payload = json.loads(row["payload"])
+            payload["context"] = context
+            db.execute("UPDATE prompts SET payload=? WHERE run=?",
+                       (json.dumps(payload, ensure_ascii=False), run))
+            return {"updated": True}
         if method == "POST":
             payload = json.dumps(validate(data), ensure_ascii=False)
             run = data.get("run")
