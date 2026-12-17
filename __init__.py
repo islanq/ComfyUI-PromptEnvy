@@ -75,6 +75,18 @@ def preview(data):
     return {"positive": pos, "negative": neg}
 
 
+def wildcard_names(root=WILDCARDS):
+    from .engine import TOKEN
+    root = root.resolve()
+    names = []
+    for path in root.rglob("*.txt"):
+        name = path.relative_to(root).with_suffix("").as_posix()
+        if (path.is_file() and root in path.resolve().parents
+                and TOKEN.fullmatch(f"__{name}__") and "__" not in name):
+            names.append(name)
+    return sorted(names)
+
+
 try:
     from server import PromptServer
 except ModuleNotFoundError as exc:
@@ -83,6 +95,10 @@ except ModuleNotFoundError as exc:
 else:
     import asyncio
     from aiohttp import web
+
+    @PromptServer.instance.routes.get("/promptenvy/wildcards")
+    async def list_wildcards(request):
+        return web.json_response(await asyncio.to_thread(wildcard_names))
 
     @PromptServer.instance.routes.post("/promptenvy/resolve")
     async def resolve_preview(request):
