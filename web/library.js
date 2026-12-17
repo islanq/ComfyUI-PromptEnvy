@@ -24,11 +24,7 @@ export async function macroData(api, values) {
     return JSON.stringify(Object.fromEntries(selected));
 }
 
-export function openLibrary(api, enableDragging, insert, initial = "positive") {
-    const dialog = document.createElement("dialog");
-    dialog.className = "pe-library";
-    dialog.innerHTML = `
-    <style>
+const libraryStyle = `    <style>
     dialog.pe-library {position:fixed!important;inset:0!important;margin:auto!important;transform:none!important;
         width:min(790px,94vw);height:min(540px,88dvh);max-width:96vw;max-height:94dvh;
         min-width:min(350px,95vw);min-height:min(360px,85dvh);resize:both!important;translate:none!important;box-sizing:border-box;overflow:auto;
@@ -53,6 +49,13 @@ export function openLibrary(api, enableDragging, insert, initial = "positive") {
     .pe-library p {overflow-wrap:anywhere}
     .pe-library footer {border-top:1px solid #8885;padding-top:14px}
     </style>
+`;
+
+export function openLibrary(api, enableDragging, insert, initial = "positive") {
+    const dialog = document.createElement("dialog");
+    dialog.className = "pe-library";
+    dialog.innerHTML = `
+    ${libraryStyle}
     <header><strong>PromptEnvy Library · Snippets</strong><button>Close</button></header>
     <div class="pe-container"><main>
       <div class="column">
@@ -170,4 +173,124 @@ export function insertSnippet(field, value, append) {
     }
     field.focus();
     field.dispatchEvent(new Event("input", {bubbles: true}));
+}
+
+export function openPairs(enableDragging, templates) {
+    const key = "promptenvy.pairs.v1";
+    const dialog = document.createElement("dialog");
+    dialog.className = "pe-library pe-pairs";
+    dialog.innerHTML = `${libraryStyle}
+    <header><strong>Prompt pairs</strong><button>Close</button></header>
+    <div class="pe-container"><main>
+      <div class="column">
+        <input aria-label="Pair name" maxlength="100" placeholder="Name for current templates">
+        <button data-save>Save current templates</button>
+        <select size="8" aria-label="Saved pairs"></select>
+        <div class="tools"><button>Delete</button><button>Import JSON</button><button>Export all</button></div>
+        <input type="file" accept=".json" hidden>
+      </div>
+      <div class="column">
+        Positive template<textarea readonly aria-label="Pair positive"></textarea>
+        Negative template<textarea readonly aria-label="Pair negative"></textarea>
+      </div>
+    </main></div>
+    <footer><p role="status" style="flex:1"></p><button>Replace both templates</button></footer>`;
+    const [close, save, remove, upload, download, apply] = dialog.querySelectorAll("button");
+    const [name, file] = dialog.querySelectorAll("input");
+    const [positive, negative] = dialog.querySelectorAll("textarea");
+    const list = dialog.querySelector("select");
+    const status = dialog.querySelector("p");
+    const current = {positive:templates.positive.value, negative:templates.negative.value};
+    function parse(raw) {
+        const data = JSON.parse(raw);
+        if (!Array.isArray(data) || data.some(p => !p || typeof p.name !== "string" ||
+            !p.name.trim() || p.name.length > 100 || typeof p.positive !== "string" ||
+            typeof p.negative !== "string")) throw new Error("Invalid prompt pair file.");
+        return data.map(({name, positive, negative}) => ({name:name.trim(), positive, negative}));
+    }
+    function read() {
+        return parse(localStorage.getItem(key) ?? "[]");
+    }
+    function render(items, selected = "") {
+        list.replaceChildren(new Option("Current templates", ""));
+        for (const item of items) list.add(new Option(item.name, item.name));
+        list.value = selected;
+        download.disabled = !items.length;
+        list.onchange = () => {
+            const pair = items.find(p => p.name === list.value) || current;
+            positive.value = pair.positive;
+            negative.value = pair.negative;
+            apply.disabled = remove.disabled = pair === current;
+            status.textContent = "Pairs are saved in this browser. Applying changes only the editor draft.";
+        };
+        list.onchange();
+    }
+    function update(change) {
+        try {
+            const items = read();
+            const result = change(items);
+            if (!result) return;
+            localStorage.setItem(key, JSON.stringify(items));
+            render(items, result.selected);
+            status.textContent = result.message;
+        } catch (error) { status.textContent = error.message; }
+    }
+    save.onclick = () => update(items => {
+        const title = name.value.trim();
+        if (!title) throw new Error("Enter a pair name.");
+        const index = items.findIndex(p => p.name === title);
+        if (index >= 0 && !confirm("Replace saved pair “" + title + "”?")) return;
+        items[index < 0 ? items.length : index] = {name:title, ...current};
+        return {selected:title, message:"Saved current templates."};
+    });
+    remove.onclick = () => update(items => {
+        const index = items.findIndex(p => p.name === list.value);
+        if (index < 0 || !confirm("Delete pair “" + list.value + "”?")) return;
+        items.splice(index, 1);
+        return {message:"Pair deleted."};
+    });
+    upload.onclick = () => file.click();
+    file.onchange = async () => {
+        const source = file.files[0];
+        if (!source) return;
+        file.value = "";
+        try {
+            if (source.size > 8 * 1024 * 1024) throw new Error("Choose a JSON file up to 8 MiB.");
+            const incoming = parse(await source.text());
+            update(items => {
+                const names = new Set(items.map(p => p.name));
+                const start = items.length;
+                for (const item of incoming) {
+                    if (names.has(item.name)) continue;
+                    names.add(item.name);
+                    items.push(item);
+                }
+                const count = items.length - start;
+                return {selected:items[start]?.name, message:`Imported ${count}. Skipped ${incoming.length-count} duplicate names.`};
+            });
+        } catch (error) { status.textContent = error.message; }
+    };
+    download.onclick = () => {
+        try {
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(new Blob([JSON.stringify(read())], {type:"application/json"}));
+            link.download = "promptenvy-pairs.json";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        } catch (error) { status.textContent = error.message; }
+    };
+    apply.onclick = () => {
+        for (const [side, field] of [["positive",positive], ["negative",negative]]) {
+            templates[side].value = field.value;
+            templates[side].dispatchEvent(new Event("input", {bubbles:true}));
+        }
+        dialog.close();
+    };
+    close.onclick = () => dialog.close();
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+    enableDragging(dialog);
+    try { render(read()); }
+    catch (error) { render([]); status.textContent = error.message; }
 }

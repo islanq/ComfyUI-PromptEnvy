@@ -49,6 +49,12 @@ By default the library lives in the current ComfyUI user's `PromptEnvy/snippets.
 
 The browser includes referenced definitions with each queue request. These can appear in API exports and image metadata. A shared workflow using live macros needs the matching snippets in the recipient's library. For direct API calls pass the optional `macros` input as a JSON **string** mapping names to bodies, such as `{"studio_light":"soft light"}`.
 
+### Prompt pairs
+
+In **Resolve / Preview → Pairs**, enter a name and choose **Save current templates** to capture both editor templates together. Saving an existing name asks before replacing it. Select a saved pair to review both sides, then choose **Replace both templates**. An empty side clears that template. The seed and cleanup chains stay unchanged. Resolve again to refresh the preview or choose **Save templates** to update the node.
+
+Pairs are local to this browser and server address. **Export all** downloads a JSON array with `name`, `positive` and `negative` strings per pair. **Import JSON** accepts up to 8 MiB, skips duplicate names and rejects the whole file if any entry is invalid. Wildcard and macro references remain in the text. Transfer the referenced lists and snippets separately.
+
 ### Cleanup recipes
 
 Use **Manage recipes** to create, test, save and rename recipes and bundles. The test selector at the bottom right defaults to the positive prompt and runs the entire recipe or bundle without changing your prompts. Assign rules separately in **Resolve / Preview**.

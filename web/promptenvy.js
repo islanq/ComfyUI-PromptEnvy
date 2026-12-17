@@ -5,7 +5,7 @@ import { configure, matches, normalize, setupWords, personalMatches, editWords }
 
 import { setupHistory, attachHistory, learned } from "./history.js";
 
-import { macroData, openLibrary, insertSnippet } from "./library.js";
+import { macroData, openPairs, openLibrary, insertSnippet } from "./library.js";
 
 import { openRecipes, recipeSelectors } from "./recipes.js";
 
@@ -665,7 +665,7 @@ function openEditor(node) {
     .pe-lists textarea {flex:1;min-height:120px}
     .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
     </style>
-    <header><strong>PromptEnvy</strong><span></span><button data-action="dictionary">Dictionary</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
+    <header><strong>PromptEnvy</strong><span></span><button data-action="dictionary">Dictionary</button><button data-action="pairs">Pairs</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><p role="status"></p>
     <footer><button data-action="recipe">Manage recipes</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
@@ -718,6 +718,7 @@ function openEditor(node) {
     dialog.showModal();
     enableDragging(dialog);
     let seed = widget(node, "seed").value;
+    button("pairs").onclick = () => openPairs(enableDragging, templates);
     button("library").onclick = () => openLibrary(api, enableDragging, (key, value, append) => {
         templates[key].closest("details").open = true;
         insertSnippet(templates[key], value, append);
@@ -733,7 +734,7 @@ function openEditor(node) {
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
         for (const select of dialog.querySelectorAll(".pe-plan,.pe-chip button")) select.disabled = busy;
-        button("library").disabled = busy;
+        button("pairs").disabled = button("library").disabled = busy;
         queueMicrotask(count);
         dialog.querySelector("header span").textContent = "Seed " + seed;
         for (const key of names) {
