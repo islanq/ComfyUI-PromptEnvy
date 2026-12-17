@@ -11,6 +11,9 @@ with sync_playwright() as pw:
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
     window.api={async fetchApi(url,opts){
+        if(url.endsWith("/models/loras")) return {ok:true,json:()=>[
+            "SDXL/Sliders/lighting.safetensors".replaceAll("/",String.fromCharCode(92)),"Krea2/Sliders/lighting_v1.safetensors",
+            "MOSS/Style/lighting.safetensors","Krea2/Style/light.safetensors"]};
         if(url.endsWith("/tokens")) return {ok:true,json:()=>JSON.parse(opts.body).texts.map(t=>({
             tokens:t.length, chunks:Math.max(1,Math.ceil(t.length/75))
         }))};
@@ -37,7 +40,7 @@ with sync_playwright() as pw:
     }""")
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
-    editor = Path("web/promptenvy.js").read_text()
+    editor = Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = Path("web/history.js").read_text().replace("export ", "")
@@ -299,8 +302,48 @@ with sync_playwright() as pw:
     assert out.input_value() == "(cat:1.1)"
     out.press("Control+ArrowDown")
     assert out.input_value() == "(cat:1)"
+    template.fill("portrait, <lora:lighting")
+    matches = page.locator(".pe-lora-search button")
+    matches.first.wait_for()
+    assert matches.count() == 3
+    template.fill("portrait, <lora:sli sdx light")
+    page.wait_for_function("document.querySelectorAll('.pe-lora-search button').length === 1")
+    assert matches.first.inner_text() == r"SDXL\Sliders\lighting.safetensors"
+    template.fill("portrait, <lora:LiGhT sli KREA")
+    page.wait_for_function("document.querySelectorAll('.pe-lora-search button').length === 1")
+    template.press("Tab")
+    path = "Krea2/Sliders/lighting_v1.safetensors"
+    assert template.input_value() == f"portrait, <lora:{path}:1.0>, "
+    page.get_by_label("Add LoRA to positive").click()
+    search = page.get_by_label("Search LoRAs")
+    search.fill("moss light")
+    matches.first.click()
+    assert template.input_value().endswith("<lora:MOSS/Style/lighting.safetensors:1.0>, ")
+    page.get_by_label("Increase " + path).click()
+    weight = page.get_by_label("Weight " + path)
+    assert weight.input_value() == "1.1"
+    weight.fill("-0.45")
+    weight.press("Enter")
+    page.get_by_label("Move down " + path).click()
+    assert template.input_value().endswith(f"<lora:{path}:-0.45>, ")
+    page.get_by_label("Disable " + path).click()
+    click("resolve")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "portrait, <lora:MOSS/Style/lighting.safetensors:1.0>, "
+    click("save")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("launch()")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert path not in out.input_value()
+    page.get_by_label("Enable " + path).click()
+    assert weight.input_value() == "-0.45"
+    template.fill("sky, <lora:z:1>, cat, <lora:a:0.7>")
+    page.get_by_text("Sort LoRAs A–Z").click()
+    assert template.input_value() == "sky, <lora:a:0.7>, cat, <lora:z:1>"
+    page.get_by_role("button", name="Remove a", exact=True).click()
+    assert template.input_value() == "sky, cat, <lora:z:1>"
     template.fill("<lora:style:1> (cat:1.3)\n# note")
-    assert page.locator(".pe-token-1").count() == 1
+    assert page.locator(".pe-code").first.locator(".pe-token-1").count() == 1
     assert page.locator(".pe-token-0").count() == 1
     assert page.locator('[data-action=lock]').is_disabled()
     click("save")
@@ -348,7 +391,10 @@ with sync_playwright() as pw:
     field.press("Control+Space")
     assert menu.first.inner_text() == "soft window light"
     field.press("Escape")
-    for literal in ("<lora:so", "{{so", "(so", "# so", "s"):
+    field.fill("<lora:krea sli light")
+    assert menu.first.inner_text() == path
+    field.press("Escape")
+    for literal in ("{{so", "(so", "# so", "s"):
         field.fill(literal)
         assert not menu.count()
     field.fill("ed")

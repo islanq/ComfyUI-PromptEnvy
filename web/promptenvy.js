@@ -1,3 +1,4 @@
+import { loraSearch, loraControls } from "./loras.js";
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
@@ -144,7 +145,7 @@ function enableDragging(dialog) {
 }
 
 function highlight(field, layer) {
-    const pattern = /(^\s*#.*)|(<lora:[^>\n]+>)|(__[\w./-]+?__|\{\{\w+\}\})|(\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\)))/gim;
+    const pattern = /(^\s*#.*)|(<lora(?:-off)?:[^>\n]+>)|(__[\w./-]+?__|\{\{\w+\}\})|(\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\)))/gim;
     const labels = ["Comment (literal text)", "LoRA tag", "Wildcard or input", "Weight"];
     const fragment = document.createDocumentFragment();
     let offset = 0;
@@ -247,6 +248,8 @@ const connectedFields = new WeakSet();
 function autocomplete(field, node, side) {
     if (!(field instanceof HTMLTextAreaElement) || connectedFields.has(field)) return;
     connectedFields.add(field);
+    const trigger = field.closest("label")?.querySelector(".pe-lora-add");
+    const suggestLora = loraSearch(field, api, suggestionLimit, trigger);
     const menu = document.createElement("div");
     menu.className = "pe-suggestions";
     menu.style.cssText = "position:fixed;z-index:2147483647;background:var(--comfy-menu-bg,#222);" +
@@ -291,6 +294,7 @@ function autocomplete(field, node, side) {
         close();
         const end = field.selectionEnd;
         if (field.selectionStart !== end || field.disabled || field.readOnly) return;
+        if (suggestLora()) return;
         const before = field.value.slice(0, end).replace(/__[\p{L}\p{N}_./-]+?__/gu, " ");
         const prefix = before.match(/__([\p{L}\p{N}_./-]*)$/u);
         ordinary = !prefix;
@@ -769,6 +773,19 @@ function openEditor(node) {
     .pe-editor details:last-child summary::marker {color:#db8079}
     .pe-editor section {margin:0;padding-top:8px;height:100%;box-sizing:border-box}
     .pe-editor label {display:grid;grid-template-rows:auto 1fr;font-size:13px;min-width:0}
+    .pe-editor label:has(.pe-lora-panel:not(:empty)) {grid-template-rows:auto minmax(76px,1fr) auto}
+    .pe-editor .pe-lora-panel {max-height:128px;overflow:auto;min-width:0}
+    .pe-editor .pe-lora-panel:empty {display:none}
+    .pe-editor .pe-lora-row {display:flex;gap:3px;align-items:center;margin-top:4px}
+    .pe-editor .pe-lora-row button {padding:3px 4px;font:13px system-ui}
+    .pe-editor .pe-lora-row button:first-child {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+        direction:rtl;text-align:left;background:#9764ef20;border-color:#9764ef75}
+    .pe-editor .pe-lora-row[data-off=true] button:first-child {opacity:.65;text-decoration:line-through}
+    .pe-editor .pe-lora-row input {appearance:textfield;width:50px;min-width:0;padding:4px 1px;text-align:center;
+        border:1px solid #8885;border-radius:5px;background:var(--comfy-input-bg,#161616);color:inherit}
+    .pe-editor .pe-lora-row input::-webkit-inner-spin-button {appearance:none}
+    .pe-editor details[open]:has(.pe-lora-row) {min-height:310px}
+    @container (max-width:630px) {.pe-editor details[open]:has(.pe-lora-row) {min-height:460px}}
     .pe-editor output {float:right;font:12px monospace}
     .pe-editor output[data-level] {padding:2px 6px;border-radius:5px;background:#8882}
     .pe-editor output[data-level=ok] {background:#32b6802b}
@@ -811,7 +828,15 @@ function openEditor(node) {
         template.onfocus = () => { activeSide = key; };
         templates[key] = template;
         template.value = source[key];
+        const addLora = document.createElement("button");
+        addLora.type = "button";
+        addLora.className = "pe-check pe-lora-add";
+        addLora.textContent = "+ LoRA";
+        addLora.title = "Search LoRA paths or type <lora: in the template";
+        addLora.setAttribute("aria-label", "Add LoRA to " + key);
+        row.querySelector("output").before(addLora);
         editTools(template, node, key);
+        loraControls(template);
         repaint[key] = editTools(output);
         template.addEventListener("input", () => {
             source[key] = template.value;
@@ -858,6 +883,7 @@ function openEditor(node) {
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
         for (const select of dialog.querySelectorAll(".pe-plan,.pe-chip button")) select.disabled = busy;
+        for (const panel of dialog.querySelectorAll(".pe-lora-panel,.pe-lora-add")) panel.inert = busy;
         button("pairs").disabled = button("library").disabled = busy;
         queueMicrotask(count);
         dialog.querySelector("header span").textContent = "Seed " + seed;

@@ -187,6 +187,19 @@ With linked inputs, you can edit templates and insert snippets. Save the templat
 - Select text in any editable field and press Ctrl+↑ or Ctrl+↓ (⌘ on Mac) to adjust emphasis by 0.1. Selecting a complete expression such as `(cat:1.2)` adjusts its existing weight.
 - Hover over highlighted wildcards, inputs, weights, LoRA tags and comment lines for hints. Lines beginning with `#` in templates are highlighted but remain literal text. Wildcard files still skip comment lines.
 
+### LoRA search and controls
+
+In **Resolve / Preview**, click **+ LoRA** beside either template, or type `<lora:` in a template or node prompt box. The search uses the relative paths returned by ComfyUI's LoRA index, including extra LoRA roots configured in ComfyUI. It caches the list for one minute. Refresh ComfyUI's model list after installing files.
+
+Try `krea sli light` or `light KREA sli`. Every fragment must occur somewhere in the path, in any order and without regard to case. Both queries match `Krea2/Sliders/lighting.safetensors` and exclude `SDXL/Sliders/lighting.safetensors`. Slash and backslash both separate search terms. Narrow the query to see more specific matches.
+
+- Select with ↑ or ↓. Click or press **Tab** to insert `<lora:Krea2/Sliders/lighting.safetensors:1.0>, `. **Enter** omits the comma. The original relative path, separators, extension and underscores are preserved.
+- Each simple `<lora:path:weight>` tag gets a row under its template. Click the name to disable or re-enable. Type a weight or use **−** and **+** for 0.1 steps. Negative weights are allowed.
+- Use **↑** and **↓** to swap tags, **Sort LoRAs A–Z** to order by filename, or **×** to remove one. Reordering swaps only the tags, leaving surrounding words in their original positions.
+- **Save templates** retains disabled entries as `<lora-off:path:weight>`. **Resolve** omits them. **Lock preview** uses the literal preview. Manually locking an unresolved template also passes through its literal markers.
+
+PromptEnvy emits text. To apply LoRAs to a model, connect the resolved prompt to a downstream parser or loader that supports this path and tag format. A standard CLIP Text Encode node alone does not load LoRAs.
+
 ### Local prompt suggestions
 
 Start a comma-separated tag with two letters, or press **Ctrl+Space** after a comma to browse suggestions. Try `portrait, so` and `landscape, so` to see how the other tags affect the order. Use the arrow keys and **Tab** or click a suggestion. **Escape** dismisses it. **Enter** still inserts a newline for ordinary tags.
@@ -195,7 +208,7 @@ Suggestions combine a tag dictionary, built-in context hints and simple tags fro
 
 #### Autocomplete settings
 
-Under **Settings → PromptEnvy → Autocomplete**, adjust **Max suggestions** from 1 to 50 (default 6) for both tags and wildcards. Enable **Auto remove underscores** to display and insert `long_hair` as `long hair`. This option starts off and always preserves wildcard names.
+Under **Settings → PromptEnvy → Autocomplete**, adjust **Max suggestions** from 1 to 50 (default 6) for tags, wildcards and LoRAs. Enable **Auto remove underscores** to display and insert `long_hair` as `long hair`. This option starts off and always preserves wildcard names.
 
 Click or press Tab to insert a suggestion followed by a comma and space. Existing commas are reused. For a wildcard inside a sentence or choice, press Enter to insert it without a comma.
 

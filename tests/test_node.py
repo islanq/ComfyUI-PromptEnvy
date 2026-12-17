@@ -32,6 +32,15 @@ class TestPromptEnvy(unittest.TestCase):
         text = "  {{caption}}, __missing__, {a|b},,"
         self.assertEqual(self.node.generate(text, text, 1, True, True)[:2], (text, text))
 
+    def test_lora_tags(self):
+        tag = "<lora:Krea2/Sliders/light__detail__v1.safetensors:-0.45>"
+        off = tag.replace("lora:", "lora-off:")
+        for text in (f"{off}, cat, sky", f"cat, {off}, sky", f"cat, sky, {off}"):
+            self.assertEqual(self.node.generate(text, off, 1, False, False)[:2], ("cat, sky", ""))
+        self.assertEqual(self.node.generate(tag, off, 1, True, False)[:2], (tag, ""))
+        self.assertEqual(self.node.generate(off, tag, 1, True, True)[:2], (off, tag))
+        self.assertEqual(package.resolve("<lora:{a|a}:1>", 1, {}), "<lora:a:1>")
+
     def test_independent_streams(self):
         def negative(pos):
             return self.node.generate(pos, "{a|b}" * 20, 42, False, False)[1]

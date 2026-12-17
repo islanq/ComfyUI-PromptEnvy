@@ -5,7 +5,8 @@ import re
 from pathlib import Path
 
 WILDCARDS = Path(__file__).parent / "wildcards"
-TOKEN = re.compile(r"__([\w./-]+?)__|\{")
+DISABLED_LORA = re.compile(r"<lora-off:[^:<>\r\n]+:[+-]?(?:\d+(?:\.\d*)?|\.\d+)>", re.I)
+TOKEN = re.compile(r"(?i:<lora:[^<>{}\r\n]+\.(?:safetensors|ckpt|pt|bin|pth):[+-]?[\d.]+>)|__([\w./-]+?)__|\{")
 VARIABLE = re.compile(r"\{\{([A-Za-z_]\w*)\}\}")
 LIMIT = 65536
 
@@ -108,6 +109,11 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
         nonlocal remaining
         if len(text) > LIMIT or len(stack) > 32:
             raise ValueError("Prompt size or nesting limit exceeded")
+        if DISABLED_LORA.search(text):
+            # Drop one adjoining separator without normalizing the rest of the prompt.
+            text = re.sub(DISABLED_LORA.pattern + r"[ \t]*,[ \t]*", "", text, flags=re.I)
+            text = re.sub(r",[ \t]*" + DISABLED_LORA.pattern, "", text, flags=re.I)
+            text = DISABLED_LORA.sub("", text)
         start = 0
         while match := TOKEN.search(text, start):
             remaining -= 1
@@ -115,6 +121,9 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
                 raise ValueError("Too many prompt expansions")
             emit(text[start:match.start()])
             start = match.end()
+            if match[0].startswith("<"):
+                emit(match[0])
+                continue
             name = match[1]
             if name:
                 if name in stack:
