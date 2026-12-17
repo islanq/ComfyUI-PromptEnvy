@@ -127,6 +127,8 @@ with sync_playwright() as pw:
     template.fill("blue_sky, blue_sky, cloud")
     click("recipe")
     recipe = page.locator(".pe-recipes")
+    recipe.get_by_label("Cleanup step").select_option("dedupe")
+    recipe.get_by_role("button", name="Add step").click()
     recipe.get_by_label("Cleanup step").select_option("underscores")
     recipe.get_by_role("button", name="Add step").click()
     recipe.get_by_text("Final · blue sky, cloud").wait_for()
@@ -145,7 +147,35 @@ with sync_playwright() as pw:
         recipe.get_by_role("button", name="Export JSON").click()
     recipe.locator("input[type=file]").set_input_files(exported.value.path())
     recipe.get_by_text("Final · blue sky, cloud").wait_for()
-    recipe.get_by_role("button", name="Apply recipe").click()
+    assert not recipe.get_by_role("button", name="Apply recipe").count()
+    recipe.get_by_role("button", name="New recipe").click()
+    recipe.get_by_label("Cleanup step").select_option("replace")
+    recipe.get_by_role("button", name="Add step").click()
+    recipe.get_by_label("Find", exact=True).fill("cloud")
+    recipe.get_by_label("Replace with").fill("blue_sky")
+    recipe.get_by_label("Recipe name").fill("Swap")
+    recipe.get_by_role("button", name="Save", exact=True).click()
+    recipe.get_by_role("button", name="New bundle").click()
+    for label in ["Swap", "Sky"]:
+        recipe.get_by_label("Bundle recipe").select_option(label)
+        recipe.get_by_role("button", name="Add recipe").click()
+    recipe.get_by_text("Final · blue sky", exact=True).wait_for()
+    recipe.get_by_title("Move up").last.click()
+    recipe.get_by_text("Final · blue sky, blue_sky", exact=True).wait_for()
+    recipe.get_by_title("Move down").first.click()
+    recipe.get_by_label("Recipe name").fill("Swap then clean")
+    recipe.get_by_role("button", name="Save", exact=True).click()
+    recipe.get_by_role("button", name="Close").click()
+    recipe.wait_for(state="detached")
+    assert page.get_by_label("positive cleanup").input_value() == "off"
+    page.locator("summary").first.click()
+    page.get_by_label("positive cleanup").select_option(label="Bundle · Swap then clean")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "blue sky"
+    assert page.get_by_label("negative cleanup").input_value() == "off"
+    assert not page.locator("details").first.evaluate("el=>el.open")
+    page.locator("summary").first.click()
+    page.get_by_label("positive cleanup").select_option(label="Recipe · Sky")
     page.wait_for_selector('[data-action=lock]:enabled')
     assert out.input_value() == "blue sky, cloud"
     template.fill("portrait, ")
@@ -433,7 +463,15 @@ with sync_playwright() as pw:
     assert page.locator('[data-action=resolve]').is_disabled()
     assert page.locator('[data-action=library]').is_enabled()
     page.get_by_label("positive template").fill("{{caption}}, {{@studio}}")
+    page.get_by_label("positive cleanup").select_option(label="Bundle · Swap then clean")
+    page.get_by_label("negative cleanup").select_option(label="Recipe · Swap")
     click("save")
     assert page.evaluate('node.widgets[0].value === "{{caption}}, {{@studio}}"')
+    import json
+    plan = json.loads(page.evaluate("node.properties.promptEnvyRecipe"))
+    assert [s["type"] for s in plan["positive"]] == ["replace", "dedupe", "underscores"]
+    assert [s["type"] for s in plan["negative"]] == ["replace"]
+    assert package.PromptEnvy().generate("cloud, blue_sky", "cloud", 4, True, False,
+        recipe=json.dumps(plan))[:2] == ("blue sky", "blue_sky")
     print("Browser checks passed")
     browser.close()

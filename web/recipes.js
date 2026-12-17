@@ -22,7 +22,93 @@ function decodeRecipe(raw) {
     return {positive: value.positive, negative: value.negative};
 }
 
-export function openRecipes(api, enableDragging, current, sample, commit, connected = false) {
+const storageKey = "PromptEnvy.recipes.v1";
+
+function flattenRecipe(entry) {
+    return entry.parts ? entry.parts.flatMap(part => part.enabled === false ? [] : part.steps) : entry.steps;
+}
+
+function recipeEntries(raw, title) {
+    const value = JSON.parse(raw);
+    if (value.positive && value.negative) {
+        const {positive, negative} = decodeRecipe(raw);
+        if (JSON.stringify(positive) === JSON.stringify(negative)) return [[title, {steps:positive}]];
+        return [[title + " · Positive", {steps:positive}], [title + " · Negative", {steps:negative}]];
+    }
+    const parts = value.parts ?? [{steps:value.steps}];
+    if (!Array.isArray(parts) || parts.length > 24) throw new Error("Invalid bundle");
+    for (const part of parts) {
+        if (value.parts && (typeof part.name !== "string" || typeof (part.enabled ?? true) !== "boolean"))
+            throw new Error("Invalid bundle member");
+        decodeRecipe(JSON.stringify({positive:part.steps, negative:[]}));
+    }
+    if (flattenRecipe(value).length > 24) throw new Error("Maximum 24 active steps per bundle");
+    return [[title, value.parts ? {parts} : {steps:value.steps}]];
+}
+
+function readRecipes() {
+    const result = new Map();
+    for (const [name, raw] of JSON.parse(localStorage.getItem(storageKey) || "[]")) {
+        for (const [title, entry] of recipeEntries(raw, name)) {
+            let label = title;
+            while (result.has(label)) label += " copy";
+            result.set(label, JSON.stringify(entry));
+        }
+    }
+    return result;
+}
+
+export function recipeSelectors(dialog, source, assignments, changed) {
+    const basic = [{type:"dedupe"}];
+    const plan = source.cleanup && source.recipe ? decodeRecipe(source.recipe) : {
+        positive: source.cleanup ? basic : [], negative: source.cleanup ? basic : [],
+    };
+    const selectors = {};
+    for (const [index, side] of ["positive","negative"].entries()) {
+        const select = document.createElement("select");
+        select.className = "pe-plan";
+        select.setAttribute("aria-label", side + " cleanup");
+        select.onclick = event => event.stopPropagation();
+        dialog.querySelectorAll("summary")[index].append(select);
+        selectors[side] = select;
+    }
+    function refresh() {
+        let catalog = new Map();
+        try { catalog = readRecipes(); } catch { /* Keep embedded steps available. */ }
+        for (const [side, select] of Object.entries(selectors)) {
+            const current = JSON.stringify(plan[side]);
+            const previous = select.value || assignments[side];
+            select.replaceChildren();
+            const choices = new Map();
+            function option(label, id, steps) {
+                choices.set(id, steps);
+                select.add(new Option(label, id));
+            }
+            option("No cleanup", "off", []);
+            option("Basic cleanup", "basic", basic);
+            for (const [name, raw] of catalog) {
+                const entry = JSON.parse(raw);
+                option((entry.parts ? "Bundle · " : "Recipe · ") + name, "saved:" + name, flattenRecipe(entry));
+            }
+            let selected = [...choices.keys()].find(id => JSON.stringify(choices.get(id)) === current);
+            if (JSON.stringify(choices.get(previous)) === current) selected = previous;
+            if (!selected) option("Workflow steps", "embedded", plan[side]);
+            select.value = selected || "embedded";
+            select.onchange = () => {
+                assignments[side] = select.value;
+                plan[side] = choices.get(select.value);
+                source.cleanup = !!(plan.positive.length || plan.negative.length);
+                source.recipe = source.cleanup ? JSON.stringify(plan) : "";
+                changed(side);
+            };
+        }
+    }
+    refresh();
+    document.addEventListener("promptenvy-recipes", refresh);
+    dialog.addEventListener("close", () => document.removeEventListener("promptenvy-recipes", refresh), {once:true});
+}
+
+export function openRecipes(api, enableDragging, sample, connected = false) {
     const dialog = document.createElement("dialog");
     dialog.className = "pe-recipes";
     dialog.innerHTML = `
@@ -52,53 +138,66 @@ export function openRecipes(api, enableDragging, current, sample, commit, connec
     .pe-recipes pre {white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 monospace;margin:6px 0}
     .pe-recipes small {opacity:.8}
     </style>
-    <header><strong>Cleanup recipes</strong><button>Close</button></header>
+    <header><strong>Recipes &amp; bundles</strong><button>Close</button></header>
     <nav><select aria-label="Saved recipes"></select><input aria-label="Recipe name" placeholder="Recipe name" maxlength="80">
     <button>Save</button><button>Duplicate</button><button>Delete</button>
     <button>Import JSON</button><input type="file" accept=".json" hidden><button>Export JSON</button></nav>
-    <main><section><div class="row"><select aria-label="Prompt side"><option value="positive">Positive</option>
-    <option value="negative">Negative</option></select><select aria-label="Cleanup step"></select>
+    <main><section><b class="mode"></b><div class="row"><select aria-label="Dry run sample"><option value="positive">Test positive</option>
+    <option value="negative">Test negative</option></select><select aria-label="Cleanup step"></select>
     <button>Add step</button></div><div class="steps"></div></section>
     <section><b>Dry run</b> · <small>Resolved prompt and each change</small><div class="trace"></div></section></main>
     <div role="status"></div>
-    <footer><button>Use basic cleanup</button><button>Apply recipe</button></footer>`;
-    const [close, save, duplicate, remove, upload, download, add, reset, apply] = dialog.querySelectorAll("button");
+    <footer><button>New recipe</button><button>New bundle</button>
+    <small>Assign saved items in the positive or negative prompt header.</small></footer>`;
+    const [close, save, duplicate, remove, upload, download, add, fresh, bundle] = dialog.querySelectorAll("button");
     const [saved, side, operation] = dialog.querySelectorAll("select");
     const [name, file] = dialog.querySelectorAll("input");
     if (connected) dialog.querySelector("small").textContent = "Template sample only · upstream inputs are unavailable until execution";
     const steps = dialog.querySelector(".steps");
     const trace = dialog.querySelector(".trace");
     const status = dialog.querySelector('[role="status"]');
-    const storageKey = "PromptEnvy.recipes.v1";
+
     let catalog = new Map(), draft, timer, version = 0, drag;
-    const base = {positive: [{type:"dedupe"}], negative: [{type:"dedupe"}]};
+    const base = {steps: []};
     try {
-        catalog = new Map(JSON.parse(localStorage.getItem(storageKey) || "[]"));
+        catalog = readRecipes();
     } catch { status.textContent = "Browser storage unavailable. Export JSON to keep your recipe."; }
-    for (const [type, [title]] of Object.entries(operations)) operation.add(new Option(title, type));
+
     function catalogView() {
         saved.replaceChildren(new Option("Load saved recipe…", ""));
-        for (const title of catalog.keys()) saved.add(new Option(title, title));
+        for (const [title, raw] of catalog) saved.add(new Option((JSON.parse(raw).parts ? "Bundle · " : "Recipe · ") + title, title));
         saved.value = catalog.has(name.value) ? name.value : "";
     }
     function persist() {
         try {
             localStorage.setItem(storageKey, JSON.stringify([...catalog]));
-            status.textContent = "Saved in this browser.";
+            document.dispatchEvent(new Event("promptenvy-recipes"));
+            status.textContent = "Saved. Choose it in a prompt header.";
         } catch { status.textContent = "Browser storage unavailable. Export JSON to keep your recipe."; }
         catalogView();
+        render();
     }
     function preview() {
         const ticket = ++version;
         clearTimeout(timer);
-        apply.disabled = true;
+        const pipeline = flattenRecipe(draft);
+        const tooLarge = new Blob([JSON.stringify(draft)]).size > 65536;
+        save.disabled = duplicate.disabled = download.disabled = !pipeline.length || pipeline.length > 24 || tooLarge;
+        if (tooLarge) {
+            trace.textContent = "Recipe exceeds 64 KiB. Remove steps or shorten the rules.";
+            return;
+        }
+        if (pipeline.length > 24) {
+            trace.textContent = "Limit exceeded. Use at most 24 enabled recipe steps in total.";
+            return;
+        }
         trace.textContent = "Resolving…";
         timer = setTimeout(async () => {
             try {
                 const pair = await sample();
                 const response = await api.fetchApi("/promptenvy/resolve", {
                     method:"POST", headers:{"Content-Type":"application/json"},
-                    body:JSON.stringify({...pair, cleanup:true, dryRun:true, recipe:JSON.stringify(draft)}),
+                    body:JSON.stringify({...pair, cleanup:true, dryRun:true, recipe:JSON.stringify({positive:[], negative:[], [side.value]: pipeline})}),
                 });
                 const result = await response.json();
                 if (ticket !== version) return;
@@ -106,7 +205,7 @@ export function openRecipes(api, enableDragging, current, sample, commit, connec
                 trace.replaceChildren();
                 const values = result.trace[side.value];
                 values.forEach((value, i) => {
-                    const item = draft[side.value][i - 1];
+                    const item = pipeline[i - 1];
                     const title = document.createElement("b");
                     title.textContent = i ? i + ". " + operations[item.type][0] : "Before cleanup";
                     const content = document.createElement("pre");
@@ -119,28 +218,50 @@ export function openRecipes(api, enableDragging, current, sample, commit, connec
                 const final = document.createElement("pre");
                 final.textContent = "Final · " + (result[side.value] || "(empty)");
                 trace.append(final);
-                apply.disabled = false;
+
             } catch (error) {
                 if (ticket === version) trace.textContent = error.message;
             }
         }, 220);
     }
     function render() {
-        const items = draft[side.value];
+        const items = draft.parts || draft.steps;
+        dialog.querySelector(".mode").textContent = draft.parts ? "Bundle · runs top to bottom" : "Recipe steps";
+        const previous = operation.value;
+        operation.replaceChildren();
+        if (draft.parts) {
+            for (const [title, raw] of catalog) {
+                if (!JSON.parse(raw).parts) operation.add(new Option(title, title));
+            }
+        } else {
+            for (const [type, [title]] of Object.entries(operations)) operation.add(new Option(title, type));
+        }
+        if (Array.from(operation.options).some(o => o.value === previous)) operation.value = previous;
+        operation.setAttribute("aria-label", draft.parts ? "Bundle recipe" : "Cleanup step");
+        add.textContent = draft.parts ? "Add recipe" : "Add step";
+        operation.title = draft.parts ? "Choose a saved recipe" : "Choose a step";
         steps.replaceChildren();
-        add.disabled = items.length >= 24;
-        if (!items.length) steps.textContent = "No steps. This side passes through unchanged.";
+        add.disabled = items.length >= 24 || !operation.length;
+        if (!items.length) steps.textContent = draft.parts
+            ? (operation.length ? "Add saved recipes in execution order." : "Create and save a recipe first.")
+            : "Add steps to build a reusable recipe.";
         function move(from, to) {
             if (!Number.isInteger(from) || from === to) return;
             items.splice(to, 0, items.splice(from, 1)[0]);
             render();
         }
         items.forEach((item, index) => {
-            const [title, ...labels] = operations[item.type];
+            const [title, ...labels] = draft.parts ? [item.name] : operations[item.type];
             const card = document.createElement("article");
             card.draggable = true;
-            card.innerHTML = `<div class="row"><label><input type="checkbox"> ${title}</label>
+            card.innerHTML = `<div class="row"><label><input type="checkbox"> </label>
                 <button title="Move up">↑</button><button title="Move down">↓</button><button>Remove</button></div>`;
+            card.querySelector("label").append(title);
+            if (draft.parts) {
+                const summary = document.createElement("small");
+                summary.textContent = item.steps.map(s => operations[s.type][0]).join(" → ");
+                card.append(summary);
+            }
             const toggle = card.querySelector("input");
             toggle.checked = item.enabled !== false;
             toggle.onchange = () => { item.enabled = toggle.checked; preview(); };
@@ -178,15 +299,25 @@ export function openRecipes(api, enableDragging, current, sample, commit, connec
     }
     function load(raw, title = "") {
         try {
-            draft = decodeRecipe(raw);
+            const entries = recipeEntries(raw, title);
+            if (entries.length > 1) {
+                for (const [label, entry] of entries) {
+                    if (!catalog.has(label)) catalog.set(label, JSON.stringify(entry));
+                }
+                persist();
+                status.textContent = "Imported separate positive and negative recipes. Existing names were skipped.";
+            }
+            [title, draft] = entries[0];
             name.value = title;
+            catalogView();
             render();
         } catch (error) { status.textContent = error.message; }
     }
-    side.onchange = render;
+    side.onchange = preview;
     add.onclick = () => {
         const type = operation.value;
-        draft[side.value].push(type === "clamp" ? {type,a:"0",b:"2"} : {type});
+        if (draft.parts) draft.parts.push({name:type, steps:JSON.parse(catalog.get(type)).steps});
+        else draft.steps.push(type === "clamp" ? {type,a:"0",b:"2"} : {type});
         render();
     };
     saved.onchange = () => { if (saved.value) load(catalog.get(saved.value), saved.value); };
@@ -221,13 +352,13 @@ export function openRecipes(api, enableDragging, current, sample, commit, connec
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     };
     close.onclick = () => dialog.close();
-    reset.onclick = () => { commit(""); dialog.close(); };
-    apply.onclick = () => { commit(JSON.stringify(draft)); dialog.close(); };
+    fresh.onclick = () => load(JSON.stringify(base));
+    bundle.onclick = () => load('{"parts":[]}');
     dialog.onclose = () => { clearTimeout(timer); version++; dialog.remove(); };
     document.body.append(dialog);
     dialog.showModal();
     enableDragging(dialog);
     catalogView();
     draft = structuredClone(base);
-    load(current || JSON.stringify(base));
+    load(JSON.stringify(base));
 }

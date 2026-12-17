@@ -7,7 +7,7 @@ import { setupHistory, attachHistory, learned } from "./history.js";
 
 import { macroData, openLibrary, insertSnippet } from "./library.js";
 
-import { openRecipes } from "./recipes.js";
+import { openRecipes, recipeSelectors } from "./recipes.js";
 
 const names = ["positive", "negative"];
 const widget = (node, name) => node.widgets.find(w => w.name === name);
@@ -632,6 +632,10 @@ function openEditor(node) {
     .pe-editor details[open] {flex:1;min-height:168px;display:flex;flex-direction:column}
     .pe-editor details::details-content {flex:1;min-height:0}
     .pe-editor summary {font-weight:600;cursor:pointer;line-height:22px}
+    .pe-editor .pe-plan {float:right;max-width:52%;height:23px;padding:0 8px;cursor:pointer;
+        font:12px system-ui;background:var(--comfy-input-bg,#181818);color:inherit;
+        border:1px solid #8887;border-radius:6px}
+    .pe-editor .pe-plan:hover {border-color:#45c78c}
     .pe-editor summary::marker {color:#38b77d}
     .pe-editor details:last-child summary::marker {color:#db8079}
     .pe-editor section {margin:0;padding-top:8px;height:100%;box-sizing:border-box}
@@ -652,7 +656,7 @@ function openEditor(node) {
     </style>
     <header><strong>PromptEnvy</strong><span></span><button data-action="dictionary">Dictionary</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><p role="status"></p>
-    <footer><button data-action="recipe">Recipe</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
+    <footer><button data-action="recipe">Manage recipes</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
     <button data-action="save">Save templates</button>
     <button data-action="restore">Restore templates</button>
@@ -717,6 +721,7 @@ function openEditor(node) {
     const past = [], future = [];
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
+        for (const select of dialog.querySelectorAll(".pe-plan")) select.disabled = busy;
         button("library").disabled = busy;
         queueMicrotask(count);
         dialog.querySelector("header span").textContent = "Seed " + seed;
@@ -745,28 +750,32 @@ function openEditor(node) {
         to.push(snapshot());
         show(from.pop());
     }
-    button("recipe").onclick = () => openRecipes(api, enableDragging, source.recipe,
-        () => recipeSample({...source, seed}), value => {
-            source.recipe = value;
-            source.cleanup = true;
-            valid = false;
-            past.length = future.length = 0;
-            if (connected) refresh();
-            else resolve(seed, true);
-        }, connected);
+    button("recipe").onclick = () => openRecipes(api, enableDragging,
+        () => recipeSample({...source, seed}), connected);
+    const assignments = {...node.properties.promptEnvyAssignments};
+    recipeSelectors(dialog, source, assignments, side => {
+        const other = side === "positive" ? "negative" : "positive";
+        const keep = valid ? {[other]: fields[other].value} : {};
+        valid = false;
+        past.length = future.length = 0;
+        if (connected) refresh();
+        else resolve(seed, true, keep);
+    });
     button("undo").onclick = () => step(past, future);
     button("redo").onclick = () => step(future, past);
     button("save").onclick = () => {
         for (const key of names) remember(node, key, source[key]);
+        node.properties.promptEnvyAssignments = assignments;
         apply(node, { ...source, seed, locked: false });
         dialog.close();
     };
     button("lock").onclick = () => {
         for (const key of names) remember(node, key, fields[key].value);
+        node.properties.promptEnvyAssignments = assignments;
         apply(node, { ...snapshot(), recipe: source.recipe, cleanup: source.cleanup, locked: true }, source);
         dialog.close();
     };
-    async function resolve(nextSeed, initial = false) {
+    async function resolve(nextSeed, initial = false, keep = {}) {
         busy = true;
         refresh();
         status.textContent = "Resolving…";
@@ -780,7 +789,7 @@ function openEditor(node) {
             if (!initial && valid) past.push(snapshot());
             if (past.length > 30) past.shift();
             future.length = 0;
-            show({ ...result, seed: nextSeed });
+            show({ ...result, ...keep, seed: nextSeed });
         } catch (error) {
             status.textContent = error.message;
         } finally {
@@ -807,19 +816,10 @@ app.registerExtension({
             PROMPTENVY_RECIPE(node, name) {
                 const button = node.addWidget("button", name, "", () => {
                     const values = Object.fromEntries([...names, "seed"].map(key => [key, widget(node, key).value]));
-                    openRecipes(api, enableDragging, node.properties.promptEnvyRecipe,
-                        () => recipeSample(values), recipe => {
-                            node.graph?.beforeChange?.();
-                            node.properties.promptEnvyRecipe = recipe;
-                            widget(node, "cleanup").value = true;
-                            if (node.properties.promptEnvyOriginal) {
-                                Object.assign(node.properties.promptEnvyOriginal, {recipe, cleanup:true});
-                            }
-                            node.graph?.afterChange?.();
-                            node.setDirtyCanvas(true, true);
-                        }, node.inputs?.some(input => input.link != null));
+                    openRecipes(api, enableDragging, () => recipeSample(values),
+                        node.inputs?.some(input => input.link != null));
                 }, {serialize:true});
-                button.label = "Cleanup recipe";
+                button.label = "Manage recipes";
                 button.serializeValue = () => node.properties.promptEnvyRecipe || "";
                 return {widget:button};
             },
