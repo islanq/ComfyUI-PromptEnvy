@@ -1,3 +1,4 @@
+import { rankContext } from "./recommendations.js";
 const recordId = "PromptEnvy.History.Record";
 const weightId = "PromptEnvy.History.Learning";
 let recent = [];
@@ -22,7 +23,8 @@ async function refreshLearning(app, api, warn) {
         const {entries} = await request(api, "GET");
         if (current !== revision) return;
         recent = entries.filter(e => !e.rating || e.rating >= 3).map(entry => {
-            const row = {boost: 1 + Number(!!entry.preferred) + entry.favorite + Number(entry.rating >= 4)};
+            const row = {models: entry.context?.models || [],
+                boost: 1 + Number(!!entry.preferred) + Number(!!entry.favorite) + Number(entry.rating >= 4)};
             for (const side of ["positive", "negative"]) {
                 row[side] = new Set(entry[side].toLowerCase().replaceAll("_", " ")
                     .split(/[,\n]/).map(s => s.trim())
@@ -35,13 +37,12 @@ async function refreshLearning(app, api, warn) {
     }
 }
 
-export function learned(app, side, used, add) {
+export function learned(app, side, used, add, upstream = new Set(), context = {}) {
     const weight = Number(app.ui.settings.getSettingValue(weightId)) / 100;
-    if (!weight) return;
-    for (const entry of recent) {
-        const related = Array.from(entry[side]).some(tag => used.has(tag));
-        for (const tag of entry[side]) add(tag, weight * entry.boost * (related ? 6 : 2));
-    }
+    if (!weight) return [];
+    const rows = rankContext(recent, side, used, upstream, context);
+    for (const row of rows) add(row.tag, weight * row.score, row);
+    return rows;
 }
 
 const pendingWrites = new Map();
@@ -256,6 +257,7 @@ function trackJobs(app, api, warn) {
                         }
                     }
                 }
+                await refreshLearning(app, api, warn);
                 return;
             }
         } catch (error) { console.warn("PromptEnvy history", error); }
