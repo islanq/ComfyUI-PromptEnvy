@@ -641,6 +641,8 @@ function openEditor(node) {
         border:1px solid #45c78c60;border-radius:7px;padding:1px 4px 1px 9px;cursor:grab}
     .pe-editor .pe-chip span {max-width:220px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
         font:12px system-ui;margin-right:5px}
+    .pe-editor .pe-chip.pe-paused {background:transparent;border-style:dashed}
+    .pe-editor .pe-chip.pe-paused span {opacity:.7;text-decoration:line-through}
     .pe-editor .pe-chip button {border:0;padding:2px 5px;background:transparent;font:15px system-ui}
     .pe-editor .pe-chip button:hover {background:#8884}
     .pe-editor details[open]:has(.pe-chip) {min-height:210px}

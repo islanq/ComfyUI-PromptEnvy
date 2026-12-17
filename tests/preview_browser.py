@@ -189,6 +189,12 @@ with sync_playwright() as pw:
     chips = page.locator("details").first.locator(".pe-chip")
     assert chips.count() == 2
     assert out.input_value() == "blue sky"
+    chips.first.get_by_title("Pause Bundle · Swap then clean").click()
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "blue sky, cloud"
+    chips.first.get_by_title("Resume Bundle · Swap then clean").click()
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "blue sky"
     chips.first.drag_to(chips.last)
     page.wait_for_selector('[data-action=lock]:enabled')
     assert "Recipe · Sky" in chips.first.inner_text()
@@ -495,6 +501,13 @@ with sync_playwright() as pw:
     page.wait_for_selector("dialog", state="detached")
     page.evaluate("launch()")
     assert page.locator("details").first.locator(".pe-chip").count() == 2
+    page.get_by_title("Pause Recipe · Sky").click()
+    click("save")
+    page.wait_for_selector("dialog", state="detached")
+    assert len(json.loads(page.evaluate("node.properties.promptEnvyRecipe"))["positive"]) == 3
+    page.evaluate("launch()")
+    page.get_by_title("Resume Recipe · Sky").click()
+    assert page.locator(".pe-chip.pe-paused").count() == 0
     page.get_by_label("positive cleanup").select_option("off")
     assert not page.locator("details").first.locator(".pe-chip").count()
     assert page.locator("details").last.locator(".pe-chip").count() == 1
