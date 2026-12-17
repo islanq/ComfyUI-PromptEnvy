@@ -31,9 +31,13 @@ class SampleRedirect(HTTPRedirectHandler):
         return None
 
 
-def _fetch(url, limit=4_000_000):
+def _fetch(url, limit=4_000_000, *, token=""):
     try:
         req = Request(url, headers={"User-Agent": "PromptEnvy/1.0"})
+        if token:
+            if not url.startswith("https://civitai.com/api/v1/"):
+                raise ValueError("Invalid Civitai API destination")
+            req.add_unredirected_header("Authorization", "Bearer " + token)
         with build_opener(SampleRedirect).open(req, timeout=8) as response:
             data = response.read(limit + 1)
             if len(data) > limit:

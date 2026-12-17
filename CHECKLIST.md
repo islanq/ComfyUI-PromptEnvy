@@ -164,7 +164,7 @@ One user-confirmed check and 18 outstanding scenarios. Repeat the confirmed chec
 - [x] Suggest installed LoRAs used together and their observed weights from recorded history.
 - [x] Check model family metadata before recommending LoRA combinations. Unknown families remain unverified.
 - [ ] Add an optional local language model for prompt expansion.
-- [ ] Build connectors with authentication, caching and rate limiting. Public Civitai lookups now include caching and throttling. Authenticated access remains open.
+- [ ] Build connectors with authentication, caching and rate limiting. Civitai Community supports optional authentication, rating limits, caching and throttling.
 - [ ] Import Civitai reference prompts and analyze top-rated examples by model or genre. [Stage one](README.md#community-intelligence--civitai-lookup) collects Most Collected metadata by checkpoint version. Comparison analysis and suggestion integration remain open.
 - [ ] Support sharing recipes and wildcard packs.
 - [ ] Flag underperforming terms using rating comparisons and show sample sizes.

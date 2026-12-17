@@ -1,19 +1,37 @@
-export function openCommunity(api, context, drag) {
+const ratingId = "PromptEnvy.Community.MaximumRating";
+const ratings = ["PG", "PG-13", "R", "X", "XXX"];
+
+export function setupCommunity(settings) {
+    settings.addSetting({
+        id: ratingId, type: "combo", name: "Maximum Civitai rating", options: ratings, defaultValue: "PG",
+        tooltip: "Community metadata only. Includes all ratings up to the selected level.",
+    });
+}
+
+export function openCommunity(api, context, drag, settings) {
     const panel = document.createElement("dialog");
     panel.className = "pe-editor pe-lists pe-community";
     panel.innerHTML = `<header><strong>Community · Civitai</strong><button>Done</button></header>
         <label>Installed model <select aria-label="Community model" style="width:100%"></select></label>
-        <p>Lookup sends the file’s SHA-256 hash to Civitai. Public PG metadata stays in your ComfyUI profile. No model, local filename, or prompt is uploaded.</p>
+        <label>Maximum rating <select aria-label="Maximum rating"></select></label>
+        <label>Optional Civitai API key <input type="password" autocomplete="off" spellcheck="false" placeholder="This panel only"></label>
+        <p>Includes lower ratings. Civitai limits anonymous results and applies your account settings when signed in. Use a key only on a trusted local or HTTPS server.</p>
+        <p>Lookup sends the model hash and optional key through ComfyUI to Civitai. Metadata is cached in your profile.</p>
         <div><button disabled>Look up model</button> <button disabled>Refresh</button>
         <button disabled>Next page</button></div>
         <p role="status"></p><div style="overflow:auto;white-space:pre-line"></div>`;
     const [done, lookup, refresh, more] = panel.querySelectorAll("button");
     const select = panel.querySelector("select"), status = panel.querySelector('[role="status"]');
     const result = panel.lastElementChild;
+    const rating = panel.querySelector('[aria-label="Maximum rating"]');
+    const key = panel.querySelector("input");
+    for (const label of ratings) rating.add(new Option(label, label));
+    const saved = settings.getSettingValue(ratingId);
+    rating.value = ratings.includes(saved) ? saved : "PG";
     const choices = [];
     let page;
     function busy(active) {
-        select.disabled = active;
+        select.disabled = rating.disabled = key.disabled = active;
         lookup.disabled = active || !select.value;
         refresh.disabled = active || !page;
         more.disabled = active || !page?.more;
@@ -24,13 +42,24 @@ export function openCommunity(api, context, drag) {
         status.textContent = select.value ? "Most Collected · Up to 50 results per page." : "Choose a model to continue.";
         busy(false);
     };
+    key.oninput = () => select.onchange();
+    rating.onchange = async () => {
+        select.onchange();
+        try {
+            if (settings.setSettingValueAsync) await settings.setSettingValueAsync(ratingId, rating.value);
+            else await settings.setSettingValue(ratingId, rating.value);
+        } catch {
+            status.textContent = "Rating changed for this panel only. Could not save preference.";
+        }
+    };
     async function fetchPage(action) {
         busy(true);
         status.textContent = "Checking model and loading metadata… First-time hashing can take several minutes.";
         try {
             const response = await api.fetchApi("/promptenvy/community", {
                 method:"POST", headers:{"Content-Type":"application/json"},
-                body:JSON.stringify({...choices[select.value], action, version:page?.model.id}),
+                body:JSON.stringify({...choices[select.value], action, version:page?.model.id,
+                    rating:rating.value, token:key.value.trim() || undefined}),
             });
             const data = await response.json();
             if (!response.ok) throw Error(data.error || "Community lookup failed.");
@@ -41,6 +70,8 @@ export function openCommunity(api, context, drag) {
                 (data.cached ? "Cached" : "Fetched") + " · " + new Date(data.fetched * 1000).toLocaleString(),
                 "Most Collected · " + data.pages + " of up to 5 pages",
                 data.matched + " distinct matching images from " + data.received + " results",
+                "Up to " + rating.value + " · " + (key.value.trim() ? "Account" : "Public"),
+                Object.entries(data.counts || {}).filter(([,n]) => n).map(([label,n]) => label + " " + n).join(" · "),
                 data.prompts + " with positive prompts",
                 data.weighted + " with recorded LoRA weights",
                 "Metadata only. These samples do not affect suggestions yet.",
@@ -53,7 +84,7 @@ export function openCommunity(api, context, drag) {
     refresh.onclick = () => fetchPage("refresh");
     more.onclick = () => fetchPage("more");
     done.onclick = () => panel.close();
-    panel.onclose = () => panel.remove();
+    panel.onclose = () => { key.value = ""; panel.remove(); };
     document.body.append(panel);
     panel.showModal();
     drag(panel);

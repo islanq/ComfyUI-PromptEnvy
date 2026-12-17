@@ -96,3 +96,28 @@ class CommunityTests(TestCase):
                 with self.assertRaisesRegex(ValueError, "rate limit"):
                     self.lookup()
             fetch.assert_called_once()
+
+    def test_rating_limits(self):
+        levels = [1, 2, 4, 8, 16, 32, 3, True, None, 0]
+        page = dict(items=[sample(i+1, browsingLevel=v) for i, v in enumerate(levels)], metadata={})
+        with patch.object(community, "_get", side_effect=[self.version, page]*5) as get:
+            for n, label in enumerate(["PG", "PG-13", "R", "X", "XXX"], 1):
+                result = self.lookup(rating=label)
+                self.assertEqual(result["matched"], n)
+                self.assertEqual(result["counts"][label], 1)
+                query = parse_qs(urlsplit(get.call_args.args[0]).query)
+                self.assertEqual(query["browsingLevel"], [str(2**n - 1)])
+            self.assertEqual(self.lookup()["matched"], 1)
+
+    def test_private_collections(self):
+        with patch.object(community, "_get", side_effect=[self.version, self.page]*3) as get:
+            for token in ("", "fake-key-a", "fake-key-b"):
+                self.assertFalse(self.lookup(token=token)["cached"])
+                self.assertEqual(get.call_args.args[1], token)
+                self.assertTrue(self.lookup(token=token)["cached"])
+            with self.assertRaises(ValueError):
+                self.lookup("more", version=7, rating="R")
+            for data in (dict(token="bad\nkey"), dict(rating="unknown")):
+                with self.assertRaises(ValueError):
+                    self.lookup(**data)
+        self.assertNotIn(b"fake-key", self.db.read_bytes())

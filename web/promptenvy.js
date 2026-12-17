@@ -1,4 +1,4 @@
-import { openCommunity } from "./community.js";
+import { openCommunity, setupCommunity } from "./community.js";
 import { inputTags, modelContext, explainSuggestion } from "./recommendations.js";
 import { attachCritique } from "./critique.js";
 import { openTransfer } from "./transfer.js";
@@ -496,7 +496,7 @@ function showRecommendations(field, side, results, context, upstream) {
     panel.querySelector("strong").textContent = "Suggestions · " + side;
     const community = document.createElement("button");
     community.textContent = "Community";
-    community.onclick = () => openCommunity(api, context, enableDragging);
+    community.onclick = () => openCommunity(api, context, enableDragging, app.ui.settings);
     panel.querySelector("header").append(community);
     const hint = panel.querySelector("p");
     hint.textContent = [context.model || (context.ambiguous ? "Multiple models" : "Model unknown"),
@@ -1249,6 +1249,7 @@ function openEditor(node) {
     .pe-editor footer {border-top:1px solid #8884;padding-top:12px}
     .pe-editor main {container-type:inline-size}
     @container (max-width:630px) {.pe-editor details[open] {min-height:305px} .pe-editor details[open]:has(.pe-chip) {min-height:345px}}
+    dialog.pe-lists.pe-community[open] {height:min(650px,90dvh)}
     dialog.pe-lists[open] {width:min(520px,90vw);height:min(480px,85dvh)}
     .pe-lists textarea {flex:1;min-height:120px}
     .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
@@ -1636,6 +1637,7 @@ app.registerExtension({
         };
     },
     setup() {
+        setupCommunity(app.ui.settings);
         const onChange = () => queueMicrotask(() => document.dispatchEvent(new Event("promptenvy-encoder")));
         app.ui.settings.addSetting({
             id: watchId, name: "Watch wildcard files", type: "boolean", defaultValue: false,
