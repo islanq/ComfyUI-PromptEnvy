@@ -1,9 +1,9 @@
 const operations = {
     spacing: ["Normalize spacing"],
     dedupe: ["Remove duplicate tags"],
-    weights: ["Normalize weights"],
+    weights: ["Normalize weights", "Target weight (blank keeps existing values)"],
     clamp: ["Clamp weights", "Minimum", "Maximum"],
-    ban: ["Remove tags", "Comma-separated tags"],
+    ban: ["Remove tags", "Tags to remove (comma-separated)", "Always keep (comma-separated)"],
     replace: ["Find and replace", "Find", "Replace with"],
     regex: ["Regex replacement", "Pattern", "Replacement"],
     order: ["Order tag groups", "One group per line, comma-separated"],
@@ -162,7 +162,15 @@ export function openRecipes(api, enableDragging, current, sample, commit, connec
                 field.setAttribute("aria-label", label);
                 field.value = item[key] ?? "";
                 field.oninput = () => { item[key] = field.value; preview(); };
-                card.append(field);
+                if (item.type === "weights") field.inputMode = "decimal";
+                if (item.type === "weights" || item.type === "ban") {
+                    const caption = document.createElement("label");
+                    caption.style.cssText = "display:block;margin-top:8px;font-size:12px";
+                    caption.textContent = label;
+                    field.placeholder = item.type === "weights" ? "1.2" : i ? "mist" : "mist, blur";
+                    caption.append(field);
+                    card.append(caption);
+                } else card.append(field);
             });
             steps.append(card);
         });

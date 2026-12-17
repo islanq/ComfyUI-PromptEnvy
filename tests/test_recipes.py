@@ -40,3 +40,13 @@ class RecipeTests(TestCase):
         except ImportError:
             self.skipTest("Optional regex package unavailable")
         self.assertEqual(run("cat42", [dict(type="regex", a=r"(cat)\d+", b=r"\1")]), "cat")
+
+    def test_keep_list_and_target_weight(self):
+        steps = [dict(type="ban", a="cat, dog, mist", b=" CAT, Mist "),
+                 dict(type="weights", a=" 1.20 ")]
+        text = "cat, dog, mist, (sky:0.8), (sun:1.5), <lora:film:0.7>"
+        self.assertEqual(run(text, steps), "cat, mist, (sky:1.2), (sun:1.2), <lora:film:0.7>")
+        self.assertEqual(run("(a:1.50)", [dict(type="weights", a="")]), "(a:1.5)")
+        self.assertEqual(run("(a:1.50)", [dict(type="weights", a="0")]), "(a:0)")
+        with self.assertRaisesRegex(ValueError, "numeric target"):
+            run(text, [dict(type="weights", a="NaN")])

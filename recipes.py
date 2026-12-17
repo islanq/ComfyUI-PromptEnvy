@@ -38,6 +38,7 @@ def underscores(text, a, b):
 @step("ban")
 def ban(text, a, b):
     banned = {tag.casefold() for tag in split_tags(a)}
+    banned.difference_update(tag.casefold() for tag in split_tags(b))
     return ", ".join(tag for tag in split_tags(text) if tag.casefold() not in banned)
 
 
@@ -82,6 +83,7 @@ def pattern(text, a, b):
         raise ValueError(f"Regex failed: {exc}") from exc
 
 
+WEIGHT_VALUE = re.compile(r"[+-]?(?:\d{1,8}(?:\.\d{0,8})?|\.\d{1,8})")
 WEIGHT = re.compile(r":\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*\)")
 
 
@@ -96,12 +98,18 @@ def weights(text, transform):
 
 @step("weights")
 def normalize(text, a, b):
-    return weights(text, lambda value: value)
+    target = a.strip()
+    if not target:
+        return weights(text, lambda value: value)
+    if not WEIGHT_VALUE.fullmatch(target):
+        raise ValueError("Enter a numeric target weight or leave it blank")
+    number = Decimal(target)
+    return weights(text, lambda _: number)
 
 
 @step("clamp")
 def clamp(text, a, b):
-    if not all(re.fullmatch(r"[+-]?(?:\d{1,8}(?:\.\d{0,8})?|\.\d{1,8})", v) for v in (a, b)):
+    if not all(WEIGHT_VALUE.fullmatch(v) for v in (a, b)):
         raise ValueError("Enter a numeric minimum and maximum")
     low, high = Decimal(a), Decimal(b)
     if low > high:
