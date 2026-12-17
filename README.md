@@ -316,6 +316,12 @@ Counting sends the four fields to your ComfyUI server after a typing pause. Coun
 
 **Wildcards** opens existing lists in the extension's shared wildcards folder. Edit the original file using its [wildcard format](#wildcard-file-formats). **Test draft** samples without saving and advances the test seed. **Save shared list** replaces that file for all users of this server after confirmation. Reopen the list if another edit changed it. Resolve again to see changes. The editor accepts up to 65,536 characters. Only expose this feature to trusted users with permission to edit these shared files.
 
+**Watch wildcard files** is optional and off by default. Enable it in ComfyUI settings under PromptEnvy, then reopen the editor. Every three seconds while the editor is open and the tab is visible, PromptEnvy checks the server's wildcard folder for changed names, modification times and sizes. The browser receives the list of names only when the catalog changes. The selected file also gets a content hash check, which detects edits even if its size and timestamp stayed the same.
+
+- Add, rename or remove a file to update the list picker and editor autocomplete.
+- Edit a file externally to reload its contents in **Wildcards**. An unsaved draft stays in place and saving is blocked on conflict. Copy the draft before choosing **Reload from disk** or leaving a deleted list.
+- The watcher leaves prompt text, previews and seeds alone. Click **Resolve** to refresh a preview or queue the workflow to use updated lists. Locked text remains locked. Closing the editor stops polling.
+
 Restart ComfyUI and refresh the browser after updating. Opening the editor resolves the current templates locally on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed. Undo and redo navigate up to 30 recent resolutions within the dialog. Closing discards uncommitted changes.
 
 **Lock preview** writes both results and the preview seed into the node, enables literal output and saves the original fields in workflow properties. Reopen the editor and click **Restore templates** to return to the original text, seed, cleanup and lock settings. Switching off the lock manually leaves the current text in place. Workflow files can contain both versions.

@@ -27,6 +27,8 @@ def edit_list(data, root=WILDCARDS):
         raw = path.read_bytes()
         revision = hashlib.sha256(path.suffix.encode() + raw).hexdigest()
         action = data.get("action")
+        if action == "revision":
+            return revision
         if action == "read":
             return {"suffix": path.suffix, "text": raw.decode("utf-8-sig"), "revision": revision}
         text = data.get("text")
