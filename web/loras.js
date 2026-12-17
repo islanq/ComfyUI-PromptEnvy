@@ -2,7 +2,7 @@ import { browseLoras } from "./lora_browser.js";
 
 // ComfyUI returns paths relative to its configured LoRA roots, including extra_model_paths.
 let catalog, expires = 0;
-function index(api) {
+export function loraIndex(api) {
     if (!catalog || Date.now() > expires) {
         expires = Date.now() + 60000;
         catalog = api.fetchApi("/models/loras", {cache:"no-store"}).then(async response => {
@@ -83,7 +83,7 @@ export function loraSearch(field, api, limit, trigger, enableDragging) {
         browse.type = "button";
         browse.onclick = () => {
             close();
-            browseLoras(field, api, () => { catalog = null; return index(api); }, enableDragging);
+            browseLoras(field, api, () => { catalog = null; return loraIndex(api); }, enableDragging);
         };
         menu.prepend(browse);
         menu.append(folders);
@@ -132,7 +132,7 @@ export function loraSearch(field, api, limit, trigger, enableDragging) {
         const current = session;
         list.textContent = "Loading LoRAs…";
         try {
-            const items = await index(api);
+            const items = await loraIndex(api);
             if (!session || session !== current || query !== session.query) return;
             const terms = query.toLowerCase().trim().split(/[\s/\\]+/).filter(Boolean);
             list.replaceChildren();

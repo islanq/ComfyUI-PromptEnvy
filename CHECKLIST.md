@@ -189,4 +189,4 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Share named variables between main prompts and clients with individual locks, selective rerolls and live previews.
 - [x] Show connected CLIP loader names in recorded history and dashboard summaries.
 - [ ] Restore complete generation snapshots including variable definitions and locks.
-- [ ] Map logical LoRA names to target model families.
+- [x] Map logical LoRA names to target model families with per-family paths, weights and disabled entries.

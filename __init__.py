@@ -6,7 +6,7 @@ from . import recipes, loras
 from .storage import database
 from .snippets import decode, expand, library
 from .inputs import PromptEnvyInput, merge
-from .director import EnvyousClient, prepare, preview_clients, resolve_variables
+from .director import EnvyousClient, prepare, preview_clients, resolve_variables, mapping_table, map_loras
 
 
 class PromptEnvy:
@@ -55,9 +55,10 @@ class PromptEnvy:
         pos, neg = positive, negative
         picks = {"positive": [], "negative": []}
         if not locked:
+            state = {}
             if broadcast and variables:
                 state = json.loads(variables)
-                if not isinstance(state, dict):
+                if not isinstance(state, dict) or "values" not in state:
                     state = resolve_variables(state, seed)
                 values = state["values"]
                 if any(binding.name in values for binding in inputs):
@@ -68,6 +69,10 @@ class PromptEnvy:
             neg, neg_vars = merge(expand(negative, definitions), "negative", inputs, direct)
             pos = resolve(pos, seed, pos_vars, cleanup and not recipe, picks=picks["positive"])
             neg = resolve(neg, seed + 2**53, neg_vars, cleanup and not recipe, picks=picks["negative"])
+            if broadcast:
+                table = mapping_table(state)
+                pos = map_loras(pos, table, state.get("family", ""))
+                neg = map_loras(neg, table, state.get("family", ""))
             if cleanup and recipe:
                 plan = recipes.parse(recipe)
                 pos = recipes.run(pos, plan["positive"], trace["positive"] if trace else None)

@@ -1,5 +1,5 @@
 import { setupInspector, openInspector } from "./inspector.js";
-import { loraSearch, loraControls } from "./loras.js";
+import { loraSearch, loraControls, loraIndex } from "./loras.js";
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
@@ -97,11 +97,94 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
         changed();
     };
     draw();
+    const mappings = structuredClone(node.properties.promptEnvyMappings || []);
+    const mappingPanel = document.createElement("details");
+    mappingPanel.className = "pe-variables pe-mappings";
+    mappingPanel.innerHTML = `<summary>LoRA mappings</summary>
+        <div class="pe-vars"><div>Default family
+        <input list="pe-family-options" aria-label="Default family" placeholder="SDXL">
+        <datalist id="pe-family-options"></datalist></div></div>
+        <div>Use {{LoRA.Character}} in a template. Add one row per family.</div>
+        <div class="pe-vars pe-mapping-rows"></div>
+        <button>+ Add mapping</button> <small role="status"></small>`;
+    const defaultFamily = mappingPanel.querySelector("input");
+    defaultFamily.value = node.properties.promptEnvyFamily || "";
+    const mappingRows = mappingPanel.querySelector(".pe-mapping-rows");
+    const addMapping = mappingPanel.querySelector("button");
+    const mappingNotice = mappingPanel.querySelector("small");
+    const familyOptions = mappingPanel.querySelector("datalist");
+    function families() {
+        const options = new Set(["SDXL","Krea2","Flux","SD1.5","MOSS",defaultFamily.value.trim(),
+            ...mappings.map(m => m.family.trim())]);
+        familyOptions.replaceChildren(...[...options].filter(Boolean).map(name => new Option(name, name)));
+    }
+    defaultFamily.oninput = () => { families(); changed(); };
+    function drawMappings() {
+        mappingRows.replaceChildren();
+        mappings.forEach((item, i) => {
+            const line = document.createElement("div");
+            line.innerHTML = `<input aria-label="Logical LoRA name" placeholder="Character" maxlength="64">
+                <input aria-label="Mapping family" list="pe-family-options" placeholder="Family">
+                <input aria-label="LoRA path" placeholder="Search installed LoRAs" autocomplete="off">
+                <select aria-label="LoRA matches" hidden></select>
+                <input type="number" aria-label="Mapping weight" step="0.05" min="-1000" max="1000">
+                <label><input type="checkbox"> Disabled</label>
+                <button aria-label="Remove mapping">×</button>`;
+            const [name, family, path, weight, disabled] = line.querySelectorAll("input");
+            const matches = line.querySelector("select");
+            name.value = item.name;
+            family.value = item.family;
+            path.value = item.path;
+            weight.value = item.weight;
+            disabled.checked = item.disabled;
+            path.disabled = weight.disabled = item.disabled;
+            name.oninput = () => { item.name = name.value.trim(); changed(); };
+            family.oninput = () => { item.family = family.value.trim(); families(); changed(); };
+            weight.oninput = () => { item.weight = weight.value === "" ? null : weight.valueAsNumber; changed(); };
+            disabled.onchange = () => {
+                item.disabled = path.disabled = weight.disabled = disabled.checked;
+                matches.hidden = true;
+                changed();
+            };
+            async function suggest() {
+                try {
+                    const paths = await loraIndex(api);
+                    if (item.disabled || !line.isConnected) return;
+                    const terms = path.value.toLowerCase().split(/[\s\\/]+/).filter(Boolean);
+                    const results = paths.filter(p => terms.every(t => p.key.includes(t))).slice(0,30);
+                    matches.replaceChildren(new Option(results.length ? "Choose a match…" : "No matches", ""),
+                        ...results.map(p => new Option(p.path, p.path)));
+                    matches.hidden = false;
+                } catch { mappingNotice.textContent = "LoRA list unavailable. Enter a relative path."; }
+            }
+            path.onfocus = suggest;
+            path.oninput = () => { item.path = path.value.trim(); suggest(); changed(); };
+            matches.onchange = () => {
+                if (!matches.value) return;
+                item.path = path.value = matches.value;
+                matches.hidden = true;
+                changed();
+            };
+            line.querySelector("button").onclick = () => { mappings.splice(i,1); drawMappings(); changed(); };
+            mappingRows.append(line);
+        });
+        addMapping.disabled = mappings.length >= 256;
+        families();
+    }
+    addMapping.onclick = () => {
+        mappings.push({name:"", family:defaultFamily.value.trim(), path:"", weight:1, disabled:false});
+        drawMappings();
+        mappingRows.lastElementChild.querySelector("input").focus();
+        changed();
+    };
+    drawMappings();
+    const config = () => enabled ? {definitions:variables, mappings, family:defaultFamily.value.trim()} : [];
     function preview(delay = 0) {
         clearTimeout(timer);
         const current = ++revision;
         notice.textContent = "";
-        if (!enabled || (!rows.length && !variables.length)) return;
+        mappingNotice.textContent = "";
+        if (!enabled || (!rows.length && !variables.length && !mappings.length)) return;
         for (const line of list.children) {
             line.querySelector("span").textContent = "…";
             const lock = line.querySelector("button");
@@ -110,11 +193,11 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
         for (const row of rows) row.output.value = "Resolving…";
         timer = setTimeout(async () => {
             if (!dialog.open) return;
-            const clients = rows.map(({client, input}) => ({name:value(client, "name"), template:input.value,
+            const clients = rows.map(({client, input, target}) => ({family:target.value.trim(), name:value(client, "name"), template:input.value,
                 seed_mode:value(client, "seed_mode"), seed_value:value(client, "seed_value")}));
             try {
                 const response = await api.fetchApi("/promptenvy/director", {method:"POST",
-                    headers:{"Content-Type":"application/json"}, body:JSON.stringify({seed:getSeed(), clients, variables})});
+                    headers:{"Content-Type":"application/json"}, body:JSON.stringify({seed:getSeed(), clients, variables:config()})});
                 const result = await response.json();
                 if (current !== revision) return;
                 if (!response.ok) throw new Error(result.error);
@@ -133,7 +216,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
                 });
             } catch (error) {
                 if (current !== revision) return;
-                notice.textContent = error.message;
+                notice.textContent = mappingNotice.textContent = error.message;
                 for (const row of rows) row.output.value = error.message;
             }
         }, delay);
@@ -150,12 +233,17 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
             const panel = document.createElement("details");
             panel.className = "pe-client";
             panel.innerHTML = `<summary><b></b><small></small></summary>
+                <div class="pe-vars"><div>Target family <input list="pe-family-options" placeholder="Use default"></div></div>
                 <section><label>Template<textarea></textarea></label>
                 <label>Resolved preview<textarea readonly></textarea></label></section>`;
             const name = value(client, "name");
             panel.querySelector("b").textContent = name || "Unnamed client";
             const [input, output] = panel.querySelectorAll("textarea");
             const old = previous.get(client);
+            const target = panel.querySelector("input");
+            target.setAttribute("aria-label", name + " target family");
+            target.value = old?.target.value ?? value(client, "family") ?? "";
+            target.oninput = () => preview(250);
             const original = value(client, "template");
             input.value = old && old.input.value !== old.original ? old.input.value : original;
             panel.open = !!old?.panel.open;
@@ -164,7 +252,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
             input.oninput = () => preview(300);
             splitRow(panel.querySelector("section"));
             main.append(panel);
-            return {client, panel, input, output, original};
+            return {client, panel, input, output, original, target};
         });
         message.textContent = !unique ? "Choose one active director per name." : !rows.length ?
             "No Envyous Clients found for “" + group(node) + "”." :
@@ -173,8 +261,8 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
     }
     function sync() {
         toggle.setAttribute("aria-checked", String(enabled));
-        if (enabled) main.append(panel);
-        else panel.remove();
+        if (enabled) main.append(panel, mappingPanel);
+        else { panel.remove(); mappingPanel.remove(); }
         fetchClients.hidden = message.hidden = !enabled;
         for (const row of rows) row.panel.hidden = !enabled;
         if (enabled) discover();
@@ -192,13 +280,21 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
     };
     fetchClients.onclick = discover;
     sync();
-    return {preview, definitions: () => enabled ? variables : [], save() {
+    return {preview, definitions: config, save() {
         if (!enabled) return;
         node.properties.promptEnvyVariables = structuredClone(variables);
-        const changed = rows.filter(row => row.input.value !== row.original);
+        node.properties.promptEnvyMappings = structuredClone(mappings);
+        node.properties.promptEnvyFamily = defaultFamily.value.trim();
+        const changed = rows.filter(row => row.input.value !== row.original ||
+            row.target.value.trim() !== (value(row.client, "family") || ""));
         if (!changed.length) return;
         node.graph?.beforeChange?.();
-        for (const {client, input} of changed) {
+        for (const {client, input, target} of changed) {
+            const family = widget(client, "family");
+            if (family) {
+                family.value = target.value.trim();
+                family.callback?.(family.value, app.canvas, client);
+            }
             const field = widget(client, "template");
             field.value = input.value;
             field.callback?.(field.value, app.canvas, client);
@@ -941,6 +1037,12 @@ function openEditor(node) {
     .pe-editor .pe-vars input {min-width:0;flex:1 1 90px;border:1px solid #8886;border-radius:6px;
         background:var(--comfy-input-bg,#151515);color:inherit;padding:7px}
     .pe-editor .pe-vars input:nth-child(2) {flex:2 1 160px}
+    .pe-editor .pe-mapping-rows select {max-width:100%;flex:1 1 220px;background:var(--comfy-input-bg,#151515);color:inherit}
+    .pe-editor .pe-mapping-rows input[type=number] {flex:0 0 70px}
+    .pe-editor .pe-mapping-rows input[aria-label="LoRA path"] {flex:3 1 215px}
+    .pe-editor .pe-mapping-rows label {display:flex;align-items:center}
+    .pe-editor .pe-client[open] {min-height:235px}
+    .pe-editor .pe-client section {height:calc(100% - 55px)}
     .pe-editor .pe-vars span {flex:1 1 100px;color:#86d9b1;overflow-wrap:anywhere}
     .pe-editor .pe-vars button {padding:6px 9px}
     .pe-editor .pe-variables small {color:#ff937e}
@@ -1218,7 +1320,10 @@ app.registerExtension({
             PROMPTENVY_VARIABLES(node, name) {
                 const field = node.addWidget("button", name, "", () => openEditor(node), {serialize:true});
                 field.label = "Director variables";
-                field.serializeValue = () => JSON.stringify(node.properties.promptEnvyVariables || []);
+                field.serializeValue = () => JSON.stringify({
+                    definitions:node.properties.promptEnvyVariables || [],
+                    family:node.properties.promptEnvyFamily || "", mappings:node.properties.promptEnvyMappings || []
+                });
                 return {widget:field};
             },
             PROMPTENVY_RECIPE(node, name) {

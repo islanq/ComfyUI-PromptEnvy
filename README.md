@@ -54,6 +54,23 @@ With **Director broadcast** on, expand **Variables** and choose **+ Add variable
 - **Save templates** commits the definitions, locks and rerolls to the workflow. Closing without saving discards variable edits. History restores prompt text separately from these workflow settings.
 - Connected main inputs need queue execution for their final result. Client previews use the current local seed.
 
+#### Model-aware LoRA mappings
+
+Turn on **Director broadcast** and expand **LoRA mappings**. Set **Default family** to `SDXL` for the main prompts and any client with a blank target. Use **+ Add mapping** for each combination. For example, create three rows with the same logical name.
+
+| Logical name | Family | Installed file | Weight | Disabled |
+| --- | --- | --- | --- | --- |
+| Character | SDXL | XL/alice.safetensors | 0.8 | No |
+| Character | Krea2 | Krea2/alice.safetensors | 1 | No |
+| Character | Flux | Leave blank | — | Yes |
+
+1. Search the path box with fragments in any order, such as `krea ali`, and choose the installed relative path from the matches. The filenames above are examples.
+2. Enter `portrait, {{LoRA.Character}}` in a main or client template. Set **Target family** in the upscale client's row to `Krea2`. Family labels accept custom text and ignore case. Logical names are case-sensitive.
+3. Check the resolved previews and choose **Save templates**. Each consumer resolves references using its own target, even when the reference comes through a shared variable or another client. The Flux example produces just `portrait`.
+4. Connect each branch's **lora_stack** to **PromptEnvy Apply LoRAs** and its clean text to the encoder. The mapping weight applies to both model and CLIP. Literal LoRA tags keep their original files.
+
+Mapping selects LoRAs only. Choose the family to match the actual checkpoint in each branch. PromptEnvy does not switch checkpoints or verify model compatibility. Missing mappings produce an error, so use **Disabled** to intentionally skip one combination. **Lock preview** freezes the main prompt's resolved tags. Restore templates to remap them.
+
 ### Seed and cache inspector
 
 Click **Seed & cache inspector** on a PromptEnvy node, choose **Start monitoring**, then close the inspector and queue two jobs. For a controlled test, fix the master seed and change only the Upscale client template between runs. Reopen the inspector after both finish. Filter by **Changed** to see which inputs differ, then **Seeds and clients** to check whether Base kept its seed. The inspector compares nodes by graph ID, so use the run selectors to compare jobs from the same workflow.

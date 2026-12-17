@@ -56,6 +56,10 @@ function summarize(graph) {
                 for (const [name, result] of Object.entries(state.values || {}))
                     inputs.set("{{" + name + "}}", signature(result));
                 inputs.set("variable settings", signature(state.definitions ?? value));
+                inputs.set("LoRA family", signature(state.family || ""));
+                for (const mapping of Array.isArray(state.mappings) ? state.mappings : []) {
+                    if (mapping) inputs.set("LoRA " + mapping.name + " · " + mapping.family, signature(mapping));
+                }
             } else inputs.set(key, signature(value));
         }
         nodes.set(id, {id, label, type:node.class_type, inputs, parents, client, director,
