@@ -297,6 +297,18 @@ Preferences stay in the local history database and are excluded from JSON export
 
 By default the database is stored in plain text within SQLite at `PromptEnvy/history.sqlite3` under the ComfyUI user directory on the server. Users sharing a ComfyUI profile share its history. Turning off recording keeps existing entries. History records node results even if downstream image generation fails.
 
+### Community Intelligence · Civitai lookup
+
+Open **Resolve / Preview → Suggestions → Community**. This works even when History influence is off. Check the selected checkpoint or diffusion model. PromptEnvy preselects a unique match from the workflow when possible. You can also choose an installed file manually.
+
+1. **Look up model** reads the file in chunks on the ComfyUI server and sends its SHA-256 to Civitai's [model version endpoint](https://developer.civitai.com/site/reference/model-versions). It never uploads your file, local filename, workflow or prompts. A hash can identify which model you have. Opening the panel only lists local models.
+2. On a checkpoint match it requests the first 50 [Most Collected results](https://developer.civitai.com/site/reference/images) for that version with metadata enabled and PG browsing level. No API key or image download is required. Repacked, converted or private models can have no public hash match.
+3. **Next page** follows the API cursor, up to five pages total. **Refresh** starts again at page one. The summary distinguishes total results, unique version-matched images, positive prompts and images with at least one numeric LoRA weight. Metadata can be missing. Counts can overlap.
+
+The first hash may take several minutes. PromptEnvy reuses it until the resolved path, size, modification time or change time differs. The per-profile cache lives in `PromptEnvy/community.sqlite3` and is excluded from profile backups. It holds model identifiers, timestamps, cursors, matched image IDs, hashed creator identifiers, prompt text and structured LoRA version IDs and weights. Lookups reuse collections for 24 hours. Older records stay on disk until replaced. A failed refresh leaves the previous collection intact.
+
+Only one community lookup runs at a time per server process. Requests are spaced at least one second apart with a one-minute cooldown after HTTP 429. The collector runs outside workflow execution. This first stage gathers metadata only. Community results do not yet change autocomplete or personal history.
+
 ### Contextual suggestions
 
 Set **History influence** above zero, then open **Resolve / Preview → Suggestions** beside either template. Click a suggestion to append it to that side. This uses the same local history signal as tag autocomplete. Hover a history-backed autocomplete entry for its evidence. No language model or external lookup is involved.
