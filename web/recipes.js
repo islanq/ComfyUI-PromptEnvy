@@ -28,7 +28,7 @@ function flattenRecipe(entry) {
     return entry.parts ? entry.parts.flatMap(part => part.enabled === false ? [] : part.steps) : entry.steps;
 }
 
-function recipeEntries(raw, title) {
+export function recipeEntries(raw, title) {
     const value = JSON.parse(raw);
     if (value.positive && value.negative) {
         const {positive, negative} = decodeRecipe(raw);

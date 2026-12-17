@@ -176,6 +176,28 @@ Choose **Import file** in Prompt history or the snippet library. Use UTF-8 files
 
 For CSV and JSON, snippets require `name` and `text`. History requires `positive` and defaults to empty negative text and seed 0. Quote CSV values containing commas or line breaks. History JSON exports preserve templates, timestamps and annotations. Imports skip existing snippet names and history run IDs. Without run IDs, identical imported prompt settings are deduplicated. Invalid records roll back the import.
 
+### Portable prompts and profile backups
+
+Open **Resolve / Preview → Transfer**. Both exports produce a versioned JSON file. Choose a file to review the contents before confirming an import. Only import trusted files. New wildcard files are shared with **everyone on the ComfyUI server**. Backups may contain private prompts and filenames.
+
+**Export prompt bundle** collects the two current template drafts, referenced library macros (including nested snippets), and wildcard files referenced by those templates and snippets. It follows nested lists and includes every option, even unselected ones. It leaves out unrelated snippets, history and preferences. **Import and replace draft templates** installs missing dependencies and loads the templates into the editor. Review them, then resolve or save. A conflicting snippet body or wildcard stops the import. The bundle does not recreate graph inputs, Director clients, recipes, seeds or model files.
+
+**Download profile backup** captures the current profile and browser data in one file.
+
+| Included | Details |
+| --- | --- |
+| History | Prompts, ratings, favorites, tags, saved generation details, image references, A/B votes and vocabulary rules |
+| Library and memory | Snippets, persistent project and global entries, readable wildcard files in supported formats |
+| LoRA collections | Favorites, stacks, custom triggers and aliases. Aliases still require matching file revisions. |
+| Current browser | Saved recipes and recipe bundles, prompt pairs and personal dictionary |
+| Optional preferences | Encoder family, token budget, suggestion count, underscore handling, history recording and influence, wildcard watching |
+
+To migrate, install PromptEnvy on the destination, choose the desired ComfyUI profile and storage directories, then open **Transfer** and choose the backup. Check **Restore preferences** only if you want to change those settings, including history recording. Click **Merge backup** and reopen the editor. Existing records win on matching keys. New memory IDs and dictionary words are added. Review the reported wildcard and snippet conflicts. Restoring the same backup again skips duplicates.
+
+Close other editing tabs during transfer. Database changes commit together. If a file write fails, newly created wildcard files are removed. Browser storage is updated separately after the server merge. If it fails, free space and retry. The transfer limit is 64 MiB or the server upload limit, whichever is smaller.
+
+Back up workflow files, model weights and generated images separately. Session memory, caches, thumbnails, hidden files, machine-specific paths, remote dictionary URLs and window layout are excluded. Keep an independent copy of the original installation before a migration.
+
 ### Memory
 
 Open **Resolve / Preview → Memory**. The panel opens in Session. Choose a scope before saving, or select an entry and use **Copy to project** or **Copy to global**. Copying preserves the source. Entries with identical names are separate snapshots.
