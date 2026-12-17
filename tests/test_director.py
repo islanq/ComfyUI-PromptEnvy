@@ -75,3 +75,17 @@ class DirectorTests(TestCase):
         prepare(self.graph)
         with self.assertRaisesRegex(ValueError, "local integer"):
             emit(graph["3"])
+
+    def test_broadcast_filters_directors(self):
+        graph = self.graph["prompt"]
+        graph["1"]["inputs"]["broadcast"] = False
+        prepare(self.graph)
+        with self.assertRaisesRegex(ValueError, "Director broadcast"):
+            emit(graph["3"])
+        graph["5"] = {"class_type": "PromptEnvy", "inputs": {"seed": 7, "broadcast": True}}
+        prepare(self.graph)
+        self.assertEqual(emit(graph["3"])[1], 7)
+        graph["1"]["inputs"]["broadcast"] = True
+        prepare(self.graph)
+        with self.assertRaisesRegex(ValueError, "exactly one"):
+            emit(graph["3"])

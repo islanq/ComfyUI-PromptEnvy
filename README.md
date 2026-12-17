@@ -21,7 +21,12 @@ No extra Python dependencies are required.
 
 ### Director and Envyous Clients
 
-Give a **PromptEnvy** node a unique `director` name (default `Main`). Set its seed control to fixed for repeatable previews. Add **Envyous Client** nodes anywhere in the same graph, with matching director names. No cable to the director is needed. Use the **Director** button to edit their templates, preview resolved text and seeds together, then **Save clients**. Cancel discards drafts. The client widgets are stored in the workflow.
+Give a **PromptEnvy** node a unique `director` name (default `Main`). Set its seed control to fixed for repeatable previews. Add **Envyous Client** nodes anywhere in the same graph, with matching director names. No cable to the director is needed.
+1. Open **Resolve / Preview** and turn on **Director broadcast** beside the PromptEnvy title. The switch updates the node immediately. Enable it on just one director per group, including when reopening an older workflow.
+2. Eligible clients appear automatically. **Fetch clients** beside **Save templates** refreshes the list while retaining drafts for clients still present. Standalone, muted, bypassed and other groups’ clients are excluded.
+3. Expand a client below **Negative prompt** to edit its template and preview its seed and resolved text. **Save templates** or **Lock preview** saves the client templates alongside the main prompts. Locking only freezes the main prompts. Closing discards template drafts.
+
+Turning broadcast off hides the rows and stops directing that group. Switch clients to Standalone if they need to run without a broadcasting director. Legacy API prompts that omit the broadcast field retain the previous behavior.
 
 Try these four clients with one director.
 

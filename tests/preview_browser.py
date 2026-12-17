@@ -49,8 +49,8 @@ with sync_playwright() as pw:
         catch(e){return {ok:false,json:()=>({error:e.message})}}
     }};
     window.node={comfyClass:"PromptEnvy",properties:{},widgets:Object.entries({
-      positive:"{cat|dog}",negative:"blur",seed:4,cleanup:false,locked:false
-    }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){if(n==="Prompt history") window.openHistory=cb; else if(n==="Director") window.direct=cb; else window.launch=cb},setDirtyCanvas(){}};
+      positive:"{cat|dog}",negative:"blur",seed:4,cleanup:false,locked:false,broadcast:false
+    }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){if(n==="Prompt history") window.openHistory=cb; else window.launch=cb},setDirtyCanvas(){}};
     }""")
     page.expose_function("bundledTags", lambda: Path("web/autocomplete.txt").read_text())
     page.evaluate("""() => {
@@ -86,22 +86,34 @@ with sync_playwright() as pw:
         window.client = {comfyClass:"EnvyousClient", setDirtyCanvas(){}, widgets:Object.entries({
             name:"Hair", template:"silver", mode:"Envyous Client", director:"Main", seed_mode:"inherit",seed_value:0
         }).map(([name,value])=>({name,value}))};
-        node.graph = {_nodes:[node,client]};
+        const other = (key,value) => ({...client, widgets:client.widgets.map(w=>w.name===key?{...w,value}:w)});
+        node.graph = {_nodes:[node,client,{...client,mode:2},{...client,mode:4},
+            other("mode","Standalone"),other("director","Other")]};
         const fetch = api.fetchApi;
         api.fetchApi = async (url,opts) => {
             if (!url.endsWith("/director")) return fetch(url,opts);
             const {clients,seed} = JSON.parse(opts.body);
             return {ok:true,json:()=>clients.map(c=>({text:c.template,seed}))};
         };
-        direct();
+        launch();
     }""")
-    director = page.locator(".pe-director")
-    director.get_by_text("Seed 4", exact=False).last.wait_for()
-    director.locator("textarea").fill("gold")
-    director.get_by_text("Preview", exact=True).click()
-    director.locator("output").get_by_text("gold").wait_for()
-    director.get_by_text("Save clients").click()
+    director = page.locator(".pe-editor")
+    toggle = director.get_by_role("switch", name="Director broadcast")
+    fetch_clients = director.get_by_text("Fetch clients", exact=True)
+    assert not fetch_clients.is_visible()
+    toggle.click()
+    fetch_clients.click()
+    director.locator(".pe-client summary").click()
+    director.get_by_label("Hair client template").fill("gold")
+    fetch_clients.click()
+    page.wait_for_function("document.querySelector('.pe-client textarea[readonly]').value === 'gold'")
+    director.get_by_text("Save templates", exact=True).click()
     assert page.evaluate('client.widgets[1].value === "gold"')
+    page.evaluate("launch()")
+    assert director.locator(".pe-client").count() == 1
+    toggle.click()
+    assert not director.locator(".pe-client").is_visible()
+    director.get_by_text("Close", exact=True).click()
     page.evaluate("""() => {
         delete node.graph;
         launch();
