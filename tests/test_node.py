@@ -144,3 +144,31 @@ class TestPromptEnvy(unittest.TestCase):
                 history(path, "PATCH", dict(edit, rating=6))
             history(path, "DELETE", {"id": 1})
             self.assertFalse(history(path, "GET", {"favorites": "1"})["entries"])
+
+    def test_wildcard_drafts(self):
+        from promptenvy.wildcard_editor import edit_list
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "palette.txt"
+            path.write_text("blue")
+            item = edit_list(dict(action="read", name="palette"), root)
+            item.update(seed=3, action="test", name="palette", text="red")
+            self.assertEqual(edit_list(item, root)["sample"], "red")
+            self.assertEqual(path.read_text(), "blue")
+            item["action"] = "save"
+            edit_list(item, root)
+            self.assertEqual(path.read_text(), "red")
+            for bad in (item, dict(item, name="../outside"), dict(item, text="# empty")):
+                with self.assertRaises(ValueError):
+                    edit_list(bad, root)
+
+    def test_content_tokens(self):
+        from unittest.mock import patch
+        from promptenvy.counter import counts
+        with patch("promptenvy.counter.tokenizer") as tokenizer:
+            tokenizer().tokenize_with_weights.return_value = [
+                [(1, 1, 0)] + [(42, 1, 1)] * 75 + [(2, 1, 0)],
+                [(1, 1, 0), (42, 1, 2)] + [(2, 1, 0)] * 75]
+            self.assertEqual(counts(["example"]), [{"tokens": 76, "chunks": 2}])
+            with self.assertRaises(ValueError):
+                counts([""] * 5)

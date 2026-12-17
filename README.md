@@ -34,7 +34,11 @@ Open **Prompt history** on a node to search across entries for the current Comfy
 The database is stored in plain text within SQLite at `PromptEnvy/history.sqlite3` under the ComfyUI user directory on the server. Users sharing a ComfyUI profile share its history. Turning off recording keeps existing entries. History records node results even if downstream image generation fails.
 
 ### Preview controls
-The editor opens centered. Drag the title bar to move it or double-click the title bar to recenter it.
+The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus** temporarily expands the window.
+
+Each field shows the standard ComfyUI CLIP-L token count for its current text. Each 77-position chunk has 75 text positions. Amber starts at 65 tokens and red indicates multiple chunks. Check the resolved preview for expanded wildcard text. The counter uses the server's local SD tokenizer without loading a model. Other encoders and custom embeddings can produce different counts. Counting sends the four current fields to the ComfyUI server after a short typing pause and does not create history entries.
+
+**Wildcards** opens existing lists in the extension's shared wildcards folder. Edit one option per line. **Test draft** samples without saving and advances the test seed. **Save shared list** replaces that file for all users of this server after confirmation. Reopen the list if another edit changed it. Resolve again to see changes. The editor accepts up to 65,536 characters. Only expose this feature to trusted users with permission to edit these shared files.
 
 Restart ComfyUI and refresh the browser after updating. Opening the editor resolves the current templates locally on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed. Undo and redo navigate up to 30 recent resolutions within the dialog. Closing discards uncommitted changes.
 

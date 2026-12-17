@@ -35,7 +35,7 @@ function enableDragging(dialog) {
     }
 
     header.onpointerdown = event => {
-        if (!event.isPrimary || event.button !== 0 || event.target.closest("button")) return;
+        if (dialog.classList.contains("expanded") || !event.isPrimary || event.button !== 0 || event.target.closest("button")) return;
         const box = dialog.getBoundingClientRect();
         drag = { id: event.pointerId, x: event.clientX - box.left, y: event.clientY - box.top };
         header.setPointerCapture(event.pointerId);
@@ -319,13 +319,162 @@ function editTools(field, node, side) {
             if (!Number.isFinite(weight)) return;
             field.setRangeText("(" + (match?.[1] ?? selected) + ":" + Number(weight.toFixed(4)) + ")",
                 field.selectionStart, field.selectionEnd, "select");
-            field.dispatchEvent(new Event("input"));
+            field.dispatchEvent(new Event("input", {bubbles: true}));
         } else return;
         e.preventDefault();
         e.stopPropagation();
     };
     highlight(field, layer);
     return () => highlight(field, layer);
+}
+
+function editorLayout(dialog) {
+    const key = "PromptEnvy.editor.layout.v1";
+    const panels = Array.from(dialog.querySelectorAll("details"));
+    const expand = dialog.querySelector("[data-action=expand]");
+    let prefs = {};
+    try { prefs = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+    function save() {
+        if (!dialog.open || dialog.classList.contains("expanded")) return;
+        prefs = {
+            width: dialog.style.width, height: dialog.style.height,
+            inset: dialog.style.inset, open: panels.map(panel => panel.open),
+        };
+        try { localStorage.setItem(key, JSON.stringify(prefs)); } catch {}
+    }
+    for (const prop of ["width", "height"]) {
+        if (/^[\d.]+px$/.test(prefs[prop])) dialog.style[prop] = prefs[prop];
+    }
+    if (prefs.inset) {
+        dialog.style.setProperty("margin", "0", "important");
+        dialog.style.setProperty("inset", prefs.inset, "important");
+    }
+    panels.forEach((panel, i) => {
+        panel.open = prefs.open?.[i] !== false;
+        panel.ontoggle = save;
+    });
+    expand.onclick = () => {
+        const expanded = dialog.classList.toggle("expanded");
+        expand.textContent = expanded ? "Exit focus" : "Focus";
+        if (expanded) {
+            dialog.style.removeProperty("margin");
+            dialog.style.removeProperty("inset");
+        } else if (prefs.inset) {
+            dialog.style.setProperty("margin", "0", "important");
+            dialog.style.setProperty("inset", prefs.inset, "important");
+        }
+        window.dispatchEvent(new Event("resize"));
+    };
+    const observer = new MutationObserver(save);
+    observer.observe(dialog, {attributes: true, attributeFilter: ["style"]});
+    dialog.addEventListener("close", () => observer.disconnect(), {once: true});
+}
+
+function liveCounts(dialog) {
+    const fields = Array.from(dialog.querySelectorAll("textarea"));
+    const badges = Array.from(dialog.querySelectorAll("output"));
+    let timer, controller;
+    function schedule() {
+        clearTimeout(timer);
+        controller?.abort();
+        const signal = (controller = new AbortController()).signal;
+        const texts = fields.map(field => field.disabled ? "" : field.value);
+        badges.forEach((badge, i) => {
+            badge.textContent = fields[i].disabled ? "—" : "CLIP-L …";
+            badge.dataset.level = "";
+        });
+        timer = setTimeout(async () => {
+            try {
+                const response = await api.fetchApi("/promptenvy/tokens", {
+                    method: "POST", headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify(texts), signal,
+                });
+                if (!response.ok) throw new Error();
+                const result = await response.json();
+                if (signal.aborted) return;
+                badges.forEach((badge, i) => {
+                    if (fields[i].disabled) return;
+                    const {tokens, chunks} = result[i];
+                    badge.textContent = "CLIP-L " + tokens + " / 75" + (chunks > 1 ? " · " + chunks + " chunks" : "");
+                    badge.dataset.level = chunks > 1 ? "over" : tokens >= 65 ? "near" : "ok";
+                });
+            } catch {
+                if (!signal.aborted) badges.forEach(badge => { badge.textContent = "CLIP-L unavailable"; });
+            }
+        }, 300);
+    }
+    dialog.addEventListener("input", schedule);
+    dialog.addEventListener("close", () => { clearTimeout(timer); controller?.abort(); }, {once: true});
+    return schedule;
+}
+
+async function browseLists(editor, seed) {
+    const panel = document.createElement("dialog");
+    panel.className = "pe-editor pe-lists";
+    panel.innerHTML = `<header><strong>Wildcard lists</strong><button>Close</button></header>
+        <select aria-label="Wildcard list"></select>
+        <textarea aria-label="List contents" spellcheck="false" placeholder="One option per line"></textarea>
+        <p role="status"></p><footer><button>Test draft</button><button>Save shared list</button></footer>`;
+    editor.append(panel);
+    panel.showModal();
+    enableDragging(panel);
+    const select = panel.querySelector("select");
+    const text = panel.querySelector("textarea");
+    const status = panel.querySelector("p");
+    const [close, test, save] = panel.querySelectorAll("button");
+    let revision, name, dirty = false;
+    const discard = () => !dirty || confirm("Discard unsaved list edits?");
+    close.onclick = () => { if (discard()) panel.close(); };
+    panel.oncancel = event => { if (!discard()) event.preventDefault(); };
+    panel.onclose = () => panel.remove();
+    panel.oninput = event => event.stopPropagation();
+    text.oninput = () => { dirty = true; };
+    function busy(value) {
+        select.disabled = value;
+        text.disabled = test.disabled = save.disabled = value || !revision;
+    }
+    async function run(action) {
+        busy(true);
+        status.textContent = "Working…";
+        try {
+            const response = await api.fetchApi("/promptenvy/list", {
+                method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({name, action, text: text.value, revision, seed}),
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error);
+            if (action === "test") {
+                status.textContent = "Seed " + seed + " · " + result.sample;
+                seed = (seed + 1) % (2 ** 53);
+            } else {
+                revision = result.revision;
+                dirty = false;
+                if (action === "read") text.value = result.text;
+                status.textContent = action === "read" ? "One option per line. # starts a comment." : "Saved. Resolve again to refresh the preview.";
+            }
+        } catch (error) { status.textContent = error.message; }
+        finally { busy(false); }
+    }
+    select.onchange = () => {
+        if (!discard()) { select.value = name; return; }
+        name = select.value;
+        revision = null;
+        dirty = false;
+        text.value = "";
+        run("read");
+    };
+    test.onclick = () => run("test");
+    save.onclick = () => {
+        if (confirm("Replace " + name + ".txt for all users of this ComfyUI server?")) run("save");
+    };
+    busy(true);
+    try {
+        const response = await api.fetchApi("/promptenvy/wildcards");
+        if (!response.ok) throw new Error();
+        for (const item of await response.json()) select.add(new Option(item, item));
+        if (select.length) select.onchange();
+        else status.textContent = "No lists found in the wildcards folder.";
+    } catch { status.textContent = "Could not load wildcard lists."; }
 }
 
 function openEditor(node) {
@@ -367,8 +516,38 @@ function openEditor(node) {
     .pe-editor .pe-token-1 {color:color-mix(in srgb,currentColor 35%,#c865fa)}
     .pe-editor .pe-token-2 {color:color-mix(in srgb,currentColor 30%,#19c886)}
     .pe-editor .pe-token-3 {color:color-mix(in srgb,currentColor 30%,#f89c25)}
+    dialog.pe-editor[open] {display:flex;flex-direction:column;gap:12px;resize:both;
+        width:min(980px,92vw);height:min(670px,88dvh);max-width:96vw;min-width:min(360px,95vw);
+        min-height:min(380px,90dvh);padding:18px;box-shadow:0 16px 70px #0005}
+    dialog.pe-editor.expanded {width:96vw!important;height:94dvh!important;resize:none}
+    .pe-editor.expanded header {cursor:default}
+    .pe-editor header span {font:12px monospace;opacity:.8}
+    .pe-editor header strong::before {content:"";display:inline-block;width:10px;height:10px;
+        margin-right:9px;border-radius:50%;background:#45c78c}
+    .pe-editor main {display:flex;flex-direction:column;flex:1;gap:10px;overflow:auto;min-height:130px}
+    .pe-editor details {border:1px solid #8885;border-radius:10px;padding:10px 14px;box-sizing:border-box}
+    .pe-editor details[open] {flex:1;min-height:168px;display:flex;flex-direction:column}
+    .pe-editor details::details-content {flex:1;min-height:0}
+    .pe-editor summary {font-weight:600;cursor:pointer;line-height:22px}
+    .pe-editor summary::marker {color:#38b77d}
+    .pe-editor details:last-child summary::marker {color:#db8079}
+    .pe-editor section {margin:0;padding-top:8px;height:100%;box-sizing:border-box}
+    .pe-editor label {display:grid;grid-template-rows:auto 1fr;font-size:13px;min-width:0}
+    .pe-editor output {float:right;font:12px monospace}
+    .pe-editor output[data-level] {padding:2px 6px;border-radius:5px;background:#8882}
+    .pe-editor output[data-level=ok] {background:#32b6802b}
+    .pe-editor output[data-level=near] {background:#f3ad3855}
+    .pe-editor output[data-level=over] {background:#eb595950}
+    .pe-editor .pe-code textarea {height:100%;min-height:76px;resize:none}
+    .pe-editor p {margin:0;font-size:13px;opacity:.84}
+    .pe-editor footer {border-top:1px solid #8884;padding-top:12px}
+    .pe-editor main {container-type:inline-size}
+    @container (max-width:630px) {.pe-editor details[open] {min-height:305px}}
+    dialog.pe-lists[open] {width:min(520px,90vw);height:min(480px,85dvh)}
+    .pe-lists textarea {flex:1;min-height:120px}
+    .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
     </style>
-    <header><strong>PromptEnvy</strong><span></span><button data-action="close">Close</button></header>
+    <header><strong>PromptEnvy</strong><span></span><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><p role="status"></p>
     <footer><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
@@ -384,8 +563,12 @@ function openEditor(node) {
     const fields = {}, templates = {}, repaint = {};
     for (const key of names) {
         const row = document.createElement("section");
-        row.innerHTML = `<label>${key === "positive" ? "Positive" : "Negative"} template<textarea></textarea></label>
-            <label>Editable preview<textarea></textarea></label>`;
+        const panel = document.createElement("details");
+        panel.innerHTML = `<summary>${key === "positive" ? "Positive" : "Negative"} prompt</summary>`;
+        panel.append(row);
+        const meter = '<output title="Standard CLIP-L · 75 text tokens plus start and end per chunk"></output>';
+        row.innerHTML = `<label><span>Template${meter}</span><textarea aria-label="${key} template"></textarea></label>
+            <label><span>Editable preview${meter}</span><textarea aria-label="${key} preview"></textarea></label>`;
         const [template, output] = row.querySelectorAll("textarea");
         templates[key] = template;
         template.value = source[key];
@@ -399,7 +582,7 @@ function openEditor(node) {
             refresh();
         });
         fields[key] = output;
-        dialog.querySelector("main").append(row);
+        dialog.querySelector("main").append(panel);
     }
     document.body.append(dialog);
     dialog.onclose = () => dialog.remove();
@@ -409,21 +592,25 @@ function openEditor(node) {
         apply(node, original);
         dialog.close();
     };
+    editorLayout(dialog);
     dialog.showModal();
     enableDragging(dialog);
+    let seed = widget(node, "seed").value;
+    button("lists").onclick = () => browseLists(dialog, seed);
     if (node.inputs?.some(input => input.link != null)) {
         status.textContent = "Connected inputs need workflow execution. Queue to see their results.";
         dialog.querySelectorAll("footer button:not([data-action=restore]),textarea").forEach(el => el.disabled = true);
         return;
     }
 
-    let seed = widget(node, "seed").value;
+    const count = liveCounts(dialog);
     let busy = false;
     let valid = false;
     const past = [], future = [];
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
-        dialog.querySelector("span").textContent = "Seed " + seed;
+        queueMicrotask(count);
+        dialog.querySelector("header span").textContent = "Seed " + seed;
         for (const key of names) {
             templates[key].disabled = busy;
             fields[key].disabled = busy || !valid;

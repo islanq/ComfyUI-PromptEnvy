@@ -140,3 +140,28 @@ else:
             return web.json_response({"error": str(exc)}, status=400)
         except (OSError, sqlite3.Error):
             return web.json_response({"error": "History storage unavailable"}, status=500)
+
+    from .counter import counts
+
+    @PromptServer.instance.routes.post("/promptenvy/tokens")
+    async def token_counts(request):
+        try:
+            result = await asyncio.to_thread(counts, await request.json())
+            return web.json_response(result)
+        except ValueError:
+            raise web.HTTPBadRequest()
+        except (ImportError, OSError, RuntimeError, TypeError):
+            raise web.HTTPServiceUnavailable()
+
+    from .wildcard_editor import edit_list
+
+    @PromptServer.instance.routes.post("/promptenvy/list")
+    async def wildcard_editor(request):
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        try:
+            return web.json_response(await asyncio.to_thread(edit_list, await request.json()))
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except (OSError, RuntimeError):
+            return web.json_response({"error": "List unavailable or read-only"}, status=400)
