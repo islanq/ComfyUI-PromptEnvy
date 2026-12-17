@@ -48,6 +48,8 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 ## Modules and cleanup recipes
 
 - [x] Stack recipes in ordered bundles and assign recipes or bundles independently from each prompt header.
+- [x] Rename recipes and bundles and test the full sequence from the manager footer.
+- [x] Mix, reorder and remove recipes and bundles in separate numbered prompt chains.
 
 - [ ] Define module manifests and hooks for parse, expand, predict, clean and output.
 - [ ] Load a sample module without modifying the core.

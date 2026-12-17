@@ -635,6 +635,15 @@ function openEditor(node) {
     .pe-editor .pe-plan {float:right;max-width:52%;height:23px;padding:0 8px;cursor:pointer;
         font:12px system-ui;background:var(--comfy-input-bg,#181818);color:inherit;
         border:1px solid #8887;border-radius:6px}
+    .pe-editor .pe-chain {display:flex;gap:6px;overflow-x:auto;padding-top:6px;clear:both}
+    .pe-editor .pe-chain:empty {display:none}
+    .pe-editor .pe-chip {flex:none;display:flex;align-items:center;background:#45c78c16;
+        border:1px solid #45c78c60;border-radius:7px;padding:1px 4px 1px 9px;cursor:grab}
+    .pe-editor .pe-chip span {max-width:220px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+        font:12px system-ui;margin-right:5px}
+    .pe-editor .pe-chip button {border:0;padding:2px 5px;background:transparent;font:15px system-ui}
+    .pe-editor .pe-chip button:hover {background:#8884}
+    .pe-editor details[open]:has(.pe-chip) {min-height:210px}
     .pe-editor .pe-plan:hover {border-color:#45c78c}
     .pe-editor summary::marker {color:#38b77d}
     .pe-editor details:last-child summary::marker {color:#db8079}
@@ -649,7 +658,7 @@ function openEditor(node) {
     .pe-editor p {margin:0;font-size:13px;opacity:.84}
     .pe-editor footer {border-top:1px solid #8884;padding-top:12px}
     .pe-editor main {container-type:inline-size}
-    @container (max-width:630px) {.pe-editor details[open] {min-height:305px}}
+    @container (max-width:630px) {.pe-editor details[open] {min-height:305px} .pe-editor details[open]:has(.pe-chip) {min-height:345px}}
     dialog.pe-lists[open] {width:min(520px,90vw);height:min(480px,85dvh)}
     .pe-lists textarea {flex:1;min-height:120px}
     .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
@@ -721,7 +730,7 @@ function openEditor(node) {
     const past = [], future = [];
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
-        for (const select of dialog.querySelectorAll(".pe-plan")) select.disabled = busy;
+        for (const select of dialog.querySelectorAll(".pe-plan,.pe-chip button")) select.disabled = busy;
         button("library").disabled = busy;
         queueMicrotask(count);
         dialog.querySelector("header span").textContent = "Seed " + seed;
