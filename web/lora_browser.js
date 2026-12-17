@@ -31,11 +31,11 @@ export function browseLoras(field, api, getIndex, enableDragging) {
     .pe-catalog button:disabled {opacity:.5;cursor:default}
     .pe-catalog button[aria-pressed=true] {color:#f6bd51;border-color:#f6bd51}
     .pe-catalog main {display:grid;flex:1;min-height:180px;grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));
-        align-content:start;overflow:auto;gap:10px}
-    .pe-catalog article {border:1px solid #8885;border-radius:10px;min-width:0;overflow:hidden;display:flex;flex-direction:column}
-    .pe-catalog figure {margin:0;height:144px;display:grid;place-items:center;background:#8881;color:#999}
+        grid-auto-rows:max-content;align-content:start;overflow:auto;gap:10px;scrollbar-gutter:stable}
+    .pe-catalog article {border:1px solid #8885;border-radius:10px;min-width:0;min-height:max-content;display:flex;flex-direction:column}
+    .pe-catalog figure {margin:0;flex:0 0 144px;display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden;border-radius:9px 9px 0 0;place-items:center;background:#8881;color:#999}
     .pe-catalog img {height:144px;width:100%;object-fit:contain;min-width:0}
-    .pe-catalog article :is(b,small,footer) {margin:5px 9px;overflow-wrap:anywhere}
+    .pe-catalog article :is(b,small,footer) {flex:none;margin:5px 9px;overflow-wrap:anywhere;white-space:normal}
     .pe-catalog article small {opacity:.82}
     .pe-catalog article footer {margin-top:auto;padding:6px 0}
     .pe-catalog article footer button:last-child {flex:1;background:#28734f;color:white}

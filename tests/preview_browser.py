@@ -36,7 +36,8 @@ with sync_playwright() as pw:
             {path:"/comfy/models/loras",state:"Available"},{path:"/extra",state:"Missing"}]};
         if(url.endsWith("/models/loras")) return {ok:true,json:()=>[
             "SDXL/Sliders/lighting.safetensors".replaceAll("/",String.fromCharCode(92)),"Krea2/Sliders/lighting_v1.safetensors",
-            "MOSS/Style/lighting.safetensors","Krea2/Style/light.safetensors"]};
+            "MOSS/Style/lighting.safetensors","Krea2/Style/light.safetensors",
+            ...(window.extraModels || [])]};
         if(url.endsWith("/tokens")) return {ok:true,json:()=>JSON.parse(opts.body).texts.map(t=>({
             tokens:t.length, chunks:Math.max(1,Math.ceil(t.length/75))
         }))};
@@ -395,9 +396,28 @@ with sync_playwright() as pw:
         page.get_by_label("Add LoRA to positive").click()
         page.get_by_text("Browse LoRAs", exact=True).click()
         dialog = page.locator(".pe-catalog")
-        dialog.get_by_text("Golden lamp").wait_for()
+        dialog.get_by_text("Golden lamp").first.wait_for()
         return dialog
+    page.evaluate("""window.extraModels = Array.from({length:25}, (_, i) =>
+        "Other/Sliders/" + "long_path_".repeat(6) + i + (i%2 ? "_v1" : "") + ".safetensors")""")
     catalog = browse()
+    cards = catalog.locator("article")
+    assert cards.count() == 24
+    for width, height in [(1000, 680), (440, 550)]:
+        page.set_viewport_size({"width":width, "height":height})
+        assert cards.evaluate_all("""rows => rows.every(card => {
+            const box = card.getBoundingClientRect();
+            return ["figure", "b", "footer button:last-child"].every(selector => {
+                const el = card.querySelector(selector);
+                const r = el.getBoundingClientRect();
+                return r.height > 0 && r.top >= box.top && r.bottom <= box.bottom &&
+                    r.left >= box.left && r.right <= box.right &&
+                    (selector !== "b" || el.textContent.trim().length > 0);
+            });
+        })"""), "LoRA card clipped a preview, name or action"
+    cards.last.get_by_text("Add", exact=True).scroll_into_view_if_needed()
+    assert cards.last.get_by_text("Add", exact=True).is_enabled()
+    page.set_viewport_size({"width":1280,"height":720})
     catalog.get_by_label("Model family").select_option("Krea2")
     assert catalog.locator("article").count() == 2
     catalog.get_by_label("Search LoRA catalog").fill("lit_style sli ada gold")
