@@ -81,6 +81,16 @@ Leave **Lock all recorded variable values** unchecked to restore the original lo
 
 Snapshots are saved with history and included in JSON exports, including client text and relative LoRA paths. Review exports before sharing. When ComfyUI reports a cached main result with different client settings, the new snapshot gets its own entry.
 
+### Saving PNG metadata
+
+Use **PromptEnvy Save Image** in place of Save Image for outputs you want to annotate. Connect the decoded **IMAGE** to **images** and the matching PromptEnvy **metadata** output to **metadata**. Optionally wire the same integer that feeds KSampler's seed to **sampler_seed**. The prompt seed alone cannot identify the sampler seed.
+
+The PNG contains a JSON text field called `promptenvy` alongside ComfyUI's usual prompt and workflow fields. The main node records the submitted templates, resolved positive and negative text, prompt seed, wildcard picks, Director values, family and cleanup settings. Locked runs record the literal text submitted to the node. Review these details before sharing. ComfyUI's `--disable-metadata` suppresses all of these fields.
+
+For individual sweep images, wire Sweep's **metadata** directly to the saver alongside VAE Decode's images. Sweep records include the row, label and configured sampler seed. Connect that seed to KSampler to keep the record accurate.
+
+For comparison sheets, also connect Sweep's **metadata** to Comparison Grid's **metadata**. Pair **grid** with **grid_metadata** to save the column count and ordered tile records, or pair **selected_image** with **selected_metadata** to save just the chosen run. Keep one decoded image per sweep row.
+
 ### Comparison grids
 
 Add **PromptEnvy Sweep** and **PromptEnvy Comparison Grid** to a standard text-to-image workflow. Start with the defaults to compare golden hour, soft window light and moonlight on the same bicycle.

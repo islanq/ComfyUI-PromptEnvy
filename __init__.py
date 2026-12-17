@@ -4,6 +4,7 @@ import uuid
 from .engine import WILDCARDS, resolve
 from . import recipes, loras, conditions
 from .comparison import Sweep, ComparisonGrid
+from .png_metadata import SaveImage
 from .storage import database
 from .snippets import decode, expand, library
 from .inputs import PromptEnvyInput, merge
@@ -102,8 +103,8 @@ NODE_DISPLAY_NAME_MAPPINGS = {"EnvyousClient": "Envyous Client", "PromptEnvy": "
                               "PromptEnvyApplyLoRAs": "PromptEnvy Apply LoRAs"}
 
 conditions.register(NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS)
-NODE_CLASS_MAPPINGS.update(PromptEnvySweep=Sweep, PromptEnvyComparisonGrid=ComparisonGrid)
-NODE_DISPLAY_NAME_MAPPINGS.update(PromptEnvySweep="PromptEnvy Sweep", PromptEnvyComparisonGrid="PromptEnvy Comparison Grid")
+NODE_CLASS_MAPPINGS.update(PromptEnvySaveImage=SaveImage, PromptEnvySweep=Sweep, PromptEnvyComparisonGrid=ComparisonGrid)
+NODE_DISPLAY_NAME_MAPPINGS.update(PromptEnvySaveImage="PromptEnvy Save Image", PromptEnvySweep="PromptEnvy Sweep", PromptEnvyComparisonGrid="PromptEnvy Comparison Grid")
 
 WEB_DIRECTORY = "./web"
 
