@@ -140,7 +140,7 @@ One user-confirmed check and 18 outstanding scenarios. Repeat the confirmed chec
 ## Learning and integrations
 
 - [x] Browse local LoRA thumbnails and search metadata, triggers and model families.
-- [x] Show friendly LoRA names and optionally retrieve names, notes and previews by verified SHA-256.
+- [x] Show friendly LoRA names and allow personal name edits, retrieve notes and sample galleries by verified SHA-256, and pick a card thumbnail.
 - [x] Save LoRA favorites per user and filter the catalog to starred models.
 - [x] Save and append named LoRA stacks with ordered weights and disabled states.
 - [x] Show registered LoRA directories and availability and support extra server roots via lora_paths.txt.

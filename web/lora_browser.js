@@ -48,6 +48,10 @@ export function browseLoras(field, api, getIndex, enableDragging) {
         width:min(480px,85vw);max-height:80dvh;overflow:auto;overflow-wrap:anywhere;
         background:var(--comfy-menu-bg,#222);color:inherit;border:1px solid #8886;border-radius:12px;padding:18px}
     .pe-match::backdrop {background:#0008}
+    .pe-match .samples button:has(img) {width:31%;padding:3px;margin:1%;vertical-align:middle}
+    .pe-match .samples button[aria-pressed=true] {outline:2px solid #59c598}
+    .pe-match .samples img {display:block;height:105px}
+    .pe-match form {margin:8px 0}
     </style>
     <header><strong>LoRA browser</strong><button>Refresh</button><button>Done</button></header>
     <nav><input type="search" aria-label="Search LoRA catalog" placeholder="Path, title, author or trigger">
@@ -77,7 +81,7 @@ export function browseLoras(field, api, getIndex, enableDragging) {
     }
     async function post(data) {
         const response = await api.fetchApi("/promptenvy/history", {method:"POST",
-            headers:{"Content-Type":"application/json"}, body:JSON.stringify(data), signal:AbortSignal.any([abort.signal, AbortSignal.timeout(30000)])});
+            headers:{"Content-Type":"application/json"}, body:JSON.stringify(data), signal:AbortSignal.any([abort.signal, AbortSignal.timeout(data.action === "lora_lookup" ? 90000 : 30000)])});
         const value = await response.json();
         if (!response.ok) throw new Error(value.error || "Could not load LoRA data");
         return value;
@@ -116,30 +120,72 @@ export function browseLoras(field, api, getIndex, enableDragging) {
     function updateItem(item, meta) {
         const words = [...(meta.words || []), ...(meta.triggers || [])];
         item.pathKey ??= item.key;
-        Object.assign(item, {cover:"", notes:"", provider:"", digest:""}, meta,
+        Object.assign(item, {original:"", selected:-1, sampleCount:0, cover:"", notes:"", provider:"", digest:""}, meta,
             {loaded:true, words, family:family(meta.base)});
-        item.key = item.pathKey + " " + [item.family, meta.base, meta.title, meta.embedded,
+        item.key = item.pathKey + " " + [item.family, meta.base, meta.title, meta.embedded, meta.original,
             meta.notes, meta.author, ...words].join(" ").toLowerCase();
     }
     function showDetails(item) {
         const panel = document.createElement("dialog");
         panel.className = "pe-match";
-        panel.innerHTML = `<nav><strong></strong><button>Done</button></nav>
-            <small></small><p style="white-space:pre-wrap"></p>
+        panel.innerHTML = `<nav><strong></strong><button class="edit">Edit</button><button>Done</button></nav>
+            <form hidden><input aria-label="Display name" maxlength="180" placeholder="Automatic name">
+            <button>Save</button> <button type="button">Cancel</button>
+            <div>Leave blank to restore the automatic name.</div></form>
+            <small></small><section class="samples"></section><p style="white-space:pre-wrap"></p>
             <nav><select aria-label="Lookup provider"><option>civitai.com</option>
             <option>civitai.red</option><option>huggingface.co</option></select>
             <input type="text" aria-label="Hugging Face repository" placeholder="owner/repository" hidden></nav>
-            <p></p><nav><button>Look up</button><button>Use local name</button></nav>
+            <p></p><nav><button>Look up</button><button>Clear match</button></nav>
             <div role="status"></div>`;
-        const [close, lookup, clear] = panel.querySelectorAll("button");
-        const source = panel.querySelector("select"), repo = panel.querySelector("input");
+        const [, close, lookup, clear] = panel.querySelectorAll("nav button");
+        const source = panel.querySelector("select"), repo = panel.querySelector("nav input");
         const [notes, privacy] = panel.querySelectorAll("p");
         const message = panel.querySelector("[role=status]");
+        const edit = panel.querySelector(".edit");
+        const form = panel.querySelector("form");
+        const alias = form.querySelector("input");
+        const gallery = panel.querySelector(".samples");
+        let samples = [];
+        edit.onclick = () => {
+            form.hidden = false;
+            alias.value = item.title || "";
+            alias.select();
+        };
+        form.onsubmit = event => {
+            event.preventDefault();
+            run("edit", {alias:alias.value});
+        };
+        form.querySelector("button[type=button]").onclick = () => { form.hidden = true; };
+        function showSamples() {
+            gallery.replaceChildren();
+            if (!samples.length) return;
+            const label = document.createElement("div");
+            label.textContent = "Choose a card thumbnail";
+            gallery.append(label);
+            samples.forEach((src, index) => {
+                const button = document.createElement("button");
+                const img = new Image();
+                img.src = src;
+                img.alt = "Sample " + (index + 1);
+                button.append(img);
+                button.setAttribute("aria-pressed", String(index === item.selected));
+                button.onclick = () => run("select", {index});
+                gallery.append(button);
+            });
+            if (item.selected >= 0) {
+                const reset = document.createElement("button");
+                reset.textContent = "Use default thumbnail";
+                reset.onclick = () => run("select", {index:-1});
+                gallery.append(reset);
+            }
+        }
         function display() {
             panel.querySelector("strong").textContent = item.title || item.path;
-            panel.querySelector("small").textContent = [item.path, item.embedded, item.provider,
+            panel.querySelector("small").textContent = [item.path, item.original, item.embedded, item.provider,
                 item.digest].filter(Boolean).join(" · ");
             notes.textContent = item.notes || (item.provider ? "No notes provided." : "");
+            showSamples();
             clear.hidden = !item.provider;
         }
         source.value = item.provider || "civitai.com";
@@ -147,21 +193,26 @@ export function browseLoras(field, api, getIndex, enableDragging) {
             repo.hidden = source.value !== "huggingface.co";
             privacy.textContent = (repo.hidden ? "Sends this file’s SHA-256 to " + source.value + "." :
                 "Checks the SHA-256 locally against the public repository’s file list.") +
-                " Saves the matched name, notes and a preview if missing. No model or prompt is uploaded.";
+                " Saves the matched name, notes and up to six sample thumbnails. No model or prompt is uploaded.";
         };
         source.onchange();
-        async function run(provider) {
-            message.textContent = provider === "clear" ? "Restoring…" : "Checking file…";
-            lookup.disabled = clear.disabled = source.disabled = repo.disabled = true;
+        async function run(provider, extra = {}) {
+            const messages = {clear:"Match cleared.", edit:"Name saved.", select:"Thumbnail updated.", samples:""};
+            message.textContent = provider in messages ? "Loading…" : "Checking file and fetching samples…";
+            panel.querySelectorAll("button,input,select").forEach(el => el.disabled = el !== close);
             try {
-                const data = await post({action:"lora_lookup", name:item.path, provider, repo:repo.value.trim()});
-                if (!data.items?.length) throw new Error("Model unavailable. Refresh the browser.");
-                updateItem(item, data.items[0]);
+                const data = await post({action:"lora_lookup", name:item.path, provider, repo:repo.value.trim(), ...extra});
+                samples = data.samples ?? (provider === "clear" ? [] : samples);
+                if (provider !== "samples") {
+                    if (!data.items?.length) throw new Error("Model unavailable. Refresh the browser.");
+                    updateItem(item, data.items[0]);
+                    form.hidden = true;
+                    render();
+                }
                 display();
-                render();
-                message.textContent = item.provider ? "Exact match saved." : "Local details restored.";
+                message.textContent = messages[provider] ?? (samples.length ? "Exact match saved." : "Match saved. No samples available.");
             } catch (err) { message.textContent = err.message; }
-            finally { lookup.disabled = clear.disabled = source.disabled = repo.disabled = false; }
+            finally { panel.querySelectorAll("button,input,select").forEach(el => el.disabled = false); }
         }
         lookup.onclick = () => run(source.value);
         clear.onclick = () => run("clear");
@@ -170,6 +221,7 @@ export function browseLoras(field, api, getIndex, enableDragging) {
         display();
         dialog.append(panel);
         panel.showModal();
+        if (item.sampleCount) run("samples");
     }
     function card(item, used) {
         const el = document.createElement("article");
@@ -180,7 +232,7 @@ export function browseLoras(field, api, getIndex, enableDragging) {
             img.loading = "lazy";
             img.alt = item.title || item.path;
             img.onerror = () => frame.textContent = "Preview unavailable";
-            img.src = !item.preview ? item.cover : api.apiURL("/promptenvy/lora-thumbnail?" + new URLSearchParams({name:item.path}));
+            img.src = !item.preview || item.selected >= 0 ? item.cover : api.apiURL("/promptenvy/lora-thumbnail?" + new URLSearchParams({name:item.path}));
             frame.replaceChildren(img);
         }
         const [details, path] = el.querySelectorAll("small");

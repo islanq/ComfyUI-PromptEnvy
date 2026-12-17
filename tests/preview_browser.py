@@ -23,8 +23,8 @@ with sync_playwright() as pw:
                 const payload = await collectionsApi(data);
                 return {ok:true,json:()=>payload};
             }
-            if (data.action === "lora_lookup") return {ok:true,json:()=>({items:[{name:data.name,
-                title:"Matched name", provider:data.provider, notes:"Example notes", base:"Krea2"}]})};
+            if (data.action === "lora_lookup") return {ok:true,json:()=>({samples:["data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="],items:[{name:data.name,
+                selected:data.index ?? -1, title:data.alias || "Matched name", provider:data.provider, notes:"Example notes", base:"Krea2"}]})};
             if (data.action === "lora_catalog") return {ok:true,json:()=>({items:data.names.map(name => ({
                 name, base:name.split("/")[0].split(String.fromCharCode(92))[0], preview:name.includes("v1"),
                 title:name.includes("v1")?"Golden lamp":"",author:"Ada",triggers:["lit_style"]
@@ -409,8 +409,14 @@ with sync_playwright() as pw:
     lookup_panel = catalog.locator(".pe-match")
     lookup_panel.get_by_text("Look up", exact=True).click()
     lookup_panel.get_by_text("Example notes", exact=True).wait_for()
+    lookup_panel.get_by_role("button", name="Sample 1").click()
+    lookup_panel.get_by_text("Thumbnail updated.", exact=True).wait_for()
+    lookup_panel.get_by_text("Edit", exact=True).click()
+    lookup_panel.get_by_label("Display name").fill("Custom light")
+    lookup_panel.get_by_text("Save", exact=True).click()
+    lookup_panel.get_by_text("Name saved.", exact=True).wait_for()
     lookup_panel.get_by_text("Done", exact=True).click()
-    assert cards.first.locator("b").inner_text() == "Matched name"
+    assert cards.first.locator("b").inner_text() == "Custom light"
     catalog.get_by_text("Refresh", exact=True).click()
     cards.first.get_by_text("Details", exact=True).wait_for()
     for width, height in [(1000, 680), (440, 550)]:

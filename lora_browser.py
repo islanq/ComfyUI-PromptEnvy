@@ -67,6 +67,8 @@ def _revision(path):
 
 
 def ensure_matches(db):
+    db.execute("CREATE TABLE IF NOT EXISTS lora_aliases (name TEXT PRIMARY KEY, revision TEXT, alias TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS lora_samples (name TEXT PRIMARY KEY, revision TEXT, images TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS lora_matches (name TEXT PRIMARY KEY, revision TEXT, payload TEXT)")
 
 
@@ -89,6 +91,10 @@ def describe(db, folders, names):
                            (name, json.dumps(revisions[0]))).fetchone()
         if match:
             item.update(json.loads(match[0]))
+        alias = db.execute("SELECT alias FROM lora_aliases WHERE name=? AND revision=?",
+                           (name, json.dumps(revisions[0]))).fetchone()
+        if alias:
+            item.update(original=item["title"], title=alias[0])
         items.append(item)
     return {"items": items}
 

@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
-from .lora_browser import _path, _revision, _preview, _jpeg, describe, ensure_matches
+from .lora_browser import _path, _revision, _jpeg, describe, ensure_matches
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -54,9 +54,9 @@ def _match(provider, digest, repo):
             notes = _notes(_fetch(raw + "README.md", 512000).decode("utf8", "replace"))
         except ValueError:
             notes = ""
-        cover = next((raw + f["rfilename"] for f in model["siblings"]
-                      if re.fullmatch(r"(?:cover|preview|thumbnail)\.(?:png|jpe?g|webp)", f["rfilename"], re.I)), "")
-        return repo.split("/")[1].replace("_", " "), notes, cover
+        covers = [raw + f["rfilename"] for f in model["siblings"]
+                      if re.fullmatch(r"(?:(?:samples|images|examples)/[\w.-]+|(?:cover|preview|thumbnail|sample|example)[-_0-9]*)\.(?:png|jpe?g|webp)", f["rfilename"], re.I)]
+        return repo.split("/")[1].replace("_", " "), notes, covers
     if provider not in ("civitai.com", "civitai.red"):
         raise ValueError("Unknown provider")
     version = json.loads(_fetch(f"https://{provider}/api/v1/model-versions/by-hash/{digest}"))
@@ -72,11 +72,11 @@ def _match(provider, digest, repo):
                 notes = _notes(model.get("description"))
         except (ValueError, RecursionError):
             pass
-    cover = next((i["url"] for i in version.get("images") or []
+    covers = [i["url"] for i in version.get("images") or []
                   if i.get("type","image") == "image" and
                   urlsplit(i.get("url") or "").netloc in ("image.civitai.com", "image.civitai.red")
-                  and i["url"].startswith("https://")), "")
-    return title, notes, cover
+                  and i["url"].startswith("https://")]
+    return title, notes, covers
 
 
 def lookup(db, folders, data):
@@ -85,33 +85,69 @@ def lookup(db, folders, data):
     if not path or not path.is_file():
         raise ValueError("Unknown LoRA")
     ensure_matches(db)
-    if data.get("provider") == "clear":
+    revision = _revision(path)
+    key = (name, json.dumps(revision))
+    provider = data.get("provider")
+    if provider == "edit":
+        alias = data.get("alias")
+        if not isinstance(alias, str) or len(alias) > 180:
+            raise ValueError("Enter a display name up to 180 characters")
+        if alias.strip():
+            db.execute("INSERT OR REPLACE INTO lora_aliases VALUES (?,?,?)", (*key, alias.strip()))
+        else:
+            db.execute("DELETE FROM lora_aliases WHERE name=?", (name,))
+    elif provider == "clear":
+        db.execute("DELETE FROM lora_samples WHERE name=?", (name,))
         db.execute("DELETE FROM lora_matches WHERE name=?", (name,))
+    elif provider in ("samples", "select"):
+        row = db.execute("SELECT images FROM lora_samples WHERE name=? AND revision=?", key).fetchone()
+        images = json.loads(row[0]) if row else []
+        if provider == "samples":
+            return {"samples": images}
+        index = data.get("index")
+        if type(index) is not int or not -1 <= index < len(images) or not images:
+            raise ValueError("Sample unavailable")
+        row = db.execute("SELECT payload FROM lora_matches WHERE name=? AND revision=?", key).fetchone()
+        if not row:
+            raise ValueError("Match unavailable")
+        result = json.loads(row[0])
+        result.update(selected=index, cover=images[max(0, index)])
+        db.execute("UPDATE lora_matches SET payload=? WHERE name=? AND revision=?", (json.dumps(result), *key))
     else:
-        revision = _revision(path)
         sha = hashlib.sha256()
         with path.open("rb") as stream:
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 sha.update(chunk)
         digest = sha.hexdigest()
-        provider = data.get("provider")
         try:
-            title, notes, url = _match(provider, digest, data.get("repo"))
+            title, notes, urls = _match(provider, digest, data.get("repo"))
         except (TypeError, AttributeError, KeyError, json.JSONDecodeError, RecursionError) as exc:
             raise ValueError("Unexpected provider response") from exc
         if not isinstance(title, str) or not title.strip():
             raise ValueError("Missing model name")
-        cover = ""
-        if url and not _preview(path):
+        images = []
+        for url in list(dict.fromkeys(urls))[:6]:
             try:
                 jpeg = _jpeg(BytesIO(_fetch(url, 8000000)))
                 if jpeg:
-                    cover = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
+                    image = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii")
+                    if image not in images:
+                        images.append(image)
             except ValueError:
                 pass
         if not revision or revision != _revision(path):
             raise ValueError("File changed during lookup")
-        result = dict(title=title.strip()[:180], notes=notes, provider=provider, digest=digest, cover=cover)
+        previous = db.execute("SELECT payload FROM lora_matches WHERE name=? AND revision=?", key).fetchone()
+        old = json.loads(previous[0]) if previous else {}
+        selected = -1
+        if old.get("selected", -1) >= 0 and old.get("cover") in images:
+            selected = images.index(old["cover"])
+        result = dict(title=title.strip()[:180], notes=notes, provider=provider, digest=digest,
+                      cover=images[max(0, selected)] if images else "", sampleCount=len(images), selected=selected)
+        db.execute("INSERT OR REPLACE INTO lora_samples VALUES (?,?,?)", (*key, json.dumps(images)))
         db.execute("INSERT OR REPLACE INTO lora_matches VALUES (?,?,?)",
                    (name, json.dumps(revision), json.dumps(result)))
-    return describe(db, folders, [name])
+    response = describe(db, folders, [name])
+    if provider not in ("edit", "clear"):
+        response["samples"] = images
+    return response
