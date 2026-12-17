@@ -287,6 +287,12 @@ def history(path, method, data):
 
         term = data.get("q", "").strip().lower()
         db.create_function("fold", 1, str.lower)
+        if method == "GET" and data.get("count") == "1":
+            if len(term) > 1024:
+                raise ValueError("History search is too long")
+            count = db.execute("""SELECT count(*) FROM prompts
+                WHERE instr(fold(tags), ?) OR instr(fold(payload), ?)""", (term, term)).fetchone()[0]
+            return {"count": count}
         rows = db.execute("""SELECT prompts.*,
             EXISTS(SELECT 1 FROM preferences WHERE winner=prompts.run) AS preferred
             FROM prompts WHERE favorite >= ?

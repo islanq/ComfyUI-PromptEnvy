@@ -80,6 +80,8 @@ class StorageTests(TestCase):
             load(path, "jsonl", '{"positive":"bad"}\n{"positive":"invalid","rating":8}')
         data = history(path, "GET", {"export": "1"})
         self.assertEqual(len(data["entries"]), 5)
+        self.assertEqual(history(path, "GET", {"count":"1", "q":"SKY"}), {"count":1})
+        self.assertEqual(history(path, "GET", {"count":"1"}), {"count":5})
         run = data["entries"][0]["run"]
         context = dict(models=["base"], clips=["clip_l", "t5"], loras=["style"], images=[dict(filename="out.png", subfolder="day")])
         update = dict(action="context", run=run, context=context)

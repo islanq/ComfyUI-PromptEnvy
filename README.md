@@ -81,6 +81,29 @@ Leave **Lock all recorded variable values** unchecked to restore the original lo
 
 Snapshots are saved with history and included in JSON exports, including client text and relative LoRA paths. Review exports before sharing. When ComfyUI reports a cached main result with different client settings, the new snapshot gets its own entry.
 
+### Conditional workflow controls
+
+Use **PromptEnvy Condition** to turn a resolved prompt or a Director value into a Boolean and an integer index. Each node evaluates one rule. To skip a face detailer unless the prompt mentions a portrait, wire the graph as follows.
+
+1. Connect PromptEnvy **positive** or an Envyous Client **text** output to the condition's **text** input. Convert the text widget to an input if needed.
+2. Choose **text**, **whole phrase**, and enter `portrait` in **query**. This matches “studio portrait” and ignores “portraiture” and LoRA filenames.
+3. Connect **matched** to **PromptEnvy Switch · IMAGE**. Connect the detailed image to **if_true** and the original image to **if_false**. Send **selected** to Save Image.
+4. Click **Test rule** to preview a local text sample or one directly connected PromptEnvy node using local settings. For clients, upstream links or multiple sources, queue the graph. **Last run** shows the last execution result. The **branch** string carries the same label.
+
+Switches request only the selected input through ComfyUI lazy evaluation. Another output such as Preview Image on the detailed path can still cause that branch to run. Switches also support LATENT, CONDITIONING, MODEL, CLIP, STRING and LORA_STACK. For third-party selectors, set **true_index** and **false_index** to their expected values. **Invert** flips the result before choosing the index.
+
+| Source | Input and example |
+| --- | --- |
+| text | Use resolved text. LoRA tags are stripped. Text comparisons ignore case. |
+| active LoRA | Connect **lora_stack** or supply tagged text. **present** checks for any active entry. **contains** with `Sliders/lighting` searches relative paths. A supplied stack takes priority. |
+| variable | Connect **metadata**. Enter the case-sensitive name in **key**, e.g. `Hair`, and compare the resolved value to `silver`. |
+| positive / negative wildcard | Connect **metadata**. Enter the list name in **key**, e.g. `lighting`, or leave blank for any list. Tests the recorded picks on that side, up to 32 short pairs. Locked text makes no new picks. |
+| model family | Connect **metadata** and compare the configured Director default family, e.g. `Krea2`. This label is user supplied. |
+| CLIP-L tokens | Connect **text** and choose **at least** with `76` to detect more than one standard chunk. Uses the local CLIP-L tokenizer independently of preview settings. |
+| history matches | Enter the history search term in **key**, or leave blank for all saved entries. Use **at least**, **at most** or **equals** with a whole number. The browser supplies the current user's matching entry count when queuing. Headless requests must supply **history_count** as a decimal string. |
+
+Test results do not record a generation. PromptEnvy metadata now includes resolved Director values, the default family and recorded wildcard picks. Review metadata before sharing.
+
 ### Seed and cache inspector
 
 Click **Seed & cache inspector** on a PromptEnvy node, choose **Start monitoring**, then close the inspector and queue two jobs. For a controlled test, fix the master seed and change only the Upscale client template between runs. Reopen the inspector after both finish. Filter by **Changed** to see which inputs differ, then **Seeds and clients** to check whether Base kept its seed. The inspector compares nodes by graph ID, so use the run selectors to compare jobs from the same workflow.

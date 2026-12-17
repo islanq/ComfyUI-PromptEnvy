@@ -2,7 +2,7 @@ import json
 import uuid
 
 from .engine import WILDCARDS, resolve
-from . import recipes, loras
+from . import recipes, loras, conditions
 from .storage import database
 from .snippets import decode, expand, library
 from .inputs import PromptEnvyInput, merge
@@ -54,8 +54,13 @@ class PromptEnvy:
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
         picks = {"positive": [], "negative": []}
+        state = {}
+        # Locked prompts bypass expansion, but queued Director values can still drive switches.
+        if locked and broadcast and variables:
+            captured = json.loads(variables)
+            if isinstance(captured, dict) and "values" in captured:
+                state = captured
         if not locked:
-            state = {}
             if broadcast and variables:
                 state = json.loads(variables)
                 if not isinstance(state, dict) or "values" not in state:
@@ -79,7 +84,8 @@ class PromptEnvy:
                 neg = recipes.run(neg, plan["negative"], trace["negative"] if trace else None)
         metadata = json.dumps({
             "seed": seed, "locked": locked, "cleanup": cleanup,
-            "recipe": recipe,
+            "recipe": recipe, "picks": picks, "variables": state.get("values", {}),
+            "family": state.get("family", ""),
             "templates": {"positive": positive, "negative": negative},
             "positive": pos, "negative": neg,
         }, ensure_ascii=False)
@@ -93,6 +99,8 @@ NODE_CLASS_MAPPINGS = {"EnvyousClient": EnvyousClient, "PromptEnvy": PromptEnvy,
                        "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
 NODE_DISPLAY_NAME_MAPPINGS = {"EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",
                               "PromptEnvyApplyLoRAs": "PromptEnvy Apply LoRAs"}
+
+conditions.register(NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS)
 
 WEB_DIRECTORY = "./web"
 
@@ -112,6 +120,27 @@ def preview(data):
                                        recipe=data.get("recipe", ""), trace=trace, broadcast=True,
                                        variables=json.dumps(data.get("variables", [])))
     return {"positive": pos, "negative": neg, **({"trace": trace} if trace else {})}
+
+
+def test_condition(data):
+    if not isinstance(data, dict) or not isinstance(data.get("rule"), dict):
+        raise ValueError("Expected a condition")
+    rule = data["rule"].copy()
+    if "upstream" in data:
+        source = data["upstream"]
+        if not isinstance(source, dict) or type(source.get("locked")) is not bool:
+            raise ValueError("Invalid upstream prompt")
+        if type(source.get("seed")) is not int or not 0 <= source["seed"] < 2**53:
+            raise ValueError("Invalid seed")
+        if source["locked"] and source.get("broadcast"):
+            source = dict(source, variables=json.dumps(resolve_variables(source["variables"], source["seed"])))
+        outputs = PromptEnvy().generate(**{key: source[key] for key in (
+            "positive", "negative", "seed", "cleanup", "locked", "macros", "recipe", "broadcast", "variables")})
+        for key, slot in data.get("links", {}).items():
+            if key not in ("metadata", "lora_stack", "text") or slot not in (0, 1, 2, 3, 4, 5):
+                raise ValueError("Invalid condition link")
+            rule[key] = outputs[slot]
+    return conditions.evaluate(**rule)
 
 
 def wildcard_names(root=WILDCARDS):
@@ -158,6 +187,14 @@ else:
     @PromptServer.instance.routes.get("/promptenvy/wildcards")
     async def list_wildcards(request):
         return web.json_response(await asyncio.to_thread(wildcard_names))
+
+    @PromptServer.instance.routes.post("/promptenvy/condition")
+    async def condition_preview(request):
+        try:
+            result = await asyncio.to_thread(test_condition, await request.json())
+            return web.json_response(result)
+        except (ValueError, TypeError, KeyError, OSError, RuntimeError, ImportError, AttributeError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
 
     @PromptServer.instance.routes.post("/promptenvy/director")
     async def director_preview(request):
