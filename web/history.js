@@ -183,7 +183,17 @@ export function attachHistory(node, app, api, apply, enableDragging) {
         .pe-history button {cursor:pointer}
         .pe-history button:disabled {opacity:.45}
         .pe-history aside {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-        .pe-history aside div {border:1px solid #8887;border-radius:8px;padding:10px}
+        @media(max-width:560px) {.pe-history aside {grid-template-columns:1fr}}
+        .pe-history .pe-output {margin:10px 0;max-width:100%;overflow-wrap:anywhere}
+        .pe-history article .pe-output {width:190px}
+        .pe-history .pe-output a,.pe-history aside .pe-output:not(:has(a)) {display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;
+            height:130px;background:#8881;border:1px solid #8884;border-radius:8px;color:inherit;overflow:hidden}
+        .pe-history aside .pe-output a,.pe-history aside .pe-output:not(:has(a)) {height:min(32vh,300px)}
+        .pe-history .pe-output img {width:100%;height:100%;object-fit:contain;min-height:0;min-width:0}
+        .pe-history figcaption {display:flex;align-items:center;gap:6px;margin-top:5px;font-size:12px}
+        .pe-history figcaption span {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .pe-history figcaption button {padding:1px 9px;font-size:18px}
+        .pe-history aside > div {border:1px solid #8887;border-radius:8px;padding:10px}
         .pe-history article {border-top:1px solid #8886;padding:14px 0}
         .pe-history p {white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto;margin:8px 0}
         .pe-history .controls {margin-top:10px}
@@ -216,6 +226,52 @@ export function attachHistory(node, app, api, apply, enableDragging) {
                 dialog.scrollTop = 0;
             } catch (error) { status.textContent = "History unavailable. " + error.message; }
         }
+        const positions = new Map();
+        function gallery(entry) {
+            const images = entry.context?.images || [];
+            const figure = document.createElement("figure");
+            figure.className = "pe-output";
+            if (!images.length) {
+                figure.textContent = "No saved image";
+                return figure;
+            }
+            figure.innerHTML = `<a target="_blank" rel="noopener noreferrer"></a>
+                <figcaption><button aria-label="Previous image">‹</button>
+                <span aria-live="polite"></span><button aria-label="Next image">›</button></figcaption>`;
+            const link = figure.querySelector("a");
+            const [prev, next] = figure.querySelectorAll("button");
+            prev.hidden = next.hidden = images.length === 1;
+            let index = positions.get(entry.id) || 0;
+            function show(i) {
+                index = (i + images.length) % images.length;
+                const {filename, subfolder} = images[index];
+                const query = new URLSearchParams({filename, subfolder, type:"output"});
+                link.href = api.apiURL("/view?" + query);
+                link.title = "Open original · " + filename;
+                const img = new Image();
+                img.alt = filename;
+                img.loading = "lazy";
+                img.decoding = "async";
+                img.onerror = () => img.replaceWith("Preview unavailable");
+                link.replaceChildren(img);
+                img.src = link.href;
+                figure.querySelector("span").textContent =
+                    (images.length > 1 ? (index + 1) + "/" + images.length + " · " : "") + filename;
+            }
+            function move(delta) {
+                show(index + delta);
+                positions.set(entry.id, index);
+                for (const other of dialog.querySelectorAll(".pe-output")) {
+                    if (other !== figure && other.dataset.entry === String(entry.id)) other.showImage(index);
+                }
+            }
+            figure.dataset.entry = entry.id;
+            figure.showImage = show;
+            prev.onclick = () => move(-1);
+            next.onclick = () => move(1);
+            show(index);
+            return figure;
+        }
         const comparison = new Map();
         function compare(entry) {
             if (comparison.has(entry.id)) comparison.delete(entry.id);
@@ -233,6 +289,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
                 positive.textContent = "Positive · " + item.positive;
                 negative.textContent = "Negative · " + item.negative;
                 column.querySelector("button").onclick = () => compare(item);
+                positive.before(gallery(item));
                 panel.append(column);
             }
             dialog.scrollTop = 0;
@@ -251,19 +308,11 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             pos.textContent = "Positive · " + entry.positive;
             neg.textContent = "Negative · " + entry.negative;
             if (entry.context) {
-                const {models, loras, images} = entry.context;
+                const {models, loras} = entry.context;
                 const details = document.createElement("div");
                 details.style.overflowWrap = "anywhere";
                 if (models.length) details.append("Models · " + models.join(", "), document.createElement("br"));
                 if (loras.length) details.append("LoRAs · " + loras.join(", "), document.createElement("br"));
-                for (const image of images) {
-                    const link = document.createElement("a");
-                    link.textContent = image.filename;
-                    link.href = api.apiURL("/view?" + new URLSearchParams({...image, type:"output"}));
-                    link.target = "_blank";
-                    link.rel = "noopener noreferrer";
-                    details.append(link, " ");
-                }
                 neg.after(details);
             }
             const [fav, tags] = el.querySelectorAll("input");
@@ -294,6 +343,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             exact.onclick = () => restore({...original, positive: entry.positive, negative: entry.negative, locked: true}, original);
             templates.onclick = () => restore(original);
             reroll.onclick = () => restore({...original, seed: (entry.seed + 1) % (2 ** 53)});
+            if (entry.context?.images.length) pos.before(gallery(entry));
             return el;
         }
         const [upload, download] = dialog.querySelectorAll(".controls button");

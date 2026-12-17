@@ -92,7 +92,7 @@ After a successful job, the connected browser checks ComfyUI job history for the
 
 Each entry can include up to 64 names per category and 64 saved output links. Temporary previews are excluded. JSON exports include these details and paths. Image files stay on the server, so moving or deleting them can break links. If job history is unavailable, the prompt record still works.
 
-Open **Prompt history** on a node to search across entries for the current ComfyUI user. Check Favorite, choose a rating or enter tags, then click **Save**. Select **Compare** on two entries to see their texts together across pages. **Delete** removes an entry after confirmation.
+Open **Prompt history** on a node to search across entries for the current ComfyUI user. Check Favorite, choose a rating or enter tags, then click **Save**. Click a thumbnail to open the original. For batches, use the arrows to choose an output. Select **Compare** on two entries, even across pages, to see images, seeds and prompt text side by side. Each column has independent batch controls synced with its history card. Narrow windows stack the entries. Thumbnails load original files on demand from ComfyUI. Missing images leave the text available. **Delete** removes an entry after confirmation.
 
 - **Use exact text** locks both resolved prompts on the current node.
 - **Use templates** restores editable templates and the recorded seed. The current workflow supplies connected inputs.

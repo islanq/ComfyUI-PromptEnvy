@@ -440,6 +440,8 @@ with sync_playwright() as pw:
     from promptenvy.history import history
     with TemporaryDirectory() as tmp:
         db = Path(tmp) / "history.sqlite3"
+        page.route("**/view?*", lambda route: route.fulfill(status=404) if "missing.png" in route.request.url
+                   else route.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"/>'))
         page.expose_function("storage", lambda method, data: history(db, method, data))
         result = package.PromptEnvy().generate("{quartzite|quartzite}", "blur", 72, False, False, unique_id="1")
         page.evaluate("""ui => {
@@ -453,7 +455,7 @@ with sync_playwright() as pw:
                         5:{inputs:{ckpt_name:"other.safetensors"}}
                     }],
                     outputs:{1:output,4:{images:[{type:"output",filename:"a & b.png",subfolder:"Feb"},
-                        {type:"temp",filename:"preview.png"}]},5:{images:[{type:"output",filename:"other.png"}]}}
+                        {type:"output",filename:"missing.png"},{type:"temp",filename:"preview.png"}]},5:{images:[{type:"output",filename:"other.png"}]}}
                 }})};
                 const data = opts.body ? JSON.parse(opts.body) : Object.fromEntries(new URL(url, "http://test").searchParams);
                 const payload = await storage(opts.method || "GET", data);
@@ -484,6 +486,13 @@ with sync_playwright() as pw:
         assert "filename=a+%26+b.png" in card.locator("a").get_attribute("href")
         page.get_by_role("button", name="Compare", exact=True).click()
         assert "quartzite" in page.locator("aside").inner_text()
+        panel = page.locator("aside")
+        page.wait_for_function("document.querySelector('aside img')?.naturalWidth === 2048")
+        panel.get_by_label("Next image").click()
+        panel.get_by_text("Preview unavailable").wait_for()
+        assert "2/2" in card.locator("figcaption").inner_text()
+        panel.get_by_label("Previous image").click()
+        assert "a & b.png" in panel.locator("figcaption").inner_text()
         page.locator("article input[type=checkbox]").check()
         page.get_by_label("Rating").select_option("5")
         page.get_by_label("Tags", exact=True).fill("crystal")
@@ -503,6 +512,23 @@ with sync_playwright() as pw:
         page.locator(".pe-history input[type=file]").set_input_files({
             "name": "test.csv", "mimeType": "text/csv", "buffer": b'positive,seed\nclouds,43'})
         page.get_by_text("Positive · clouds").wait_for()
+        import json
+        records = [dict(positive=f"test{i}",seed=i,context={"images":[{"filename":f"{i}.png"}]}) for i in (1,2)]
+        page.locator(".pe-history input[type=file]").set_input_files({
+            "name":"images.json","mimeType":"application/json","buffer":json.dumps(records).encode()})
+        page.get_by_text("Positive · test2").wait_for()
+        for i in (0,1):
+            page.locator("article").nth(i).get_by_text("Compare", exact=True).click()
+        assert panel.locator("img").count() == 2
+        left, right = [el.bounding_box() for el in panel.locator("img").all()]
+        assert left["x"] < right["x"] and left["y"] == right["y"]
+        assert left["width"] < 400
+        page.set_viewport_size({"width":480,"height":720})
+        assert panel.locator("img").last.bounding_box()["y"] > panel.locator("img").first.bounding_box()["y"]
+        page.set_viewport_size({"width":1280,"height":720})
+        panel.get_by_text("Remove from comparison").first.click()
+        page.locator("article").last.get_by_text("Compare", exact=True).click()
+        panel.get_by_text("No saved image").wait_for()
         with page.expect_download() as export:
             page.get_by_text("Export all JSON").click()
         assert '"clouds"' in export.value.path().read_text()
