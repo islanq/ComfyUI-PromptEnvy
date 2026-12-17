@@ -94,6 +94,9 @@ function splitColumns(dialog, library) {
 }
 
 function enableDragging(dialog) {
+    if (dialog.classList.contains("pe-history")) {
+        editorLayout(dialog, dialog.classList.contains("pe-dashboard") ? "PromptEnvy.dashboard.layout.v1" : "PromptEnvy.history.layout.v1");
+    }
     if (dialog.classList.contains("pe-library")) {
         editorLayout(dialog, "PromptEnvy.library.layout.v1");
         splitColumns(dialog, true);

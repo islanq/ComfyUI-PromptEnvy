@@ -447,6 +447,8 @@ with sync_playwright() as pw:
         page.evaluate("""ui => {
             window.output = ui;
             api.fetchApi = async (url, opts) => {
+                if (url.endsWith("/tokens")) return {ok:!window.noTokenizer,
+                    json:()=>JSON.parse(opts.body).texts.map(t=>({tokens:t.split(" ").length}))};
                 if (url === "/history/job") return {ok:true,json:()=>({job:{
                     prompt:[0,"job",{
                         1:{}, 2:{inputs:{ckpt_name:"base.safetensors"}},
@@ -549,6 +551,28 @@ with sync_playwright() as pw:
         dash.locator(".stats").wait_for(timeout=4000)
         assert dash.locator(".stats b").first.inner_text() == "3"
         assert dash.locator(".days button").count() == 30
+        bounds = dash.bounding_box()
+        page.mouse.move(bounds["x"]+bounds["width"]-4, bounds["y"]+bounds["height"]-4)
+        page.mouse.down()
+        page.mouse.move(bounds["x"]+bounds["width"]-120, bounds["y"]+bounds["height"]-85, steps=8)
+        page.mouse.up()
+        assert dash.bounding_box()["width"] < bounds["width"] - 50
+        width = dash.bounding_box()["width"]
+        dash.get_by_role("button", name="Close").click()
+        page.locator("article").first.get_by_text("Explore wording").click()
+        draft = dash.get_by_label("Wording draft")
+        assert draft.input_value() == "test2"
+        assert abs(dash.bounding_box()["width"] - width) < 2
+        draft.fill("sun, sun, trees")
+        dash.get_by_text("Find alternatives").click()
+        dash.get_by_text("Save 1 token", exact=False).wait_for(timeout=3000)
+        dash.get_by_text("Try in draft").click()
+        assert draft.input_value() == "sun, trees"
+        page.evaluate("window.noTokenizer = true")
+        draft.fill("moon, moon")
+        dash.get_by_text("Find alternatives").click()
+        dash.get_by_text("Token counts unavailable", exact=False).wait_for(timeout=3000)
+        page.evaluate("window.noTokenizer = false")
         dash.get_by_label("Dashboard period").select_option("7")
         dash.locator(".days button").last.wait_for()
         assert dash.locator(".days button").count() == 7
