@@ -3,7 +3,7 @@ import { api } from "../../scripts/api.js";
 
 import { configure, matches, normalize, setupWords, personalMatches, editWords } from "./dictionary.js";
 
-import { setupHistory, attachHistory, learned, wordingOptions, wordingCounts } from "./history.js";
+import { setupHistory, attachHistory, learned, wordingOptions, wordingCounts, preferenceButtons, openVocabulary } from "./history.js";
 
 import { macroData, openPairs, openLibrary, insertSnippet } from "./library.js";
 
@@ -415,8 +415,12 @@ function editorWording(dialog, templates, fields, checkpoint) {
                 const text = field.value;
                 const token = active = {field, layer};
                 const current = () => active === token && field.value === text && !field.disabled && dialog.open;
-                popup.innerHTML = '<button type="button">Dismiss</button><strong>Wording</strong><p aria-live="polite"></p>';
+                popup.innerHTML = '<button type="button">Dismiss</button><button data-vocab type="button">Vocabulary</button><p aria-live="polite"></p>';
                 popup.querySelector("button").onclick = clear;
+                popup.querySelector("[data-vocab]").onclick = () => {
+                    clear();
+                    openVocabulary(api, enableDragging, side, () => trigger.click());
+                };
                 const note = popup.querySelector("p");
                 note.textContent = "Checking saved prompts…";
                 popup.showPopover();
@@ -464,6 +468,9 @@ function editorWording(dialog, templates, fields, checkpoint) {
                             field.dispatchEvent(new Event("input", {bubbles:true}));
                         };
                         popup.append(choice);
+                        preferenceButtons(api, popup, option, side, () => {
+                            if (current()) { clear(); trigger.click(); }
+                        });
                     });
                 } catch (error) {
                     if (current()) note.textContent = error.message;
@@ -723,7 +730,8 @@ function openEditor(node) {
         padding:12px;background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8887;
         border-radius:12px;overflow:auto;box-shadow:0 10px 32px #0005;font:14px/1.5 system-ui}
     .pe-editor .pe-wording-review button:first-child {float:right;padding:4px 8px}
-    .pe-editor .pe-wording-review button:not(:first-child) {width:100%;text-align:left;margin-top:8px;white-space:normal;overflow-wrap:anywhere}
+    .pe-editor .pe-wording-review > button:not(:first-child):not([data-vocab]) {width:100%;text-align:left;margin-top:8px;white-space:normal;overflow-wrap:anywhere}
+    .pe-editor .pe-word-actions button {padding:3px 8px;margin:4px 6px 0 0;font-size:12px}
     .pe-editor .pe-wording-review small {display:block;opacity:.8;margin-top:4px}
     .pe-editor .pe-token-0 {opacity:.68}
     .pe-editor .pe-token-1 {color:color-mix(in srgb,currentColor 35%,#c865fa)}

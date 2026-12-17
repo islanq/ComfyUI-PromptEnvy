@@ -623,6 +623,28 @@ with sync_playwright() as pw:
         draft.fill("early morning light, river")
         check = page.get_by_label("Check positive wording in template")
         check.click()
+        review.get_by_text("Prefer", exact=True).click(timeout=4000)
+        review.get_by_text("Preferred wording").wait_for(timeout=4000)
+        review.get_by_text("Hide", exact=True).click()
+        review.get_by_text("No repeated tags", exact=False).wait_for(timeout=4000)
+        review.get_by_text("Vocabulary").click()
+        vocab = page.locator(".pe-vocab")
+        rules = vocab.get_by_label("Saved rules")
+        rules.select_option(index=0, timeout=4000)
+        assert vocab.get_by_label("Alternative phrase").input_value() == "dawn"
+        vocab.get_by_label("Preference", exact=True).select_option("synonym")
+        vocab.get_by_text("Save rule").click()
+        rules.locator("option").filter(has_text="positive · synonym").wait_for(state="attached",timeout=4000)
+        with page.expect_download() as backup:
+            vocab.get_by_text("Export JSON").click()
+        rules.select_option(index=0)
+        vocab.get_by_text("Remove rule").click()
+        vocab.get_by_text("0 saved rules", exact=False).wait_for(timeout=4000)
+        vocab.locator("input[type=file]").set_input_files({"name":"vocab.json","mimeType":"application/json",
+            "buffer":backup.value.path().read_bytes()})
+        vocab.get_by_text("Imported 1.", exact=False).wait_for(timeout=4000)
+        vocab.get_by_text("Close").click()
+        review.get_by_text("Personal synonym").wait_for(timeout=4000)
         review.get_by_text("early morning light → dawn", exact=False).click(timeout=4000)
         assert draft.input_value() == "dawn, river"
         assert page.locator('[data-action=lock]').is_disabled()
