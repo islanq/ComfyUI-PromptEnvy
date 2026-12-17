@@ -236,6 +236,14 @@ In **Resolve / Preview → Pairs**, enter a name and choose **Save current templ
 
 Pairs are local to this browser and server address. **Export all** downloads a JSON array with `name`, `positive` and `negative` strings per pair. **Import JSON** accepts up to 8 MiB, skips duplicate names and rejects the whole file if any entry is invalid. Wildcard and macro references remain in the text. Transfer the referenced lists and snippets separately.
 
+### Check prompts
+
+In **Resolve / Preview**, the **Check prompts** count updates as you type. Open it to review findings, then click either phrase to select it in the editor. The checker reads the editable previews when current and switches to the templates after a template edit or when preview is unavailable. Resolve again to check the actual wildcard picks. Connected text that arrives only during workflow execution cannot be checked here.
+
+The browser compares comma-separated and newline-separated tags, ignoring differences in case, underscores and spacing. It flags repeated tags, repeated English words, different weights such as `fog, (fog:1.3)`, and tags used in both positive and negative prompts. Active LoRA paths are compared across both sides, including separate model and CLIP strengths. Disabled and all-zero LoRAs are skipped.
+
+A small set of English phrase pairs flags possible contradictions, mixed styles and similar wording. For example, `day, night` is flagged in a positive prompt. Excluding both in a negative prompt is allowed. Unresolved choices, macros and wildcard expressions are skipped. These are local rules and can miss prose or intentional emphasis. Findings never change text or block generation.
+
 ### Cleanup recipes
 
 Use **Manage recipes** to create, test, save and rename recipes and bundles. The test selector at the bottom right defaults to the positive prompt and runs the entire recipe or bundle without changing your prompts. Assign rules separately in **Resolve / Preview**.

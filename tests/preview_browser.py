@@ -82,7 +82,7 @@ with sync_playwright() as pw:
     }""")
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
-    editor = Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
+    editor = Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = Path("web/history.js").read_text().replace("export ", "")
@@ -240,6 +240,17 @@ with sync_playwright() as pw:
             assert abs(2 * box[axis] + box[size] - page.viewport_size[size]) < 2
     centered()
     page.wait_for_selector('output[data-level=ok]')
+    before_check = out.input_value()
+    out.fill("day, night, (fog:0.4), (fog:1.2), blur")
+    click("critique")
+    review = page.locator(".pe-critique")
+    review.get_by_text("Opposing tags").wait_for()
+    review.get_by_text("Both positive and negative").wait_for()
+    review.get_by_text("Different weights").wait_for()
+    review.get_by_text("positive · (fog:1.2)").click()
+    assert out.evaluate("el => el.value.slice(el.selectionStart, el.selectionEnd)") == "(fog:1.2)"
+    assert out.input_value() == "day, night, (fog:0.4), (fog:1.2), blur"
+    out.fill(before_check)
     out.fill("a" * 76)
     page.wait_for_selector('output[data-level=over]')
     page.evaluate("""() => {
