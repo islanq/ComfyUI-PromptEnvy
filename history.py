@@ -56,16 +56,46 @@ def validate(item):
     return payload
 
 
+def preference(db, data):
+    pair = data.get("pair")
+    if (not isinstance(pair, list) or len(pair) != 2 or
+            any(not isinstance(run, str) or len(run) != 32 for run in pair) or pair[0] == pair[1]):
+        raise ValueError("Select two different history entries")
+    key = sorted(pair)
+    db.execute("BEGIN IMMEDIATE")
+    rows = db.execute("SELECT payload FROM prompts WHERE run IN (?,?)", key).fetchall()
+    if len(rows) != 2 or len({json.loads(row["payload"])["seed"] for row in rows}) != 1:
+        raise ValueError("Select two saved entries with the same seed")
+    if "winner" in data:
+        winner = data["winner"]
+        if winner is None:
+            db.execute("DELETE FROM preferences WHERE first=? AND second=?", key)
+        elif winner in pair:
+            db.execute("INSERT OR REPLACE INTO preferences VALUES (?,?,?)", (*key, winner))
+        else:
+            raise ValueError("Winner must belong to the comparison")
+    row = db.execute("SELECT winner FROM preferences WHERE first=? AND second=?", key).fetchone()
+    return {"winner": row["winner"] if row else None}
+
+
 def history(path, method, data):
     if not isinstance(data, dict):
         raise ValueError("Invalid history request")
     with closing(sqlite3.connect(path)) as db, db:
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
         db.execute("""CREATE TABLE IF NOT EXISTS prompts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             created TEXT DEFAULT CURRENT_TIMESTAMP,
             run TEXT UNIQUE NOT NULL, payload TEXT NOT NULL, favorite INTEGER DEFAULT 0,
             rating INTEGER DEFAULT 0, tags TEXT DEFAULT '')""")
+        db.execute("""CREATE TABLE IF NOT EXISTS preferences (
+            first TEXT REFERENCES prompts(run) ON DELETE CASCADE,
+            second TEXT REFERENCES prompts(run) ON DELETE CASCADE,
+            winner TEXT NOT NULL, PRIMARY KEY(first,second))""")
+        db.execute("CREATE INDEX IF NOT EXISTS preference_winners ON preferences(winner)")
+        if method == "POST" and data.get("action") == "preference":
+            return preference(db, data)
         if method == "GET" and data.get("export") == "1":
             entries = []
             for row in db.execute("SELECT * FROM prompts ORDER BY id"):
@@ -137,7 +167,9 @@ def history(path, method, data):
 
         term = data.get("q", "").strip().lower()
         db.create_function("fold", 1, str.lower)
-        rows = db.execute("""SELECT * FROM prompts WHERE favorite >= ?
+        rows = db.execute("""SELECT prompts.*,
+            EXISTS(SELECT 1 FROM preferences WHERE winner=prompts.run) AS preferred
+            FROM prompts WHERE favorite >= ?
             AND (instr(fold(tags), ?) OR instr(fold(payload), ?))
             ORDER BY id DESC LIMIT 21 OFFSET ?""",
                           (int(data.get("favorites") == "1"), term, term,
