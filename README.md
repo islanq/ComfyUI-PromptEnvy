@@ -114,6 +114,13 @@ Open **Prompt history → Dashboard** to explore the current history database, i
 - Choose positive or negative for tags, pairs and wildcard selections. Each ranking shows up to six results. Tags are comma-separated, case-insensitive and treat underscores as spaces. Analysis uses the first 32 distinct tags up to 96 characters and pairs the first 16. Model and LoRA rankings cover both sides.
 - New unlocked runs record the selected wildcard list lines before nested expansion and cleanup, up to 32 per side with names and lines up to 128 characters each. These selections travel with history JSON exports. Older or locked runs have no inferred picks. Image counts refer to recorded links, including files that may have moved.
 
+#### Visual dashboard
+
+- **Tag cloud** sizes up to 24 tags by use or likes on the selected side. Select a tag to inspect its counts and average rating.
+- **Activity calendar** shows UTC months with recorded runs. Green intensity scales with daily activity across the sample. Select a date for its count. Days outside the filter are disabled.
+- **Personal milestones** show progress toward the next target for recorded runs, longest streak, favorites and A/B winners. Changing the period recalculates progress.
+- **Highest-rated outputs** shows the first saved image from each of up to six rated runs, breaking ties by newest run. Click an image to open the original on the ComfyUI server. Missing files leave the run's date and rating visible.
+
 ### Explore wording
 
 Drag the lower-right corner of **Prompt history** or **Dashboard** to resize. Each remembers its own size and position in this browser. Double-click the header to center it.

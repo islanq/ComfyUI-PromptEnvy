@@ -187,3 +187,24 @@ class StorageTests(TestCase):
         change("remove", preferred)
         self.assertEqual(options("early morning"), [])
         self.assertEqual(len(change("list")["rules"]), 1)
+
+    def test_dashboard_visuals(self):
+        path = self.root / "visuals"
+        def summary(**filters):
+            return history(path, "GET", dict(dashboard="1", days="all", **filters))
+
+        self.assertEqual(summary()["gallery"], [])
+        records = [dict(positive=f"sky, tag{i}", seed=i, rating=i % 6,
+                        created=f"2024-02-29 10:00:{i:02d}",
+                        context=dict(images=[dict(filename=f"{i}.png"), dict(filename="batch.png")]))
+                   for i in range(30)]
+        records.append(dict(positive="alone", rating=5, created="2024-03-01 00:00:00"))
+        history(path, "POST", dict(action="import", filename="data.json", content=json.dumps(records)))
+        data = summary()
+        self.assertEqual(data["calendar"], {"2024-02-29":30, "2024-03-01":1})
+        self.assertEqual(len(data["cloud"]), 24)
+        self.assertEqual(data["cloud"][0]["uses"], 30)
+        self.assertEqual(summary(order="likes")["cloud"][0]["likes"], 10)
+        self.assertFalse(summary(side="negative")["cloud"])
+        self.assertEqual([item["seed"] for item in data["gallery"]], [29, 23, 17, 11, 5, 28])
+        self.assertEqual(data["gallery"][0]["image"]["filename"], "29.png")

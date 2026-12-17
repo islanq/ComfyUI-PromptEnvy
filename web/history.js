@@ -473,6 +473,18 @@ function openDashboard(api, enableDragging, app, entry) {
     .pe-dashboard .rank i {grid-column:1/-1;height:4px;background:var(--accent);border-radius:4px}
     .pe-dashboard small {opacity:.85;font-variant-numeric:tabular-nums}
     .pe-dashboard select {max-width:100%}
+    .pe-dashboard .pe-month,.pe-dashboard .pe-goal {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px}
+    .pe-dashboard .pe-calendar {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin:8px 0}
+    .pe-dashboard .pe-calendar button {border:none;padding:4px 0;background:#8881;font-variant-numeric:tabular-nums}
+    .pe-dashboard .pe-calendar button:focus {outline:2px solid var(--accent)}
+    .pe-dashboard .pe-cloud {display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:10px 0}
+    .pe-dashboard .pe-cloud button {padding:3px 6px;background:#52bd9412;border-color:#52bd9450;overflow-wrap:anywhere;max-width:100%;white-space:normal}
+    .pe-dashboard .pe-cloud+small {overflow-wrap:anywhere}
+    .pe-dashboard .pe-goal {margin:10px 0}
+    .pe-dashboard progress {width:100%;height:9px;accent-color:var(--accent)}
+    .pe-dashboard .pe-showcase {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr));gap:8px;margin-top:10px}
+    .pe-dashboard .pe-showcase a {min-width:0;color:inherit;overflow-wrap:anywhere}
+    .pe-dashboard .pe-showcase img {width:100%;height:100px;display:block;object-fit:contain;border-radius:6px;background:#8881}
     .pe-dashboard .pe-wording {margin-top:12px;overflow-wrap:anywhere}
     .pe-dashboard textarea {display:block;width:100%;box-sizing:border-box;min-height:70px;resize:vertical;
         color:inherit;background:#8881;border:1px solid #8886;padding:8px;border-radius:6px;margin:8px 0}
@@ -508,7 +520,99 @@ function openDashboard(api, enableDragging, app, entry) {
         parent.append(el);
         return el;
     }
-    function render({totals:t, groups, activity, truncated, activeDays, peak, longest}) {
+    function visuals(grid, data, average) {
+        const {calendar, cloud, gallery, totals, longest} = data;
+        const heat = add(grid, "section");
+        const head = add(heat, "div", "", "pe-month");
+        add(head, "b", "Activity · UTC");
+        const month = add(head, "select");
+        month.setAttribute("aria-label", "Activity month");
+        const months = [...new Set(Object.keys(calendar).map(date => date.slice(0,7)))].sort().reverse();
+        for (const key of months) month.add(new Option(key, key));
+        const cells = add(heat, "div", "", "pe-calendar");
+        const readout = add(heat, "small");
+        readout.setAttribute("aria-live", "polite");
+        const peak = Math.max(...Object.values(calendar));
+        function drawMonth() {
+            cells.replaceChildren();
+            for (const label of ["Mo","Tu","We","Th","Fr","Sa","Su"]) add(cells, "small", label);
+            const first = new Date(month.value + "-01T00:00:00Z");
+            const offset = (first.getUTCDay() + 6) % 7;
+            const cursor = new Date(first);
+            let count = 0;
+            while (cursor.getUTCMonth() === first.getUTCMonth()) {
+                const date = cursor.toISOString().slice(0,10);
+                const runs = calendar[date] || 0;
+                count += runs;
+                const day = add(cells, "button", cursor.getUTCDate());
+                if (cursor.getUTCDate() === 1) day.style.gridColumnStart = offset + 1;
+                day.disabled = date < data.start || date > data.end;
+                day.title = date + " · " + runs + (runs === 1 ? " run" : " runs");
+                day.setAttribute("aria-label", day.title);
+                if (runs) day.style.background = "color-mix(in srgb, var(--accent) " +
+                    (15 + 45 * Math.sqrt(runs / peak)) + "%, transparent)";
+                day.onclick = day.onfocus = () => readout.textContent = day.title;
+                cursor.setUTCDate(cursor.getUTCDate() + 1);
+            }
+            readout.textContent = count + " runs in range · Stronger green shows more activity";
+        }
+        month.onchange = drawMonth;
+        drawMonth();
+
+        const words = add(grid, "section");
+        add(words, "b", "Tag cloud · " + side.value);
+        const wrap = add(words, "div", "", "pe-cloud");
+        const summary = add(words, "small", cloud.length ? "Select a tag to see its results." : "No matching tags.");
+        summary.setAttribute("aria-live", "polite");
+        for (const tag of cloud) {
+            const chip = add(wrap, "button", tag.label);
+            chip.style.fontSize = (12 + 12 * tag[order.value] / cloud[0][order.value]) + "px";
+            chip.onclick = () => {
+                for (const el of wrap.children) el.setAttribute("aria-pressed", String(el === chip));
+                summary.textContent = tag.label + " · " + tag.uses + " used · " + tag.likes +
+                    " liked · " + average(tag) + " · " + tag.rated + " rated";
+            };
+        }
+
+        const milestones = add(grid, "section");
+        add(milestones, "b", "Personal milestones · selected period");
+        for (const [label, value, targets] of [
+            ["Recorded runs", totals.uses, [10,50,100,250,500,1000]],
+            ["Day streak", longest, [3,7,14,30,60,100,365]],
+            ["Favorites", totals.favorites, [1,5,10,25,50,100]],
+            ["A/B winners", totals.winners, [1,5,10,25,50,100]],
+        ]) {
+            const goal = targets.find(n => n > value) || targets.at(-1);
+            const achieved = targets.filter(n => n <= value).at(-1);
+            const line = add(milestones, "div", "", "pe-goal");
+            add(line, "span", label + (achieved ? " · ✓ " + achieved : ""));
+            add(line, "small", value >= goal ? value + " · Complete" : value + " / " + goal);
+            const bar = add(line, "progress");
+            bar.max = goal;
+            bar.value = Math.min(value, goal);
+            bar.setAttribute("aria-label", label);
+        }
+
+        const showcase = add(grid, "section");
+        add(showcase, "b", "Highest-rated outputs");
+        if (!gallery.length) add(showcase, "p", "Rate a run with a saved output in Prompt history to see it here.");
+        const cards = add(showcase, "div", "", "pe-showcase");
+        for (const item of gallery) {
+            const card = add(cards, "a");
+            card.href = api.apiURL("/view?" + new URLSearchParams({...item.image, type:"output"}));
+            card.target = "_blank";
+            card.rel = "noopener noreferrer";
+            card.title = item.date + " · Seed " + item.seed + " · " + item.image.filename;
+            const img = add(card, "img");
+            img.alt = item.image.filename;
+            img.loading = "lazy";
+            img.onerror = () => img.replaceWith("Image unavailable");
+            img.src = card.href;
+            add(card, "small", item.rating + " ★ · " + item.date);
+        }
+    }
+    function render(data) {
+        const {totals:t, groups, activity, truncated, activeDays, peak, longest} = data;
         if (!t.uses) {
             status.textContent = "No runs in this period. Try All time or enable Record executed prompts in History settings and queue a prompt.";
             return;
@@ -539,6 +643,7 @@ function openDashboard(api, enableDragging, app, entry) {
             bar.onclick = bar.onfocus = bar.onmouseenter = () => caption.textContent = bar.title;
             add(bar, "i").style.height = (count / max * 100) + "%";
         }
+        visuals(grid, data, average);
         for (const [key, title] of Object.entries(labels)) {
             const section = add(grid, "section");
             add(section, "b", title);
