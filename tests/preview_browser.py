@@ -50,7 +50,7 @@ with sync_playwright() as pw:
     }};
     window.node={comfyClass:"PromptEnvy",properties:{},widgets:Object.entries({
       positive:"{cat|dog}",negative:"blur",seed:4,cleanup:false,locked:false
-    }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){if(n==="Prompt history") window.openHistory=cb; else window.launch=cb},setDirtyCanvas(){}};
+    }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){if(n==="Prompt history") window.openHistory=cb; else if(n==="Director") window.direct=cb; else window.launch=cb},setDirtyCanvas(){}};
     }""")
     page.expose_function("bundledTags", lambda: Path("web/autocomplete.txt").read_text())
     page.evaluate("""() => {
@@ -83,6 +83,27 @@ with sync_playwright() as pw:
             return {ok:true,json:()=>({items:entries})};
         };
         ext.nodeCreated(node);
+        window.client = {comfyClass:"EnvyousClient", setDirtyCanvas(){}, widgets:Object.entries({
+            name:"Hair", template:"silver", mode:"Envyous Client", director:"Main", seed_mode:"inherit",seed_value:0
+        }).map(([name,value])=>({name,value}))};
+        node.graph = {_nodes:[node,client]};
+        const fetch = api.fetchApi;
+        api.fetchApi = async (url,opts) => {
+            if (!url.endsWith("/director")) return fetch(url,opts);
+            const {clients,seed} = JSON.parse(opts.body);
+            return {ok:true,json:()=>clients.map(c=>({text:c.template,seed}))};
+        };
+        direct();
+    }""")
+    director = page.locator(".pe-director")
+    director.get_by_text("Seed 4", exact=False).last.wait_for()
+    director.locator("textarea").fill("gold")
+    director.get_by_text("Preview", exact=True).click()
+    director.locator("output").get_by_text("gold").wait_for()
+    director.get_by_text("Save clients").click()
+    assert page.evaluate('client.widgets[1].value === "gold"')
+    page.evaluate("""() => {
+        delete node.graph;
         launch();
     }""")
     page.set_default_timeout(3000)

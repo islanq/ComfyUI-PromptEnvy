@@ -6,6 +6,7 @@ from . import recipes, loras
 from .storage import database
 from .snippets import decode, expand, library
 from .inputs import PromptEnvyInput, merge
+from .director import EnvyousClient, prepare, preview_clients
 
 
 class PromptEnvy:
@@ -35,6 +36,7 @@ class PromptEnvy:
                 "inputs": ("PROMPTENVY_INPUTS",),
                 "recipe": ("PROMPTENVY_RECIPE",),
                 "macros": ("PROMPTENVY_LIBRARY",),
+                "director": ("STRING", {"default": "Main"}),
             },
         }
 
@@ -46,7 +48,7 @@ class PromptEnvy:
         return sorted((str(path), path.stat().st_mtime_ns, path.stat().st_size)
                       for path in WILDCARDS.rglob("*.txt") if path.is_file())
 
-    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None):
+    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main"):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
         picks = {"positive": [], "negative": []}
@@ -72,9 +74,9 @@ class PromptEnvy:
         return result
 
 
-NODE_CLASS_MAPPINGS = {"PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput,
+NODE_CLASS_MAPPINGS = {"EnvyousClient": EnvyousClient, "PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput,
                        "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
-NODE_DISPLAY_NAME_MAPPINGS = {"PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",
+NODE_DISPLAY_NAME_MAPPINGS = {"EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",
                               "PromptEnvyApplyLoRAs": "PromptEnvy Apply LoRAs"}
 
 WEB_DIRECTORY = "./web"
@@ -119,6 +121,7 @@ else:
     import folder_paths
 
     loras.register_paths(folder_paths)
+    PromptServer.instance.add_on_prompt_handler(prepare)
 
     @PromptServer.instance.routes.get("/promptenvy/lora-thumbnail")
     async def lora_thumbnail(request):
@@ -139,6 +142,13 @@ else:
     @PromptServer.instance.routes.get("/promptenvy/wildcards")
     async def list_wildcards(request):
         return web.json_response(await asyncio.to_thread(wildcard_names))
+
+    @PromptServer.instance.routes.post("/promptenvy/director")
+    async def director_preview(request):
+        try:
+            return web.json_response(await asyncio.to_thread(preview_clients, await request.json()))
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
 
     @PromptServer.instance.routes.post("/promptenvy/resolve")
     async def resolve_preview(request):

@@ -30,6 +30,98 @@ function apply(node, values, original) {
     node.setDirtyCanvas(true, true);
 }
 
+function openDirector(node) {
+    const value = (n, key) => widget(n, key)?.value;
+    const group = String(value(node, "director") ?? "Main").trim();
+    const nodes = (node.graph?._nodes ?? []).filter(n =>
+        ["PromptEnvy", "EnvyousClient"].includes(n.comfyClass) && ![2, 4].includes(n.mode) &&
+        String(value(n, "director") ?? "Main").trim() === group);
+    const clients = nodes.filter(n => n.comfyClass === "EnvyousClient" && value(n, "mode") === "Envyous Client");
+    const panel = document.createElement("dialog");
+    panel.className = "pe-director";
+    panel.innerHTML = `<style>
+        dialog.pe-director {position:fixed!important;inset:0!important;margin:auto!important;resize:both;
+            width:min(900px,92vw);height:min(640px,88dvh);max-width:95vw;max-height:95dvh;
+            background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);padding:18px;
+            border:1px solid #8886;border-radius:12px;font:14px/1.5 system-ui}
+        .pe-director[open] {display:flex;flex-direction:column;gap:14px}
+        .pe-director header,.pe-director footer {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+        .pe-director header {cursor:grab;touch-action:none}
+        .pe-director strong,.pe-director [role=status] {flex:1;overflow-wrap:anywhere}
+        .pe-director main {overflow:auto;flex:1}
+        .pe-director section {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px;
+            padding:12px 0;border-top:1px solid #8885;overflow-wrap:anywhere}
+        .pe-director :is(button,textarea) {color:inherit;background:var(--comfy-input-bg,#151515);
+            border-radius:7px;border:1px solid #8886;padding:8px}
+        .pe-director button {cursor:pointer}
+        .pe-director footer button:last-child {background:#286947;color:white}
+        .pe-director textarea {display:block;width:100%;min-height:100px;box-sizing:border-box;resize:vertical}
+        .pe-director output {white-space:pre-wrap}
+        .pe-director output[data-error] {color:#ffa48e}
+    </style><header><strong></strong><button>Cancel</button></header>
+    <main></main><footer><span role="status"></span><button>Preview</button><button>Save clients</button></footer>`;
+    const [cancel, preview, save] = panel.querySelectorAll("button");
+    const status = panel.querySelector("[role=status]");
+    const seed = value(node, "seed");
+    panel.querySelector("strong").textContent = "Director · " + group + " · Master seed " + seed;
+    const rows = clients.map(client => {
+        const row = document.createElement("section");
+        row.innerHTML = "<label><b></b><textarea></textarea></label><output></output>";
+        const input = row.querySelector("textarea");
+        const original = value(client, "template");
+        input.value = original;
+        row.querySelector("b").textContent = "{{" + value(client, "name") + "}} · " + value(client, "seed_mode");
+        panel.querySelector("main").append(row);
+        return {client, input, original, output:row.querySelector("output")};
+    });
+    let revision = 0;
+    panel.oninput = () => {
+        revision++;
+        for (const row of rows) row.output.textContent = "";
+        status.textContent = "Unsaved edits · Preview to check shared values";
+    };
+    preview.onclick = async () => {
+        const current = ++revision;
+        status.textContent = "Resolving…";
+        try {
+            const clients = rows.map(({client, input}) => ({name:value(client, "name"), template:input.value,
+                seed_mode:value(client, "seed_mode"), seed_value:value(client, "seed_value")}));
+            const response = await api.fetchApi("/promptenvy/director", {method:"POST",
+                headers:{"Content-Type":"application/json"}, body:JSON.stringify({seed, clients})});
+            const data = await response.json();
+            if (current !== revision) return;
+            if (!response.ok) throw new Error(data.error);
+            rows.forEach(({output}, i) => {
+                output.toggleAttribute("data-error", !!data[i].error);
+                output.textContent = data[i].error || "Seed " + data[i].seed + "\n" + data[i].text;
+            });
+            status.textContent = data.some(v => v.error) ? "Check highlighted clients" : "Preview · " + rows.length + " clients";
+        } catch (error) { if (current === revision) status.textContent = error.message; }
+    };
+    save.onclick = () => {
+        node.graph.beforeChange?.();
+        for (const {client, input, original} of rows) {
+            if (input.value === original) continue;
+            const field = widget(client, "template");
+            field.value = input.value;
+            field.callback?.(field.value, app.canvas, client);
+            client.setDirtyCanvas(true, true);
+        }
+        node.graph.afterChange?.();
+        panel.close();
+    };
+    cancel.onclick = () => panel.close();
+    panel.onclose = () => panel.remove();
+    document.body.append(panel);
+    panel.showModal();
+    enableDragging(panel);
+    if (!group || nodes.filter(n => n.comfyClass === "PromptEnvy").length !== 1 || !rows.length) {
+        preview.disabled = save.disabled = true;
+        status.textContent = !rows.length ? "Add an Envyous Client with the same director name." :
+            "Choose a unique, nonempty director name.";
+    } else preview.click();
+}
+
 function splitColumns(dialog, library) {
     const key = library ? "PromptEnvy.library.split" : "PromptEnvy.editor.split";
     const rows = dialog.querySelectorAll(library ? "main" : "section");
@@ -1066,6 +1158,7 @@ app.registerExtension({
             autocomplete(el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea"), node, key);
         }
         attachHistory(node, app, api, apply, enableDragging);
+        node.addWidget("button", "Director", null, () => openDirector(node), { serialize: false });
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
     },
 });

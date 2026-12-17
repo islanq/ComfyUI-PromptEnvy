@@ -19,6 +19,27 @@ No extra Python dependencies are required.
 3. Click **Resolve / Preview** to inspect the positive and negative results before queuing. Edit either result and choose **Lock preview** to use both exactly as shown.
 4. The optional metadata output is a JSON string with both templates, results, seed and settings.
 
+### Director and Envyous Clients
+
+Give a **PromptEnvy** node a unique `director` name (default `Main`). Set its seed control to fixed for repeatable previews. Add **Envyous Client** nodes anywhere in the same graph, with matching director names. No cable to the director is needed. Use the **Director** button to edit their templates, preview resolved text and seeds together, then **Save clients**. Cancel discards drafts. The client widgets are stored in the workflow.
+
+Try these four clients with one director.
+
+| Name | Template | Seed mode |
+| --- | --- | --- |
+| Hair | `{silver\|black\|auburn}` | derived |
+| Light | `__lighting__` | derived |
+| Base | `portrait, {{Hair}} hair, {{Light}}, <lora:portrait_xl:0.8>` | inherit |
+| Upscale | `fine {{Hair}} hair, {{Light}}, <lora:portrait_krea:0.6>` | offset |
+
+Replace the example LoRAs with installed files. Connect Base and Upscale to their respective branches. Use **text** for the full prompt, or **clean_text** for an encoder and **lora_stack** for PromptEnvy Apply LoRAs. Connect **seed** to a sampler's converted seed input. Leave the internal **snapshot** socket disconnected.
+
+- Client references are case-sensitive and work in client templates. Use unique names like `Hair_Color` without spaces. A missing, duplicate or circular reference reports an error. Ordinary PromptEnvy positive and negative templates retain their existing input syntax.
+- **derived** hashes the master seed and client name. Renaming changes the derived seed. **inherit** copies the master. **offset** adds seed_value modulo 2⁵³. **fixed** uses seed_value independently, though references can still change. Standalone clients use seed_value and their own template without joining a director.
+- Each ComfyUI prompt submission resolves shared values once. Every image in a single batch shares the snapshot. Queue separate prompts to reroll. The preview uses current widget values, so changing seeds or wildcard files before queueing can change results.
+- Use local widgets for the director seed and client settings. Queue-time resolution runs before upstream nodes execute. API submissions must include the director and referenced clients in the prompt. Preview supports up to 256 clients. Use the standard ComfyUI prompt server and keep a group in one graph.
+- Only a client's resolved text and seed enter its snapshot. Editing Upscale leaves Base's inputs unchanged. ComfyUI decides cache reuse and can still evict results. A fixed seed does not freeze wildcard files or model weights.
+
 ### Storage folders and file imports
 
 In **Settings → PromptEnvy → Storage**, set **History directory** and **Snippets directory** independently. Each is a folder relative to the active ComfyUI user directory on the server. For example, `Projects/Portraits` places the selected database in that subfolder. Both default to `PromptEnvy`. Blank restores the default. Absolute paths, parent traversal and symlinks are rejected.
