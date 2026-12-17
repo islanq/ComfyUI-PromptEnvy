@@ -16,7 +16,7 @@ with sync_playwright() as pw:
     }};
     window.node={comfyClass:"PromptEnvy",properties:{},widgets:Object.entries({
       positive:"{cat|dog}",negative:"blur",seed:4,cleanup:false,locked:false
-    }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){window.launch=cb},setDirtyCanvas(){}};
+    }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){if(n==="Prompt history") window.openHistory=cb; else window.launch=cb},setDirtyCanvas(){}};
     }""")
     page.expose_function("bundledTags", lambda: Path("web/autocomplete.txt").read_text())
     page.evaluate("""() => {
@@ -33,8 +33,9 @@ with sync_playwright() as pw:
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
     editor = Path("web/promptenvy.js").read_text()
-    page.add_script_tag(content=dictionary + "\n" + "\n".join(
-        line for line in editor.splitlines() if not line.startswith("import ")))
+    history_js = Path("web/history.js").read_text().replace("export ", "")
+    page.add_script_tag(content=dictionary + "\n{\n" + history_js + "\n" + "\n".join(
+        line for line in editor.splitlines() if not line.startswith("import ")) + "\n}")
     page.add_style_tag(content="dialog {position:absolute!important; inset:0 auto auto 0!important; margin:0!important}")
     page.evaluate('ext.nodeCreated(node); launch()')
     page.set_default_timeout(3000)
@@ -188,10 +189,10 @@ with sync_playwright() as pw:
     page.get_by_text("long_hair", exact=True).wait_for()
     page.evaluate("setting.onChange('')")
     page.wait_for_function("source === '' && active.size > 0")
-    page.evaluate("prefs[maxId] = 2; prefs[spacesId] = true")
+    page.evaluate('prefs["PromptEnvy.Autocomplete.MaxSuggestions"] = 2; prefs["PromptEnvy.Autocomplete.RemoveUnderscores"] = true')
     negative.fill("lo")
     assert menu.count() == 2
-    page.evaluate("prefs[maxId] = 15")
+    page.evaluate('prefs["PromptEnvy.Autocomplete.MaxSuggestions"] = 15')
     negative.fill("bl")
     assert menu.count() == 15
     negative.fill("long ha, portrait")
@@ -202,5 +203,51 @@ with sync_playwright() as pw:
     negative.fill("long_ha")
     negative.press("Tab")
     assert negative.input_value() == "long hair, "
+    page.evaluate("document.querySelector('dialog').close()")
+    page.wait_for_selector("dialog", state="detached")
+    from tempfile import TemporaryDirectory
+    from promptenvy.history import history
+    with TemporaryDirectory() as tmp:
+        db = Path(tmp) / "history.sqlite3"
+        page.expose_function("storage", lambda method, data: history(db, method, data))
+        result = package.PromptEnvy().generate("{quartzite|quartzite}", "blur", 72, False, False, unique_id="1")
+        page.evaluate("""ui => {
+            window.output = ui;
+            api.fetchApi = async (url, opts) => {
+                const data = opts.body ? JSON.parse(opts.body) : Object.fromEntries(new URL(url, "http://test").searchParams);
+                const payload = await storage(opts.method || "GET", data);
+                return {ok:true,json:()=>payload};
+            };
+            node.onExecuted(output);
+        }""", result["ui"])
+        assert not db.exists()
+        page.evaluate("""() => {
+            prefs["PromptEnvy.History.Record"]=true;
+            prefs["PromptEnvy.History.Learning"]=100;
+            node.onExecuted(output);
+            node.onExecuted(output);
+        }""")
+
+        page.evaluate("openHistory()")
+        page.get_by_text("Positive · quartzite").wait_for()
+        assert page.locator("article").count() == 1
+        page.get_by_role("button", name="Compare", exact=True).click()
+        assert "quartzite" in page.locator("aside").inner_text()
+        page.locator("article input[type=checkbox]").check()
+        page.get_by_label("Rating").select_option("5")
+        page.get_by_label("Tags", exact=True).fill("crystal")
+        page.get_by_role("button", name="Save", exact=True).click()
+        page.get_by_text("Saved", exact=True).wait_for()
+        page.get_by_role("button", name="Use exact text").click()
+        assert page.evaluate('node.widgets[0].value==="quartzite" && node.widgets[4].value')
+        page.locator("textarea").first.fill("quar")
+        assert menu.first.inner_text() == "quartzite"
+        page.evaluate("openHistory()")
+        page.get_by_role("button", name="Reroll").click()
+        assert page.evaluate('node.widgets[2].value===73 && !node.widgets[4].value')
+        page.evaluate("openHistory()")
+        page.once("dialog", lambda d: d.accept())
+        page.get_by_role("button", name="Delete").click()
+        page.get_by_text("No matching prompts.").wait_for()
     print("Browser checks passed")
     browser.close()

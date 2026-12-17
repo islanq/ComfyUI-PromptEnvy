@@ -1,4 +1,5 @@
 import json
+import uuid
 
 from .engine import WILDCARDS, resolve
 from .inputs import PromptEnvyInput, merge
@@ -24,6 +25,7 @@ class PromptEnvy:
                 "cleanup": ("BOOLEAN", {"default": False}),
                 "locked": ("BOOLEAN", {"default": False}),
             },
+            "hidden": {"unique_id": "UNIQUE_ID"},
             "optional": {
                 "input_1": ("STRING", {"forceInput": True}),
                 "caption": ("STRING", {"forceInput": True}),
@@ -39,7 +41,7 @@ class PromptEnvy:
         return sorted((str(path), path.stat().st_mtime_ns, path.stat().st_size)
                       for path in WILDCARDS.rglob("*.txt") if path.is_file())
 
-    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=()):
+    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
         if not locked:
@@ -52,7 +54,10 @@ class PromptEnvy:
             "templates": {"positive": positive, "negative": negative},
             "positive": pos, "negative": neg,
         }, ensure_ascii=False)
-        return pos, neg, metadata
+        result = (pos, neg, metadata)
+        if unique_id is not None:
+            return {"ui": {"promptenvy": [metadata], "promptenvy_run": [uuid.uuid4().hex]}, "result": result}
+        return result
 
 
 NODE_CLASS_MAPPINGS = {"PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput}
@@ -109,3 +114,29 @@ else:
         except (OSError, RuntimeError):
             return web.json_response({"error": "Cannot read wildcard file"}, status=400)
         return web.json_response(result)
+
+    from .history import history
+    import sqlite3
+
+    @PromptServer.instance.routes.get("/promptenvy/history")
+    @PromptServer.instance.routes.post("/promptenvy/history")
+    @PromptServer.instance.routes.patch("/promptenvy/history")
+    @PromptServer.instance.routes.delete("/promptenvy/history")
+    async def prompt_history(request):
+        try:
+            manager = PromptServer.instance.user_manager
+            path = manager.get_request_user_filepath(request, "PromptEnvy/history.sqlite3")
+            if not path:
+                raise web.HTTPForbidden()
+            if request.method == "GET":
+                data = dict(request.query)
+            else:
+                if request.content_type != "application/json":
+                    raise web.HTTPUnsupportedMediaType()
+                data = await request.json()
+            result = await asyncio.to_thread(history, path, request.method, data)
+            return web.json_response(result, headers={"Cache-Control": "no-store"})
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except (OSError, sqlite3.Error):
+            return web.json_response({"error": "History storage unavailable"}, status=500)

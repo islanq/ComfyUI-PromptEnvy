@@ -122,3 +122,25 @@ class TestPromptEnvy(unittest.TestCase):
             except OSError:
                 pass
             self.assertEqual(package.wildcard_names(root), ["lighting", "style/night"])
+
+    def test_history_persistence_and_filters(self):
+        from promptenvy.history import history
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "history.sqlite3"
+            for seed in range(21):
+                result = self.node.generate("cat", "blur", seed, False, False, unique_id="7")
+                item = json.loads(result["result"][2])
+                item["run"] = result["ui"]["promptenvy_run"][0]
+                history(path, "POST", item)
+            history(path, "POST", item)
+            self.assertTrue(history(path, "GET", {})["more"])
+            page = history(path, "GET", {"offset": "20"})
+            self.assertEqual([r["seed"] for r in page["entries"]], [0])
+            edit = dict(id=1, favorite=True, rating=4, tags="Café")
+            history(path, "PATCH", edit)
+            found = history(path, "GET", {"q": "CAFÉ", "favorites": "1"})["entries"]
+            self.assertEqual([r["rating"] for r in found], [4])
+            with self.assertRaises(ValueError):
+                history(path, "PATCH", dict(edit, rating=6))
+            history(path, "DELETE", {"id": 1})
+            self.assertFalse(history(path, "GET", {"favorites": "1"})["entries"])
