@@ -370,6 +370,12 @@ function editorLayout(dialog) {
     dialog.addEventListener("close", () => observer.disconnect(), {once: true});
 }
 
+const encoderId = "PromptEnvy.Tokens.Encoder";
+const filenameId = "PromptEnvy.Tokens.SentencePieceFile";
+const budgetId = "PromptEnvy.Tokens.Budget";
+const families = ["CLIP-L", "LongCLIP", "Qwen 2.5 / 3 / VL / Krea 2", "Qwen 3.5",
+    "T5-XXL", "UMT5-XXL", "Gemma 2"];
+
 function liveCounts(dialog) {
     const fields = Array.from(dialog.querySelectorAll("textarea"));
     const badges = Array.from(dialog.querySelectorAll("output"));
@@ -378,16 +384,23 @@ function liveCounts(dialog) {
         clearTimeout(timer);
         controller?.abort();
         const signal = (controller = new AbortController()).signal;
+        const setting = id => app.ui.settings.getSettingValue(id);
+        const family = setting(encoderId) || "CLIP-L";
+        const filename = (setting(filenameId) || "").trim();
+        const label = family === families[2] ? "Qwen 2.5/3" : family;
+        const capacity = {"CLIP-L": 75, LongCLIP: 246}[family];
+        const budget = capacity || Math.max(0, Math.floor(Number(setting(budgetId)) || 0));
         const texts = fields.map(field => field.disabled ? "" : field.value);
         badges.forEach((badge, i) => {
-            badge.textContent = fields[i].disabled ? "—" : "CLIP-L …";
+            badge.title = family + " · Text only, excluding special tokens, padding and chat templates";
+            badge.textContent = fields[i].disabled ? "—" : label + " …";
             badge.dataset.level = "";
         });
         timer = setTimeout(async () => {
             try {
                 const response = await api.fetchApi("/promptenvy/tokens", {
                     method: "POST", headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify(texts), signal,
+                    body: JSON.stringify({texts, family, filename}), signal,
                 });
                 if (!response.ok) throw new Error();
                 const result = await response.json();
@@ -395,14 +408,19 @@ function liveCounts(dialog) {
                 badges.forEach((badge, i) => {
                     if (fields[i].disabled) return;
                     const {tokens, chunks} = result[i];
-                    badge.textContent = "CLIP-L " + tokens + " / 75" + (chunks > 1 ? " · " + chunks + " chunks" : "");
-                    badge.dataset.level = chunks > 1 ? "over" : tokens >= 65 ? "near" : "ok";
+                    const over = capacity ? chunks > 1 : budget && tokens > budget;
+                    badge.textContent = label + " " + tokens + (budget ? " / " + budget : " tokens")
+                        + (capacity && chunks > 1 ? " · " + chunks + " chunks" : "");
+                    badge.dataset.level = over ? "over" : budget && tokens >= budget * 0.86 ? "near" : "ok";
                 });
             } catch {
-                if (!signal.aborted) badges.forEach(badge => { badge.textContent = "CLIP-L unavailable"; });
+                if (!signal.aborted) badges.forEach(badge => { badge.textContent = label + " unavailable";
+                    badge.title = "Check the ComfyUI version and local tokenizer files. For Gemma 2 or UMT5, check the SentencePiece filename setting."; });
             }
         }, 300);
     }
+    document.addEventListener("promptenvy-encoder", schedule);
+    dialog.addEventListener("close", () => document.removeEventListener("promptenvy-encoder", schedule), {once: true});
     dialog.addEventListener("input", schedule);
     dialog.addEventListener("close", () => { clearTimeout(timer); controller?.abort(); }, {once: true});
     return schedule;
@@ -678,6 +696,21 @@ function openEditor(node) {
 app.registerExtension({
     name: "PromptEnvy.Preview",
     setup() {
+        const onChange = () => queueMicrotask(() => document.dispatchEvent(new Event("promptenvy-encoder")));
+        app.ui.settings.addSetting({
+            id: encoderId, name: "Text encoder family", type: "combo", options: families,
+            defaultValue: "CLIP-L", onChange,
+            tooltip: "Preview token counter only. Choose the tokenizer used by your workflow.",
+        });
+        app.ui.settings.addSetting({
+            id: budgetId, name: "Non-CLIP text token budget", type: "number", defaultValue: 0,
+            attrs: {min: 0, step: 1}, onChange,
+            tooltip: "Optional content-token warning threshold. 0 shows counts only.",
+        });
+        app.ui.settings.addSetting({
+            id: filenameId, name: "SentencePiece encoder filename", type: "text", defaultValue: "", onChange,
+            tooltip: "Gemma 2 or UMT5 only. Leave blank for discovery or enter the exact relative text_encoders filename.",
+        });
         app.ui.settings.addSetting({
             id: maxId, name: "Max suggestions", type: "slider", defaultValue: 6,
             attrs: {min: 1, max: 50, step: 1},

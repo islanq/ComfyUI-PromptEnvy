@@ -172,3 +172,30 @@ class TestPromptEnvy(unittest.TestCase):
             self.assertEqual(counts(["example"]), [{"tokens": 76, "chunks": 2}])
             with self.assertRaises(ValueError):
                 counts([""] * 5)
+
+    def test_encoder_profiles(self):
+        from unittest.mock import patch
+        from promptenvy.counter import counts, FAMILIES
+        with patch("promptenvy.counter.tokenizer") as factory:
+            for family in FAMILIES:
+                counts(dict(family=family, texts=["cat"], filename="local.safetensors"))
+                factory.assert_called_with(family, "local.safetensors" if family in ("Gemma 2", "UMT5-XXL") else "")
+            with self.assertRaises(ValueError):
+                counts(dict(family="unknown", texts=["cat"]))
+
+    def test_embedded_tokenizer_selection(self):
+        from unittest.mock import MagicMock, patch
+        from promptenvy.counter import sentencepiece
+        folders, tensors = MagicMock(), MagicMock()
+        folders.get_filename_list.return_value = ["gemma_2_2b.safetensors", "umt5_xxl.safetensors"]
+        folders.get_full_path.side_effect = lambda category, name: name
+        handle = tensors.safe_open.return_value.__enter__.return_value
+        handle.keys.return_value = ["spiece_model", "weights"]
+        with patch.dict(sys.modules, {"folder_paths": folders, "safetensors": tensors}):
+            sentencepiece("Gemma 2", "")
+            tensors.safe_open.assert_called_with("gemma_2_2b.safetensors", framework="pt", device="cpu")
+            sentencepiece("UMT5-XXL", "")
+            tensors.safe_open.assert_called_with("umt5_xxl.safetensors", framework="pt", device="cpu")
+            handle.get_tensor.assert_called_with("spiece_model")
+            with self.assertRaises(RuntimeError):
+                sentencepiece("Gemma 2", "../unknown.safetensors")

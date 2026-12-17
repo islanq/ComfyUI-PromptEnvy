@@ -41,6 +41,7 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [ ] Verify the editor in live ComfyUI light and dark themes.
 - [x] Browse, edit and test wildcard lists inside ComfyUI.
 - [x] Show standard CLIP-L token counts and overflow warnings.
+- [x] Select tokenizer families and configure non-CLIP warning budgets.
 - [ ] Cross-check counts against the installed ComfyUI tokenizer.
 - [x] Compare two history entries side by side.
 

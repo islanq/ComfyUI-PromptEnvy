@@ -36,7 +36,27 @@ The database is stored in plain text within SQLite at `PromptEnvy/history.sqlite
 ### Preview controls
 The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus** temporarily expands the window.
 
-Each field shows the standard ComfyUI CLIP-L token count for its current text. Each 77-position chunk has 75 text positions. Amber starts at 65 tokens and red indicates multiple chunks. Check the resolved preview for expanded wildcard text. The counter uses the server's local SD tokenizer without loading a model. Other encoders and custom embeddings can produce different counts. Counting sends the four current fields to the ComfyUI server after a short typing pause and does not create history entries.
+### Token counter
+
+Select **Settings → PromptEnvy → Tokens → Text encoder family**. This changes the four editor counters only. Your workflow still chooses the actual encoder. Select by family regardless of parameter count, precision or quantization.
+
+| Setting | Typical encoder | Text budget |
+| --- | --- | --- |
+| CLIP-L (default) | Standard CLIP | 75 per 77-position chunk |
+| LongCLIP | Extended CLIP with 248 positions | 246 per chunk |
+| Qwen 2.5 / 3 / VL / Krea 2 | Qwen 2.5-VL, Qwen 3, Qwen 3-VL, Krea 2 | User-defined |
+| Qwen 3.5 | Qwen 3.5 including 9B variants | User-defined |
+| T5-XXL | Standard T5-XXL | User-defined |
+| UMT5-XXL | Wan multilingual T5-XXL | User-defined |
+| Gemma 2 | Gemma 2 2B | User-defined |
+
+**Non-CLIP text token budget** defaults to zero for counts only. Set a positive content budget for your workflow to enable warnings. Amber begins at 86% and red indicates overflow or multiple CLIP chunks. Check the resolved preview to include expanded wildcards.
+
+For Gemma 2 and UMT5, PromptEnvy looks for a matching local safetensors filename beginning with `gemma2` or `umt5` (ignoring underscores and hyphens) and reads only its embedded `spiece_model`. To override discovery, set **SentencePiece encoder filename** to the exact filename relative to the ComfyUI text encoder directory. Clear it when switching families. Other profiles use ComfyUI's bundled tokenizer files. If a tokenizer is missing, the counter displays **unavailable**.
+
+Counting sends the four fields to your ComfyUI server after a typing pause. Counts exclude special tokens, padding, chat templates, image inputs and custom embedding expansion. Custom vocabularies and workflow-specific processing can change the final encoder length.
+
+### Wildcard lists
 
 **Wildcards** opens existing lists in the extension's shared wildcards folder. Edit one option per line. **Test draft** samples without saving and advances the test seed. **Save shared list** replaces that file for all users of this server after confirmation. Reopen the list if another edit changed it. Resolve again to see changes. The editor accepts up to 65,536 characters. Only expose this feature to trusted users with permission to edit these shared files.
 
