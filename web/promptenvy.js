@@ -1,3 +1,4 @@
+import { attachCritique } from "./critique.js";
 import { openTransfer } from "./transfer.js";
 import { openMemory, rememberPicks } from "./memory.js";
 import { attachImageImport } from "./image_import.js";
@@ -1199,7 +1200,9 @@ function openEditor(node) {
     .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
     </style>
     <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast">Director broadcast</button><span></span><button data-action="import-image">Import image</button><button data-action="dictionary">Dictionary</button><button data-action="transfer">Transfer</button><button data-action="memory">Memory</button><button data-action="pairs">Pairs</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
-    <main></main><div class="pe-client-status" aria-live="polite" hidden></div><p role="status"></p>
+    <main></main><div class="pe-client-status" aria-live="polite" hidden></div>
+    <div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><p role="status"></p>
+    <button data-action="critique">Check prompts</button></div>
     <footer><button data-action="recipe">Manage recipes</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
     <button data-action="save">Save templates</button><button data-action="fetch" hidden>Fetch clients</button>
@@ -1292,6 +1295,7 @@ function openEditor(node) {
     let busy = false;
     let valid = false;
     const past = [], future = [];
+    const checkPrompts = attachCritique(dialog, templates, fields, () => valid, enableDragging);
     const refreshWording = editorWording(dialog, templates, fields, () => {
         past.push(snapshot());
         if (past.length > 30) past.shift();
@@ -1302,7 +1306,8 @@ function openEditor(node) {
     function refresh() {
         for (const select of dialog.querySelectorAll(".pe-plan,.pe-chip button")) select.disabled = busy;
         for (const panel of dialog.querySelectorAll(".pe-lora-panel,.pe-lora-add")) panel.inert = busy;
-        button("transfer").disabled = button("memory").disabled = button("import-image").disabled = button("pairs").disabled = button("library").disabled = busy;
+        checkPrompts();
+        button("critique").disabled = button("transfer").disabled = button("memory").disabled = button("import-image").disabled = button("pairs").disabled = button("library").disabled = busy;
         queueMicrotask(count);
         dialog.querySelector("header span").textContent = "Seed " + seed;
         for (const key of names) {
