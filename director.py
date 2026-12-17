@@ -39,11 +39,56 @@ def client_seed(master, name, fields):
     return int.from_bytes(digest[:8], "big") & MAX
 
 
+def resolve_variables(raw, seed):
+    """Each variable has a private deterministic stream and an optional literal lock."""
+    items = json.loads(raw) if isinstance(raw, str) else raw
+    if isinstance(items, dict):
+        items = items.get("definitions")
+    if not isinstance(items, list) or len(items) > 64:
+        raise ValueError("Expected up to 64 variables")
+    definitions = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid variable")
+        name = _literal(item, "name").strip()
+        if not re.fullmatch(r"[A-Za-z_]\w{0,63}", name) or name in ("caption", "input_1"):
+            raise ValueError("Use a variable name like Hair_Color without spaces")
+        if name in definitions:
+            raise ValueError(f"Duplicate variable {name}")
+        definitions[name] = item
+    values = {}
+
+    def visit(name, trail=()):
+        if name in values:
+            return values[name]
+        if name in trail or len(trail) >= 32:
+            raise ValueError("Circular or deep variable reference " + " → ".join((*trail, name)))
+        if name not in definitions:
+            raise ValueError(f"Unknown variable {name}")
+        item = definitions[name]
+        if "locked" in item:
+            text = _literal(item, "locked")
+        else:
+            template = _literal(item, "template")
+            refs = {key: visit(key, (*trail, name)) for key in dict.fromkeys(VARIABLE.findall(template))}
+            roll = _seed(item.get("roll", 0))
+            text = resolve(template, client_seed(seed, f"variable/{name}/{roll}", {}), refs)
+        if len(text) > 65536:
+            raise ValueError("Variable too long")
+        values[name] = text
+        return text
+
+    for name in definitions:
+        visit(name)
+    return {"definitions": items, "values": values}
+
+
 def prepare(data):
     prompt = data.get("prompt", {})
     if not isinstance(prompt, dict):
         return data
     directors = defaultdict(list)
+    variables, errors = {}, {}
     groups = defaultdict(lambda: defaultdict(list))
     clients = []
     for node in prompt.values():
@@ -54,6 +99,13 @@ def prepare(data):
         group = group.strip() if isinstance(group, str) else ""
         if node.get("class_type") == "PromptEnvy" and fields.get("broadcast", True) is True:
             directors[group].append(fields.get("seed"))
+            if fields.get("variables"):
+                try:
+                    state = resolve_variables(_literal(fields, "variables"), fields.get("seed"))
+                    variables[group] = state["values"]
+                    fields["variables"] = json.dumps(state, ensure_ascii=False)
+                except (ValueError, OSError) as exc:
+                    errors[group] = str(exc)
         elif node.get("class_type") == CLIENT:
             fields.pop("snapshot", None)
             clients.append((group, fields))
@@ -70,6 +122,12 @@ def prepare(data):
             raise ValueError("Use a client name like Hair_Color without spaces")
         if name in trail or len(trail) >= 32:
             raise ValueError("Circular or deep client reference " + " → ".join((*trail, name)))
+        if group in errors:
+            raise ValueError(errors[group])
+        if name in variables.get(group, {}):
+            if groups[group].get(name):
+                raise ValueError(f"Variable and client share the name {name}")
+            return variables[group][name], 0
         key = group, name
         if key not in memo:
             matches = groups[group][name]
@@ -134,5 +192,12 @@ def preview_clients(data):
         if not isinstance(fields, dict):
             raise ValueError("Invalid client")
         prompt[index] = {"class_type": CLIENT, "inputs": dict(fields, mode="Envyous Client", director="Main")}
+    main = prompt["main"]["inputs"]
+    main["variables"] = json.dumps(data.get("variables", []))
     prepare({"prompt": prompt})
-    return [json.loads(prompt[i]["inputs"]["snapshot"]) for i in range(len(data["clients"]))]
+    state = json.loads(main["variables"])
+    if not isinstance(state, dict) or "values" not in state:
+        resolve_variables(data.get("variables", []), main["seed"])
+        raise ValueError("Invalid variables")
+    clients = [json.loads(prompt[i]["inputs"]["snapshot"]) for i in range(len(data["clients"]))]
+    return {"clients": clients, "values": state["values"]} if "variables" in data else clients

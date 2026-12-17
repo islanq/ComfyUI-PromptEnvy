@@ -13,7 +13,9 @@ def validate_context(value):
     if not isinstance(value, dict):
         raise ValueError("Invalid generation details")
     result = {}
-    for key in ("models", "loras", "images"):
+    for key in ("models", "loras", "clips", "images"):
+        if key == "clips" and key not in value:
+            continue
         items = value.get(key, [])
         if not isinstance(items, list) or len(items) > 64:
             raise ValueError("Invalid generation details")

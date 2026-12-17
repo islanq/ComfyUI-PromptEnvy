@@ -6,7 +6,7 @@ from . import recipes, loras
 from .storage import database
 from .snippets import decode, expand, library
 from .inputs import PromptEnvyInput, merge
-from .director import EnvyousClient, prepare, preview_clients
+from .director import EnvyousClient, prepare, preview_clients, resolve_variables
 
 
 class PromptEnvy:
@@ -38,6 +38,7 @@ class PromptEnvy:
                 "macros": ("PROMPTENVY_LIBRARY",),
                 "director": ("STRING", {"default": "Main"}),
                 "broadcast": ("BOOLEAN", {"default": False}),
+                "variables": ("PROMPTENVY_VARIABLES",),
             },
         }
 
@@ -49,11 +50,19 @@ class PromptEnvy:
         return sorted((str(path), path.stat().st_mtime_ns, path.stat().st_size)
                       for path in WILDCARDS.rglob("*.txt") if path.is_file())
 
-    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False):
+    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False, variables="[]"):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
         picks = {"positive": [], "negative": []}
         if not locked:
+            if broadcast and variables:
+                state = json.loads(variables)
+                if not isinstance(state, dict):
+                    state = resolve_variables(state, seed)
+                values = state["values"]
+                if any(binding.name in values for binding in inputs):
+                    raise ValueError("Named inputs and variables must have distinct names")
+                direct.update(values)
             definitions = decode(macros)
             pos, pos_vars = merge(expand(positive, definitions), "positive", inputs, direct)
             neg, neg_vars = merge(expand(negative, definitions), "negative", inputs, direct)
@@ -95,7 +104,8 @@ def preview(data):
     trace = {"positive": [], "negative": []} if data.get("dryRun") else None
     pos, neg, *_ = PromptEnvy().generate(data["positive"], data["negative"], seed,
                                        data["cleanup"], False, macros=data.get("macros", "{}"),
-                                       recipe=data.get("recipe", ""), trace=trace)
+                                       recipe=data.get("recipe", ""), trace=trace, broadcast=True,
+                                       variables=json.dumps(data.get("variables", [])))
     return {"positive": pos, "negative": neg, **({"trace": trace} if trace else {})}
 
 
