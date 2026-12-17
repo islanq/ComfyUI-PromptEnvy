@@ -114,6 +114,16 @@ Open **Prompt history → Dashboard** to explore the current history database, i
 - Choose positive or negative for tags, pairs and wildcard selections. Each ranking shows up to six results. Tags are comma-separated, case-insensitive and treat underscores as spaces. Analysis uses the first 32 distinct tags up to 96 characters and pairs the first 16. Model and LoRA rankings cover both sides.
 - New unlocked runs record the selected wildcard list lines before nested expansion and cleanup, up to 32 per side with names and lines up to 128 characters each. These selections travel with history JSON exports. Older or locked runs have no inferred picks. Image counts refer to recorded links, including files that may have moved.
 
+### Explore wording
+
+Drag the lower-right corner of **Prompt history** or **Dashboard** to resize. Each remembers its own size and position in this browser. Double-click the header to center it.
+
+Choose **Explore wording** on a history entry or paste plain comma-separated text into the dashboard draft. Select the period and positive or negative side, then click **Find alternatives**. **Try in draft** lets you review a change and run the analysis again. **Copy draft** copies the result. Closing discards the draft and leaves history and workflow prompts unchanged.
+
+PromptEnvy checks for repeated tags and compares the surrounding tags of phrases in the latest 1,000 runs for the selected period. For example, if both “early morning light” and “dawn” appear alongside “forest” and “river” in separate prompts, it can suggest exchanging them. The local comparison uses cosine similarity of tag co-occurrence counts, requires two shared tags and excludes phrases seen together. Similar contexts can include opposites. Review the wording before using it.
+
+Up to three candidates are compared using full prompt counts from the selected text encoder. If the tokenizer is unavailable, suggestions remain visible without savings estimates. Repetition can affect emphasis. Analysis accepts up to 64 plain phrases of 96 characters each. Use resolved text for prompts with wildcards, weights or other syntax.
+
 ### Preview controls
 Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. The Library has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
 

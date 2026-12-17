@@ -171,7 +171,8 @@ export function attachHistory(node, app, api, apply, enableDragging) {
         dialog.innerHTML = `
         <style>
         dialog.pe-history {position:fixed!important;inset:0!important;margin:auto!important;transform:none!important;
-            width:min(740px,92vw);height:fit-content;max-height:85dvh;overflow:auto;box-sizing:border-box;
+            resize:both!important;min-width:min(360px,94vw);min-height:min(300px,85dvh);
+            width:min(740px,92vw);height:fit-content;max-width:96vw;max-height:94dvh;overflow:auto;box-sizing:border-box;
             background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8886;
             font:14px/1.5 system-ui;padding:20px;border-radius:14px}
         .pe-history header,.pe-history form,.pe-history footer,.pe-history .controls {
@@ -384,6 +385,10 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             exact.onclick = () => restore({...original, positive: entry.positive, negative: entry.negative, locked: true}, original);
             templates.onclick = () => restore(original);
             reroll.onclick = () => restore({...original, seed: (entry.seed + 1) % (2 ** 53)});
+            const explore = document.createElement("button");
+            explore.textContent = "Explore wording";
+            explore.onclick = () => openDashboard(api, enableDragging, app, entry);
+            compareButton.after(explore);
             if (entry.context?.images.length) pos.before(gallery(entry));
             return el;
         }
@@ -415,7 +420,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
                 setTimeout(() => URL.revokeObjectURL(link.href), 1000);
             } catch (error) { status.textContent = error.message; }
         };
-        dialog.querySelector("[data-dashboard]").onclick = () => openDashboard(api, enableDragging);
+        dialog.querySelector("[data-dashboard]").onclick = () => openDashboard(api, enableDragging, app);
         dialog.querySelector("header button").onclick = () => dialog.close();
         dialog.querySelector("form").onsubmit = event => { event.preventDefault(); load(); };
         favorites.onchange = () => load();
@@ -429,7 +434,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
     }, {serialize: false});
 }
 
-function openDashboard(api, enableDragging) {
+function openDashboard(api, enableDragging, app, entry) {
     const dialog = document.createElement("dialog");
     dialog.className = "pe-history pe-dashboard";
     dialog.innerHTML = `
@@ -449,6 +454,12 @@ function openDashboard(api, enableDragging) {
     .pe-dashboard .rank i {grid-column:1/-1;height:4px;background:var(--accent);border-radius:4px}
     .pe-dashboard small {opacity:.85;font-variant-numeric:tabular-nums}
     .pe-dashboard select {max-width:100%}
+    .pe-dashboard .pe-wording {margin-top:12px;overflow-wrap:anywhere}
+    .pe-dashboard textarea {display:block;width:100%;box-sizing:border-box;min-height:70px;resize:vertical;
+        color:inherit;background:#8881;border:1px solid #8886;padding:8px;border-radius:6px;margin:8px 0}
+    .pe-dashboard .pe-results section {margin-top:8px}
+    .pe-dashboard .pe-results button {margin-left:8px}
+    .pe-dashboard .pe-results {margin-top:8px}
     </style>
     <header><strong>Prompt dashboard</strong><button>Close</button></header>
     <div class="controls">
@@ -459,6 +470,13 @@ function openDashboard(api, enableDragging) {
       <select aria-label="Rank by"><option value="uses">Most used</option><option value="likes">Most liked</option></select>
       <button>Refresh</button>
     </div>
+    <section class="pe-wording">
+      <b>Explore wording</b> · Similar contexts can have different meanings.
+      <textarea aria-label="Wording draft" maxlength="8192" placeholder="Enter plain comma-separated tags or phrases"></textarea>
+      <button data-analyze>Find alternatives</button> <button data-copy>Copy draft</button>
+      <small>Draft only · Uses the selected side and period</small>
+      <div class="pe-results" aria-live="polite"></div>
+    </section>
     <p role="status"></p><main></main>`;
     const [days, side, order] = dialog.querySelectorAll("select");
     const status = dialog.querySelector("p");
@@ -530,7 +548,82 @@ function openDashboard(api, enableDragging) {
             if (ticket === version) status.textContent = error.message;
         }
     }
-    dialog.onchange = load;
+    const input = dialog.querySelector("textarea");
+    const results = dialog.querySelector(".pe-results");
+    const drafts = {positive:entry?.positive || "", negative:entry?.negative || ""};
+    input.value = drafts[side.value];
+    let analysis = 0;
+    function invalidate() {
+        analysis++;
+        results.replaceChildren();
+        drafts[side.value] = input.value;
+    }
+    input.oninput = invalidate;
+    side.onchange = () => {
+        input.value = drafts[side.value];
+        invalidate();
+        load();
+    };
+    days.onchange = () => { invalidate(); load(); };
+    order.onchange = load;
+    dialog.querySelector("[data-analyze]").onclick = async () => {
+        const ticket = ++analysis;
+        const text = input.value;
+        results.textContent = "Checking history…";
+        try {
+            const {options} = await request(api, "POST", {action:"alternatives", text, side:side.value, days:days.value});
+            if (ticket !== analysis) return;
+            if (!options.length) {
+                results.textContent = "No repeats or related phrases found. Try All time or a phrase from a saved prompt.";
+                return;
+            }
+            const family = app.ui.settings.getSettingValue("PromptEnvy.Tokens.Encoder") || "CLIP-L";
+            const filename = app.ui.settings.getSettingValue("PromptEnvy.Tokens.SentencePieceFile") || "";
+            let counts;
+            try {
+                const response = await api.fetchApi("/promptenvy/tokens", {
+                    method:"POST", headers:{"Content-Type":"application/json"}, signal:AbortSignal.timeout(15000),
+                    body:JSON.stringify({texts:[text, ...options.map(o => o.text)], family, filename}),
+                });
+                if (response.ok) counts = await response.json();
+            } catch { /* Alternatives still work without the configured tokenizer. */ }
+            if (ticket !== analysis) return;
+            results.replaceChildren();
+            add(results, "small", family + (counts ? " · Full prompt token counts" : " · Token counts unavailable"));
+            options.map((o, i) => ({...o, tokens:counts?.[i+1]?.tokens}))
+                .sort((a,b) => a.tokens - b.tokens).forEach(option => {
+                    const row = add(results, "section");
+                    add(row, "b", option.label);
+                    if (counts) {
+                        const diff = counts[0].tokens - option.tokens;
+                        add(row, "span", " · " + counts[0].tokens + " → " + option.tokens +
+                            (diff > 0 ? " · Save " + diff + (diff === 1 ? " token" : " tokens") : diff < 0 ? " · Costs " + -diff + " more" : " · Same count"));
+                    }
+                    add(row, "p", option.text);
+                    add(row, "small", option.evidence);
+                    const button = add(row, "button", "Try in draft");
+                    button.onclick = () => {
+                        input.value = option.text;
+                        invalidate();
+                        input.focus();
+                    };
+                });
+        } catch (error) {
+            if (ticket === analysis) results.textContent = error.message;
+        }
+    };
+    dialog.querySelector("[data-copy]").onclick = async event => {
+        const button = event.currentTarget;
+        try {
+            if (!input.value) return;
+            await navigator.clipboard.writeText(input.value);
+            button.textContent = "Copied";
+            setTimeout(() => button.textContent = "Copy draft", 1500);
+        } catch {
+            input.select();
+            results.textContent = "Draft selected. Use your copy shortcut.";
+        }
+    };
     dialog.querySelector(".controls button").onclick = load;
     dialog.querySelector("header button").onclick = () => dialog.close();
     dialog.onclose = () => dialog.remove();

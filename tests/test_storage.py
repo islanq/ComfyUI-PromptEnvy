@@ -137,3 +137,25 @@ class StorageTests(TestCase):
         self.assertEqual(summary(days="all")["longest"], 2)
         with self.assertRaises(ValueError):
             history(path, "POST", dict(first, picks={"positive":[["bad"]]}))
+
+    def test_history_alternatives(self):
+        path = self.root / "phrases"
+        def suggest(text, side="positive"):
+            return history(path, "POST", dict(action="alternatives", days="all",
+                                              text=text, side=side))["options"]
+
+        self.assertEqual(suggest("early morning light"), [])
+        rows = [{"positive": "early morning light, forest, river"},
+                {"positive": "dawn, forest, river"},
+                {"positive": "sunset, river, ocean"},
+                {"positive": "early morning light, forest, clouds"}]
+        history(path, "POST", dict(action="import", filename="tags.json", content=json.dumps(rows)))
+        options = suggest("early morning light, forest")
+        self.assertEqual([o["text"] for o in options], ["dawn, forest"])
+        self.assertIn("forest, river", options[0]["evidence"])
+        self.assertEqual(suggest("early morning light", "negative"), [])
+        self.assertEqual(suggest("early morning light, dawn"), [])
+        self.assertEqual(suggest("sun, sun, trees")[0]["text"], "sun, trees")
+        for invalid in ["(dawn:1.2)", "__lighting__", "{{@sky}}", "forest, {river|lake}"]:
+            with self.assertRaises(ValueError):
+                suggest(invalid)

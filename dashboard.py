@@ -3,6 +3,8 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from itertools import combinations
 import json
+import math
+import re
 
 from .engine import split_tags
 
@@ -70,3 +72,93 @@ def dashboard(db, query):
                 longest=longest, peak=peak[0] if peak else None,
                 activity=[[date, activity[date]] for date in dates],
                 groups={key: rank(group) for key, group in groups.items()})
+
+
+def alternatives(db, data):
+    """Compare sparse vectors of surrounding tags, keeping original text for edits."""
+    text = data.get("text")
+    side = data.get("side")
+    days = data.get("days")
+    if (not isinstance(text, str) or not 0 < len(text) <= 8192 or
+            side not in ("positive", "negative") or days not in ("7", "30", "all")):
+        raise ValueError("Expected a prompt up to 8192 characters and valid dashboard filters")
+    plain = re.compile(r"[\w][\w '’-]{0,95}")
+
+    def normalize(tag):
+        return " ".join(tag.casefold().replace("_", " ").split())
+
+    def eligible(tag):
+        return plain.fullmatch(tag) and "__" not in tag and normalize(tag)
+
+    # Never rewrite a fragment inside a group, wildcard, macro or weighted expression.
+    parts = text.split(",")
+    if any(p.strip() and not eligible(p.strip()) for p in parts):
+        raise ValueError("Use plain comma-separated tags or phrases without weights or template syntax.")
+    inputs = [normalize(p) for p in parts]
+    targets = set(inputs) - {""}
+    if not targets or len(parts) > 64:
+        raise ValueError("Enter 1 to 64 comma-separated phrases.")
+    today = datetime.now(timezone.utc).date()
+    start = "0001-01-01" if days == "all" else str(today - timedelta(days=int(days)-1))
+    rows = db.execute("""SELECT payload FROM prompts WHERE created >= ? AND created < ?
+                         ORDER BY created DESC, id DESC LIMIT 1000""",
+                      (start, str(today + timedelta(days=1))))
+    contexts = defaultdict(Counter)
+    originals = {}
+    uses = Counter()
+    for row in rows:
+        tags = {}
+        for tag in split_tags(json.loads(row["payload"])[side])[:32]:
+            if eligible(tag):
+                tags.setdefault(normalize(tag), tag)
+        originals.update(tags)
+        uses.update(tags.keys())
+        for tag in tags:
+            contexts[tag].update(other for other in tags if other != tag)
+
+    options = []
+    seen = set()
+    unique = []
+    for part, key in zip(parts, inputs):
+        if key and key in seen:
+            continue
+        if key:
+            seen.add(key)
+        unique.append(part)
+    if len(unique) < len(parts):
+        options.append(dict(label="Remove repeated tags", text=",".join(unique), evidence="Repeated wording can affect emphasis."))
+
+    def norm(vector):
+        return math.sqrt(sum(n*n for n in vector.values()))
+
+    candidates = []
+    for source in sorted(targets):
+        left = contexts.get(source)
+        if not left or len(left) < 2:
+            continue
+        length = norm(left)
+        neighbors = set()
+        for context in left:
+            neighbors.update(contexts[context])
+        for alt in neighbors:
+            right = contexts[alt]
+            if alt in targets or alt in left or len(right) < 2:
+                continue
+            common = left.keys() & right.keys()
+            if len(common) < 2:
+                continue
+            score = sum(left[k]*right[k] for k in common) / (length * norm(right))
+            if score >= 0.45:
+                candidates.append((score, uses[alt], source, alt))
+                candidates = sorted(candidates, reverse=True)[:3]
+    for _, count, source, alt in candidates:
+        if len(options) == 3:
+            break
+        common = sorted(contexts[source].keys() & contexts[alt].keys())[:3]
+        idx = inputs.index(source)
+        part = parts[idx]
+        replacement = parts.copy()
+        replacement[idx] = part.replace(part.strip(), originals[alt])
+        options.append(dict(label=f"{part.strip()} → {originals[alt]}", text=",".join(replacement),
+                            evidence=f"Shared context · {', '.join(common)} · Alternative uses · {count}"))
+    return {"options": options}
