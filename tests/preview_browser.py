@@ -117,5 +117,42 @@ with sync_playwright() as pw:
     page.get_by_text("Wildcard list unavailable", exact=False).wait_for()
     field.press("Escape")
     assert not page.locator(".pe-suggestions").count()
+    # Ordinary completions work even when wildcard discovery is unavailable.
+    menu = page.locator(".pe-suggestions button")
+    field.fill("portrait, so")
+    assert menu.first.inner_text() == "soft window light"
+    field.press("Tab")
+    assert field.input_value() == "portrait, soft window light"
+    field.fill("landscape, so")
+    assert menu.first.inner_text() == "soft morning mist"
+    field.press("Enter")
+    assert field.input_value() == "landscape, so\n"
+    field.fill("portrait, soft window light, so")
+    assert "soft window light" not in menu.all_inner_texts()
+    field.fill("portrait, ")
+    field.press("Control+Space")
+    assert menu.first.inner_text() == "soft window light"
+    field.press("Escape")
+    for literal in ("<lora:so", "{{so", "(so", "# so", "s"):
+        field.fill(literal)
+        assert not menu.count()
+    field.fill("ed")
+    assert menu.first.inner_text() == "edited"  # Learned from Lock preview.
+    field.press("Escape")
+    page.evaluate("""() => {
+        const other = document.createElement("textarea");
+        document.body.append(other);
+        ext.nodeCreated({...node, addWidget(){}, widgets:[{name:"positive", inputEl:other}]});
+    }""")
+    page.locator("textarea").last.fill("ed")
+    assert not menu.count()
+    page.evaluate("launch()")
+    negative = page.locator("dialog textarea").nth(2)
+    negative.fill("jp")
+    assert menu.first.inner_text() == "jpeg artifacts"
+    negative.press("Tab")
+    assert negative.input_value() == "jpeg artifacts"
+    negative.fill("ed")
+    assert not menu.count()
     print("Browser checks passed")
     browser.close()
