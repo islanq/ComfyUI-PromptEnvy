@@ -22,7 +22,7 @@ async function refreshLearning(app, api, warn) {
         const {entries} = await request(api, "GET");
         if (current !== revision) return;
         recent = entries.filter(e => !e.rating || e.rating >= 3).map(entry => {
-            const row = {boost: 1 + entry.favorite + Number(entry.rating >= 4)};
+            const row = {boost: 1 + Number(!!entry.preferred) + entry.favorite + Number(entry.rating >= 4)};
             for (const side of ["positive", "negative"]) {
                 row[side] = new Set(entry[side].toLowerCase().replaceAll("_", " ")
                     .split(/[,\n]/).map(s => s.trim())
@@ -182,6 +182,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
         .pe-history input:not([type=checkbox]) {flex:1;min-width:100px}
         .pe-history button {cursor:pointer}
         .pe-history button:disabled {opacity:.45}
+        .pe-history button[aria-pressed=true] {opacity:1;background:#286848;color:white}
         .pe-history aside {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
         @media(max-width:560px) {.pe-history aside {grid-template-columns:1fr}}
         .pe-history .pe-output {margin:10px 0;max-width:100%;overflow-wrap:anywhere}
@@ -273,6 +274,44 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             return figure;
         }
         const comparison = new Map();
+        function ballot(panel, [a,b]) {
+            if (!b) return;
+            const bar = document.createElement("section");
+            bar.className = "controls";
+            bar.style.gridColumn = "1 / -1";
+            panel.append(bar);
+            if (a.seed !== b.seed) {
+                bar.textContent = "Different seeds. Choose matching seeds to record a preference.";
+                return;
+            }
+            bar.innerHTML = `<button>Prefer A</button><button>Prefer B</button>
+                <button>Clear preference</button><span role="status"></span>`;
+            const buttons = [...bar.querySelectorAll("button")];
+            const status = bar.querySelector("span");
+            async function vote(winner) {
+                buttons.forEach(button => button.disabled = true);
+                try {
+                    const result = await request(api, "POST", {
+                        action:"preference", pair:[a.run,b.run], winner,
+                    });
+                    if (winner !== undefined) refreshLearning(app, api, warn);
+                    const choice = result.winner;
+                    status.textContent = choice ? "Preferred prompt · " + (choice === a.run ? "A" : "B")
+                        : "No preference";
+                    for (const [i, item] of [a,b].entries()) {
+                        buttons[i].setAttribute("aria-pressed", String(choice === item.run));
+                        buttons[i].disabled = choice === item.run;
+                    }
+                    buttons[2].disabled = !choice;
+                } catch {
+                    status.textContent = "Preference unavailable. Reopen history and try again.";
+                }
+            }
+            buttons[0].onclick = () => vote(a.run);
+            buttons[1].onclick = () => vote(b.run);
+            buttons[2].onclick = () => vote(null);
+            vote();
+        }
         function compare(entry) {
             if (comparison.has(entry.id)) comparison.delete(entry.id);
             else {
@@ -284,7 +323,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             for (const item of comparison.values()) {
                 const column = document.createElement("div");
                 column.innerHTML = "<b></b><p></p><p></p><button>Remove from comparison</button>";
-                column.querySelector("b").textContent = "Seed " + item.seed;
+                column.querySelector("b").textContent = (panel.childElementCount ? "B" : "A") + " · Seed " + item.seed;
                 const [positive, negative] = column.querySelectorAll("p");
                 positive.textContent = "Positive · " + item.positive;
                 negative.textContent = "Negative · " + item.negative;
@@ -292,6 +331,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
                 positive.before(gallery(item));
                 panel.append(column);
             }
+            ballot(panel, [...comparison.values()]);
             dialog.scrollTop = 0;
         }
         function card(entry) {

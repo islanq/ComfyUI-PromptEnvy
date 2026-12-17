@@ -90,7 +90,7 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [ ] Build a rule editor with test mode and visible active branches.
 - [ ] Output a LoRA stack and embed templates and results in image metadata.
 - [ ] Generate batches and wildcard comparison grids.
-- [ ] Record preferences in same-seed A/B comparisons.
+- [x] Record preferences in same-seed A/B comparisons.
 
 ## Learning and integrations
 

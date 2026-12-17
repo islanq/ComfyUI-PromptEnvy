@@ -98,6 +98,10 @@ Open **Prompt history** on a node to search across entries for the current Comfy
 - **Use templates** restores editable templates and the recorded seed. The current workflow supplies connected inputs.
 - **Reroll** restores templates with the next seed. None of these actions queues a generation.
 
+When two entries have the same PromptEnvy seed, choose **Prefer A** or **Prefer B**. Switch sides or use **Clear preference** at any time. The choice follows the prompt pair even if you reverse the comparison order. It applies to the whole run, including every batch image. Matching prompt seeds do not guarantee matching sampler seeds or model settings. Different seeds still support visual comparison.
+
+Preferences stay in the local history database and are excluded from JSON exports. Deleting either entry removes its comparison. Winning at least one comparison gives an entry one extra autocomplete boost, regardless of win count. Votes leave ratings and favorites unchanged.
+
 **History influence** ranges from 0 (off) to 100. Increasing it boosts frequent tags and combinations in the latest 20 entries across nodes, separately for positive and negative prompts. Favorites and ratings of 4–5 get extra weight. Ratings of 1–2 are skipped. This control is independent of recording and the existing in-memory suggestions.
 
 By default the database is stored in plain text within SQLite at `PromptEnvy/history.sqlite3` under the ComfyUI user directory on the server. Users sharing a ComfyUI profile share its history. Turning off recording keeps existing entries. History records node results even if downstream image generation fails.

@@ -41,7 +41,7 @@ with sync_playwright() as pw:
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = Path("web/history.js").read_text().replace("export ", "")
-    page.add_script_tag(content=dictionary + "\n{\n" + history_js + "\n" + recipe_js + "\n" + library_js + "\n" + "\n".join(
+    page.add_script_tag(content=dictionary + "\n{\n" + history_js + "\nwindow.testLearned = learned;\n" + recipe_js + "\n" + library_js + "\n" + "\n".join(
         line for line in editor.splitlines() if not line.startswith("import ")) + "\n}")
     page.add_style_tag(content="dialog {position:absolute!important; inset:0 auto auto 0!important; margin:0!important}")
     page.evaluate("""() => {
@@ -513,13 +513,26 @@ with sync_playwright() as pw:
             "name": "test.csv", "mimeType": "text/csv", "buffer": b'positive,seed\nclouds,43'})
         page.get_by_text("Positive · clouds").wait_for()
         import json
-        records = [dict(positive=f"test{i}",seed=i,context={"images":[{"filename":f"{i}.png"}]}) for i in (1,2)]
+        records = [dict(positive=f"test{i}",seed=17,context={"images":[{"filename":f"{i}.png"}]}) for i in (1,2)]
         page.locator(".pe-history input[type=file]").set_input_files({
             "name":"images.json","mimeType":"application/json","buffer":json.dumps(records).encode()})
         page.get_by_text("Positive · test2").wait_for()
         for i in (0,1):
             page.locator("article").nth(i).get_by_text("Compare", exact=True).click()
         assert panel.locator("img").count() == 2
+        panel.get_by_text("Prefer A", exact=True).click()
+        panel.get_by_text("Preferred prompt · A").wait_for()
+        assert history(db, "GET", {})["entries"][0]["preferred"]
+        page.wait_for_function("""() => {
+            const scores = {};
+            testLearned(app, "positive", new Set(), (tag, score) => scores[tag] = score);
+            return scores.test2 > scores.test1;
+        }""", timeout=3000)
+        panel.get_by_text("Prefer B", exact=True).click()
+        panel.get_by_text("Preferred prompt · B").wait_for()
+        panel.get_by_text("Clear preference").click()
+        panel.get_by_text("No preference", exact=True).wait_for()
+        assert not any(row["preferred"] for row in history(db, "GET", {})["entries"])
         left, right = [el.bounding_box() for el in panel.locator("img").all()]
         assert left["x"] < right["x"] and left["y"] == right["y"]
         assert left["width"] < 400
@@ -529,6 +542,8 @@ with sync_playwright() as pw:
         panel.get_by_text("Remove from comparison").first.click()
         page.locator("article").last.get_by_text("Compare", exact=True).click()
         panel.get_by_text("No saved image").wait_for()
+        assert "Different seeds" in panel.inner_text()
+        assert not panel.get_by_text("Prefer A", exact=True).count()
         with page.expect_download() as export:
             page.get_by_text("Export all JSON").click()
         assert '"clouds"' in export.value.path().read_text()

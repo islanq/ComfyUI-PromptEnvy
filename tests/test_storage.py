@@ -45,6 +45,29 @@ class StorageTests(TestCase):
         self.assertEqual(result["items"][0]["text"], "red, blue")
         self.assertIn("first\nsecond", [r["text"] for r in result["items"]])
 
+    def test_preferences(self):
+        path = self.root / "votes"
+        history(path, "POST", dict(action="import", filename="pairs.csv",
+                                   content="positive,seed,rating\na,7,4\nb,7,3\nc,8,2"))
+        c, b, a = history(path, "GET", {})["entries"]
+        pair = [a["run"], b["run"]]
+        def vote(runs, **kwargs):
+            return history(path, "POST", dict(action="preference", pair=runs, **kwargs))["winner"]
+        self.assertIsNone(vote(pair))
+        self.assertEqual(vote(pair, winner=a["run"]), a["run"])
+        self.assertEqual(vote(pair[::-1]), a["run"])
+        for invalid in ([a["run"], c["run"]], pair[:1] * 2, ["x"*32, b["run"]]):
+            with self.assertRaises(ValueError):
+                vote(invalid, winner=invalid[0])
+        with self.assertRaises(ValueError):
+            vote(pair, winner=c["run"])
+        vote(pair[::-1], winner=b["run"])
+        rows = history(path, "GET", {})["entries"]
+        self.assertEqual([row["preferred"] for row in rows], [0, 1, 0])
+        self.assertEqual([row["rating"] for row in rows], [2, 3, 4])
+        history(path, "DELETE", dict(id=a["id"], run=a["run"]))
+        self.assertFalse(any(row["preferred"] for row in history(path, "GET", {})["entries"]))
+
     def test_history_transfer(self):
         path = self.root / "history"
         def load(target, ext, content):
