@@ -247,6 +247,24 @@ else:
     from .history import history
     import sqlite3
 
+    @PromptServer.instance.routes.get("/promptenvy/community")
+    @PromptServer.instance.routes.post("/promptenvy/community")
+    async def community_models(request):
+        from .community import collect, installed
+        try:
+            if request.method == "GET":
+                result = await asyncio.to_thread(installed, folder_paths)
+            else:
+                if request.content_type != "application/json":
+                    raise web.HTTPUnsupportedMediaType()
+                path = database(PromptServer.instance.user_manager, request, "community")
+                result = await asyncio.to_thread(collect, path, folder_paths, await request.json())
+            return web.json_response(result, headers={"Cache-Control": "no-store"})
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except (OSError, sqlite3.Error):
+            return web.json_response({"error": "Could not read the model or community cache"}, status=500)
+
     @PromptServer.instance.routes.post("/promptenvy/transfer")
     async def transfer_data(request):
         from .transfer import MAX_BYTES, export_data, restore

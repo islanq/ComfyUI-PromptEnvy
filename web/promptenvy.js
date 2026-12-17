@@ -1,3 +1,4 @@
+import { openCommunity } from "./community.js";
 import { inputTags, modelContext, explainSuggestion } from "./recommendations.js";
 import { attachCritique } from "./critique.js";
 import { openTransfer } from "./transfer.js";
@@ -493,6 +494,10 @@ function showRecommendations(field, side, results, context, upstream) {
     panel.innerHTML = `<header><strong></strong><button>Done</button></header>
         <p></p><div style="overflow:auto;min-height:0"></div>`;
     panel.querySelector("strong").textContent = "Suggestions · " + side;
+    const community = document.createElement("button");
+    community.textContent = "Community";
+    community.onclick = () => openCommunity(api, context, enableDragging);
+    panel.querySelector("header").append(community);
     const hint = panel.querySelector("p");
     hint.textContent = [context.model || (context.ambiguous ? "Multiple models" : "Model unknown"),
         context.label ? "Director · " + context.label : context.family && "Inferred · " + context.family,

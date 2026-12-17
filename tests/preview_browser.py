@@ -30,6 +30,13 @@ with sync_playwright() as pw:
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
     window.api={apiURL:path=>path, async fetchApi(url,opts){
+        if(url.endsWith("/promptenvy/community")) {
+            if (opts.method !== "POST") return {ok:true,json:()=>({checkpoints:["Example.safetensors"],diffusion_models:[]})};
+            const body = JSON.parse(opts.body);
+            window.communityRequest = body;
+            return {ok:true,json:()=>({model:{id:7,name:"Example"},fetched:1700000000,pages:1,
+                matched:40,received:50,prompts:30,weighted:20,more:body.action !== "more"})};
+        }
         if(url.endsWith("/promptenvy/transfer")) return {ok:true,json:()=>transferApi(JSON.parse(opts.body))};
         if(url.endsWith("/promptenvy/memory")) return {ok:true,json:()=>memoryApi(JSON.parse(opts.body))};
         if(url.endsWith("/promptenvy/history")) {
@@ -84,7 +91,7 @@ with sync_playwright() as pw:
     }""")
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
-    editor = Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
+    editor = Path("web/community.js").read_text().replace("export ", "") + "\n" + Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = "\n".join(line for line in Path("web/history.js").read_text().replace("export ", "").splitlines() if not line.startswith("import "))
@@ -574,6 +581,16 @@ with sync_playwright() as pw:
     ideas = page.locator(".pe-recommendations")
     ideas.get_by_text("1 run · 1 liked · with portrait", exact=True).wait_for()
     assert not ideas.get_by_text("weak light").count()
+    ideas.get_by_text("Community", exact=True).click()
+    community = page.locator(".pe-community")
+    community.get_by_label("Community model").select_option(label="Example.safetensors")
+    assert page.evaluate("window.communityRequest === undefined")
+    community.get_by_text("Look up model").click()
+    community.get_by_text("40 distinct matching images", exact=False).wait_for()
+    assert page.evaluate("communityRequest") == dict(action="lookup", kind="checkpoints", name="Example.safetensors")
+    community.get_by_text("Next page").click()
+    page.wait_for_function("communityRequest.action === 'more' && communityRequest.version === 7")
+    community.get_by_text("Done").click()
     ideas.get_by_role("button", name="soft light").click()
     assert template.input_value() == "portrait, soft light"
     page.evaluate("""async () => {
