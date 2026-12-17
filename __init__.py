@@ -49,12 +49,13 @@ class PromptEnvy:
     def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
+        picks = {"positive": [], "negative": []}
         if not locked:
             definitions = decode(macros)
             pos, pos_vars = merge(expand(positive, definitions), "positive", inputs, direct)
             neg, neg_vars = merge(expand(negative, definitions), "negative", inputs, direct)
-            pos = resolve(pos, seed, pos_vars, cleanup and not recipe)
-            neg = resolve(neg, seed + 2**53, neg_vars, cleanup and not recipe)
+            pos = resolve(pos, seed, pos_vars, cleanup and not recipe, picks=picks["positive"])
+            neg = resolve(neg, seed + 2**53, neg_vars, cleanup and not recipe, picks=picks["negative"])
             if cleanup and recipe:
                 plan = recipes.parse(recipe)
                 pos = recipes.run(pos, plan["positive"], trace["positive"] if trace else None)
@@ -67,7 +68,7 @@ class PromptEnvy:
         }, ensure_ascii=False)
         result = (pos, neg, metadata)
         if unique_id is not None:
-            return {"ui": {"promptenvy": [metadata], "promptenvy_run": [uuid.uuid4().hex]}, "result": result}
+            return {"ui": {"promptenvy": [metadata], "promptenvy_picks": [picks], "promptenvy_run": [uuid.uuid4().hex]}, "result": result}
         return result
 
 

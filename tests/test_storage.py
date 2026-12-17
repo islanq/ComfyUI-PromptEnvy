@@ -95,3 +95,45 @@ class StorageTests(TestCase):
         self.assertEqual(load(other, "json", json.dumps(data))["changed"], 5)
         self.assertEqual(load(other, "json", json.dumps(data))["changed"], 0)
         self.assertEqual(history(other, "GET", {"export": "1"}), data)
+
+    def test_dashboard(self):
+        path = self.root / "stats"
+        def summary(**filters):
+            return history(path, "GET", dict(dashboard="1", **filters))
+
+        self.assertFalse(summary()["totals"])
+        result = package.PromptEnvy().generate("Blue_sky, blue sky, rain, __lighting__", "blur",
+                                               7, False, False, unique_id="3")
+        ui = result["ui"]
+        first = json.loads(ui["promptenvy"][0])
+        first.update(run=ui["promptenvy_run"][0], picks=ui["promptenvy_picks"][0],
+                     context={"models": ["flux"], "loras": ["light"]})
+        history(path, "POST", first)
+        history(path, "PATCH", dict(id=1, rating=5, favorite=True, tags=""))
+        second = dict(first, positive="rain", run="b"*32, picks={})
+        history(path, "POST", second)
+        history(path, "POST", dict(action="preference", pair=[first["run"], second["run"]], winner=first["run"]))
+        data = summary(days="7")
+        self.assertEqual(data["totals"]["likes"], 1)
+        self.assertEqual(data["totals"]["winners"], 1)
+        self.assertEqual(data["activity"][-1][1], 2)
+        self.assertEqual(data["peak"][1], 2)
+        self.assertEqual(data["longest"], 1)
+        groups = data["groups"]
+        self.assertEqual(groups["tags"][0]["label"], "rain")
+        self.assertEqual(groups["tags"][0]["rated"], 1)
+        self.assertEqual(groups["models"][0]["uses"], 2)
+        self.assertIn("blue sky + rain", [r["label"] for r in groups["pairs"]])
+        self.assertEqual(groups["picks"][0]["label"], "lighting → " + first["positive"].split(", ")[-1])
+        negative = summary(side="negative", order="likes")["groups"]
+        self.assertEqual(negative["tags"][0]["label"], "blur")
+        self.assertFalse(negative["picks"])
+        old = dict(positive="archived", created="2001-01-01 00:00:00")
+        history(path, "POST", dict(action="import", filename="old.json", content=json.dumps([old])))
+        self.assertEqual(summary()["totals"]["uses"], 2)
+        self.assertEqual(summary(days="all")["totals"]["uses"], 3)
+        old.update(positive="another", created="2001-01-02 00:00:00")
+        history(path, "POST", dict(action="import", filename="next.json", content=json.dumps([old])))
+        self.assertEqual(summary(days="all")["longest"], 2)
+        with self.assertRaises(ValueError):
+            history(path, "POST", dict(first, picks={"positive":[["bad"]]}))

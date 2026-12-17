@@ -3,6 +3,7 @@ import json
 import hashlib
 from datetime import datetime
 from .storage import records
+from .dashboard import dashboard
 import sqlite3
 from contextlib import closing
 
@@ -53,6 +54,18 @@ def validate(item):
     payload = {key: item[key] for key in ("positive", "negative", "templates", "seed", "locked", "cleanup", "recipe") if key in item}
     if "context" in item:
         payload["context"] = validate_context(item["context"])
+    if "picks" in item:
+        picks = item["picks"]
+        if not isinstance(picks, dict):
+            raise ValueError("Invalid wildcard picks")
+        payload["picks"] = {}
+        for side in ("positive", "negative"):
+            values = picks.get(side, [])
+            if (not isinstance(values, list) or len(values) > 32 or
+                    any(not isinstance(pair, list) or len(pair) != 2 or
+                        any(not isinstance(s, str) or len(s) > 128 for s in pair) for pair in values)):
+                raise ValueError("Invalid wildcard picks")
+            payload["picks"][side] = values
     return payload
 
 
@@ -94,6 +107,8 @@ def history(path, method, data):
             second TEXT REFERENCES prompts(run) ON DELETE CASCADE,
             winner TEXT NOT NULL, PRIMARY KEY(first,second))""")
         db.execute("CREATE INDEX IF NOT EXISTS preference_winners ON preferences(winner)")
+        if method == "GET" and data.get("dashboard") == "1":
+            return dashboard(db, data)
         if method == "POST" and data.get("action") == "preference":
             return preference(db, data)
         if method == "GET" and data.get("export") == "1":

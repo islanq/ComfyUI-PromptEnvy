@@ -100,7 +100,8 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [x] Rank local tag completions by prompt context and recent saves or locks on each node.
 - [ ] Verify ordinary tag suggestions in live ComfyUI.
 
-- [ ] Analyze local ratings for terms, wildcard picks and combinations.
+- [x] Analyze local ratings for terms, wildcard picks and combinations.
+- [x] Add a history dashboard with daily activity, longest streak, favorites, A/B winners and model usage.
 - [ ] Suggest relevant terms and flag weak or conflicting combinations.
 - [ ] Use prompt context and prior choices to guide predictions and wildcards.
 - [ ] Remember LoRA triggers and suggest compatible LoRAs and weights.

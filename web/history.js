@@ -150,6 +150,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
         if (!app.ui.settings.getSettingValue(recordId)) return;
         for (const [i, json] of (message?.promptenvy ?? []).entries()) {
             const item = JSON.parse(json);
+            if (message.promptenvy_picks?.[i]) item.picks = message.promptenvy_picks[i];
             item.run = message.promptenvy_run[i];
             const saved = node.properties.promptEnvyOriginal;
             if (item.locked && saved) {
@@ -202,7 +203,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
         <header><strong>Prompt history</strong><button>Close</button></header>
         <form><input type="search" placeholder="Search prompts or tags" aria-label="Search history">
         <label><input type="checkbox"> Favorites only</label><button>Search</button></form>
-        <div class="controls"><button>Import file</button><button>Export all JSON</button>
+        <div class="controls"><button>Import file</button><button>Export all JSON</button><button data-dashboard>Dashboard</button>
             <input type="file" hidden accept=".json,.jsonl,.csv,.txt,.md"></div>
         <p role="status"></p><aside></aside><main></main><footer><button>Previous</button><button>Next</button></footer>`;
         const status = dialog.querySelector("p");
@@ -414,6 +415,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
                 setTimeout(() => URL.revokeObjectURL(link.href), 1000);
             } catch (error) { status.textContent = error.message; }
         };
+        dialog.querySelector("[data-dashboard]").onclick = () => openDashboard(api, enableDragging);
         dialog.querySelector("header button").onclick = () => dialog.close();
         dialog.querySelector("form").onsubmit = event => { event.preventDefault(); load(); };
         favorites.onchange = () => load();
@@ -425,4 +427,115 @@ export function attachHistory(node, app, api, apply, enableDragging) {
         enableDragging(dialog);
         load();
     }, {serialize: false});
+}
+
+function openDashboard(api, enableDragging) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "pe-history pe-dashboard";
+    dialog.innerHTML = `
+    <style>
+    dialog.pe-dashboard {width:min(960px,94vw);height:min(850px,90dvh);--accent:#52bd94}
+    .pe-dashboard .grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:12px}
+    .pe-dashboard section {padding:14px;border:1px solid #8885;border-radius:12px;min-width:0}
+    .pe-dashboard .stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:6px;margin:12px 0}
+    .pe-dashboard .stats span {background:#8881;padding:10px;border-radius:8px;font-size:12px}
+    .pe-dashboard .stats b {display:block;font-size:21px;font-variant-numeric:tabular-nums}
+    .pe-dashboard .days {display:flex;gap:4px;height:75px;margin:10px 0 4px}
+    .pe-dashboard .days button {flex:1;min-width:0;padding:0;display:flex;align-items:end;border:0;background:#8881}
+    .pe-dashboard .days i {width:100%;background:var(--accent);border-radius:4px 4px 0 0}
+    .pe-dashboard .days button:focus i,.pe-dashboard .days button:hover i {background:#e7b566}
+    .pe-dashboard .rank {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;margin-top:10px}
+    .pe-dashboard .rank span {overflow-wrap:anywhere}
+    .pe-dashboard .rank i {grid-column:1/-1;height:4px;background:var(--accent);border-radius:4px}
+    .pe-dashboard small {opacity:.85;font-variant-numeric:tabular-nums}
+    .pe-dashboard select {max-width:100%}
+    </style>
+    <header><strong>Prompt dashboard</strong><button>Close</button></header>
+    <div class="controls">
+      <select aria-label="Dashboard period"><option value="7">Last 7 days</option>
+        <option value="30" selected>Last 30 days</option><option value="all">All time</option></select>
+      <select aria-label="Prompt side"><option value="positive">Positive tags</option>
+        <option value="negative">Negative tags</option></select>
+      <select aria-label="Rank by"><option value="uses">Most used</option><option value="likes">Most liked</option></select>
+      <button>Refresh</button>
+    </div>
+    <p role="status"></p><main></main>`;
+    const [days, side, order] = dialog.querySelectorAll("select");
+    const status = dialog.querySelector("p");
+    const main = dialog.querySelector("main");
+    const labels = {tags:"Top tags", pairs:"Tag combinations", picks:"Wildcard picks", models:"Models", loras:"LoRAs"};
+    function add(parent, tag, label = "", cls = "") {
+        const el = document.createElement(tag);
+        el.className = cls;
+        el.textContent = label;
+        parent.append(el);
+        return el;
+    }
+    function render({totals:t, groups, activity, truncated, activeDays, peak, longest}) {
+        if (!t.uses) {
+            status.textContent = "No runs in this period. Try All time or enable Record executed prompts in History settings and queue a prompt.";
+            return;
+        }
+        status.textContent = (truncated ? "Latest 1,000 runs only. " : "") +
+            "Liked = favorite, rated 4–5 or an A/B winner. Each run counts once. Side filters tags, combinations and wildcard picks.";
+        const stats = add(main, "div", "", "stats");
+        const average = row => row.rated ? (row.stars / row.rated).toFixed(1) + " ★" : "Unrated";
+        for (const [label, value] of Object.entries({
+            Runs:t.uses, "Active days":activeDays, "Image links":t.images, Favorites:t.favorites,
+            "A/B winners":t.winners, Locked:t.locked, ["Rated · " + t.rated]:average(t),
+        })) add(add(stats, "span", label), "b", value);
+        const grid = add(main, "div", "", "grid");
+        const chart = add(grid, "section");
+        add(chart, "b", "Daily runs · last " + activity.length + " days (UTC)");
+        const highlight = add(chart, "div");
+        highlight.style.marginTop = "12px";
+        add(highlight, "small", "Busiest day · " + peak[0] + " · " + peak[1] + (peak[1] === 1 ? " run" : " runs"));
+        add(highlight, "br");
+        add(highlight, "small", "Longest streak · " + longest + (longest === 1 ? " day" : " days"));
+        const bars = add(chart, "div", "", "days");
+        const max = Math.max(1, ...activity.map(day => day[1]));
+        const caption = add(chart, "small", activity[0][0] + " – " + activity.at(-1)[0] + " · Select a day");
+        for (const [date, count] of activity) {
+            const bar = add(bars, "button");
+            bar.title = date + " · " + count + (count === 1 ? " run" : " runs");
+            bar.setAttribute("aria-label", bar.title);
+            bar.onclick = bar.onfocus = bar.onmouseenter = () => caption.textContent = bar.title;
+            add(bar, "i").style.height = (count / max * 100) + "%";
+        }
+        for (const [key, title] of Object.entries(labels)) {
+            const section = add(grid, "section");
+            add(section, "b", title);
+            const rows = groups[key];
+            if (!rows.length) {
+                add(section, "p", key === "picks" && !t.withPicks ? "No recorded picks on this side." : "No matching runs.");
+                continue;
+            }
+            for (const row of rows) {
+                const rank = add(section, "div", "", "rank");
+                add(rank, "span", row.label);
+                add(rank, "small", row.uses + " used · " + row.likes + " liked · " + average(row));
+                add(rank, "i").style.width = (100 * row[order.value] / rows[0][order.value]) + "%";
+            }
+        }
+    }
+    let version = 0;
+    async function load() {
+        const ticket = ++version;
+        main.replaceChildren();
+        status.textContent = "Reading history…";
+        try {
+            const result = await request(api, "GET", {dashboard:1, days:days.value, side:side.value, order:order.value});
+            if (ticket === version) render(result);
+        } catch (error) {
+            if (ticket === version) status.textContent = error.message;
+        }
+    }
+    dialog.onchange = load;
+    dialog.querySelector(".controls button").onclick = load;
+    dialog.querySelector("header button").onclick = () => dialog.close();
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+    enableDragging(dialog);
+    load();
 }

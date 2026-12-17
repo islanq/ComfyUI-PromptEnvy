@@ -544,6 +544,25 @@ with sync_playwright() as pw:
         panel.get_by_text("No saved image").wait_for()
         assert "Different seeds" in panel.inner_text()
         assert not panel.get_by_text("Prefer A", exact=True).count()
+        page.get_by_role("button", name="Dashboard", exact=True).click()
+        dash = page.locator(".pe-dashboard")
+        dash.locator(".stats").wait_for(timeout=4000)
+        assert dash.locator(".stats b").first.inner_text() == "3"
+        assert dash.locator(".days button").count() == 30
+        dash.get_by_label("Dashboard period").select_option("7")
+        dash.locator(".days button").last.wait_for()
+        assert dash.locator(".days button").count() == 7
+        dash.locator(".days button").last.click()
+        assert "3 runs" in dash.locator(".days + small").inner_text()
+        dash.get_by_label("Prompt side").select_option("negative")
+        dash.locator(".stats").wait_for()
+        assert "clouds" not in dash.inner_text()
+        dash.get_by_label("Rank by").select_option("likes")
+        dash.locator(".stats").wait_for()
+        page.set_viewport_size({"width":420,"height":720})
+        assert dash.evaluate("el=>el.scrollWidth <= el.clientWidth")
+        dash.get_by_role("button", name="Close").click()
+        page.set_viewport_size({"width":1280,"height":720})
         with page.expect_download() as export:
             page.get_by_text("Export all JSON").click()
         assert '"clouds"' in export.value.path().read_text()
