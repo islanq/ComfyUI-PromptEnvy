@@ -81,6 +81,24 @@ Leave **Lock all recorded variable values** unchecked to restore the original lo
 
 Snapshots are saved with history and included in JSON exports, including client text and relative LoRA paths. Review exports before sharing. When ComfyUI reports a cached main result with different client settings, the new snapshot gets its own entry.
 
+### Comparison grids
+
+Add **PromptEnvy Sweep** and **PromptEnvy Comparison Grid** to a standard text-to-image workflow. Start with the defaults to compare golden hour, soft window light and moonlight on the same bicycle.
+
+1. Connect Sweep's **positive** and **negative** through separate CLIP Text Encode nodes to KSampler. Use the same checkpoint and a latent batch size of **1**.
+2. Convert KSampler's **seed** widget to an input if needed and connect **sampler_seed**. Keep both Sweep seeds fixed. ComfyUI runs the sampler once per row with the same noise seed.
+3. Connect KSampler through VAE Decode to Grid's **images** and Sweep's **labels** directly to Grid's **labels**. Connect **grid** to Preview Image.
+4. Set **select** to the tile number and queue again to get **selected_image** at original resolution and **selected_label** as text. Leave **columns** at 0 for automatic layout.
+
+| Sweep mode | What changes |
+| --- | --- |
+| wildcard | Put `__lighting__` in either template and enter `lighting` in **wildcard**. Visits up to **count** positive-weight entries in file order. Direct occurrences in both templates share the same value. |
+| values | Put `{{variant}}` in either template. Enter one phrase per line in **values**, up to **count**. |
+| A/B | Use `{{variant}}` and exactly two nonempty lines. Set the entire positive template to `{{variant}}` to compare complete prompts. Ignores **count**. |
+| variations | Generates **count** rows by incrementing **prompt_seed** while keeping **sampler_seed** fixed. Random picks may repeat. |
+
+Sweeps support up to 32 rows. Start small because decoded images stay in memory. Grid also accepts an ordinary IMAGE batch of up to 64 frames without labels. Selection does not record a history vote. Existing history votes compare PromptEnvy seeds and cannot verify sampler wiring.
+
 ### Conditional workflow controls
 
 Use **PromptEnvy Condition** to turn a resolved prompt or a Director value into a Boolean and an integer index. Each node evaluates one rule. To skip a face detailer unless the prompt mentions a portrait, wire the graph as follows.

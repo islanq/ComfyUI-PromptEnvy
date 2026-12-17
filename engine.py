@@ -42,17 +42,22 @@ def select(options, rng, previous):
     return choose(options, rng)
 
 
+def weighted_option(option):
+    prefix, sep, value = option.partition("::")
+    if "{" in prefix:
+        sep = ""
+    weight = float(prefix) if sep else 1
+    if not math.isfinite(weight) or weight < 0:
+        raise ValueError("Weights must be finite and nonnegative")
+    return (value if sep else option).strip(), weight
+
+
 def choose(options, rng):
     values, weights = [], []
     for option in options:
-        prefix, sep, value = option.partition("::")
-        if "{" in prefix:
-            sep = ""
-        weight = float(prefix) if sep else 1
-        if not math.isfinite(weight) or weight < 0:
-            raise ValueError("Weights must be finite and nonnegative")
+        value, weight = weighted_option(option)
         weights.append(weight)
-        values.append((value if sep else option).strip())
+        values.append(value)
     if not 0 < sum(weights) < math.inf:
         raise ValueError("Expected a positive finite total weight")
     return rng.choices(values, weights=weights)[0]
