@@ -617,6 +617,10 @@ function autocomplete(field, node, side) {
         position();
         if (menu.children.length) select(0);
     }
+    field.addEventListener("pe-wildcards", event => {
+        choices = event.detail;
+        if (!ordinary && menu.isConnected && document.activeElement === field) suggest();
+    });
     field.addEventListener("focus", () => { if (!loading) choices = undefined; });
     function dictionaryReady() {
         if (document.activeElement === field && !field.closest("[inert]")) suggest();
@@ -901,21 +905,60 @@ function liveCounts(dialog) {
     return schedule;
 }
 
+const watchId = "PromptEnvy.Wildcards.Watch";
+
+function watchWildcards(editor, status) {
+    if (!app.ui.settings.getSettingValue(watchId)) return;
+    let version = "", lists, timer;
+    const controller = new AbortController();
+    async function poll() {
+        try {
+            if (document.hidden || !editor.open) return;
+            const panel = editor.querySelector(".pe-wildcards[open]");
+            const name = panel?.querySelector("select").value || "";
+            const query = new URLSearchParams({version, name});
+            const response = await api.fetchApi("/promptenvy/wildcards/watch?" + query,
+                {cache: "no-store", signal: controller.signal});
+            if (!response.ok) throw Error();
+            const state = await response.json();
+            if (!editor.open || !state.version) return;
+            if (state.names) {
+                if (version) status.textContent = "Wildcard files changed. Resolve again or queue to use the latest lists.";
+                version = state.version;
+                lists = state.names;
+                for (const field of editor.querySelectorAll("textarea")) {
+                    field.dispatchEvent(new CustomEvent("pe-wildcards", {detail:lists}));
+                }
+            }
+            if (panel?.open && lists) panel.syncFiles?.(lists, name, state.revision);
+        } catch {
+            if (editor.open) status.textContent = "Wildcard check failed. Retrying automatically.";
+        } finally {
+            if (editor.open) timer = setTimeout(poll, 3000);
+        }
+    }
+    editor.addEventListener("close", () => {
+        clearTimeout(timer);
+        controller.abort();
+    }, {once:true});
+    poll();
+}
+
 async function browseLists(editor, seed) {
     const panel = document.createElement("dialog");
-    panel.className = "pe-editor pe-lists";
+    panel.className = "pe-editor pe-lists pe-wildcards";
     panel.innerHTML = `<header><strong>Wildcard lists</strong><button>Close</button></header>
         <select aria-label="Wildcard list"></select>
         <textarea aria-label="List contents" spellcheck="false" placeholder="One option per line"></textarea>
-        <p role="status"></p><footer><button>Test draft</button><button>Save shared list</button></footer>`;
+        <p role="status"></p><footer><button>Test draft</button><button>Save shared list</button><button hidden>Reload from disk</button></footer>`;
     editor.append(panel);
     panel.showModal();
     enableDragging(panel);
     const select = panel.querySelector("select");
     const text = panel.querySelector("textarea");
     const status = panel.querySelector("p");
-    const [close, test, save] = panel.querySelectorAll("button");
-    let revision, name, suffix, dirty = false;
+    const [close, test, save, reload] = panel.querySelectorAll("button");
+    let revision, name, suffix, dirty = false, conflict = false, pending = true;
     const discard = () => !dirty || confirm("Discard unsaved list edits?");
     close.onclick = () => { if (discard()) panel.close(); };
     panel.oncancel = event => { if (!discard()) event.preventDefault(); };
@@ -923,8 +966,10 @@ async function browseLists(editor, seed) {
     panel.oninput = event => event.stopPropagation();
     text.oninput = () => { dirty = true; };
     function busy(value) {
-        select.disabled = value;
-        text.disabled = test.disabled = save.disabled = value || !revision;
+        pending = value;
+        select.disabled = reload.disabled = value;
+        text.disabled = test.disabled = value || !revision;
+        save.disabled = value || !revision || conflict;
     }
     async function run(action) {
         busy(true);
@@ -960,11 +1005,42 @@ async function browseLists(editor, seed) {
     }
     select.onchange = () => {
         if (!discard()) { select.value = name; return; }
+        conflict = false;
+        reload.hidden = true;
         name = select.value;
         revision = null;
         dirty = false;
         text.value = "";
         run("read");
+    };
+    reload.onclick = () => select.onchange();
+    panel.syncFiles = (files, requested, diskRevision) => {
+        if (pending || requested !== (name || "")) return;
+        const removed = name && !files.includes(name);
+        const options = removed && dirty ? [name, ...files] : files;
+        if (options.length !== select.length || options.some((item,i) => item !== select.options[i].value)) {
+            select.replaceChildren(...options.map(item => new Option(item, item)));
+            if (options.includes(name)) select.value = name;
+        }
+        if (dirty && (removed || diskRevision !== revision)) {
+            conflict = true;
+            save.disabled = true;
+            reload.hidden = !!removed;
+            status.textContent = removed ? "File removed. Copy your draft before closing." :
+                "File changed on disk. Your draft is preserved. Copy it or reload from disk.";
+        } else if (conflict && diskRevision === revision) {
+            conflict = false;
+            reload.hidden = true;
+            save.disabled = false;
+            status.textContent = "File restored. Your draft is preserved.";
+        } else if (!files.length) {
+            name = revision = null;
+            text.value = "";
+            busy(false);
+            status.textContent = "No lists found in the wildcards folder.";
+        } else if (!name || removed || (diskRevision && diskRevision !== revision)) {
+            select.onchange();
+        }
     };
     test.onclick = () => run("test");
     save.onclick = () => {
@@ -976,8 +1052,8 @@ async function browseLists(editor, seed) {
         if (!response.ok) throw new Error();
         for (const item of await response.json()) select.add(new Option(item, item));
         if (select.length) select.onchange();
-        else status.textContent = "No lists found in the wildcards folder.";
-    } catch { status.textContent = "Could not load wildcard lists."; }
+        else { busy(false); status.textContent = "No lists found in the wildcards folder."; }
+    } catch { busy(false); status.textContent = "Could not load wildcard lists."; }
 }
 
 function openEditor(node) {
@@ -1201,6 +1277,7 @@ function openEditor(node) {
     }, activeSide);
     button("dictionary").onclick = () => editWords(app.ui.settings, enableDragging, formatTag);
     button("lists").onclick = () => browseLists(dialog, seed);
+    watchWildcards(dialog, status);
     attachImageImport(dialog, button("import-image"), templates, enableDragging);
     const connected = node.inputs?.some(input => input.link != null);
     const connectedHint = "Connected inputs need workflow execution. Save templates, then queue to see results.";
@@ -1452,6 +1529,10 @@ app.registerExtension({
     },
     setup() {
         const onChange = () => queueMicrotask(() => document.dispatchEvent(new Event("promptenvy-encoder")));
+        app.ui.settings.addSetting({
+            id: watchId, name: "Watch wildcard files", type: "boolean", defaultValue: false,
+            tooltip: "Check shared lists every three seconds while the editor is visible. Reopen the editor after changing this setting.",
+        });
         app.ui.settings.addSetting({
             id: encoderId, name: "Text encoder family", type: "combo", options: families,
             defaultValue: "CLIP-L", onChange,

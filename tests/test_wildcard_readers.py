@@ -77,3 +77,21 @@ class WildcardReaders(TestCase):
         self.assertEqual(read_list(self.root, "light"), ["sun"])
         with self.assertRaises(ValueError):
             read_list(self.root, "../light")
+
+    def test_watch_catalog_and_content(self):
+        import os
+        path = self.write("sub/night.md", "- moon")
+        first = package.watch_wildcards("", "sub/night", self.root)
+        self.assertEqual(first["names"], ["sub/night"])
+        stat = path.stat()
+        path.write_text("- dusk")
+        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+        update = package.watch_wildcards(first["version"], "sub/night", self.root)
+        self.assertNotIn("names", update)
+        self.assertNotEqual(update["revision"], first["revision"])
+        self.assertNotIn(str(self.root), str(first))
+        path.rename(self.root / "day.md")
+        changed = package.watch_wildcards(first["version"], "sub/night", self.root)
+        self.assertEqual(changed["names"], ["day"])
+        self.assertIsNone(changed["revision"])
+        self.assertIsNone(package.watch_wildcards("", "../outside", self.root)["revision"])

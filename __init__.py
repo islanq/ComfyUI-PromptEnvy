@@ -1,3 +1,4 @@
+import hashlib
 import json
 import uuid
 
@@ -147,15 +148,34 @@ def test_condition(data):
     return conditions.evaluate(**rule)
 
 
-def wildcard_names(root=WILDCARDS):
+def _list_names(root, paths):
     from .engine import TOKEN
-    root = root.resolve()
     names = set()
-    for path in wildcard_files(root):
+    for path in paths:
         name = path.relative_to(root).with_suffix("").as_posix()
         if TOKEN.fullmatch(f"__{name}__") and "__" not in name:
             names.add(name)
     return sorted(names)
+
+
+def wildcard_names(root=WILDCARDS):
+    return _list_names(root.resolve(), wildcard_files(root))
+
+
+def watch_wildcards(version, name, root=WILDCARDS):
+    from pathlib import Path
+    from .wildcard_editor import edit_list
+    signature = wildcard_signature(root)
+    current = hashlib.sha256(repr(signature).encode("utf-8")).hexdigest()
+    result = {"version": current}
+    if version != current:
+        result["names"] = _list_names(root.resolve(), (Path(row[0]) for row in signature))
+    if name:
+        try:
+            result["revision"] = edit_list({"action": "revision", "name": name}, root)
+        except (ValueError, OSError):
+            result["revision"] = None
+    return result
 
 
 try:
@@ -190,6 +210,11 @@ else:
     @PromptServer.instance.routes.get("/promptenvy/wildcards")
     async def list_wildcards(request):
         return web.json_response(await asyncio.to_thread(wildcard_names))
+
+    @PromptServer.instance.routes.get("/promptenvy/wildcards/watch")
+    async def wildcard_changes(request):
+        state = await asyncio.to_thread(watch_wildcards, request.query.get("version"), request.query.get("name"))
+        return web.json_response(state, headers={"Cache-Control": "no-store"})
 
     @PromptServer.instance.routes.post("/promptenvy/condition")
     async def condition_preview(request):
