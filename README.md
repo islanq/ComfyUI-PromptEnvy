@@ -129,7 +129,7 @@ The **CLIP** line lists text encoder filenames from connected CLIP loaders, incl
 
 Each entry can include up to 64 names per category and 64 saved output links. Temporary previews are excluded. JSON exports include these details and paths. Image files stay on the server, so moving or deleting them can break links. If job history is unavailable, the prompt record still works.
 
-Open **Prompt history** on a node to search across entries for the current ComfyUI user. Check Favorite, choose a rating or enter tags, then click **Save**. Click a thumbnail to open the original. For batches, use the arrows to choose an output. Select **Compare** on two entries, even across pages, to see images, seeds and prompt text side by side. Each column has independent batch controls synced with its history card. Narrow windows stack the entries. Thumbnails load original files on demand from ComfyUI. Missing images leave the text available. **Delete** removes an entry after confirmation.
+The history search bar and dashboard filters stay pinned while you scroll. Open **Prompt history** on a node to search across entries for the current ComfyUI user. Check Favorite, choose a rating or enter tags, then click **Save**. Click a thumbnail to open the original. For batches, use the arrows to choose an output. Select **Compare** on two entries, even across pages, to see images, seeds and prompt text side by side. Each column has independent batch controls synced with its history card. Narrow windows stack the entries. Thumbnails load original files on demand from ComfyUI. Missing images leave the text available. **Delete** removes an entry after confirmation.
 
 - **Use exact text** locks both resolved prompts on the current node.
 - **Use templates** restores editable templates and the recorded seed. The current workflow supplies connected inputs.
@@ -232,6 +232,7 @@ Try `krea sli light` or `light KREA sli`. Every fragment must occur somewhere in
 
 - Select with ↑ or ↓. Click or press **Tab** to insert `<lora:Krea2/Sliders/lighting.safetensors:1.0>, `. **Enter** omits the comma. The original relative path, separators, extension and underscores are preserved.
 - Each simple `<lora:path:weight>` tag gets a row under its template. Click the name to disable or re-enable. Type a weight or use **−** and **+** for 0.1 steps. Negative weights are allowed.
+- Drag the bottom-right corner of the LoRA controls to adjust the panel height. After **Lock preview**, editing the node text directly brings that side’s edited text into the left template on reopening. **Restore templates** still recovers the original pair.
 - Use **↑** and **↓** to swap tags, **Sort LoRAs A–Z** to order by filename, or **×** to remove one. Reordering swaps only the tags, leaving surrounding words in their original positions.
 - **Save templates** retains disabled entries as `<lora-off:path:weight>`. **Resolve** omits them. **Lock preview** uses the literal preview. Manually locking an unresolved template also passes through its literal markers.
 
