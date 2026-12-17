@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
     window.api={async fetchApi(url,opts){
-        if(url.endsWith("/tokens")) return {ok:true,json:()=>JSON.parse(opts.body).map(t=>({
+        if(url.endsWith("/tokens")) return {ok:true,json:()=>JSON.parse(opts.body).texts.map(t=>({
             tokens:t.length, chunks:Math.max(1,Math.ceil(t.length/75))
         }))};
         if(url.endsWith("/list")) return {ok:true,json:()=>({revision:"abc",text:"golden hour",sample:"moonlight"})};
@@ -56,6 +56,17 @@ with sync_playwright() as pw:
     page.wait_for_selector('output[data-level=ok]')
     out.fill("a" * 76)
     page.wait_for_selector('output[data-level=over]')
+    page.evaluate("""() => {
+        prefs["PromptEnvy.Tokens.Encoder"]="Qwen 3.5";
+        document.dispatchEvent(new Event("promptenvy-encoder"));
+    }""")
+    page.get_by_text("Qwen 3.5 76 tokens", exact=True).wait_for()
+    page.evaluate("""() => {
+        prefs["PromptEnvy.Tokens.Budget"]=64;
+        document.dispatchEvent(new Event("promptenvy-encoder"));
+    }""")
+    page.wait_for_selector('output[data-level=over]')
+    assert page.locator('output[data-level=over]').inner_text() == "Qwen 3.5 76 / 64"
     click("expand")
     assert editor.bounding_box()["width"] > 1100
     click("expand")
