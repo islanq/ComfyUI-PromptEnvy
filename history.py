@@ -4,6 +4,7 @@ import hashlib
 from datetime import datetime
 from .storage import records
 from .dashboard import dashboard, alternatives
+from .wording import manage as manage_wording
 import sqlite3
 from contextlib import closing
 
@@ -107,6 +108,8 @@ def history(path, method, data):
             second TEXT REFERENCES prompts(run) ON DELETE CASCADE,
             winner TEXT NOT NULL, PRIMARY KEY(first,second))""")
         db.execute("CREATE INDEX IF NOT EXISTS preference_winners ON preferences(winner)")
+        if method == "POST" and data.get("action") == "wording":
+            return manage_wording(db, data)
         if method == "POST" and data.get("action") == "alternatives":
             return alternatives(db, data)
         if method == "GET" and data.get("dashboard") == "1":

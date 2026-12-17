@@ -126,6 +126,18 @@ PromptEnvy checks for repeated tags and compares the surrounding tags of phrases
 
 Up to three candidates are compared using full prompt counts from the selected text encoder. If the tokenizer is unavailable, suggestions remain visible without savings estimates. Repetition can affect emphasis. Analysis accepts up to 64 plain phrases of 96 characters each. Use resolved text for prompts with wildcards, weights or other syntax.
 
+### Personal vocabulary
+
+Open **Wording → Vocabulary** in the editor or **Vocabulary** on the dashboard. Choose the positive or negative side, enter an original phrase and an alternative, then select **Save rule**. These rules affect wording suggestions only. They work even with recording disabled and no existing runs.
+
+- **Prefer** prioritizes a replacement, for example “early morning light” → “dawn”.
+- **Synonym** offers an additional alternative without giving it priority.
+- **Hide** suppresses that specific replacement. The reverse direction stays independent.
+
+You can also choose **Prefer** or **Hide** directly beside a suggestion. Select a saved rule in Vocabulary to change its preference or remove it. Matching ignores case and treats underscores as spaces. Each phrase must be plain text up to 96 characters. Applying suggestions always requires an explicit choice.
+
+Rules live in the current ComfyUI user's history database. **Export JSON** downloads only vocabulary rules for both sides. **Import JSON** merges a backup, keeping existing pairs and skipping duplicates. An invalid rule cancels the entire import. Each database supports up to 500 rules.
+
 ### Preview controls
 Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. The Library has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
 

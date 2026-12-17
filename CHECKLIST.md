@@ -103,6 +103,8 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [x] Analyze local ratings for terms, wildcard picks and combinations.
 - [x] Add a history dashboard with daily activity, longest streak, favorites, A/B winners and model usage.
 - [x] Remember separate history and dashboard layouts and explore local phrase alternatives with token comparisons.
+- [x] Manage preferred wording, custom synonyms and hidden suggestions separately per prompt side.
+- [x] Export and merge personal vocabulary backups without overwriting existing rules.
 - [x] Review underlined wording suggestions and token costs directly in templates and editable previews.
 - [ ] Suggest relevant terms and flag weak or conflicting combinations.
 - [ ] Use prompt context and prior choices to guide predictions and wildcards.

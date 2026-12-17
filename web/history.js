@@ -492,7 +492,7 @@ function openDashboard(api, enableDragging, app, entry) {
     <section class="pe-wording">
       <b>Explore wording</b> · Similar contexts can have different meanings.
       <textarea aria-label="Wording draft" maxlength="8192" placeholder="Enter plain comma-separated tags or phrases"></textarea>
-      <button data-analyze>Find alternatives</button> <button data-copy>Copy draft</button>
+      <button data-analyze>Find alternatives</button> <button data-copy>Copy draft</button> <button data-vocab>Vocabulary</button>
       <small>Draft only · Uses the selected side and period</small>
       <div class="pe-results" aria-live="polite"></div>
     </section>
@@ -601,7 +601,7 @@ function openDashboard(api, enableDragging, app, entry) {
             results.replaceChildren();
             add(results, "small", family + (counts ? " · Full prompt token counts" : " · Token counts unavailable"));
             options.map((o, i) => ({...o, tokens:counts?.[i+1]?.tokens}))
-                .sort((a,b) => a.tokens - b.tokens).forEach(option => {
+                .sort((a,b) => Number(b.kind === "prefer") - Number(a.kind === "prefer") || a.tokens - b.tokens).forEach(option => {
                     const row = add(results, "section");
                     add(row, "b", option.label);
                     if (counts) {
@@ -611,6 +611,7 @@ function openDashboard(api, enableDragging, app, entry) {
                     }
                     add(row, "p", option.text);
                     add(row, "small", option.evidence);
+                    preferenceButtons(api, row, option, side.value, () => dialog.querySelector("[data-analyze]").click());
                     const button = add(row, "button", "Try in draft");
                     button.onclick = () => {
                         input.value = option.text;
@@ -622,6 +623,7 @@ function openDashboard(api, enableDragging, app, entry) {
             if (ticket === analysis) results.textContent = error.message;
         }
     };
+    dialog.querySelector("[data-vocab]").onclick = () => openVocabulary(api, enableDragging, side.value, invalidate);
     dialog.querySelector("[data-copy]").onclick = async event => {
         const button = event.currentTarget;
         try {
@@ -641,4 +643,145 @@ function openDashboard(api, enableDragging, app, entry) {
     dialog.showModal();
     enableDragging(dialog);
     load();
+}
+
+function vocabularyRequest(api, operation, rules) {
+    return request(api, "POST", {action:"wording", operation, rules});
+}
+
+export function preferenceButtons(api, container, option, side, refresh) {
+    if (!option.source) return;
+    const tools = document.createElement("div");
+    tools.className = "pe-word-actions";
+    const message = document.createElement("small");
+    for (const [kind, label] of [["prefer", "Prefer"], ["hide", "Hide"]]) {
+        if (option.kind === kind) continue;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.title = label + " " + option.label + " for " + side + " prompts";
+        button.onclick = async () => {
+            for (const child of tools.children) child.disabled = true;
+            try {
+                await vocabularyRequest(api, "save", [{source:option.source,target:option.target,side,kind}]);
+                if (tools.isConnected) refresh();
+            } catch (error) {
+                message.textContent = error.message;
+                for (const child of tools.children) child.disabled = false;
+            }
+        };
+        tools.append(button);
+    }
+    container.append(tools, message);
+}
+
+export function openVocabulary(api, enableDragging, initialSide, changed) {
+    const dialog = document.createElement("dialog");
+    dialog.className = "pe-vocab";
+    dialog.innerHTML = `
+    <style>
+    dialog.pe-vocab {position:fixed!important;inset:0!important;margin:auto!important;transform:none!important;
+        background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);font:14px/1.5 system-ui;
+        width:min(680px,92vw);height:min(550px,88dvh);min-width:min(340px,94vw);min-height:min(300px,85dvh);
+        max-width:96vw;max-height:94dvh;resize:both!important;overflow:auto;box-sizing:border-box;
+        border:1px solid #8886;border-radius:14px;padding:18px}
+    .pe-vocab header,.pe-vocab form,.pe-vocab nav {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+    .pe-vocab header {cursor:grab;touch-action:none;user-select:none}
+    .pe-vocab strong {font-size:18px;margin-right:auto}
+    .pe-vocab :is(input,select,button) {min-width:0;padding:8px;border-radius:6px;
+        border:1px solid #8887;color:inherit;background:var(--comfy-input-bg,#161616)}
+    .pe-vocab input {flex:1 1 140px}
+    .pe-vocab button {cursor:pointer}
+    .pe-vocab button:hover {border-color:#52bc90}
+    .pe-vocab form button {background:#276446;color:white}
+    .pe-vocab select[size] {width:100%;margin:10px 0}
+    .pe-vocab option {padding:6px}
+    .pe-vocab p {overflow-wrap:anywhere}
+    </style>
+    <header><strong>Personal vocabulary</strong><button>Close</button></header>
+    <p>Rules suggest a change in one direction only. Saving the same pair updates its preference.</p>
+    <form>
+      <select aria-label="Vocabulary side"><option value="positive">Positive</option><option value="negative">Negative</option></select>
+      <input aria-label="Original phrase" placeholder="Original phrase" maxlength="96" required>
+      <input aria-label="Alternative phrase" placeholder="Alternative phrase" maxlength="96" required>
+      <select aria-label="Preference"><option value="prefer">Prefer</option><option value="synonym">Synonym</option><option value="hide">Hide</option></select>
+      <button>Save rule</button>
+    </form>
+    <p role="status">Loading…</p>
+    <input type="search" aria-label="Search vocabulary" placeholder="Search both sides">
+    <select size="7" aria-label="Saved rules"></select>
+    <nav><button>Remove rule</button><button>Import JSON</button><button>Export JSON</button>
+    <input hidden type="file" accept=".json"></nav>`;
+    const [side, kind, list] = dialog.querySelectorAll("select");
+    const [source, target, search, file] = dialog.querySelectorAll("input");
+    const [close, save, remove, upload, download] = dialog.querySelectorAll("button");
+    const status = dialog.querySelector("p[role]");
+    side.value = initialSide;
+    let rules = [], busy = false, dirty = false;
+    function filter() {
+        list.replaceChildren();
+        rules.forEach((item, i) => {
+            const label = [item.side, item.kind, item.source + " → " + item.target].join(" · ");
+            if (label.toLowerCase().includes(search.value.trim().toLowerCase())) list.add(new Option(label, i));
+        });
+        list.selectedIndex = -1;
+        remove.disabled = true;
+        download.disabled = !rules.length;
+    }
+    search.oninput = filter;
+    list.onchange = () => {
+        const item = rules[list.value];
+        remove.disabled = !item || busy;
+        if (!item) return;
+        side.value = item.side;
+        source.value = item.source;
+        target.value = item.target;
+        kind.value = item.kind;
+    };
+    async function update(operation, items) {
+        if (busy) return;
+        busy = save.disabled = upload.disabled = remove.disabled = close.disabled = true;
+        try {
+            const result = await vocabularyRequest(api, operation, items);
+            rules = result.rules;
+            dirty ||= !!result.changed;
+            filter();
+            status.textContent = operation === "import" ?
+                `Imported ${result.changed}. Skipped ${items.length-result.changed} existing pairs.` :
+                `${rules.length} saved rules. Select a rule to change its preference or remove it.`;
+        } catch (error) { status.textContent = error.message; }
+        finally {
+            busy = save.disabled = upload.disabled = close.disabled = false;
+            remove.disabled = list.selectedIndex < 0;
+        }
+    }
+    dialog.querySelector("form").onsubmit = event => {
+        event.preventDefault();
+        update("save", [{source:source.value,target:target.value,kind:kind.value,side:side.value}]);
+    };
+    remove.onclick = () => update("remove", [rules[list.value]]);
+    upload.onclick = () => file.click();
+    file.onchange = async () => {
+        const input = file.files[0];
+        file.value = "";
+        if (!input) return;
+        try {
+            if (input.size > 800000) throw new Error("Choose a vocabulary file under 800 KB.");
+            await update("import", JSON.parse(await input.text()));
+        } catch (error) { status.textContent = error.message; }
+    };
+    download.onclick = () => {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(rules, null, 2)], {type:"application/json"}));
+        link.download = "promptenvy-vocabulary.json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+    close.onclick = () => dialog.close();
+    dialog.oncancel = event => { if (busy) event.preventDefault(); };
+    dialog.onclose = () => { dialog.remove(); if (dirty) changed(); };
+    document.body.append(dialog);
+    dialog.showModal();
+    enableDragging(dialog);
+    update("list");
 }

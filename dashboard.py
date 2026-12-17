@@ -4,9 +4,9 @@ from datetime import datetime, timedelta, timezone
 from itertools import combinations
 import json
 import math
-import re
 
 from .engine import split_tags
+from .wording import eligible, normalize, rules
 
 
 def dashboard(db, query):
@@ -82,14 +82,6 @@ def alternatives(db, data):
     if (not isinstance(text, str) or not 0 < len(text) <= 8192 or
             side not in ("positive", "negative") or days not in ("7", "30", "all")):
         raise ValueError("Expected a prompt up to 8192 characters and valid dashboard filters")
-    plain = re.compile(r"[\w][\w '’-]{0,95}")
-
-    def normalize(tag):
-        return " ".join(tag.casefold().replace("_", " ").split())
-
-    def eligible(tag):
-        return plain.fullmatch(tag) and "__" not in tag and normalize(tag)
-
     # Never rewrite a fragment inside a group, wildcard, macro or weighted expression.
     parts = text.split(",")
     if any(p.strip() and not eligible(p.strip()) for p in parts):
@@ -133,6 +125,27 @@ def alternatives(db, data):
     def norm(vector):
         return math.sqrt(sum(n*n for n in vector.values()))
 
+    def suggest(source, target, evidence, kind):
+        idx = inputs.index(source)
+        part = parts[idx]
+        replacement = parts.copy()
+        replacement[idx] = part.replace(part.strip(), target)
+        options.append(dict(indices=[idx], label=f"{part.strip()} → {target}", text=",".join(replacement),
+                            evidence=evidence, source=part.strip(), target=target, kind=kind))
+
+    personal = {}
+    for rule in rules(db, side):
+        source, alt = normalize(rule["source"]), normalize(rule["target"])
+        if source in targets and alt not in targets:
+            personal[source, alt] = rule
+    for kind, label in (("prefer", "Preferred wording"), ("synonym", "Personal synonym")):
+        for (source, alt), rule in personal.items():
+            if rule["kind"] == kind and len(options) < 3:
+                suggest(source, rule["target"], label, kind)
+    options.sort(key=lambda o: o.get("kind") != "prefer")
+    if len(options) == 3:
+        return {"options": options}
+
     candidates = []
     for source in sorted(targets):
         left = contexts.get(source)
@@ -144,7 +157,7 @@ def alternatives(db, data):
             neighbors.update(contexts[context])
         for alt in neighbors:
             right = contexts[alt]
-            if alt in targets or alt in left or len(right) < 2:
+            if (source, alt) in personal or alt in targets or alt in left or len(right) < 2:
                 continue
             common = left.keys() & right.keys()
             if len(common) < 2:
@@ -157,10 +170,5 @@ def alternatives(db, data):
         if len(options) == 3:
             break
         common = sorted(contexts[source].keys() & contexts[alt].keys())[:3]
-        idx = inputs.index(source)
-        part = parts[idx]
-        replacement = parts.copy()
-        replacement[idx] = part.replace(part.strip(), originals[alt])
-        options.append(dict(indices=[idx], label=f"{part.strip()} → {originals[alt]}", text=",".join(replacement),
-                            evidence=f"Shared context · {', '.join(common)} · Alternative uses · {count}"))
+        suggest(source, originals[alt], f"Shared context · {', '.join(common)} · Alternative uses · {count}", "history")
     return {"options": options}

@@ -159,3 +159,31 @@ class StorageTests(TestCase):
         for invalid in ["(dawn:1.2)", "__lighting__", "{{@sky}}", "forest, {river|lake}"]:
             with self.assertRaises(ValueError):
                 suggest(invalid)
+
+    def test_vocabulary(self):
+        path = self.root / "words"
+        def change(operation, *rules):
+            return history(path, "POST", dict(action="wording", operation=operation, rules=list(rules)))
+
+        def options(text, side="positive"):
+            result = history(path, "POST", dict(action="alternatives", text=text, side=side, days="7"))
+            return [option["text"] for option in result["options"]]
+
+        rule = dict(source="early morning", target="Dawn", side="positive", kind="synonym")
+        change("save", rule)
+        self.assertEqual(options("EARLY_morning, tree"), ["Dawn, tree"])
+        self.assertEqual(options("early morning", "negative"), [])
+        self.assertEqual(options("Dawn"), [])
+        self.assertEqual(options("early morning, dawn"), [])
+        preferred = dict(rule, target="sunrise", kind="prefer")
+        change("save", preferred)
+        self.assertEqual(options("early morning"), ["sunrise", "Dawn"])
+        change("save", dict(rule, kind="hide"))
+        self.assertEqual(change("import", rule)["changed"], 0)
+        self.assertEqual(options("early morning"), ["sunrise"])
+        with self.assertRaises(ValueError):
+            change("import", dict(rule, target="light"), dict(rule, target="__lighting__"))
+        self.assertEqual(options("early morning"), ["sunrise"])
+        change("remove", preferred)
+        self.assertEqual(options("early morning"), [])
+        self.assertEqual(len(change("list")["rules"]), 1)
