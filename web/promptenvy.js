@@ -15,8 +15,15 @@ const widget = (node, name) => node.widgets.find(w => w.name === name);
 
 function apply(node, values, original) {
     node.graph?.beforeChange?.();
-    if (original) node.properties.promptEnvyOriginal = original;
-    else delete node.properties.promptEnvyOriginal;
+    if (original) {
+        node.properties.promptEnvyOriginal = original;
+        if (values.locked) node.properties.promptEnvyLockedText = {
+            positive:values.positive, negative:values.negative
+        };
+    } else {
+        delete node.properties.promptEnvyOriginal;
+        delete node.properties.promptEnvyLockedText;
+    }
     for (const [name, value] of Object.entries(values)) {
         if (name === "recipe") {
             node.properties.promptEnvyRecipe = value;
@@ -966,7 +973,9 @@ function openEditor(node) {
     .pe-editor section {margin:0;padding-top:8px;height:100%;box-sizing:border-box}
     .pe-editor label {display:grid;grid-template-rows:auto 1fr;font-size:13px;min-width:0}
     .pe-editor label:has(.pe-lora-panel:not(:empty)) {grid-template-rows:auto minmax(76px,1fr) auto}
-    .pe-editor .pe-lora-panel {max-height:128px;overflow:auto;min-width:0}
+    .pe-editor .pe-lora-panel {max-height:min(128px,50dvh);overflow:auto;min-width:0;
+        min-height:42px;resize:vertical;box-sizing:border-box;padding-bottom:12px}
+    .pe-editor .pe-lora-panel[style] {max-height:50dvh}
     .pe-editor .pe-lora-panel:empty {display:none}
     .pe-editor .pe-lora-row {display:flex;gap:3px;align-items:center;margin-top:4px}
     .pe-editor .pe-lora-row button {padding:3px 4px;font:13px system-ui}
@@ -976,8 +985,8 @@ function openEditor(node) {
     .pe-editor .pe-lora-row input {appearance:textfield;width:50px;min-width:0;padding:4px 1px;text-align:center;
         border:1px solid #8885;border-radius:5px;background:var(--comfy-input-bg,#161616);color:inherit}
     .pe-editor .pe-lora-row input::-webkit-inner-spin-button {appearance:none}
-    .pe-editor details[open]:has(.pe-lora-row) {min-height:310px}
-    @container (max-width:630px) {.pe-editor details[open]:has(.pe-lora-row) {min-height:460px}}
+    .pe-editor details[open]:has(.pe-lora-row) {min-height:calc(182px + var(--lora-height,128px))}
+    @container (max-width:630px) {.pe-editor details[open]:has(.pe-lora-row) {min-height:calc(332px + var(--lora-height,128px))}}
     .pe-editor output {float:right;font:12px monospace}
     .pe-editor output[data-level] {padding:2px 6px;border-radius:5px;background:#8882}
     .pe-editor output[data-level=ok] {background:#32b6802b}
@@ -1005,9 +1014,23 @@ function openEditor(node) {
     const source = (widget(node, "locked").value && original) ? { ...original } : Object.fromEntries(
         [...names, "seed", "cleanup", "locked"].map(key => [key, widget(node, key).value])
     );
+    // A direct edit made after Lock preview belongs in the next template draft.
+    // Keep the original pair untouched for Restore templates.
+    if (original && widget(node, "locked").value) {
+        const baseline = node.properties.promptEnvyLockedText;
+        for (const key of names) {
+            const text = widget(node, key).value;
+            if (baseline ? baseline[key] !== text : /<lora(?:-off)?:/i.test(text)) source[key] = text;
+        }
+    }
     source.recipe ??= node.properties.promptEnvyRecipe || "";
     let activeSide = "positive";
     const fields = {}, templates = {}, repaint = {};
+    const loraSizes = new ResizeObserver(entries => {
+        for (const {target} of entries) {
+            if (target.offsetHeight) target.closest("details").style.setProperty("--lora-height", target.offsetHeight + "px");
+        }
+    });
     for (const key of names) {
         const row = document.createElement("section");
         const panel = document.createElement("details");
@@ -1017,6 +1040,9 @@ function openEditor(node) {
         row.innerHTML = `<label><span>Template${meter}</span><textarea aria-label="${key} template"></textarea></label>
             <label><span>Editable preview${meter}</span><textarea aria-label="${key} preview"></textarea></label>`;
         const [template, output] = row.querySelectorAll("textarea");
+        // Don't let a click on the panel resize handle activate the first button in its label.
+        template.id = "pe-template-" + key;
+        template.closest("label").htmlFor = template.id;
         template.onfocus = () => { activeSide = key; };
         templates[key] = template;
         template.value = source[key];
@@ -1029,6 +1055,7 @@ function openEditor(node) {
         row.querySelector("output").before(addLora);
         editTools(template, node, key);
         loraControls(template, api);
+        loraSizes.observe(row.querySelector(".pe-lora-panel"));
         repaint[key] = editTools(output);
         template.addEventListener("input", () => {
             source[key] = template.value;
@@ -1041,7 +1068,7 @@ function openEditor(node) {
         dialog.querySelector("main").append(panel);
     }
     document.body.append(dialog);
-    dialog.onclose = () => dialog.remove();
+    dialog.onclose = () => { loraSizes.disconnect(); dialog.remove(); };
     button("close").onclick = () => dialog.close();
     button("restore").hidden = !original;
     button("restore").onclick = () => {

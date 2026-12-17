@@ -339,10 +339,25 @@ with sync_playwright() as pw:
     click('lock')
     assert page.evaluate('node.widgets[0].value==="edited" && node.widgets[4].value')
     page.wait_for_selector('dialog',state='detached')
-    page.evaluate('launch()')
+    page.evaluate('node.widgets[0].value="edited, <lora:manual:0.8>"; launch()')
+    assert page.get_by_label("positive template", exact=True).input_value() == "edited, <lora:manual:0.8>"
+    page.get_by_label("Weight manual", exact=True).wait_for()
     click('restore')
     assert page.evaluate('node.widgets[0].value==="{cat|dog}" && !node.widgets[4].value')
     page.wait_for_selector('dialog',state='detached')
+    page.evaluate('node.widgets[0].value="<lora:manual:0.8>"; launch()')
+    page.get_by_label("Weight manual", exact=True).wait_for()
+    page.wait_for_selector('[data-action=lock]:enabled')
+    panel = page.locator(".pe-lora-panel").first
+    box = panel.bounding_box()
+    x, y = box["x"] + box["width"] - 4, box["y"] + box["height"] - 4
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + 120, steps=8)
+    page.mouse.up()
+    assert panel.bounding_box()["height"] > box["height"] + 60
+    click("close")
+    page.wait_for_selector("dialog", state="detached")
     page.evaluate('node.widgets[0].value="__missing__"; launch()')
     page.get_by_text("Unknown or unsafe",exact=False).wait_for()
     assert page.locator('[data-action=lock]').is_disabled()
@@ -764,9 +779,20 @@ with sync_playwright() as pw:
         missing_run = history(db, "GET", {})["entries"][1]["run"]
         history(db, "POST", dict(action="context", run=missing_run,
                                  context={"images":[{"filename":"missing.png"}]}))
+        def check_header(window):
+            assert window.evaluate("""el => {
+                const bar = el.querySelector(".pe-history-bar");
+                const top = bar.getBoundingClientRect().top;
+                el.scrollTop = el.scrollHeight;
+                const pinned = el.scrollTop > 0 && Math.abs(bar.getBoundingClientRect().top-top) < 2;
+                el.scrollTop = 0;
+                return pinned;
+            }""")
+        check_header(page.locator(".pe-history"))
         page.get_by_role("button", name="Dashboard", exact=True).click()
         dash = page.locator(".pe-dashboard")
         dash.locator(".stats").wait_for(timeout=4000)
+        check_header(dash)
         assert dash.locator(".stats b").first.inner_text() == "3"
         assert dash.locator(".days button").count() == 30
         dash.locator(".pe-cloud").get_by_text("test2").click()

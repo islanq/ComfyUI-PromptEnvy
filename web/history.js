@@ -207,6 +207,9 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             width:min(740px,92vw);height:fit-content;max-width:96vw;max-height:94dvh;overflow:auto;box-sizing:border-box;
             background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8886;
             font:14px/1.5 system-ui;padding:20px;border-radius:14px}
+        .pe-history .pe-history-bar {position:sticky;top:-20px;z-index:2;background:var(--comfy-menu-bg,#222);
+            margin:-20px -20px 0;padding:20px 20px 12px;border-bottom:1px solid #8885;
+            max-height:55%;overflow:auto;box-sizing:border-box}
         .pe-history header,.pe-history form,.pe-history footer,.pe-history .controls {
             display:flex;align-items:center;gap:8px;flex-wrap:wrap}
         .pe-history header {cursor:grab;touch-action:none;user-select:none;margin-bottom:14px}
@@ -233,11 +236,11 @@ export function attachHistory(node, app, api, apply, enableDragging) {
         .pe-history p {white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto;margin:8px 0}
         .pe-history .controls {margin-top:10px}
         </style>
-        <header><strong>Prompt history</strong><button>Close</button></header>
+        <div class="pe-history-bar"><header><strong>Prompt history</strong><button>Close</button></header>
         <form><input type="search" placeholder="Search prompts or tags" aria-label="Search history">
         <label><input type="checkbox"> Favorites only</label><button>Search</button></form>
         <div class="controls"><button>Import file</button><button>Export all JSON</button><button data-dashboard>Dashboard</button>
-            <input type="file" hidden accept=".json,.jsonl,.csv,.txt,.md"></div>
+            <input type="file" hidden accept=".json,.jsonl,.csv,.txt,.md"></div></div>
         <p role="status"></p><aside></aside><main></main><footer><button>Previous</button><button>Next</button></footer>`;
         const status = dialog.querySelector("p");
         const main = dialog.querySelector("main");
@@ -525,7 +528,7 @@ function openDashboard(api, enableDragging, app, entry) {
     .pe-dashboard .pe-results button {margin-left:8px}
     .pe-dashboard .pe-results {margin-top:8px}
     </style>
-    <header><strong>Prompt dashboard</strong><button>Close</button></header>
+    <div class="pe-history-bar"><header><strong>Prompt dashboard</strong><button>Close</button></header>
     <div class="controls">
       <select aria-label="Dashboard period"><option value="7">Last 7 days</option>
         <option value="30" selected>Last 30 days</option><option value="all">All time</option></select>
@@ -533,7 +536,7 @@ function openDashboard(api, enableDragging, app, entry) {
         <option value="negative">Negative tags</option></select>
       <select aria-label="Rank by"><option value="uses">Most used</option><option value="likes">Most liked</option></select>
       <button>Refresh</button>
-    </div>
+    </div></div>
     <section class="pe-wording">
       <b>Explore wording</b> · Similar contexts can have different meanings.
       <textarea aria-label="Wording draft" maxlength="8192" placeholder="Enter plain comma-separated tags or phrases"></textarea>
