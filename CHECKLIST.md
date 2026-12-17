@@ -73,6 +73,7 @@ Use this file to track the [README roadmap](README.md#roadmap). Edit `[ ]` to `[
 - [x] Insert or append snippet text and expand nested named macros in templates.
 - [ ] Verify snippet library and macro queueing in a live ComfyUI workflow.
 - [x] Record seed, model, LoRAs and output image links with resolved prompts.
+- [x] Show output thumbnails and compare images alongside seeds and prompts with batch navigation.
 - [x] Search, filter, favorite and reroll history entries.
 - [x] Adjust autocomplete using recent ratings, favorites and co-occurring tags.
 - [ ] Verify recording and restoration across a live ComfyUI restart.
