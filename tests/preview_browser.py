@@ -38,11 +38,23 @@ with sync_playwright() as pw:
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
     editor = Path("web/promptenvy.js").read_text()
+    library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = Path("web/history.js").read_text().replace("export ", "")
-    page.add_script_tag(content=dictionary + "\n{\n" + history_js + "\n" + "\n".join(
+    page.add_script_tag(content=dictionary + "\n{\n" + history_js + "\n" + library_js + "\n" + "\n".join(
         line for line in editor.splitlines() if not line.startswith("import ")) + "\n}")
     page.add_style_tag(content="dialog {position:absolute!important; inset:0 auto auto 0!important; margin:0!important}")
-    page.evaluate('ext.nodeCreated(node); launch()')
+    page.evaluate("""() => {
+        window.entries = [];
+        const original = api.fetchApi;
+        api.fetchApi = async (url, opts) => {
+            if (!url.endsWith("/snippets")) return original(url, opts);
+            const data = JSON.parse(opts.body);
+            if (data.action === "save") entries.push(data.item);
+            return {ok:true,json:()=>({items:entries})};
+        };
+        ext.nodeCreated(node);
+        launch();
+    }""")
     page.set_default_timeout(3000)
     def click(action): page.locator('[data-action='+action+']').click()
     out=page.locator('textarea').nth(1)
@@ -83,6 +95,30 @@ with sync_playwright() as pw:
     assert editor.bounding_box()["width"] == 900
     assert not page.locator("details").last.evaluate("el => el.open")
     page.locator("summary").last.click()
+    template = page.locator("textarea").first
+    template.fill("portrait, ")
+    click("library")
+    page.get_by_label("Snippet name").fill("studio")
+    page.get_by_label("Snippet text").fill("soft light")
+    page.get_by_role("button", name="Save snippet").click()
+    page.get_by_role("button", name="Insert macro").click()
+    assert template.input_value() == "portrait, {{@studio}}"
+    click("resolve")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "portrait, soft light"
+    page.evaluate("""async () => {
+        entries.push({name:"private",text:"not referenced"});
+        const test = {...node, addWidget(){return {}}, widgets:[
+            {name:"positive",value:"{{@studio}}"}, {name:"negative",value:""}, {name:"locked",value:false}]};
+        const {widget}=ext.getCustomWidgets().PROMPTENVY_LIBRARY(test,"macros");
+        window.snapshot=await widget.serializeValue();
+    }""")
+    assert page.evaluate("snapshot") == '{"studio":"soft light"}'
+    page.wait_for_selector(".pe-library", state="detached")
+    click("close")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("launch()")
+    page.wait_for_selector('[data-action=lock]:enabled')
     title = page.locator("header strong")
     handle = title.bounding_box()
     x, y = handle["x"] + 10, handle["y"] + 10

@@ -5,6 +5,8 @@ import { configure, matches, normalize } from "./dictionary.js";
 
 import { setupHistory, attachHistory, learned } from "./history.js";
 
+import { macroData, openLibrary, insertSnippet } from "./library.js";
+
 const names = ["positive", "negative"];
 const widget = (node, name) => node.widgets.find(w => w.name === name);
 
@@ -565,7 +567,7 @@ function openEditor(node) {
     .pe-lists textarea {flex:1;min-height:120px}
     .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
     </style>
-    <header><strong>PromptEnvy</strong><span></span><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
+    <header><strong>PromptEnvy</strong><span></span><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><p role="status"></p>
     <footer><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
@@ -578,6 +580,7 @@ function openEditor(node) {
     const source = (widget(node, "locked").value && original) ? { ...original } : Object.fromEntries(
         [...names, "seed", "cleanup", "locked"].map(key => [key, widget(node, key).value])
     );
+    let activeSide = "positive";
     const fields = {}, templates = {}, repaint = {};
     for (const key of names) {
         const row = document.createElement("section");
@@ -588,6 +591,7 @@ function openEditor(node) {
         row.innerHTML = `<label><span>Template${meter}</span><textarea aria-label="${key} template"></textarea></label>
             <label><span>Editable preview${meter}</span><textarea aria-label="${key} preview"></textarea></label>`;
         const [template, output] = row.querySelectorAll("textarea");
+        template.onfocus = () => { activeSide = key; };
         templates[key] = template;
         template.value = source[key];
         editTools(template, node, key);
@@ -614,8 +618,13 @@ function openEditor(node) {
     dialog.showModal();
     enableDragging(dialog);
     let seed = widget(node, "seed").value;
+    button("library").onclick = () => openLibrary(api, enableDragging, (key, value, append) => {
+        templates[key].closest("details").open = true;
+        insertSnippet(templates[key], value, append);
+    }, activeSide);
     button("lists").onclick = () => browseLists(dialog, seed);
     if (node.inputs?.some(input => input.link != null)) {
+        button("library").disabled = true;
         status.textContent = "Connected inputs need workflow execution. Queue to see their results.";
         dialog.querySelectorAll("footer button:not([data-action=restore]),textarea").forEach(el => el.disabled = true);
         return;
@@ -627,6 +636,7 @@ function openEditor(node) {
     const past = [], future = [];
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
+        button("library").disabled = busy;
         queueMicrotask(count);
         dialog.querySelector("header span").textContent = "Seed " + seed;
         for (const key of names) {
@@ -671,7 +681,7 @@ function openEditor(node) {
         try {
             const response = await api.fetchApi("/promptenvy/resolve", {
                 method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ ...source, seed: nextSeed }),
+                body: JSON.stringify({ ...source, seed: nextSeed, macros: await macroData(api, {...source, locked: false}) }),
             });
             const result = await response.json();
             if (!response.ok) throw new Error(result.error || "Resolution failed");
@@ -695,6 +705,29 @@ function openEditor(node) {
 
 app.registerExtension({
     name: "PromptEnvy.Preview",
+    getCustomWidgets() {
+        return {
+            PROMPTENVY_LIBRARY(node, name) {
+                const library = node.addWidget("button", name, "", () => {
+                    openLibrary(api, enableDragging, (side, value, append) => {
+                        const target = widget(node, side);
+                        const el = target.inputEl ?? target.element;
+                        const field = el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea");
+                        if (field) insertSnippet(field, value, append);
+                        else apply(node, {[side]: target.value + (target.value ? ", " : "") + value},
+                            node.properties.promptEnvyOriginal);
+                    });
+                }, {serialize: true});
+                library.label = "Snippet library";
+                library.serializeValue = () => macroData(api, {
+                    positive: widget(node, "positive").value,
+                    negative: widget(node, "negative").value,
+                    locked: widget(node, "locked").value,
+                });
+                return {widget: library};
+            },
+        };
+    },
     setup() {
         const onChange = () => queueMicrotask(() => document.dispatchEvent(new Event("promptenvy-encoder")));
         app.ui.settings.addSetting({
