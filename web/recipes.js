@@ -64,7 +64,7 @@ export function recipeSelectors(dialog, source, assignments, changed) {
         positive: source.cleanup ? basic : [], negative: source.cleanup ? basic : [],
     };
     const controls = [];
-    const flatten = chain => chain.flatMap(item => item.steps);
+    const flatten = chain => chain.flatMap(item => item.paused ? [] : item.steps);
     for (const [index, side] of ["positive","negative"].entries()) {
         const header = dialog.querySelectorAll("summary")[index];
         const select = document.createElement("select");
@@ -83,9 +83,10 @@ export function recipeSelectors(dialog, source, assignments, changed) {
             if (select.disabled) return;
             const steps = flatten(next);
             const raw = JSON.stringify({...plan, [side]:steps});
-            if (steps.length > 24 || raw.length > 65536) {
+            const allSteps = next.flatMap(item => item.steps);
+            if (allSteps.length > 24 || raw.length > 65536) {
                 dialog.querySelector('[role="status"]').textContent =
-                    "Chain unchanged. Use up to 24 steps per prompt and 64 KiB total.";
+                    "Chain unchanged. Use up to 24 steps per prompt (including paused items) and 64 KiB total.";
                 return;
             }
             chain = next;
@@ -110,6 +111,7 @@ export function recipeSelectors(dialog, source, assignments, changed) {
                 const chip = document.createElement("span");
                 chip.className = "pe-chip";
                 chip.draggable = true;
+                chip.classList.toggle("pe-paused", !!entry.paused);
                 const label = document.createElement("span");
                 label.textContent = (i + 1) + " · " + entry.title;
                 chip.title = entry.title + " · " + entry.steps.length + " steps";
@@ -123,6 +125,8 @@ export function recipeSelectors(dialog, source, assignments, changed) {
                     button.onclick = event => { event.preventDefault(); handler(); };
                     chip.append(button);
                 }
+                action(entry.paused ? "▶" : "Ⅱ", entry.paused ? "Resume" : "Pause", () =>
+                    commit(chain.map((item, n) => n === i ? {...item, paused:!item.paused} : item)));
                 if (i) action("←", "Move earlier", () => move(i, i - 1));
                 if (i + 1 < chain.length) action("→", "Move later", () => move(i, i + 1));
                 action("×", "Remove", () => commit(chain.filter((_, n) => n !== i)));
