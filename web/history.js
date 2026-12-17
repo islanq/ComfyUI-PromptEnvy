@@ -74,6 +74,11 @@ function runContext(graph, outputs, source) {
     const models = new Set(), loras = new Set();
     for (const id of walk(parents, downstream)) {
         const inputs = graph[id]?.inputs || {};
+        if (graph[id]?.class_type === "PromptEnvyApplyLoRAs") {
+            for (const name of outputs[id]?.promptenvy_applied || []) {
+                if (typeof name === "string" && name.length <= 1024) loras.add(name);
+            }
+        }
         for (const key of ["ckpt_name", "unet_name", "lora_name"]) {
             const value = inputs[key];
             if (typeof value === "string" && value.trim())

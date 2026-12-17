@@ -1,0 +1,5 @@
+# Copy to lora_paths.txt beside this file, then restart ComfyUI.
+# One absolute directory per line, no quotes. Remove # from your own paths.
+# D:\Models\LoRAs
+# E:\Shared models\LoRAs
+# /mnt/models/loras

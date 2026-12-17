@@ -1,0 +1,117 @@
+"""ComfyUI LoRA discovery, stack extraction and application."""
+import logging
+import math
+import os
+from pathlib import Path, PureWindowsPath
+import re
+
+NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
+TAG = re.compile(rf"<lora(?P<off>-off)?:(?P<name>[^:<>\r\n]+):(?P<weight>{NUMBER})(?::(?P<clip>{NUMBER}))?>", re.I)
+CONFIG = Path(__file__).with_name("lora_paths.txt")
+
+
+def register_paths(folders, config=CONFIG):
+    """Only the server operator can extend the global ComfyUI model registry."""
+    if not config.is_file():
+        return
+    try:
+        lines = config.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        logging.exception("PromptEnvy could not read %s", config)
+        return
+    for line in lines:
+        value = line.strip()
+        if not value or value.startswith("#"):
+            continue
+        path = Path(os.path.expandvars(os.path.expanduser(value)))
+        if not path.is_absolute():
+            logging.warning("PromptEnvy skipped non-absolute LoRA root %s", value)
+            continue
+        folders.add_model_folder_path("loras", str(path))
+
+
+def roots(folders):
+    result = []
+    for path in folders.get_folder_paths("loras"):
+        try:
+            with os.scandir(path):
+                state = "Available"
+        except FileNotFoundError:
+            state = "Missing"
+        except OSError:
+            state = "Inaccessible"
+        result.append(dict(path=str(path), state=state))
+    return result
+
+
+def extract(positive, negative):
+    stack = []
+
+    def clean(text):
+        def remove(match):
+            if not match["off"]:
+                weight = float(match["weight"])
+                clip = float(match["clip"] or match["weight"])
+                if weight or clip:
+                    stack.append((match["name"], weight, clip))
+            return ""
+
+        stripped = TAG.sub(remove, text)
+        if stripped == text:
+            return text
+        # Retain newlines and the spacing inside ordinary prompt text.
+        stripped = re.sub(r",[ \t]*(?=,)", "", stripped)
+        return re.sub(r"^[ \t]*,[ \t]*|,[ \t]*$", "", stripped, flags=re.M).strip()
+
+    pos, neg = clean(positive), clean(negative)
+    return stack, pos, neg
+
+
+def resolve_stack(stack, files):
+    names = {name.replace("\\", "/"): name for name in files}
+    result = []
+    for name, model, clip in stack:
+        if not isinstance(name, str) or not name or PureWindowsPath(name).anchor or ".." in PureWindowsPath(name).parts:
+            raise ValueError("LoRA names must be relative paths inside registered folders")
+        if not all(isinstance(w, (int, float)) and math.isfinite(w) for w in (model, clip)):
+            raise ValueError(f"Invalid LoRA strength for {name}")
+        if not model and not clip:
+            continue
+        key = name.replace("\\", "/")
+        if key not in names:
+            matches = [path for path in names if path.rsplit(".", 1)[0] == key]
+            if len(matches) != 1:
+                raise ValueError(f"Missing or ambiguous LoRA '{name}'. Choose the full path with + LoRA.")
+            key = matches[0]
+        result.append((names[key], model, clip))
+    return result
+
+
+class ApplyLoRAs:
+    CATEGORY = "PromptEnvy"
+    FUNCTION = "apply_stack"
+    RETURN_TYPES = ("MODEL", "CLIP")
+    RETURN_NAMES = ("model", "clip")
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"model": ("MODEL",), "lora_stack": ("LORA_STACK",)},
+                "optional": {"clip": ("CLIP",)}, "hidden": {"unique_id": "UNIQUE_ID"}}
+
+    def apply_stack(self, model, lora_stack, clip=None, unique_id=None):
+        if not lora_stack:
+            return model, clip
+        import folder_paths
+        from nodes import LoraLoader
+
+        entries = resolve_stack(lora_stack, folder_paths.get_filename_list("loras"))
+        loader = LoraLoader()
+        applied = []
+        for name, strength, clip_strength in entries:
+            if not strength and clip is None:
+                continue
+            applied.append(name)
+            model, clip = loader.load_lora(model, clip, name, strength, clip_strength if clip is not None else 0)
+        if unique_id is not None:
+            return {"ui": {"promptenvy_applied": applied}, "result": (model, clip)}
+        return model, clip
