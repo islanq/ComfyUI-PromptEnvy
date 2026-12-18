@@ -200,6 +200,7 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Blend checkpoint-specific overlap, learned context and history in positive autocomplete with influence controls and source evidence.
 - [x] Suggest installed LoRAs by matched Civitai version and display observed mean weights.
 - [x] Train separate positive and negative personal indexes with rating, favorite and comparison weighting, source evidence and a forget control.
+- [x] Discover registered and custom model folders, run GGUF and Hugging Face models locally and release them after inference.
 - [x] Discover models served by Ollama, LM Studio and llama.cpp and rerank candidate tags by embedding similarity.
 - [x] Preview two chat model expansions with the same prompt and tags, elapsed time and optional token counts.
 - [ ] Compare hybrid retrieval against each individual source on held-out examples.
