@@ -41,6 +41,9 @@ with sync_playwright() as pw:
         if(url.endsWith("/promptenvy/memory")) return {ok:true,json:()=>memoryApi(JSON.parse(opts.body))};
         if(url.endsWith("/promptenvy/history")) {
             const data=JSON.parse(opts.body);
+            if (data.action === "personal_train") return {ok:true,json:()=>({
+                documents:4, boosted:2, terms:[{tag:"rim light",count:3,preference:2,neighbors:[]}]
+            })};
             if (data.action === "lora_versions") return {ok:true,json:()=>({83:{name:"rain.safetensors",base:""}})};
             if (data.action === "lora_collection") {
                 const payload = await collectionsApi(data);
@@ -628,6 +631,19 @@ with sync_playwright() as pw:
         prefs["PromptEnvy.History.Learning"] = 0;
         await loadSuggestions();
     }""")
+    page.get_by_label("Suggestions for positive").click()
+    ideas.get_by_text("Personal · Train from history").click()
+    ideas.get_by_role("button", name="Train personal").click()
+    ideas.get_by_text("Personal frequency 3/4 tag sets", exact=False).wait_for()
+    ideas.get_by_role("button", name="Done").click()
+    template.fill("portrait, ri")
+    page.locator('.pe-suggestions button[title*="Personal frequency"]').wait_for()
+    template.press("Escape")
+    page.get_by_label("Suggestions for positive").click()
+    ideas.get_by_text("Personal · 4 tag sets", exact=False).click()
+    ideas.get_by_role("button", name="Forget personal").click()
+    ideas.get_by_text("Personal · Train from history").wait_for()
+    ideas.get_by_role("button", name="Done").click()
     template.fill("portrait, <lora:lighting")
     matches = page.locator(".pe-lora-search .pe-suggestions button")
     matches.first.wait_for()

@@ -121,13 +121,20 @@ export function explainSuggestion(row) {
 }
 
 // Keep the strongest matching context per source so long prompts do not dominate.
-export function blendSuggestions(history, lab, used, upstream, overlap, learnedWeight) {
+export function blendSuggestions(history, lab, used, upstream, overlap, learnedWeight, personal = false) {
     if (!lab || (!overlap && !learnedWeight)) return history;
-    const rows = new Map(history.map(row => [row.tag, {...row}]));
+    const rows = new Map(history.map(row => [row.tag, row.sources ? {...row, sources:{...row.sources}} : {...row}]));
     const seeds = new Set([...used, ...upstream].map(t =>
         t.replace(/^\(([^():]+)(?::-?[\d.]+)?\)$/, "$1").replaceAll("_", " ")));
     const terms = lab.terms.filter(t => seeds.has(t.tag));
+    const preferences = personal && new Map(lab.terms.map(t => [t.tag, t.preference]));
     function boost(tag, source, score, evidence) {
+        if (personal) {
+            source = "Personal " + source.toLowerCase();
+            const factor = preferences.get(tag) || 1;
+            score *= factor;
+            if (factor > 1) evidence += " · preference ×" + factor.toFixed(2);
+        }
         if (!score || seeds.has(tag)) return;
         const row = rows.get(tag) || {tag, score:0};
         row.sources ??= {};

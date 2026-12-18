@@ -132,6 +132,39 @@ class TestPromptEnvy(unittest.TestCase):
                 pass
             self.assertEqual(package.wildcard_names(root), ["lighting", "style/night"])
 
+    def test_personal_training(self):
+        from promptenvy.history import history
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "history.sqlite3"
+
+            def train(side):
+                return history(path, "POST", dict(action="personal_train", side=side))
+
+            with self.assertRaises(ValueError):
+                train("positive")
+            with self.assertRaises(ValueError):
+                train("templates")
+            for i in range(14):
+                tags = ("rain, fog" if i % 2 else "sun, heat") + f", scene {i % 12}"
+                result = self.node.generate(tags, f"blur, defect {i}", i, False, False, unique_id="7")
+                item = json.loads(result["result"][2])
+                item["run"] = result["ui"]["promptenvy_run"][0]
+                history(path, "POST", item)
+                history(path, "PATCH", dict(id=i+1, favorite=i==12, tags="", rating=5 if i==12 else 1 if i==13 else 0))
+            positive = train("positive")
+            self.assertEqual((positive["documents"], positive["boosted"]), (12, 1))
+            terms = {t["tag"]: t for t in positive["terms"]}
+            self.assertEqual(set(terms), {"rain", "fog", "sun", "heat"})
+            self.assertAlmostEqual(terms["sun"]["preference"], 8/6)
+            self.assertEqual(terms["rain"]["preference"], 1)
+            self.assertGreater(positive["trained"]["dimensions"], 0)
+            negative = train("negative")
+            self.assertEqual(negative["documents"], 13)
+            self.assertEqual([t["tag"] for t in negative["terms"]], ["blur"])
+            self.assertIn("fallback", negative)
+            history(path, "DELETE", {"id":13})
+            self.assertEqual(train("positive")["boosted"], 0)
+
     def test_history_persistence_and_filters(self):
         from promptenvy.history import history
         with TemporaryDirectory() as tmp:

@@ -2,6 +2,51 @@ import { rankContext } from "./recommendations.js";
 const recordId = "PromptEnvy.History.Record";
 const weightId = "PromptEnvy.History.Learning";
 let recent = [];
+let personalIndexes = new WeakMap();
+window.addEventListener("promptenvy-history-changed", () => { personalIndexes = new WeakMap(); });
+
+export function personalIndex(node, side) {
+    return personalIndexes.get(node)?.[side];
+}
+
+export function personalControls(panel, node, side, api, reopen) {
+    const lab = personalIndex(node, side);
+    const bar = document.createElement("details");
+    bar.style.cssText = "flex:none;max-height:45%;overflow:auto";
+    bar.innerHTML = `<summary style="cursor:pointer"></summary>
+        <p>Use up to 500 recent eligible runs across models on this server. Only this side and node, until reload. Retrain after new runs.</p>
+        <button>Train personal</button> <button>Forget personal</button>
+        <p role="status"></p>`;
+    bar.querySelector("summary").textContent = lab
+        ? "Personal · " + lab.documents + " tag sets · " + lab.boosted + " boosted · " +
+            (lab.trained ? lab.trained.dimensions + " dimensions" : "Statistics only")
+        : "Personal · Train from history";
+    const [train, forget] = bar.querySelectorAll("button");
+    const status = bar.querySelector('[role="status"]');
+    status.textContent = lab?.fallback || "";
+    forget.hidden = !lab;
+    forget.onclick = () => {
+        delete personalIndexes.get(node)?.[side];
+        reopen();
+    };
+    train.onclick = async () => {
+        const indexes = personalIndexes;
+        train.disabled = forget.disabled = true;
+        status.textContent = "Analyzing " + side + " prompts locally…";
+        try {
+            const result = await request(api, "POST", {action:"personal_train", side});
+            if (!panel.open) return;
+            if (indexes !== personalIndexes) throw Error("History changed. Train again.");
+            indexes.set(node, {...indexes.get(node), [side]:result});
+            reopen();
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            train.disabled = forget.disabled = false;
+        }
+    };
+    panel.querySelector("header").after(bar);
+}
 let revision = 0;
 
 async function request(api, method, data = {}) {
@@ -12,6 +57,9 @@ async function request(api, method, data = {}) {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "History request failed");
+    if (method === "DELETE" || method === "PATCH" || data.action === "import" ||
+        (data.action === "preference" && data.winner !== undefined))
+        window.dispatchEvent(new Event("promptenvy-history-changed"));
     return result;
 }
 
@@ -270,6 +318,10 @@ export function setupHistory(app, api, warn) {
     app.ui.settings.addSetting({
         id: recordId, type: "boolean", defaultValue: false, name: "Record executed prompts",
         tooltip: "Save prompt pairs to SQLite on this ComfyUI server when this browser receives results.",
+    });
+    app.ui.settings.addSetting({
+        id:"PromptEnvy.History.Personal", type:"slider", defaultValue:50, name:"Personal training influence",
+        attrs:{min:0, max:100, step:5}, tooltip:"Influence of manually trained personal indexes. Zero mutes them.",
     });
     app.ui.settings.addSetting({
         id: weightId, type: "slider", defaultValue: 0, name: "History influence",

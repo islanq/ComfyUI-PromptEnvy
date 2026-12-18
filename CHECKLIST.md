@@ -199,7 +199,7 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Compare learned tag embeddings with the overlap baseline on held-out prompts grouped by creator.
 - [x] Blend checkpoint-specific overlap, learned context and history in positive autocomplete with influence controls and source evidence.
 - [x] Suggest installed LoRAs by matched Civitai version and display observed mean weights.
-- [ ] Add opt-in personal and negative prompt corpora with separate indexes and deletion controls.
+- [x] Train separate positive and negative personal indexes with rating, favorite and comparison weighting, source evidence and a forget control.
 - [ ] Support local embedding models and compare hybrid retrieval against each individual source.
 - [ ] Benchmark local LLM prompt rewrites using the same retrieved examples and user ratings.
 - [ ] Review privacy and dataset permissions before adding portable model exports.
