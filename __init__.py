@@ -247,6 +247,17 @@ else:
     from .history import history
     import sqlite3
 
+    @PromptServer.instance.routes.post("/promptenvy/local-ai")
+    async def local_ai_request(request):
+        from .local_ai import run
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        try:
+            result = await asyncio.to_thread(run, await request.json())
+            return web.json_response(result, headers={"Cache-Control": "no-store"})
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+
     @PromptServer.instance.routes.get("/promptenvy/community")
     @PromptServer.instance.routes.post("/promptenvy/community")
     async def community_models(request):
