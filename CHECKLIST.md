@@ -194,6 +194,7 @@ These two recipe ideas are on hold and excluded from active progress.
 ### Intelligence Lab roadmap (tracked separately)
 
 - [x] Explore local tag vectors, shared prompt counts and LoRA weight averages per Community collection.
+- [x] Navigate an interactive graph of overlap and learned tag relationships.
 - [x] Collect up to 20 pages in stoppable batches and persist CPU-trained tag vectors.
 - [x] Compare learned tag embeddings with the overlap baseline on held-out prompts grouped by creator.
 - [ ] Add opt-in personal and negative prompt corpora with separate indexes and deletion controls.

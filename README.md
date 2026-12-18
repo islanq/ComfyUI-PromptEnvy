@@ -315,6 +315,8 @@ Only one community lookup runs at a time per server process. Requests are spaced
 
 Open **Suggestions → Community**, select a model and choose **Look up model**. Scroll down to explore tags. **Next page** rebuilds the analysis over all pages in this collection. Each model, rating and account stays separate. Computation runs locally on CPU with no downloads or training jobs.
 
+**Tag graph** shows up to eight neighbors around the selected tag. Click a neighbor to center it or use **Back** to retrace your path. Thicker lines indicate higher similarity. Hover over a neighbor for its full name and shared tag set count. Switch between **Overlap** and **Learned** after training.
+
 The baseline represents each tag as a binary vector over distinct positive tag sets. It normalizes case, underscores and simple emphasis, skips complex syntax and collapses duplicate sets. The selector lists up to 200 recurring tags by frequency. Each shows up to eight neighbors ranked by cosine similarity, with at least two shared sets. For example, two tags appearing together in exactly the same two sets score 1.00 even with very little evidence.
 
 Choose **Train on CPU** with at least ten distinct positive tag sets, four recurring tags and distinctive repeated pairs. Training uses NumPy on the ComfyUI server and makes no Civitai calls. It factors a positive pointwise mutual information matrix into up to 32 dimensions using truncated SVD. The learned list ranks similar contexts, so two related tags can have zero shared prompts. Compare it with the direct overlap list for the same tag. The collection cache stores the vectors. Adding pages or refreshing replaces the corpus and clears the trained result. Train again after collecting.

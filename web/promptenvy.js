@@ -1249,6 +1249,15 @@ function openEditor(node) {
     .pe-editor footer {border-top:1px solid #8884;padding-top:12px}
     .pe-editor main {container-type:inline-size}
     @container (max-width:630px) {.pe-editor details[open] {min-height:305px} .pe-editor details[open]:has(.pe-chip) {min-height:345px}}
+    .pe-tag-graph {min-width:0}
+    .pe-tag-graph > div:first-child {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .pe-tag-graph select {margin-left:auto}
+    .pe-network {position:relative;display:grid;place-items:center;height:244px;margin:6px 0;background:#101717;color:#eee;border-radius:10px}
+    .pe-network svg {position:absolute;inset:0;width:100%;height:100%;stroke:var(--accent);opacity:.7}
+    .pe-network strong,.pe-network span {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    .pe-network strong {position:absolute;width:29%;padding:8px 3px;text-align:center;border-radius:8px;background:var(--accent);color:#111}
+    .pe-editor .pe-network button {position:absolute;transform:translateY(-50%);width:28%;padding:4px;background:#202828;color:var(--accent);font:12px/17px sans-serif}
+    .pe-network span {color:white}
     dialog.pe-lists.pe-community[open] {height:min(850px,90dvh);overflow:auto}
     .pe-community > div:last-child {min-height:180px;flex:1}
     dialog.pe-lists[open] {width:min(520px,90vw);height:min(480px,85dvh)}
