@@ -1,5 +1,5 @@
 import { openCommunity, setupCommunity } from "./community.js";
-import { inputTags, modelContext, explainSuggestion } from "./recommendations.js";
+import { inputTags, modelContext, explainSuggestion, blendSuggestions, familyCheck } from "./recommendations.js";
 import { attachCritique } from "./critique.js";
 import { openTransfer } from "./transfer.js";
 import { openMemory, rememberPicks } from "./memory.js";
@@ -488,7 +488,71 @@ function suggestionLimit() {
     return Number.isFinite(value) && value > 0 ? Math.min(50, Math.max(1, Math.floor(value))) : 6;
 }
 
-function showRecommendations(field, side, results, context, upstream) {
+const communityByNode = new WeakMap();
+
+function activeCommunity(node, side, context) {
+    const active = communityByNode.get(node);
+    if (!active || side !== "positive") return;
+    const rating = app.ui.settings.getSettingValue("PromptEnvy.Community.MaximumRating") || "PG";
+    if (context.ambiguous || active.model !== context.model || active.rating !== rating) {
+        communityByNode.delete(node);
+        return;
+    }
+    return active;
+}
+
+function editorSuggestions(node, side, used, upstream, context) {
+    const history = [];
+    learned(app, side, used, (tag, score, row) => history.push({...row, score}), upstream, context);
+    const active = activeCommunity(node, side, context);
+    const influence = key => Number(app.ui.settings.getSettingValue("PromptEnvy.Community." + key) ?? 50) / 100;
+    return blendSuggestions(history, active?.page.lab, used, upstream, influence("Overlap"), influence("Learned"));
+}
+
+async function suggestInstalledLoras(panel, list, field, active, context) {
+    const stats = active.page.lab.loras;
+    if (!stats.length) return;
+    const section = document.createElement("section");
+    list.append(section);
+    try {
+        const response = await api.fetchApi("/promptenvy/history", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({action:"lora_versions", versions:stats.map(s => s.version)}),
+        });
+        if (!response.ok) throw Error();
+        const files = await response.json();
+        for (const stat of stats) {
+            const file = files[stat.version];
+            if (!file || /[<>:{}|\r\n]/.test(file.name)) continue;
+            const path = file.name.replaceAll("\\", "/");
+            if (field.value.replaceAll("\\", "/").toLowerCase().includes(":" + path.toLowerCase() + ":")) continue;
+            const check = familyCheck(file.base, active.page.model.base, context.family);
+            if (check === "Potential mismatch") continue;
+            const button = document.createElement("button");
+            button.style.cssText = "display:block;white-space:normal;overflow-wrap:anywhere;margin:10px 0 4px";
+            button.textContent = "+ LoRA · " + path;
+            button.onclick = () => {
+                panel.close();
+                insertSnippet(field, "<lora:" + path + ":" + (stat.mean ?? 1) + ">", true);
+            };
+            const reason = document.createElement("small");
+            reason.textContent = check + " · " + stat.images + " images · " +
+                (stat.mean == null ? "No weights · default 1" : "mean " + stat.mean + " from " + stat.recorded);
+            section.append(button, reason);
+        }
+        if (!section.childElementCount) section.textContent = "No new local LoRA matches. Run Civitai lookup in the LoRA browser to match versions.";
+    } catch {
+        section.textContent = "Local LoRA matches unavailable.";
+    }
+}
+
+function showRecommendations(field, side, node, used, context, upstream) {
+    const results = editorSuggestions(node, side, used, upstream, context);
+    const active = activeCommunity(node, side, context);
+    const reopen = () => {
+        panel.close();
+        showRecommendations(field, side, node, used, context, upstream);
+    };
     const panel = document.createElement("dialog");
     panel.className = "pe-editor pe-lists pe-recommendations";
     panel.innerHTML = `<header><strong></strong><button>Done</button></header>
@@ -496,14 +560,27 @@ function showRecommendations(field, side, results, context, upstream) {
     panel.querySelector("strong").textContent = "Suggestions · " + side;
     const community = document.createElement("button");
     community.textContent = "Community";
-    community.onclick = () => openCommunity(api, context, enableDragging, app.ui.settings);
+    community.onclick = () => openCommunity(api, context, enableDragging, app.ui.settings,
+        side === "positive" ? (page, name, rating) => {
+            communityByNode.set(node, {page, name, rating, model:context.model});
+            reopen();
+        } : null).addEventListener("close", () => {
+            if (panel.open && active && !activeCommunity(node, side, context)) reopen();
+        });
     panel.querySelector("header").append(community);
     const hint = panel.querySelector("p");
     hint.textContent = [context.model || (context.ambiguous ? "Multiple models" : "Model unknown"),
         context.label ? "Director · " + context.label : context.family && "Inferred · " + context.family,
         upstream.size && upstream.size + " upstream tags"].filter(Boolean).join(" · ");
     const list = panel.querySelector("div");
-    if (!results.length) list.textContent = Number(app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) ?
+    if (active) {
+        const off = document.createElement("button");
+        off.textContent = "Disable community";
+        off.onclick = () => { communityByNode.delete(node); reopen(); };
+        hint.append(" · " + active.name + " · " + active.rating + " ", off);
+        if (!results.length) list.textContent = "No new tag matches. Try another prompt or check influence settings.";
+        suggestInstalledLoras(panel, list, field, active, context);
+    } else if (!results.length) list.textContent = Number(app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) ?
         "No new tags from recent history for this prompt. Try recording and rating more runs." :
         "Set History influence above zero in PromptEnvy settings to use recorded prompts.";
     for (const row of results.slice(0, suggestionLimit())) {
@@ -555,11 +632,11 @@ function predict(node, side, text, end, manual, field) {
         for (const term of tags) add(term, related ? 8 : 2);
     }
     const reasons = new Map();
-    if (app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) {
-        learned(app, side, used, (tag, score, row) => {
-            add(tag, score);
-            if (scores.has(tag)) reasons.set(tag, row);
-        }, upstream, recommendationModel(node, field));
+    if (communityByNode.has(node) || app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) {
+        for (const row of editorSuggestions(node, side, used, upstream, recommendationModel(node, field))) {
+            add(row.tag, row.score);
+            if (scores.has(row.tag)) reasons.set(row.tag, row);
+        }
     }
     const limit = suggestionLimit();
     const preferred = [];
@@ -1332,8 +1409,7 @@ function openEditor(node) {
             const used = new Set([template.value, valid ? output.value : ""].join(",").split(/[,\n]/)
                 .map(t => normalize(t.trim())));
             const upstream = inputTags(node, key, template.value);
-            const results = learned(app, key, used, () => {}, upstream, context);
-            showRecommendations(template, key, results, context, upstream);
+            showRecommendations(template, key, node, used, context, upstream);
         };
         loraSizes.observe(row.querySelector(".pe-lora-panel"));
         repaint[key] = editTools(output);

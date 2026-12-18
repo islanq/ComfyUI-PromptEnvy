@@ -35,12 +35,13 @@ with sync_playwright() as pw:
             const body = JSON.parse(opts.body);
             window.communityRequest = body;
             return {ok:true,json:()=>({model:{id:7,name:"Example"},fetched:1700000000,pages:1,
-                maxPages:20,lab:{trained:body.action==="train"?{dimensions:2,neighbors:{fog:[],mist:[],rain:[{tag:"mist",shared:0,cosine:0.88}]}}:null,documents:15,unique:3,terms:[{tag:"rain",count:3,neighbors:[{tag:"fog",shared:2,cosine:0.667}]},{tag:"fog",count:2,neighbors:[]},{tag:"mist",count:2,neighbors:[]}],loras:[]},matched:40,received:50,prompts:30,weighted:20,more:body.action !== "more"})};
+                maxPages:20,lab:{trained:body.action==="train"?{dimensions:2,neighbors:{fog:[],mist:[],rain:[{tag:"mist",shared:0,cosine:0.88}]}}:null,documents:15,unique:3,terms:[{tag:"rain",count:3,neighbors:[{tag:"fog",shared:2,cosine:0.667}]},{tag:"fog",count:2,neighbors:[]},{tag:"mist",count:2,neighbors:[]}],loras:[{version:83,mean:0.75,images:4,recorded:3}]},matched:40,received:50,prompts:30,weighted:20,more:body.action !== "more"})};
         }
         if(url.endsWith("/promptenvy/transfer")) return {ok:true,json:()=>transferApi(JSON.parse(opts.body))};
         if(url.endsWith("/promptenvy/memory")) return {ok:true,json:()=>memoryApi(JSON.parse(opts.body))};
         if(url.endsWith("/promptenvy/history")) {
             const data=JSON.parse(opts.body);
+            if (data.action === "lora_versions") return {ok:true,json:()=>({83:{name:"rain.safetensors",base:""}})};
             if (data.action === "lora_collection") {
                 const payload = await collectionsApi(data);
                 return {ok:true,json:()=>payload};
@@ -604,12 +605,23 @@ with sync_playwright() as pw:
     community.get_by_label("Optional Civitai API key").fill("fake-test-only")
     community.get_by_text("Look up model").click()
     page.wait_for_function("communityRequest.rating === 'R' && communityRequest.token === 'fake-test-only'")
-    community.get_by_text("Done").click()
+    community.get_by_role("button", name="Use for suggestions").click()
     community.wait_for(state="detached")
+    ideas.get_by_text("Frequency 3/15 tag sets").wait_for()
+    ideas.get_by_text("mean 0.75 from 3", exact=False).wait_for()
     ideas.get_by_text("Community", exact=True).click()
     assert community.get_by_label("Maximum rating").input_value() == "R"
     assert community.get_by_label("Optional Civitai API key").input_value() == ""
     community.get_by_text("Done").click()
+    ideas.get_by_role("button", name="Done").click()
+    page.evaluate('prefs["PromptEnvy.History.Learning"] = 0')
+    template.fill("rain, fo")
+    page.locator('.pe-suggestions button[title*="Overlap 0.67"]').wait_for()
+    template.press("Escape")
+    page.evaluate('prefs["PromptEnvy.History.Learning"] = 50')
+    template.fill("portrait")
+    page.get_by_label("Suggestions for positive").click()
+    ideas.get_by_text("Disable community").click()
     ideas.get_by_role("button", name="soft light").click()
     assert template.input_value() == "portrait, soft light"
     page.evaluate("""async () => {

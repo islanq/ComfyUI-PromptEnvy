@@ -73,7 +73,7 @@ def _match(provider, digest, repo):
             notes = ""
         covers = [raw + f["rfilename"] for f in model["siblings"]
                       if re.fullmatch(r"(?:(?:samples|images|examples)/[\w.-]+|(?:cover|preview|thumbnail|sample|example)[-_0-9]*)\.(?:png|jpe?g|webp)", f["rfilename"], re.I)]
-        return repo.split("/")[1].replace("_", " "), notes, covers
+        return repo.split("/")[1].replace("_", " "), notes, covers, None
     if provider not in ("civitai.com", "civitai.red"):
         raise ValueError("Unknown provider")
     version = json.loads(_fetch(f"https://{provider}/api/v1/model-versions/by-hash/{digest}"))
@@ -97,7 +97,7 @@ def _match(provider, digest, repo):
             if urlsplit(url).netloc.startswith("image."):
                 url = url.replace("/original=true/", "/width=450/")
             covers.append(url)
-    return title, notes, covers
+    return title, notes, covers, version.get("id")
 
 
 def lookup(db, folders, data):
@@ -141,7 +141,7 @@ def lookup(db, folders, data):
                 sha.update(chunk)
         digest = sha.hexdigest()
         try:
-            title, notes, urls = _match(provider, digest, data.get("repo"))
+            title, notes, urls, version_id = _match(provider, digest, data.get("repo"))
         except (TypeError, AttributeError, KeyError, json.JSONDecodeError, RecursionError) as exc:
             raise ValueError("Unexpected provider response") from exc
         if not isinstance(title, str) or not title.strip():
@@ -175,7 +175,7 @@ def lookup(db, folders, data):
         selected = -1
         if old.get("selected", -1) >= 0 and old.get("cover") in images:
             selected = images.index(old["cover"])
-        result = dict(title=title.strip()[:180], notes=notes, provider=provider, digest=digest,
+        result = dict(versionId=version_id, title=title.strip()[:180], notes=notes, provider=provider, digest=digest,
                       sampleStatus=sample_status, cover=images[max(0, selected)] if images else "", sampleCount=len(images), selected=selected)
         db.execute("INSERT OR REPLACE INTO lora_samples VALUES (?,?,?)", (*key, json.dumps(images)))
         db.execute("INSERT OR REPLACE INTO lora_matches VALUES (?,?,?)",

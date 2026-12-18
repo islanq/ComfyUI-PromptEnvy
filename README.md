@@ -305,7 +305,7 @@ Open **Resolve / Preview → Suggestions → Community**. This works even when H
 2. On a checkpoint match it requests the first 50 [Most Collected results](https://developer.civitai.com/site/reference/images) for that version with metadata enabled and your selected rating limit. No images are downloaded. Repacked, converted or private models can have no public hash match.
 3. **Next page** follows the API cursor, up to 20 pages total (at most 1,000 results before filtering). **Collect 5 pages** requests up to five additional pages sequentially. Stop after the current page or close the panel to end the batch. Each completed page is saved. **Refresh** starts again at page one. The summary distinguishes total results, unique version-matched images, positive prompts and images with at least one numeric LoRA weight. Metadata can be missing. Counts can overlap.
 
-**Maximum rating** defaults to PG. Choose PG, PG-13, R, X or XXX to include that rating and all lower ratings. PromptEnvy remembers this choice in ComfyUI settings. It applies only to Community lookups. Civitai limits anonymous results. To use your account permissions, enter an optional read-only API key on a trusted local or HTTPS ComfyUI server. The panel clears the key on close. Collections are separate by rating and key fingerprint. Changing the limit leaves previous collections on disk.
+**Maximum rating** defaults to PG. Choose PG, PG-13, R, X or XXX to include that rating and all lower ratings. PromptEnvy remembers this choice in ComfyUI settings. It applies to Community lookups and active Community suggestions. Civitai limits anonymous results. To use your account permissions, enter an optional read-only API key on a trusted local or HTTPS ComfyUI server. The panel clears the key on close. Collections are separate by rating and key fingerprint. Changing the limit leaves previous collections on disk.
 
 The first hash may take several minutes. PromptEnvy reuses it until the resolved path, size, modification time or change time differs. The per-profile cache lives in `PromptEnvy/community.sqlite3` and is excluded from profile backups. It holds model identifiers, timestamps, cursors, matched image IDs, hashed creator identifiers, prompt text and structured LoRA version IDs and weights. Lookups reuse collections for 24 hours. Older records stay on disk until replaced. A failed refresh leaves the previous collection intact.
 
@@ -325,7 +325,13 @@ With at least five identified creators, a separate evaluation fit holds out roug
 
 LoRA counts use matching images, including those without prompts. The ten most frequent version IDs show mean recorded weights including zeros and negatives. Missing values are excluded. These results describe popular examples and cannot establish optimal settings.
 
-Community results do not yet change autocomplete or personal history.
+### Use Community in the editor
+
+From **Positive prompt → Suggestions → Community**, look up a model, optionally train it and click **Use for suggestions**. This enables a snapshot for this node until reload. Repeat after training or collecting more pages to update the snapshot. **Disable community** removes it. When the workflow identifies one model, the selected path must match. If no model is detected, choose manually. Multiple detected models disable activation. A different detected model or rating clears the snapshot on the next suggestions check.
+
+Type a tag prefix or press Ctrl+Space in a positive field. Hover a completion or open Suggestions to see its evidence. **Overlap influence** and **Learned influence** each default to 50 out of 100. Zero disables that ranking source. The strongest similarity per source contributes to each candidate alongside **History influence**. Without recognized tags, overlap uses frequency instead. Similarities are association scores, not probabilities. Negative prompts stay separate. Typing makes no Civitai requests and activating a snapshot writes nothing to history.
+
+Suggestions also checks the top ten community LoRA versions against installed files previously matched by SHA-256 in the LoRA browser. Repeat older Civitai lookups to capture version IDs. Known family conflicts are skipped. An unverified match has incomplete family information. Click to insert the observed mean weight (including zero) or 1 when none was recorded. Check compatibility before generating.
 
 ### Contextual suggestions
 

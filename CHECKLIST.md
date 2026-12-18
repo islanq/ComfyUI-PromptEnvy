@@ -197,6 +197,8 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Navigate an interactive graph of overlap and learned tag relationships.
 - [x] Collect up to 20 pages in stoppable batches and persist CPU-trained tag vectors.
 - [x] Compare learned tag embeddings with the overlap baseline on held-out prompts grouped by creator.
+- [x] Blend checkpoint-specific overlap, learned context and history in positive autocomplete with influence controls and source evidence.
+- [x] Suggest installed LoRAs by matched Civitai version and display observed mean weights.
 - [ ] Add opt-in personal and negative prompt corpora with separate indexes and deletion controls.
 - [ ] Support local embedding models and compare hybrid retrieval against each individual source.
 - [ ] Benchmark local LLM prompt rewrites using the same retrieved examples and user ratings.

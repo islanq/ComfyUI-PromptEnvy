@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { modelContext, familyCheck, inputTags, rankContext, explainSuggestion } from "../web/recommendations.js";
+import { blendSuggestions, modelContext, familyCheck, inputTags, rankContext, explainSuggestion } from "../web/recommendations.js";
 
 const widget = (name,value) => ({name,value});
 const parent = (name,source) => ({inputs:[{name,link:1}],getInputNode:()=>source});
@@ -39,3 +39,18 @@ assert.equal(rows[0].models,1);
 assert.equal(rows[0].liked,1);
 assert.match(explainSuggestion(rows[0]), /input · portrait/);
 console.log("Contextual recommendations passed");
+
+const lab = {
+    documents:20,
+    terms:[{tag:"rain", count:10, neighbors:[{tag:"fog", cosine:0.5, shared:3}]}],
+    trained:{neighbors:{rain:[{tag:"mist", cosine:0.9},{tag:"fog", cosine:0.6}]}},
+};
+const previous = [{tag:"fog", score:1, uses:1, liked:1}];
+const blended = blendSuggestions(previous, lab, new Set(["(rain:1.3)"]), new Set(), 1, 1);
+assert.equal(blended[0].tag, "fog");
+assert.match(explainSuggestion(blended[0]), /History.*Overlap 0.50.*3 shared.*Learned 0.60/);
+assert.equal(previous[0].score, 1);
+assert.deepEqual(blendSuggestions([], lab, new Set(["fog"]), new Set(["rain"]), 1, 0), []);
+assert.equal(blendSuggestions([], lab, new Set(["rain"]), new Set(), 0, 1)[0].tag, "mist");
+assert.equal(blendSuggestions([], lab, new Set(), new Set(), 1, 0)[0].tag, "rain");
+assert.deepEqual(blendSuggestions(previous, lab, new Set(), new Set(), 0, 0), previous);

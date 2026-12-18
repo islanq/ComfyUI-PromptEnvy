@@ -129,3 +129,20 @@ def collection(db, data):
     return dict(favorites=[r[0] for r in db.execute("SELECT path FROM lora_favorites")],
                 stacks=[dict(name=n, tags=json.loads(t)) for n,t in db.execute(
                     "SELECT name,tags FROM lora_stacks ORDER BY name COLLATE NOCASE")])
+
+
+def version_matches(db, folders, versions):
+    """Only return installed files whose hash lookup still matches their revision."""
+    if not isinstance(versions, list) or len(versions) > 10 or any(type(v) is not int or v <= 0 for v in versions):
+        raise ValueError("Expected up to ten LoRA version IDs")
+    ensure_matches(db)
+    known = set(folders.get_filename_list("loras"))
+    matches = {}
+    for name, revision, version in db.execute(
+            "SELECT name, revision, json_extract(payload, '$.versionId') FROM lora_matches ORDER BY name"):
+        if type(version) is not int or version not in versions or version in matches:
+            continue
+        path = _path(folders, name, known)
+        if path and path.is_file() and json.dumps(_revision(path)) == revision:
+            matches[version] = dict(name=name, base=metadata(path)["base"])
+    return matches
