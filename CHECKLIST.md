@@ -194,7 +194,8 @@ These two recipe ideas are on hold and excluded from active progress.
 ### Intelligence Lab roadmap (tracked separately)
 
 - [x] Explore local tag vectors, shared prompt counts and LoRA weight averages per Community collection.
-- [ ] Compare learned tag embeddings with the overlap baseline on held-out prompts grouped by creator.
+- [x] Collect up to 20 pages in stoppable batches and persist CPU-trained tag vectors.
+- [x] Compare learned tag embeddings with the overlap baseline on held-out prompts grouped by creator.
 - [ ] Add opt-in personal and negative prompt corpora with separate indexes and deletion controls.
 - [ ] Support local embedding models and compare hybrid retrieval against each individual source.
 - [ ] Benchmark local LLM prompt rewrites using the same retrieved examples and user ratings.
