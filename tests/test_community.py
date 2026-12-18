@@ -134,3 +134,32 @@ class CommunityTests(TestCase):
         self.assertEqual(rain["neighbors"], [dict(tag="rim light", shared=2, cosine=0.8165)])
         self.assertEqual([l["mean"] for l in lab["loras"]], [0, -0.5, None])
         self.assertEqual(community.analyze([])["terms"], [])
+
+    def test_training_cache_and_evaluation(self):
+        items = []
+        for i in range(30):
+            tags = ["rain, night", "fog, night", "sun, day", "heat, day"][i % 4]
+            items.append(sample(i+1, username=str(i), meta={"prompt": f"{tags}, scene {i}"}))
+        first = dict(items=items, metadata={"nextCursor": "second"})
+        with patch.object(community, "_get", side_effect=[self.version, first, self.page]) as get:
+            self.lookup()
+            with self.assertRaises(ValueError):
+                self.lookup("train", rating="R", version=7)
+            trained = self.lookup("train", version=7)["lab"]["trained"]
+            self.assertNotIn("vectors", trained)
+            self.assertGreater(trained["evaluation"]["queries"], 0)
+            self.assertIn("fog", [n["tag"] for n in trained["neighbors"]["rain"]])
+            self.assertEqual(self.lookup()["lab"]["trained"], trained)
+            self.assertEqual(get.call_count, 2)
+            self.assertNotIn("trained", self.lookup("more", version=7)["lab"])
+
+    def test_train_small_and_collect_beyond_five_pages(self):
+        pages = [dict(items=[sample(i)], metadata={"nextCursor": str(i)}) for i in range(1, 21)]
+        with patch.object(community, "_get", side_effect=[self.version, *pages]):
+            self.lookup()
+            with self.assertRaisesRegex(ValueError, "10 distinct"):
+                self.lookup("train", version=7)
+            for i in range(2, 21):
+                self.assertEqual(self.lookup("more", version=7)["more"], i < 20)
+            with self.assertRaises(ValueError):
+                self.lookup("more", version=7)

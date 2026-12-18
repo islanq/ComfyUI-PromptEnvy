@@ -35,7 +35,7 @@ with sync_playwright() as pw:
             const body = JSON.parse(opts.body);
             window.communityRequest = body;
             return {ok:true,json:()=>({model:{id:7,name:"Example"},fetched:1700000000,pages:1,
-                lab:{documents:5,unique:3,terms:[{tag:"rain",count:3,neighbors:[{tag:"fog",shared:2,cosine:0.667}]}],loras:[]},matched:40,received:50,prompts:30,weighted:20,more:body.action !== "more"})};
+                maxPages:20,lab:{trained:body.action==="train"?{dimensions:2,neighbors:{rain:[{tag:"mist",shared:0,cosine:0.88}]}}:null,documents:15,unique:3,terms:[{tag:"rain",count:3,neighbors:[{tag:"fog",shared:2,cosine:0.667}]}],loras:[]},matched:40,received:50,prompts:30,weighted:20,more:body.action !== "more"})};
         }
         if(url.endsWith("/promptenvy/transfer")) return {ok:true,json:()=>transferApi(JSON.parse(opts.body))};
         if(url.endsWith("/promptenvy/memory")) return {ok:true,json:()=>memoryApi(JSON.parse(opts.body))};
@@ -589,7 +589,9 @@ with sync_playwright() as pw:
     community.get_by_text("40 distinct matching images", exact=False).wait_for()
     community.get_by_text("0.67 fog", exact=False).wait_for()
     assert page.evaluate("communityRequest") == dict(action="lookup", kind="checkpoints", name="Example.safetensors", rating="PG")
-    community.get_by_text("Next page").click()
+    community.get_by_text("Train on CPU").click()
+    community.get_by_text("0.88 mist", exact=False).wait_for()
+    community.get_by_text("Collect 5 pages").click()
     page.wait_for_function("communityRequest.action === 'more' && communityRequest.version === 7")
     community.get_by_label("Maximum rating").select_option("R")
     assert community.get_by_text("Next page").is_disabled()

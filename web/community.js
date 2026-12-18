@@ -18,9 +18,10 @@ export function openCommunity(api, context, drag, settings) {
         <p>Includes lower ratings. Civitai limits anonymous results and applies your account settings when signed in. Use a key only on a trusted local or HTTPS server.</p>
         <p>Lookup sends the model hash and optional key through ComfyUI to Civitai. Metadata is cached in your profile.</p>
         <div><button disabled>Look up model</button> <button disabled>Refresh</button>
-        <button disabled>Next page</button></div>
+        <button disabled>Next page</button>
+        <button disabled>Collect 5 pages</button> <button disabled>Train on CPU</button></div>
         <p role="status"></p><div style="overflow:auto;white-space:pre-line"></div>`;
-    const [done, lookup, refresh, more] = panel.querySelectorAll("button");
+    const [done, lookup, refresh, more, batch, train] = panel.querySelectorAll("button");
     const select = panel.querySelector("select"), status = panel.querySelector('[role="status"]');
     const result = panel.lastElementChild;
     const rating = panel.querySelector('[aria-label="Maximum rating"]');
@@ -29,11 +30,13 @@ export function openCommunity(api, context, drag, settings) {
     const saved = settings.getSettingValue(ratingId);
     rating.value = ratings.includes(saved) ? saved : "PG";
     const choices = [];
-    let page;
+    let page, collecting = false;
     function busy(active) {
         select.disabled = rating.disabled = key.disabled = active;
         lookup.disabled = active || !select.value;
         refresh.disabled = active || !page;
+        batch.disabled = !collecting && (active || !page?.more);
+        train.disabled = active || !page;
         more.disabled = active || !page?.more;
     }
     select.onchange = () => {
@@ -54,7 +57,7 @@ export function openCommunity(api, context, drag, settings) {
     };
     async function fetchPage(action) {
         busy(true);
-        status.textContent = "Checking model and loading metadata… First-time hashing can take several minutes.";
+        status.textContent = action === "train" ? "Training on cached prompts…" : "Checking model and loading metadata… First-time hashing can take several minutes.";
         try {
             const response = await api.fetchApi("/promptenvy/community", {
                 method:"POST", headers:{"Content-Type":"application/json"},
@@ -68,7 +71,7 @@ export function openCommunity(api, context, drag, settings) {
             status.textContent = [model.name, model.version, model.base, "Version " + model.id].filter(Boolean).join(" · ");
             result.textContent = [
                 (data.cached ? "Cached" : "Fetched") + " · " + new Date(data.fetched * 1000).toLocaleString(),
-                "Most Collected · " + data.pages + " of up to 5 pages",
+                "Most Collected · " + data.pages + " of up to " + data.maxPages + " pages",
                 data.matched + " distinct matching images from " + data.received + " results",
                 "Up to " + rating.value + " · " + (key.value.trim() ? "Account" : "Public"),
                 Object.entries(data.counts || {}).filter(([,n]) => n).map(([label,n]) => label + " " + n).join(" · "),
@@ -77,13 +80,30 @@ export function openCommunity(api, context, drag, settings) {
                 "Metadata only. These samples do not affect suggestions yet.",
             ].join("\n");
             renderIntelligenceLab(result, data.lab);
+            return true;
         } catch (error) {
             status.textContent = error.message;
-        } finally { busy(false); }
+        } finally { busy(collecting); }
     }
     lookup.onclick = () => fetchPage("lookup");
     refresh.onclick = () => fetchPage("refresh");
     more.onclick = () => fetchPage("more");
+    train.onclick = () => fetchPage("train");
+    batch.onclick = async () => {
+        if (collecting) {
+            collecting = false;
+            batch.disabled = true;
+            return;
+        }
+        collecting = true;
+        batch.textContent = "Stop after page";
+        for (let i = 0; i < 5 && collecting && panel.open && page.more; i++) {
+            if (!await fetchPage("more")) break;
+        }
+        collecting = false;
+        batch.textContent = "Collect 5 pages";
+        busy(false);
+    };
     done.onclick = () => panel.close();
     panel.onclose = () => { key.value = ""; panel.remove(); };
     document.body.append(panel);
@@ -136,5 +156,26 @@ function renderIntelligenceLab(result, lab) {
         "Version " + l.version + " · " + l.images + " images · " +
         (l.mean == null ? "No weights recorded" : l.mean + " mean from " + l.recorded)
     ).join("\n") || "No LoRA versions recorded.";
+    if (lab.trained) {
+        const {dimensions, neighbors, evaluation} = lab.trained;
+        const title = document.createElement("strong");
+        title.textContent = "Learned context · " + dimensions + " dimensions";
+        const matches = document.createElement("div");
+        matches.style.whiteSpace = "pre-line";
+        const score = document.createElement("p");
+        score.textContent = evaluation
+            ? "Held-out hits in top 8 · Learned " + evaluation.learned + " vs overlap " + evaluation.overlap + " across " + evaluation.queries + " queries"
+            : "More creators and recurring tags needed for a held-out comparison.";
+        const overlap = picker.onchange;
+        picker.onchange = () => {
+            overlap();
+            const tag = lab.terms[picker.selectedIndex].tag;
+            matches.textContent = neighbors[tag].map(n =>
+                n.cosine.toFixed(2) + "   " + n.tag + " · " + n.shared + " shared"
+            ).join("\n") || "No positive context matches.";
+        };
+        picker.onchange();
+        box.querySelector("p:nth-of-type(2)").after(title, matches, score);
+    }
     result.append(box);
 }

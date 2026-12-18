@@ -9,14 +9,14 @@ import threading
 import time
 from urllib.parse import urlencode
 
-from .intelligence import analyze
+from .intelligence import analyze, train
 from .lora_lookup import _fetch
 
 API = "https://civitai.com/api/v1/"
 CATEGORIES = ("checkpoints", "diffusion_models")
 RATINGS = {"PG": 1, "PG-13": 2, "R": 4, "X": 8, "XXX": 16}
 PAGE_SIZE = 50
-MAX_PAGES = 5
+MAX_PAGES = 20
 TTL = 86400
 _busy = threading.Lock()
 _next_request = 0
@@ -141,7 +141,10 @@ def _page(state, token=""):
 
 def _summary(state, cached):
     rows = state["samples"]
-    return dict(lab=analyze(rows), model=state["model"], cached=cached, fetched=state["fetched"],
+    lab = analyze(rows)
+    if "trained" in state:
+        lab["trained"] = {k: v for k, v in state["trained"].items() if k != "vectors"}
+    return dict(lab=lab, maxPages=MAX_PAGES, model=state["model"], cached=cached, fetched=state["fetched"],
                 rating=state.get("rating", "PG"),
                 counts={label: sum(item.get("level", 1) == level for item in rows)
                         for label, level in RATINGS.items()},
@@ -161,7 +164,7 @@ def collect(path, folders, data):
     if not isinstance(token, str) or len(token) > 512 or any(not 33 <= ord(c) <= 126 for c in token):
         raise ValueError("Invalid Civitai API key")
     kind, name, action = data.get("kind"), data.get("name"), data.get("action")
-    if action not in ("lookup", "refresh", "more") or kind not in CATEGORIES:
+    if action not in ("lookup", "refresh", "more", "train") or kind not in CATEGORIES:
         raise ValueError("Invalid lookup or model category")
     if not isinstance(name, str) or name not in folders.get_filename_list(kind):
         raise ValueError("Choose an installed checkpoint or diffusion model")
@@ -184,6 +187,13 @@ def collect(path, folders, data):
             state = json.loads(row[0]) if row else None
             if action == "lookup" and state and time.time() - state["fetched"] < TTL:
                 return _summary(state, True)
+            if action == "train":
+                if not state or state["model"]["id"] != data.get("version"):
+                    raise ValueError("Look up this collection before training.")
+                state["trained"] = train(state["samples"])
+                with db:
+                    db.execute("UPDATE collections SET payload=? WHERE sha=?", (json.dumps(state), cache_key))
+                return _summary(state, True)
             if time.monotonic() + 1 < _next_request:
                 raise ValueError("Civitai rate limit reached. Retry in a minute.")
             if action == "more":
@@ -193,6 +203,7 @@ def collect(path, folders, data):
                 state = dict(model=_version(digest, token), rating=rating, cursor=None, pages=0, received=0,
                              samples=[], fetched=int(time.time()))
             _page(state, token)
+            state.pop("trained", None)
             with db:
                 db.execute("INSERT OR REPLACE INTO collections VALUES(?,?)", (cache_key, json.dumps(state)))
             return _summary(state, False)
