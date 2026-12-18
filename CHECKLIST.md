@@ -200,6 +200,8 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Blend checkpoint-specific overlap, learned context and history in positive autocomplete with influence controls and source evidence.
 - [x] Suggest installed LoRAs by matched Civitai version and display observed mean weights.
 - [x] Train separate positive and negative personal indexes with rating, favorite and comparison weighting, source evidence and a forget control.
-- [ ] Support local embedding models and compare hybrid retrieval against each individual source.
-- [ ] Benchmark local LLM prompt rewrites using the same retrieved examples and user ratings.
+- [x] Discover models served by Ollama, LM Studio and llama.cpp and rerank candidate tags by embedding similarity.
+- [x] Preview two chat model expansions with the same prompt and tags, elapsed time and optional token counts.
+- [ ] Compare hybrid retrieval against each individual source on held-out examples.
+- [ ] Record user ratings and aggregate model comparison results.
 - [ ] Review privacy and dataset permissions before adding portable model exports.

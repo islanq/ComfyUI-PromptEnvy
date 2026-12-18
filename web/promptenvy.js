@@ -1,3 +1,4 @@
+import { openLocalAI } from "./local_ai.js";
 import { openCommunity, setupCommunity } from "./community.js";
 import { inputTags, modelContext, explainSuggestion, blendSuggestions, familyCheck } from "./recommendations.js";
 import { attachCritique } from "./critique.js";
@@ -570,6 +571,14 @@ function showRecommendations(field, side, node, used, context, upstream) {
             if (panel.open && active && !activeCommunity(node, side, context)) reopen();
         });
     panel.querySelector("header").append(community);
+    const ai = document.createElement("button");
+    ai.textContent = "Local AI";
+    ai.onclick = () => openLocalAI(api, field, side, results, enableDragging, value => {
+        panel.close();
+        field.setSelectionRange(0, field.value.length);
+        insertSnippet(field, value, false);
+    });
+    panel.querySelector("header").append(ai);
     const hint = panel.querySelector("p");
     personalControls(panel, node, side, api, reopen);
     hint.textContent = [context.model || (context.ambiguous ? "Multiple models" : "Model unknown"),

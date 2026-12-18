@@ -325,6 +325,25 @@ With at least five identified creators, a separate evaluation fit holds out roug
 
 LoRA counts use matching images, including those without prompts. The ten most frequent version IDs show mean recorded weights including zeros and negatives. Missing values are excluded. These results describe popular examples and cannot establish optimal settings.
 
+### Local AI playground
+
+Start an OpenAI-compatible server on the same machine as ComfyUI. Open **Resolve / Preview → Suggestions → Local AI** on either side. Select a provider and click **Discover models**. The list comes from the running server, so load or serve your models there first. No additional Python packages or model downloads are required by PromptEnvy.
+
+| Provider | Default port | Optional server environment variable |
+| --- | --- | --- |
+| Ollama | 11434 | `PROMPTENVY_OLLAMA_PORT` |
+| LM Studio | 1234 | `PROMPTENVY_LMSTUDIO_PORT` |
+| llama.cpp | 8080 | `PROMPTENVY_LLAMACPP_PORT` |
+
+1. Review the prompt and candidate tags. The panel starts with up to 32 recommendations from enabled sources. You can enter your own comma-separated tags or leave them blank for expansion.
+2. Optionally select an embedding model and click **Rank tags**. This reorders candidates by cosine similarity to the prompt and displays the top eight scores. You can switch servers and rediscover models without losing the tag order.
+3. Select a chat model and optionally a second model on that server. **Expand prompt** sends each the same prompt and first eight tags in sequence. Results show elapsed request time and output tokens when reported. Loading time may be included.
+4. Edit a result and click **Replace template** to apply it to that side. Check LoRA weights, wildcards and macros before resolving. Closing the panel discards drafts. A running request may finish on the provider after closing.
+
+The ComfyUI server connects to `127.0.0.1` using `/v1/models`, `/v1/embeddings` and `/v1/chat/completions` without authentication. Each model must support its selected endpoint. For llama.cpp, serve an embedding model with embeddings enabled for ranking. Short, non-thinking chat models work best with the 512 output token limit. The provider manages VRAM and model unloading.
+
+**Privacy** — discovery requests only model IDs. Ranking and expansion send the visible prompt and candidate tags to the selected server. Check provider logging and cloud forwarding before using private text. Anyone with access to these ComfyUI routes can request inference, so use a trusted installation.
+
 ### Train personal suggestions
 
 Open **Resolve / Preview → Suggestions → Personal → Train personal** beside either template. Repeat on the other side to train it separately. This is independent of the recent-history slider. Type a tag prefix or press Ctrl+Space. Suggestions and autocomplete tooltips label personal frequency, overlap and learned similarity separately from Community evidence. The preference multiplier is the average weight of distinct sets containing the proposed tag.

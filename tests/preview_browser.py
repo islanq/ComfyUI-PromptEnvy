@@ -30,6 +30,13 @@ with sync_playwright() as pw:
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
     window.api={apiURL:path=>path, async fetchApi(url,opts){
+        if(url.endsWith("/promptenvy/local-ai")) {
+            const data = JSON.parse(opts.body);
+            (window.localCalls ??= []).push(data);
+            return {ok:true,json:()=>data.action === "models" ? {models:["embed","one","two"]} :
+                data.action === "rank" ? {scores:[0.1,0.8],dimensions:2} :
+                {text:data.model+" portrait",seconds:1.2,tokens:2}};
+        }
         if(url.endsWith("/promptenvy/community")) {
             if (opts.method !== "POST") return {ok:true,json:()=>({checkpoints:["Example.safetensors"],diffusion_models:[]})};
             const body = JSON.parse(opts.body);
@@ -95,7 +102,7 @@ with sync_playwright() as pw:
     }""")
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
-    editor = Path("web/community.js").read_text().replace("export ", "") + "\n" + Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
+    editor = Path("web/local_ai.js").read_text().replace("export ", "") + "\n" + Path("web/community.js").read_text().replace("export ", "") + "\n" + Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = "\n".join(line for line in Path("web/history.js").read_text().replace("export ", "").splitlines() if not line.startswith("import "))
@@ -644,6 +651,23 @@ with sync_playwright() as pw:
     ideas.get_by_role("button", name="Forget personal").click()
     ideas.get_by_text("Personal · Train from history").wait_for()
     ideas.get_by_role("button", name="Done").click()
+    page.get_by_label("Suggestions for positive").click()
+    ideas.get_by_text("Local AI", exact=True).click()
+    ai = page.locator(".pe-ai")
+    assert page.evaluate("window.localCalls === undefined")
+    ai.get_by_text("Discover models", exact=True).click()
+    ai.get_by_label("Embedding model").select_option("embed")
+    ai.get_by_label("Candidate tags").fill("rain, fog")
+    ai.get_by_text("Rank tags").click()
+    assert ai.get_by_label("Candidate tags").input_value() == "fog, rain"
+    ai.get_by_label("Chat model").select_option("one")
+    ai.get_by_label("Compare model").select_option("two")
+    ai.get_by_text("Expand prompt").click()
+    ai.get_by_text("Replace template").nth(1).wait_for()
+    assert template.input_value() == "portrait, ri"
+    assert page.evaluate("localCalls.slice(-2).every(c=>c.tags.join() === 'fog,rain')")
+    ai.get_by_text("Replace template").nth(1).click()
+    assert template.input_value() == "two portrait"
     template.fill("portrait, <lora:lighting")
     matches = page.locator(".pe-lora-search .pe-suggestions button")
     matches.first.wait_for()
