@@ -66,3 +66,44 @@ class LocalAITests(TestCase):
         for values in [[], [0], [float("nan")], ["one"]]:
             with self.assertRaises(ValueError):
                 local_ai._unit(values)
+
+    def test_native_discovery(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from types import SimpleNamespace
+        from promptenvy import native_ai
+
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "models"
+            sub = root / "llm"
+            sub.mkdir(parents=True)
+            (sub / "chat.gguf").touch()
+            (sub / "chat-00002-of-00002.gguf").touch()
+            (sub / "mmproj.gguf").touch()
+            extra = base / "extra"
+            extra.mkdir()
+            (extra / "BGE.GGUF").touch()
+            hf = base / "registered"
+            hf.mkdir()
+            for filename in ("tokenizer.json", "config.json", "model.safetensors"):
+                (hf / filename).touch()
+            config = base / "ai_paths.txt"
+            config.write_text(f"# extra\n{extra}\n{root}\n", encoding="utf8")
+            folders = SimpleNamespace(models_dir=root, folder_names_and_paths={"llm":None},
+                                      get_folder_paths=lambda key: [sub, hf])
+            with patch.object(native_ai, "EXTRA", config), patch.dict("sys.modules", folder_paths=folders):
+                catalog = local_ai.run(dict(provider="native", action="models"))
+                self.assertEqual(len(catalog["models"]), 3)
+                entries = catalog["entries"]
+                self.assertEqual({e["role"] for e in entries.values()}, {"Chat", "Embedding", "Unknown"})
+                chat = next(k for k, e in entries.items() if e["role"] == "Chat")
+                args = dict(provider="native", action="expand", prompt="sky", side="positive", model=chat)
+                with patch.object(native_ai, "_gguf", return_value={"choices":[{"message":{"content":"clouds"}}]}) as load:
+                    self.assertEqual(local_ai.run(dict(args, context=4096, layers=12))["text"], "clouds")
+                    self.assertEqual(load.call_args.args[2:], (4096, 12))
+                    with self.assertRaises(ValueError):
+                        local_ai.run(dict(args, model="/tmp/unknown.gguf"))
+                    with self.assertRaises(ValueError):
+                        local_ai.run(dict(args, context=-1))
+                    load.assert_called_once()

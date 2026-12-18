@@ -33,6 +33,11 @@ with sync_playwright() as pw:
         if(url.endsWith("/promptenvy/local-ai")) {
             const data = JSON.parse(opts.body);
             (window.localCalls ??= []).push(data);
+            if (data.provider === "native" && data.action === "models") return {ok:true,json:()=>({
+                models:["a","b"], roots:["/models/LLM"], missing:[], entries:{
+                    a:{label:"Chat · chat.gguf",role:"Chat"}, b:{label:"Embedding · bge.gguf",role:"Embedding"}
+                }
+            })};
             return {ok:true,json:()=>data.action === "models" ? {models:["embed","one","two"]} :
                 data.action === "rank" ? {scores:[0.1,0.8],dimensions:2} :
                 {text:data.model+" portrait",seconds:1.2,tokens:2}};
@@ -654,7 +659,16 @@ with sync_playwright() as pw:
     page.get_by_label("Suggestions for positive").click()
     ideas.get_by_text("Local AI", exact=True).click()
     ai = page.locator(".pe-ai")
-    assert page.evaluate("window.localCalls === undefined")
+    assert ai.get_by_label("AI provider").input_value() == "native"
+    ai.get_by_label("Embedding model").select_option(index=1)
+    assert ai.get_by_label("Embedding model").input_value() == "b"
+    ai.get_by_label("Chat model").select_option(index=1)
+    assert ai.get_by_label("Chat model").input_value() == "a"
+    ai.get_by_label("GGUF GPU layers").fill("12")
+    ai.get_by_label("Candidate tags").fill("fog, rain")
+    ai.get_by_text("Rank tags").click()
+    assert page.evaluate("localCalls.at(-1).layers === 12 && localCalls.at(-1).model === 'b'")
+    ai.get_by_label("AI provider").select_option("ollama")
     ai.get_by_text("Discover models", exact=True).click()
     ai.get_by_label("Embedding model").select_option("embed")
     ai.get_by_label("Candidate tags").fill("rain, fog")

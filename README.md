@@ -327,7 +327,25 @@ LoRA counts use matching images, including those without prompts. The ten most f
 
 ### Local AI playground
 
-Start an OpenAI-compatible server on the same machine as ComfyUI. Open **Resolve / Preview → Suggestions → Local AI** on either side. Select a provider and click **Discover models**. The list comes from the running server, so load or serve your models there first. No additional Python packages or model downloads are required by PromptEnvy.
+Open **Resolve / Preview → Suggestions → Local AI** on either side. **ComfyUI folders** scans automatically when opened. Expand **Model folders and backends** to see scanned roots, missing paths and access errors. Discovery works without loading weights or starting another server.
+
+#### Native model files
+
+PromptEnvy searches ComfyUI’s models directory and registered model roots (including extra model paths, excluding custom nodes and configs). For additional locations, copy [ai_paths.example.txt](ai_paths.example.txt) to `ai_paths.txt` beside this extension’s `__init__.py`. Add one absolute folder per line, such as `D:\Models\LLM`, then click **Discover models**. Nested directory links are skipped. A linked folder can be added explicitly as a root.
+
+- **GGUF** needs the optional `llama-cpp-python` package in ComfyUI’s Python environment. For Windows portable, run the following from the folder containing `python_embeded` and restart ComfyUI. Use a compatible GPU wheel instead if you want offloading.
+  ```powershell
+  .\python_embeded\python.exe -m pip install --only-binary=llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu llama-cpp-python
+  ```
+- **Hugging Face** uses the local Transformers and PyTorch installation on CPU. Choose a complete directory with `config.json`, tokenizer files and `model.safetensors` or its shard index. Chat requires a supported causal language model and chat template. Ranking uses mean pooling. Custom Python model code is disabled. Individual ComfyUI text encoder files are insufficient.
+- **Role labels** are filename hints. Both pickers show all candidates with likely matches first. Image generation GGUFs, unsupported architectures and incomplete models may appear but cannot perform these tasks.
+- **Context** defaults to 2,048 tokens. **GGUF GPU layers** defaults to 0 for CPU. Choose a positive layer count or -1 for full offloading with a GPU-enabled build. Start small if image models are already loaded. Native requests load one model at a time and release it after each request. Timings include loading.
+
+Use trusted model directories only. Any user with access to this ComfyUI instance can see scanned paths and run these models.
+
+#### External inference servers
+
+Alternatively, start an OpenAI-compatible server on the same machine as ComfyUI. Select a provider and click **Discover models**. These providers list only served models and need no additional PromptEnvy dependencies.
 
 | Provider | Default port | Optional server environment variable |
 | --- | --- | --- |
@@ -342,7 +360,7 @@ Start an OpenAI-compatible server on the same machine as ComfyUI. Open **Resolve
 
 The ComfyUI server connects to `127.0.0.1` using `/v1/models`, `/v1/embeddings` and `/v1/chat/completions` without authentication. Each model must support its selected endpoint. For llama.cpp, serve an embedding model with embeddings enabled for ranking. Short, non-thinking chat models work best with the 512 output token limit. The provider manages VRAM and model unloading.
 
-**Privacy** — discovery requests only model IDs. Ranking and expansion send the visible prompt and candidate tags to the selected server. Check provider logging and cloud forwarding before using private text. Anyone with access to these ComfyUI routes can request inference, so use a trusted installation.
+**Server privacy** — external discovery requests only model IDs. Ranking and expansion send the visible prompt and candidate tags to the selected server. Check provider logging and cloud forwarding before using private text. Anyone with access to these ComfyUI routes can request inference, so use a trusted installation.
 
 ### Train personal suggestions
 

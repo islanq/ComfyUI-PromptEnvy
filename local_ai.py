@@ -43,17 +43,31 @@ def _unit(values):
 
 
 def run(data):
-    if not isinstance(data, dict) or data.get("provider") not in tuple(PORTS):
+    if not isinstance(data, dict) or data.get("provider") not in (*PORTS, "native"):
         raise ValueError("Select a local provider.")
     provider = data["provider"]
     action = data.get("action")
     if action not in ("models", "rank", "expand"):
         raise ValueError("Unknown local AI action.")
     try:
-        models = sorted({m["id"] for m in _request(provider, "models")["data"]
-                         if isinstance(m["id"], str) and 0 < len(m["id"]) <= 512})
-        if action == "models":
-            return dict(models=models)
+        if provider == "native":
+            import folder_paths
+            from .native_ai import discover, infer
+            catalog, paths = discover(folder_paths)
+            if action == "models":
+                return catalog
+            models = catalog["models"]
+        else:
+            models = sorted({m["id"] for m in _request(provider, "models")["data"]
+                             if isinstance(m["id"], str) and 0 < len(m["id"]) <= 512})
+            if action == "models":
+                return dict(models=models)
+
+        def complete(endpoint, body):
+            if provider == "native":
+                return infer(paths[body["model"]], body, data)
+            return _request(provider, endpoint, body)
+
         model, prompt = data.get("model"), data.get("prompt")
         tags = data.get("tags", [])
         if model not in models:
@@ -67,7 +81,7 @@ def run(data):
         if action == "rank":
             if not tags:
                 raise ValueError("Add candidate tags before ranking.")
-            rows = _request(provider, "embeddings", dict(model=model, input=[prompt, *tags],
+            rows = complete("embeddings", dict(model=model, input=[prompt, *tags],
                                                           encoding_format="float"))["data"]
             rows = sorted(rows, key=lambda r: r["index"])
             if [r["index"] for r in rows] != list(range(len(tags) + 1)):
@@ -82,7 +96,7 @@ def run(data):
             raise ValueError("Choose a prompt side.")
         instruction = (f"Expand the {side} image prompt. Preserve intent and all existing prompt syntax. "
                        "Use relevant optional tags only. Return only the revised prompt, without commentary.")
-        result = _request(provider, "chat/completions", dict(model=model, stream=False,
+        result = complete("chat/completions", dict(model=model, stream=False,
             temperature=0.4, max_tokens=512, messages=[
                 dict(role="system", content=instruction),
                 dict(role="user", content=json.dumps(dict(prompt=prompt, optional_tags=tags), ensure_ascii=False))]))
