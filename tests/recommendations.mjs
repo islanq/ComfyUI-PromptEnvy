@@ -54,3 +54,9 @@ assert.deepEqual(blendSuggestions([], lab, new Set(["fog"]), new Set(["rain"]), 
 assert.equal(blendSuggestions([], lab, new Set(["rain"]), new Set(), 0, 1)[0].tag, "mist");
 assert.equal(blendSuggestions([], lab, new Set(), new Set(), 1, 0)[0].tag, "rain");
 assert.deepEqual(blendSuggestions(previous, lab, new Set(), new Set(), 0, 0), previous);
+
+const personalLab = {documents:10, terms:[{tag:"fog", count:4, preference:2, neighbors:[]}]};
+const mixed = blendSuggestions(blended, personalLab, new Set(["rain"]), new Set(), 1, 1, true);
+assert.match(explainSuggestion(mixed[0]), /Overlap.*Learned.*Personal frequency.*preference ×2/);
+assert.doesNotMatch(explainSuggestion(blended[0]), /Personal/);
+assert.equal(mixed[0].score, blended[0].score + 6.4);

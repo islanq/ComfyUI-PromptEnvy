@@ -57,20 +57,21 @@ def analyze(rows):
     return dict(documents=len(documents), unique=len(counts), terms=terms, loras=loras)
 
 
-def _fit(docs, terms):
+def _fit(docs, terms, weights=None):
     import numpy as np
 
     labels = [term["tag"] for term in terms]
     if len(labels) < 4:
         raise ValueError("Collect more examples with at least four recurring tags.")
     presence = np.array([[tag in doc for tag in labels] for doc in docs], dtype=float)
-    joint = presence.T @ presence
+    shared = presence.T @ presence
+    joint = shared if weights is None else presence.T @ (presence * np.asarray(weights)[:, None])
     counts = joint.diagonal().copy()
     # Positive pointwise mutual information discounts ubiquitous context tags.
-    ratio = joint * len(docs) / np.outer(counts, counts)
+    ratio = joint * (len(docs) if weights is None else sum(weights)) / np.outer(counts, counts)
     context = np.log2(np.maximum(1, ratio))
     np.fill_diagonal(context, 0)
-    context[joint < 2] = 0
+    context[shared < 2] = 0
     if not context.any():
         raise ValueError("No distinctive recurring pairs yet. Collect more pages.")
     try:
@@ -84,7 +85,7 @@ def _fit(docs, terms):
     neighbors = {}
     for i, tag in enumerate(labels):
         neighbors[tag] = [
-            dict(tag=labels[j], cosine=round(float(similarity[i, j]), 4), shared=int(joint[i, j]))
+            dict(tag=labels[j], cosine=round(float(similarity[i, j]), 4), shared=int(shared[i, j]))
             for j in np.argsort(-similarity[i], kind="stable")
             if i != j and similarity[i, j] > 0.0001
         ][:8]
@@ -124,3 +125,41 @@ def train(rows):
     if scores["queries"]:
         model["evaluation"] = scores
     return model
+
+
+def personal(db, side):
+    """Build a transient, side-specific index without writing history or raw examples."""
+    if side not in ("positive", "negative"):
+        raise ValueError("Choose a positive or negative prompt.")
+    rows = db.execute("""SELECT json_extract(payload, ?) AS prompt, favorite, rating,
+        EXISTS(SELECT 1 FROM preferences WHERE winner=prompts.run) AS preferred
+        FROM prompts WHERE rating NOT IN (1,2) ORDER BY id DESC LIMIT 500""", ("$." + side,))
+    documents = {}
+    examples = []
+    for prompt, favorite, rating, preferred in rows:
+        example = dict(positive=prompt, loras=[])
+        doc = _document(example)
+        if not doc:
+            continue
+        if doc not in documents:
+            examples.append(example)
+        # Repeated seeds never manufacture support. Keep the strongest endorsement.
+        weight = 1 + favorite + int(rating >= 4) + preferred
+        documents[doc] = max(documents.get(doc, 0), weight)
+
+    lab = analyze(examples)
+    if not lab["terms"]:
+        raise ValueError(f"Save more distinct {side} prompts with recurring tags.")
+    lab["boosted"] = sum(w > 1 for w in documents.values())
+    for term in lab["terms"]:
+        term["preference"] = sum(w for doc, w in documents.items() if term["tag"] in doc) / term["count"]
+    if len(documents) >= 10:
+        try:
+            model = _fit(documents, lab["terms"], list(documents.values()))
+        except ValueError as exc:
+            lab["fallback"] = str(exc)
+        else:
+            lab["trained"] = dict(dimensions=model["dimensions"], neighbors=model["neighbors"])
+    else:
+        lab["fallback"] = "Embeddings need at least 10 distinct tag sets."
+    return lab

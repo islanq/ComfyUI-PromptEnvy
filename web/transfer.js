@@ -140,6 +140,7 @@ export function openTransfer(api, settings, templates, drag) {
     apply.onclick = () => run(async () => {
         const merge = bundle.kind === "backup" && mergeBrowser(settings, bundle.browser);
         const result = await request({action:"restore", bundle});
+        window.dispatchEvent(new Event("promptenvy-history-changed"));
         if (merge) {
             try { await merge(preferences.checked); }
             catch { throw Error("Profile data merged. Browser storage failed. Free space and retry the same backup."); }

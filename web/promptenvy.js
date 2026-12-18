@@ -11,7 +11,7 @@ import { api } from "../../scripts/api.js";
 
 import { configure, matches, normalize, setupWords, personalMatches, editWords } from "./dictionary.js";
 
-import { setupHistory, attachHistory, learned, wordingOptions, wordingCounts, preferenceButtons, openVocabulary } from "./history.js";
+import { personalControls, personalIndex, setupHistory, attachHistory, learned, wordingOptions, wordingCounts, preferenceButtons, openVocabulary } from "./history.js";
 
 import { macroData, openPairs, openLibrary, insertSnippet } from "./library.js";
 
@@ -506,7 +506,9 @@ function editorSuggestions(node, side, used, upstream, context) {
     learned(app, side, used, (tag, score, row) => history.push({...row, score}), upstream, context);
     const active = activeCommunity(node, side, context);
     const influence = key => Number(app.ui.settings.getSettingValue("PromptEnvy.Community." + key) ?? 50) / 100;
-    return blendSuggestions(history, active?.page.lab, used, upstream, influence("Overlap"), influence("Learned"));
+    const combined = blendSuggestions(history, active?.page.lab, used, upstream, influence("Overlap"), influence("Learned"));
+    const weight = Number(app.ui.settings.getSettingValue("PromptEnvy.History.Personal") ?? 50) / 100;
+    return blendSuggestions(combined, personalIndex(node, side), used, upstream, weight, weight, true);
 }
 
 async function suggestInstalledLoras(panel, list, field, active, context) {
@@ -569,6 +571,7 @@ function showRecommendations(field, side, node, used, context, upstream) {
         });
     panel.querySelector("header").append(community);
     const hint = panel.querySelector("p");
+    personalControls(panel, node, side, api, reopen);
     hint.textContent = [context.model || (context.ambiguous ? "Multiple models" : "Model unknown"),
         context.label ? "Director · " + context.label : context.family && "Inferred · " + context.family,
         upstream.size && upstream.size + " upstream tags"].filter(Boolean).join(" · ");
@@ -580,6 +583,8 @@ function showRecommendations(field, side, node, used, context, upstream) {
         hint.append(" · " + active.name + " · " + active.rating + " ", off);
         if (!results.length) list.textContent = "No new tag matches. Try another prompt or check influence settings.";
         suggestInstalledLoras(panel, list, field, active, context);
+    } else if (!results.length && personalIndex(node, side)) {
+        list.textContent = "No new personal matches. Try another tag or check Personal training influence.";
     } else if (!results.length) list.textContent = Number(app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) ?
         "No new tags from recent history for this prompt. Try recording and rating more runs." :
         "Set History influence above zero in PromptEnvy settings to use recorded prompts.";
@@ -632,7 +637,7 @@ function predict(node, side, text, end, manual, field) {
         for (const term of tags) add(term, related ? 8 : 2);
     }
     const reasons = new Map();
-    if (communityByNode.has(node) || app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) {
+    if (personalIndex(node, side) || communityByNode.has(node) || app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) {
         for (const row of editorSuggestions(node, side, used, upstream, recommendationModel(node, field))) {
             add(row.tag, row.score);
             if (scores.has(row.tag)) reasons.set(row.tag, row);

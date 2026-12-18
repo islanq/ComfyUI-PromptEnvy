@@ -325,6 +325,14 @@ With at least five identified creators, a separate evaluation fit holds out roug
 
 LoRA counts use matching images, including those without prompts. The ten most frequent version IDs show mean recorded weights including zeros and negatives. Missing values are excluded. These results describe popular examples and cannot establish optimal settings.
 
+### Train personal suggestions
+
+Open **Resolve / Preview → Suggestions → Personal → Train personal** beside either template. Repeat on the other side to train it separately. This is independent of the recent-history slider. Type a tag prefix or press Ctrl+Space. Suggestions and autocomplete tooltips label personal frequency, overlap and learned similarity separately from Community evidence. The preference multiplier is the average weight of distinct sets containing the proposed tag.
+
+Training uses the newest 500 eligible runs across models in the current history database. Ratings of 1 or 2 are excluded. Each distinct tag set starts at weight one, with one extra point each for a favorite, a rating of 4 or 5, and winning at least one comparison. Duplicate sets keep their highest weight. A tag must recur in distinct sets. At ten or more sets the trainer also attempts weighted embeddings using the same CPU method as Community. When evidence is sparse, the Personal section explains why only statistics are available.
+
+Training runs on the ComfyUI server without external calls. Only the selected node and side use the resulting index in this browser session. **Personal training influence** defaults to 50 and zero mutes it. **Forget personal** discards the index without deleting history. Reloading the page, editing or deleting history, importing history, restoring a profile or changing comparison votes in this tab clears personal indexes. Retrain to include new runs or changes made elsewhere.
+
 ### Use Community in the editor
 
 From **Positive prompt → Suggestions → Community**, look up a model, optionally train it and click **Use for suggestions**. This enables a snapshot for this node until reload. Repeat after training or collecting more pages to update the snapshot. **Disable community** removes it. When the workflow identifies one model, the selected path must match. If no model is detected, choose manually. Multiple detected models disable activation. A different detected model or rating clears the snapshot on the next suggestions check.

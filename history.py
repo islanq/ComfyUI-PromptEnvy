@@ -182,6 +182,9 @@ def history(path, method, data):
             second TEXT REFERENCES prompts(run) ON DELETE CASCADE,
             winner TEXT NOT NULL, PRIMARY KEY(first,second))""")
         db.execute("CREATE INDEX IF NOT EXISTS preference_winners ON preferences(winner)")
+        if method == "POST" and data.get("action") == "personal_train":
+            from .intelligence import personal
+            return personal(db, data.get("side"))
         if method == "POST" and data.get("action") == "lora_collection":
             from .lora_browser import collection
             return collection(db, data)
