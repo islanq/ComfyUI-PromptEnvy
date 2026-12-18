@@ -2,13 +2,18 @@ const ratingId = "PromptEnvy.Community.MaximumRating";
 const ratings = ["PG", "PG-13", "R", "X", "XXX"];
 
 export function setupCommunity(settings) {
+    for (const source of ["Overlap", "Learned"]) settings.addSetting({
+        id: "PromptEnvy.Community." + source, type:"slider", name:source + " influence",
+        defaultValue:50, attrs:{min:0, max:100, step:5},
+        tooltip:"Weight in positive suggestions after activating a Community collection. Zero disables this source.",
+    });
     settings.addSetting({
         id: ratingId, type: "combo", name: "Maximum Civitai rating", options: ratings, defaultValue: "PG",
         tooltip: "Community metadata only. Includes all ratings up to the selected level.",
     });
 }
 
-export function openCommunity(api, context, drag, settings) {
+export function openCommunity(api, context, drag, settings, activate) {
     const panel = document.createElement("dialog");
     panel.className = "pe-editor pe-lists pe-community";
     panel.innerHTML = `<header><strong>Community · Civitai</strong><button>Done</button></header>
@@ -19,9 +24,9 @@ export function openCommunity(api, context, drag, settings) {
         <p>Lookup sends the model hash and optional key through ComfyUI to Civitai. Metadata is cached in your profile.</p>
         <div><button disabled>Look up model</button> <button disabled>Refresh</button>
         <button disabled>Next page</button>
-        <button disabled>Collect 5 pages</button> <button disabled>Train on CPU</button></div>
+        <button disabled>Collect 5 pages</button> <button disabled>Train on CPU</button> <button disabled>Use for suggestions</button></div>
         <p role="status"></p><div style="overflow:auto;white-space:pre-line"></div>`;
-    const [done, lookup, refresh, more, batch, train] = panel.querySelectorAll("button");
+    const [done, lookup, refresh, more, batch, train, use] = panel.querySelectorAll("button");
     const select = panel.querySelector("select"), status = panel.querySelector('[role="status"]');
     const result = panel.lastElementChild;
     const rating = panel.querySelector('[aria-label="Maximum rating"]');
@@ -36,6 +41,11 @@ export function openCommunity(api, context, drag, settings) {
         lookup.disabled = active || !select.value;
         refresh.disabled = active || !page;
         batch.disabled = !collecting && (active || !page?.more);
+        use.hidden = !activate;
+        use.disabled = active || !page || context.ambiguous || Boolean(context.model &&
+            choices[select.value]?.name.replaceAll("\\", "/").toLowerCase() !== context.model);
+        use.title = context.ambiguous ? "Multiple workflow models detected" :
+            context.model ? "Select the active checkpoint · " + context.model : "Use on this node until a checkpoint is detected";
         train.disabled = active || !page;
         more.disabled = active || !page?.more;
     }
@@ -77,7 +87,7 @@ export function openCommunity(api, context, drag, settings) {
                 Object.entries(data.counts || {}).filter(([,n]) => n).map(([label,n]) => label + " " + n).join(" · "),
                 data.prompts + " with positive prompts",
                 data.weighted + " with recorded LoRA weights",
-                "Metadata only. These samples do not affect suggestions yet.",
+                activate ? "Enable this snapshot for this node until reload or removal." : "Open positive Suggestions to use these tags.",
             ].join("\n");
             renderIntelligenceLab(result, data.lab);
             return true;
@@ -85,6 +95,10 @@ export function openCommunity(api, context, drag, settings) {
             status.textContent = error.message;
         } finally { busy(collecting); }
     }
+    use.onclick = () => {
+        activate(page, choices[select.value].name, rating.value);
+        panel.close();
+    };
     lookup.onclick = () => fetchPage("lookup");
     refresh.onclick = () => fetchPage("refresh");
     more.onclick = () => fetchPage("more");
@@ -130,6 +144,7 @@ export function openCommunity(api, context, drag, settings) {
         select.onchange();
         if (!choices.length) status.textContent = "No installed models found.";
     }).catch(error => { status.textContent = error.message; });
+    return panel;
 }
 
 function renderIntelligenceLab(result, lab) {

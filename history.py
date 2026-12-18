@@ -189,6 +189,10 @@ def history(path, method, data):
             import folder_paths
             from .lora_lookup import lookup
             return lookup(db, folder_paths, data)
+        if method == "POST" and data.get("action") == "lora_versions":
+            import folder_paths
+            from .lora_browser import version_matches
+            return version_matches(db, folder_paths, data.get("versions"))
         if method == "POST" and data.get("action") == "lora_catalog":
             import folder_paths
             from .lora_browser import describe

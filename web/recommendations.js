@@ -110,7 +110,42 @@ export function rankContext(entries, side, used, upstream, context) {
 }
 
 export function explainSuggestion(row) {
+    if (row.sources) {
+        const {sources, ...rest} = row;
+        return [row.uses && "History · " + explainSuggestion(rest),
+            ...Object.entries(sources).map(([name, item]) => name + " " + item.evidence)].filter(Boolean).join(" · ");
+    }
     return [row.uses + (row.uses === 1 ? " run" : " runs"), row.liked + " liked",
         row.models && row.models + " same model", row.families && row.families + " same family",
         row.shared && "with " + row.shared, row.linked && "input · " + row.linked].filter(Boolean).join(" · ");
+}
+
+// Keep the strongest matching context per source so long prompts do not dominate.
+export function blendSuggestions(history, lab, used, upstream, overlap, learnedWeight) {
+    if (!lab || (!overlap && !learnedWeight)) return history;
+    const rows = new Map(history.map(row => [row.tag, {...row}]));
+    const seeds = new Set([...used, ...upstream].map(t =>
+        t.replace(/^\(([^():]+)(?::-?[\d.]+)?\)$/, "$1").replaceAll("_", " ")));
+    const terms = lab.terms.filter(t => seeds.has(t.tag));
+    function boost(tag, source, score, evidence) {
+        if (!score || seeds.has(tag)) return;
+        const row = rows.get(tag) || {tag, score:0};
+        row.sources ??= {};
+        const old = row.sources[source]?.score || 0;
+        if (score <= old) return;
+        row.score += score - old;
+        row.sources[source] = {score, evidence};
+        rows.set(tag, row);
+    }
+    if (!terms.length && lab.documents) {
+        for (const t of lab.terms)
+            boost(t.tag, "Frequency", 8 * overlap * t.count / lab.documents, t.count + "/" + lab.documents + " tag sets");
+    }
+    for (const t of terms) {
+        for (const n of t.neighbors)
+            boost(n.tag, "Overlap", 12 * overlap * n.cosine, n.cosine.toFixed(2) + " with " + t.tag + " · " + n.shared + " shared");
+        for (const n of lab.trained?.neighbors[t.tag] || [])
+            boost(n.tag, "Learned", 12 * learnedWeight * n.cosine, n.cosine.toFixed(2) + " with " + t.tag);
+    }
+    return [...rows.values()].sort((a,b) => b.score - a.score || a.tag.localeCompare(b.tag));
 }

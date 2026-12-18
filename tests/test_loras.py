@@ -207,7 +207,7 @@ class LoRATests(TestCase):
             path.with_suffix(".civitai.info").write_text('{"model":{"name":"Friendly"}}')
             self.assertEqual(request()["title"], "Friendly")
             fetch.assert_not_called()
-            version = dict(model=dict(name="Published"), files=[dict(hashes=dict(SHA256=digest.upper()))],
+            version = dict(id=83, model=dict(name="Published"), files=[dict(hashes=dict(SHA256=digest.upper()))],
                            description="<p>Soft focus</p>", images=[dict(url="https://image.civitai.com/test")])
             image = BytesIO()
             Image.new("RGB", (10, 10)).save(image, "PNG")
@@ -218,6 +218,9 @@ class LoRATests(TestCase):
                                       dict(url="https://example.org/3")])
             fetch.side_effect = [json.dumps(version), image.getvalue(), second.getvalue()]
             item = request("civitai.com")
+            with patch.dict(sys.modules, folder_paths=folders):
+                matches = history(Path(tmp) / "db", "POST", dict(action="lora_versions", versions=[83]))
+                self.assertEqual(matches[83]["name"], path.name)
             self.assertTrue(item["cover"].startswith("data:image/jpeg;base64,"))
             self.assertEqual(item["notes"], "Soft focus")
             self.assertEqual(request()["title"], "Published")
