@@ -5,6 +5,8 @@ import math
 import os
 import re
 import time
+import tempfile
+import threading
 
 PORTS = {"ollama": 11434, "lmstudio": 1234, "llamacpp": 8080}
 LIMIT = 16 * 1024 * 1024
@@ -285,3 +287,77 @@ def _split_reply(choice, thinking=True):
     if inside or not final or choice.get("finish_reason") == "length":
         raise IncompleteReply("No complete final answer. Enable Thinking in Zen or increase Max length and context.")
     return final, "\n\n".join(dict.fromkeys(filter(None, parts)))
+
+
+_preset_lock = threading.Lock()
+
+
+def manage_presets(path, data):
+    """Manage named instructions in the current ComfyUI user profile."""
+    if not isinstance(data, dict):
+        raise ValueError("Invalid preset request.")
+    action = data.get("action")
+    if action not in ("list", "save", "update", "delete", "migrate"):
+        raise ValueError("Unknown preset action.")
+
+    def validate(name, instructions):
+        if not isinstance(name, str) or not name.strip() or len(name) > 100:
+            raise ValueError("Enter a preset name of up to 100 characters.")
+        if not isinstance(instructions, str) or not instructions.strip() or len(instructions) > MAX_INSTRUCTION_LENGTH:
+            raise ValueError("Enter up to 500 instruction characters.")
+        return dict(name=name.strip(), instructions=instructions.strip())
+
+    with _preset_lock:
+        store = json.loads(path.read_text(encoding="utf-8")) if path.exists() else dict(version=1, presets=[])
+        presets = store["presets"]
+        if action == "list":
+            return store
+        if action == "migrate":
+            legacy = data.get("presets")
+            if not isinstance(legacy, list) or len(legacy) > 1000:
+                raise ValueError("Invalid legacy presets.")
+            if not store.get("legacy_migrated"):
+                for value in legacy:
+                    if not isinstance(value, str) or not value.strip() or len(value) > MAX_INSTRUCTION_LENGTH:
+                        continue
+                    if any(p["instructions"] == value.strip() for p in presets):
+                        continue
+                    base = value.strip()[:85]
+                    name, index = base, 2
+                    while any(p["name"] == name for p in presets):
+                        name = f"{base} ({index})"
+                        index += 1
+                    presets.append(validate(name, value))
+                store["legacy_migrated"] = True
+        else:
+            name = data.get("name")
+            old = data.get("old_name", name)
+            index = next((i for i, p in enumerate(presets) if p["name"] == old), None)
+            if action == "delete":
+                if index is None:
+                    raise ValueError("Preset no longer exists.")
+                presets.pop(index)
+            else:
+                entry = validate(name, data.get("instructions"))
+                if any(p["name"] == entry["name"] and (action == "save" or i != index)
+                       for i, p in enumerate(presets)):
+                    raise ValueError("Preset name already exists. Use Update.")
+                if action == "update":
+                    if index is None:
+                        raise ValueError("Select a preset to update.")
+                    presets[index] = entry
+                else:
+                    presets.append(entry)
+        if len(presets) > 1000:
+            raise ValueError("Maximum 1000 presets.")
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                             delete=False) as file:
+                temporary = file.name
+                json.dump(store, file, ensure_ascii=False, indent=2)
+            os.replace(temporary, path)
+        finally:
+            if temporary and os.path.exists(temporary):
+                os.unlink(temporary)
+        return store
