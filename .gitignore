@@ -223,6 +223,8 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Legacy local configuration
+/wildcard_paths.txt
+/wildcard_paths.txt.bak
 /ai_paths.txt.bak
 /lora_paths.txt.bak
 /gguf_backend.txt.bak

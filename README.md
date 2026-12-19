@@ -21,7 +21,7 @@ No extra Python dependencies are required.
 
 ### User files and settings backups
 
-On startup PromptEnvy moves existing AI and LoRA path lists, GGUF backend overrides and their backups into the extension’s `user/` folder. If both locations contain a file, the copy in `user/` takes precedence and the original stays in place. Keep this folder private.
+On startup PromptEnvy moves existing AI, wildcard and LoRA path lists, GGUF backend overrides and their backups into the extension’s `user/` folder. If both locations contain a file, the copy in `user/` takes precedence and the original stays in place. Keep this folder private.
 
 When ComfyUI loads or saves settings, PromptEnvy mirrors its saved preferences to `user/settings.json`. Each change keeps the previous version as `settings.json.bak`. Reloading unchanged settings preserves the backup. Additional ComfyUI profiles get separate copies under `user/profiles/<profile hash>/`.
 
@@ -562,6 +562,8 @@ Counting sends the four fields to your ComfyUI server after a typing pause. Coun
 
 ### Wildcard lists
 
+For extra wildcard folders, copy [wildcard_paths.example.txt](user/wildcard_paths.example.txt) to `user/wildcard_paths.txt`. Enter one absolute server folder per line. Blank lines and lines starting with `#` are ignored. Use dedicated wildcard folders only, since all ComfyUI users can read supported files in them. The built-in folder wins duplicate names, followed by extra folders in listed order. Reopen the editor to refresh. External lists are read-only and excluded from full library backups. Individual prompt exports include referenced lists.
+
 **Wildcards** opens existing lists in the extension's shared wildcards folder. Edit the original file using its [wildcard format](#wildcard-file-formats). **Test draft** samples without saving and advances the test seed. **Save shared list** replaces that file for all users of this server after confirmation. Reopen the list if another edit changed it. Resolve again to see changes. The editor accepts up to 65,536 characters. Only expose this feature to trusted users with permission to edit these shared files.
 
 **Watch wildcard files** is optional and off by default. Enable it in ComfyUI settings under PromptEnvy, then reopen the editor. Every three seconds while the editor is open and the tab is visible, PromptEnvy checks the server's wildcard folder for changed names, modification times and sizes. The browser receives the list of names only when the catalog changes. The selected file also gets a content hash check, which detects edits even if its size and timestamp stayed the same.
@@ -579,7 +581,7 @@ With linked inputs, you can edit templates and insert snippets. Click **Resolve*
 ### Editing prompts
 
 - Edit either template in the left column. **Save templates** writes the templates and current local seed to the node and turns off locking. To keep a fixed result instead, click **Resolve**, edit the preview and choose **Lock preview**. Restoring brings back the edited templates.
-- Type `__` in a standard PromptEnvy node text box or in the preview editor’s template column to suggest local wildcard files, including subfolders. Narrow the list by typing, move with the arrow keys and accept with Tab, Enter or a click. Escape dismisses suggestions. Leave the field and return to refresh the list. Suggestions use files under PromptEnvy’s own `wildcards/` folder. The resolved preview column accepts literal text only.
+- Type `__` in a standard PromptEnvy node text box or in the preview editor’s template column to suggest local wildcard files, including subfolders. Narrow the list by typing, move with the arrow keys and accept with Tab, Enter or a click. Escape dismisses suggestions. Leave the field and return to refresh the list. Suggestions include `wildcards/` and configured extra folders. The resolved preview column accepts literal text only.
 - Select text in any editable field and press Ctrl+↑ or Ctrl+↓ (⌘ on Mac) to adjust emphasis by 0.1. Selecting a complete expression such as `(cat:1.2)` adjusts its existing weight.
 - Hover over highlighted wildcards, inputs, weights, LoRA tags and comment lines for hints. Lines beginning with `#` in templates are highlighted but remain literal text. Wildcard files still skip comment lines.
 

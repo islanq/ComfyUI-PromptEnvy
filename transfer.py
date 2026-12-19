@@ -12,7 +12,7 @@ from .engine import TOKEN, WILDCARDS
 from .lora_browser import collection, ensure_matches
 from .lora_info import _plain
 from .memory import _entry, memory
-from .wildcard_readers import READERS, parse_options, wildcard_files, wildcard_path
+from .wildcard_readers import READERS, parse_options, wildcard_files, locate_list
 
 FORMAT = "PromptEnvy/1"
 MAX_BYTES = 64 * 1024 * 1024
@@ -71,9 +71,9 @@ def export_data(paths, pair=None, root=WILDCARDS):
     items = snippets.library(paths["snippets"], {"action": "list"})["items"]
     if pair is not None:
         def read(name):
-            path = wildcard_path(root, name)
-            filename = path.relative_to(root).as_posix()
-            return filename, _file(root, filename).read_text(encoding="utf-8-sig")
+            folder, path = locate_list(root, name)
+            filename = path.relative_to(folder).as_posix()
+            return filename, _file(folder, filename).read_text(encoding="utf-8-sig")
         selected, files = _dependencies(pair, items, read)
         return dict(format=FORMAT, kind="prompt", templates=pair, snippets=selected, files=files)
 

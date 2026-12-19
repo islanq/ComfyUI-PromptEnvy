@@ -10,7 +10,7 @@ import tempfile
 import threading
 
 ROOT = Path(__file__).resolve().parent
-FILES = ("ai_paths.txt", "lora_paths.txt", "gguf_backend.txt", "gguf_gpu_backend.txt")
+FILES = ("wildcard_paths.txt", "ai_paths.txt", "lora_paths.txt", "gguf_backend.txt", "gguf_gpu_backend.txt")
 _lock = threading.RLock()
 
 
