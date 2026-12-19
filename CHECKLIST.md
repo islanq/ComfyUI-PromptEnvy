@@ -213,3 +213,11 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Route the original base to directed clients with an independent override per branch.
 - [x] Test LoRA isolation and encoding of clean positive, negative and client text with mocked ComfyUI nodes.
 - [ ] Verify a live multi-pass generation using real checkpoints, CLIP and LoRA files.
+
+### Shared seeds and connected previews
+
+- [x] EnvySeed with named INT broadcast, random, fixed and reuse-last actions.
+- [x] Automatic source selection, receiver editing, local opt-out and direct wire priority.
+- [x] Resolve and reroll connected seeds with upstream-only preview jobs and seed change hints.
+- [x] Resolve Director and referenced client seeds at execution time.
+- [ ] Verify a third-party random seed node and shared sampler in a live ComfyUI workflow.

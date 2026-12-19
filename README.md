@@ -66,8 +66,22 @@ Replace the example LoRAs with installed files. Connect Base and Upscale to thei
 - Client references are case-sensitive and work in client templates. Use unique names like `Hair_Color` without spaces. A missing, duplicate or circular reference reports an error. Ordinary PromptEnvy positive and negative templates retain their existing input syntax.
 - **derived** hashes the master seed and client name. Renaming changes the derived seed. **inherit** copies the master. **offset** adds seed_value modulo 2⁵³. **fixed** uses seed_value independently, though references can still change. Standalone clients use seed_value and their own template without joining a director.
 - Each ComfyUI prompt submission resolves shared values once. Every image in a single batch shares the snapshot. Queue separate prompts to reroll. The preview uses current widget values, so changing seeds or wildcard files before queueing can change results.
-- Use local widgets for the director seed and client settings. Queue-time resolution runs before upstream nodes execute. API submissions must include the director and referenced clients in the prompt. Preview supports up to 256 clients. Use the standard ComfyUI prompt server and keep a group in one graph.
-- Only a client's resolved text and seed enter its snapshot. Editing Upscale leaves Base's inputs unchanged. ComfyUI decides cache reuse and can still evict results. A fixed seed does not freeze wildcard files or model weights.
+- Keep client names and Director settings local. Connected seeds resolve when their upstream nodes run. API submissions must include the director and referenced clients in the prompt. Preview supports up to 256 clients. Use the standard ComfyUI prompt server and keep a group in one graph.
+- With local seeds, only a client’s resolved text and seed enter its snapshot. Connected seeds can also add dependencies on referenced clients. Editing Upscale leaves Base's inputs unchanged. ComfyUI decides cache reuse and can still evict results. A fixed seed does not freeze wildcard files or model weights.
+
+#### EnvySeed and external previews
+
+Add **EnvySeed** and give it an identity such as `EnvySeed 01`. PromptEnvy and Envyous Client automatically follow the first available source in the graph. Pick another under **Seed source**, or choose **Local** to use the original seed controls and client modes. A direct seed wire takes priority. The standard INT output can also feed a sampler.
+
+- **🎲 Randomize each time** sets `-1`. Each queue draws one shared value per source.
+- **⏸️ New Fixed Random Seed** draws once and keeps the value. You can also type a fixed integer from 0 to 9007199254740991.
+- **♻️ Use Last Seed** fixes the last observed value. Use this after a random preview to repeat it on the next run.
+
+Editing a broadcast from a receiver changes the source immediately for everyone, even if you close the editor without saving templates. Connected and broadcast clients use the supplied seed directly.
+
+**Resolve** and **Reroll** request a fresh evaluation of connected inputs. The editor shows **External Seed** and compares successive results. A repeated value suggests a fixed source. A changed value could also come from a counter. The source controls whether its value advances.
+
+A connected preview submits a separate ComfyUI queue job for the required upstream inputs, including external seeds of fetched clients. It leaves out downstream generation and saving. Expensive upstream nodes can still run, and the preview appears in ComfyUI history.
 
 #### Shared variables
 
@@ -76,7 +90,7 @@ With **Director broadcast** on, expand **Variables** and choose **+ Add variable
 - **Lock** holds the displayed result across seed changes. **Unlock** returns to the template.
 - **Reroll** advances just that variable's random stream. Dependent values update too. Random choices may repeat.
 - **Save templates** commits the definitions, locks and rerolls to the workflow. Closing without saving discards variable edits. Use **Restore snapshot** in recorded history to restore these workflow settings.
-- Connected main inputs need queue execution for their final result. Client previews use the current local seed.
+- Click **Resolve** to refresh wired seeds after fetching clients.
 
 #### Model-aware LoRA mappings
 
@@ -276,7 +290,7 @@ Use **Resolve / Preview → Manage recipes** to create, test, save and rename re
 2. Click **New recipe** and save **Remove duplicate tags** as **Cleanup**.
 3. Click **New bundle**. Add **Replacements**, then **Cleanup**. Name the bundle and save it. Drag entries or use the arrows to reorder. Uncheck one to skip it.
 4. Close the manager. In the **Positive prompt** header, use **+ Add cleanup** to append the bundle. For `cloud, blue sky`, the first recipe produces `blue sky, blue sky` and the second produces `blue sky`. The negative prompt keeps its own chain.
-5. Choose **Save templates** to keep the workflow editable or **Lock preview** to use literal results. Closing without saving discards assignment changes. With connected inputs, queue to see the full result.
+5. Choose **Save templates** to keep the workflow editable or **Lock preview** to use literal results. Closing without saving discards assignment changes. With connected inputs, click **Resolve** to see the full result.
 
 Each prompt header shows a numbered chain, even while collapsed. Add any combination of **Basic cleanup**, saved recipes and bundles. Each item processes the previous result. Drag items or use the arrows to reorder them. Use **Ⅱ** to pause an item and **▶** to resume it in place. Paused items appear crossed out and stay paused when you save and reopen the workflow. Remove individual items or choose **Clear chain** to remove all items from that prompt. Basic cleanup trims and deduplicates tags. When steps are active, uncheck **Apply cleanup** in the editor footer to bypass both chains without removing them. Locked output bypasses cleanup.
 
@@ -485,15 +499,15 @@ Counting sends the four fields to your ComfyUI server after a typing pause. Coun
 - Edit a file externally to reload its contents in **Wildcards**. An unsaved draft stays in place and saving is blocked on conflict. Copy the draft before choosing **Reload from disk** or leaving a deleted list.
 - The watcher leaves prompt text, previews and seeds alone. Click **Resolve** to refresh a preview or queue the workflow to use updated lists. Locked text remains locked. Closing the editor stops polling.
 
-Restart ComfyUI and refresh the browser after updating. Opening the editor resolves the current templates locally on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed. Undo and redo navigate up to 30 recent resolutions within the dialog. Closing discards uncommitted changes.
+Restart ComfyUI and refresh the browser after updating. With local inputs, opening the editor resolves the current templates on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed. Undo and redo navigate up to 30 recent resolutions within the dialog. Closing discards uncommitted changes.
 
-**Lock preview** writes both results and the preview seed into the node, enables literal output and saves the original fields in workflow properties. Reopen the editor and click **Restore templates** to return to the original text, seed, cleanup and lock settings. Switching off the lock manually leaves the current text in place. Workflow files can contain both versions.
+**Lock preview** writes both results and the local preview seed into the node, enables literal output and saves the original fields in workflow properties. Reopen the editor and click **Restore templates** to return to the original text, seed, cleanup and lock settings. Switching off the lock manually leaves the current text in place. Workflow files can contain both versions.
 
-With linked inputs, you can edit templates and insert snippets. Save the templates, queue the workflow and use a text display node to inspect results. The preview editor cannot evaluate upstream nodes. You can still enable the standard lock manually to pass through literal text.
+With linked inputs, you can edit templates and insert snippets. Click **Resolve** to evaluate upstream inputs. Saving or locking preserves the external seed connection.
 
 ### Editing prompts
 
-- Edit either template in the left column. **Save templates** writes the templates and current seed to the node and turns off locking. To keep a fixed result instead, click **Resolve**, edit the preview and choose **Lock preview**. Restoring brings back the edited templates.
+- Edit either template in the left column. **Save templates** writes the templates and current local seed to the node and turns off locking. To keep a fixed result instead, click **Resolve**, edit the preview and choose **Lock preview**. Restoring brings back the edited templates.
 - Type `__` in a standard PromptEnvy node text box or in the preview editor’s template column to suggest local wildcard files, including subfolders. Narrow the list by typing, move with the arrow keys and accept with Tab, Enter or a click. Escape dismisses suggestions. Leave the field and return to refresh the list. Suggestions use files under PromptEnvy’s own `wildcards/` folder. The resolved preview column accepts literal text only.
 - Select text in any editable field and press Ctrl+↑ or Ctrl+↓ (⌘ on Mac) to adjust emphasis by 0.1. Selecting a complete expression such as `(cat:1.2)` adjusts its existing weight.
 - Hover over highlighted wildcards, inputs, weights, LoRA tags and comment lines for hints. Lines beginning with `#` in templates are highlighted but remain literal text. Wildcard files still skip comment lines.

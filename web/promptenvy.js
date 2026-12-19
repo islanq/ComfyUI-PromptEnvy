@@ -1,3 +1,4 @@
+import { needsSeedJob, seedSource, seedSelector, setupSeedNode, watchSeeds, externalSeed, broadcastValue, seedEditor, queuePreview } from "./seeds.js";
 import { openLocalAI } from "./local_ai.js";
 import { openCommunity, setupCommunity } from "./community.js";
 import { inputTags, modelContext, explainSuggestion, blendSuggestions, familyCheck } from "./recommendations.js";
@@ -37,6 +38,7 @@ function apply(node, values, original, transaction = true) {
             node.properties.promptEnvyRecipe = value;
             continue;
         }
+        if (name === "seed" && externalSeed(node)) continue;
         const field = widget(node, name);
         field.value = value;
         field.callback?.(value, app.canvas, node);
@@ -201,7 +203,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
         timer = setTimeout(async () => {
             if (!dialog.open) return;
             const clients = rows.map(({client, input, target}) => ({family:target.value.trim(), name:value(client, "name"), template:input.value,
-                seed_mode:value(client, "seed_mode"), seed_value:value(client, "seed_value")}));
+                seed_mode:externalSeed(client) ? "fixed" : value(client, "seed_mode"), seed_value:broadcastValue(client) ?? value(client, "seed_value")}));
             try {
                 const response = await api.fetchApi("/promptenvy/director", {method:"POST",
                     headers:{"Content-Type":"application/json"}, body:JSON.stringify({seed:getSeed(), clients, variables:config()})});
@@ -216,9 +218,15 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
                     line.querySelector("button").disabled = false;
                 });
                 rows.forEach(({output, panel}, i) => {
+                    const client = rows[i].client;
+                    if (needsSeedJob(client) && broadcastValue(client) == null) {
+                        panel.querySelector("small").textContent = "External Seed: pending";
+                        output.value = "Click Resolve to read the connected seed.";
+                        return;
+                    }
                     output.value = data[i].error ?? data[i].text;
                     panel.querySelector("small").textContent = data[i].error ? "Check client" :
-                        value(rows[i].client, "seed_mode") + " · Seed " + data[i].seed;
+                        (externalSeed(rows[i].client) ? "External" : value(rows[i].client, "seed_mode")) + " · Seed " + data[i].seed;
                     panel.toggleAttribute("data-error", !!data[i].error);
                 });
             } catch (error) {
@@ -257,6 +265,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
             input.setAttribute("aria-label", name + " client template");
             output.setAttribute("aria-label", name + " client preview");
             input.oninput = () => preview(300);
+            seedEditor(client, panel, () => preview());
             splitRow(panel.querySelector("section"));
             main.append(panel);
             return {client, panel, input, output, original, target};
@@ -287,7 +296,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
     };
     fetchClients.onclick = discover;
     sync();
-    return {preview, definitions: config, restoreVariables(items) {
+    return {preview, clients: () => enabled ? rows.map(row => row.client) : [], definitions: config, restoreVariables(items) {
         variables.splice(0, variables.length, ...structuredClone(items));
         draw();
         panel.open = true;
@@ -1372,7 +1381,7 @@ function openEditor(node) {
     const status = dialog.querySelector("p");
     const original = node.properties.promptEnvyOriginal;
     const source = (widget(node, "locked").value && original) ? { ...original } : Object.fromEntries(
-        [...names, "seed", "cleanup", "locked"].map(key => [key, widget(node, key).value])
+        [...names, "seed", "cleanup", "locked"].map(key => [key, widget(node, key)?.value])
     );
     // A direct edit made after Lock preview belongs in the next template draft.
     // Keep the original pair untouched for Restore templates.
@@ -1453,7 +1462,18 @@ function openEditor(node) {
     editorLayout(dialog);
     dialog.showModal();
     enableDragging(dialog);
-    let seed = widget(node, "seed").value;
+    let seed = broadcastValue(node) ?? widget(node, "seed")?.value ?? 0;
+    let observed, behavior = "";
+    const seedBar = seedEditor(node, dialog, () => {
+        observed = undefined;
+        behavior = "";
+        seed = broadcastValue(node) ?? widget(node, "seed")?.value ?? 0;
+        valid = false;
+        status.textContent = "Seed updated. Resolve to refresh the preview.";
+        director.preview();
+        refresh();
+    });
+    dialog.querySelector("header").after(seedBar);
     button("pairs").onclick = () => openPairs(enableDragging, templates);
     button("library").onclick = () => openLibrary(api, enableDragging, (key, value, append) => {
         templates[key].closest("details").open = true;
@@ -1463,8 +1483,8 @@ function openEditor(node) {
     button("lists").onclick = () => browseLists(dialog, seed);
     watchWildcards(dialog, status);
     attachImageImport(dialog, button("import-image"), templates, enableDragging);
-    const connected = node.inputs?.some(input => input.link != null);
-    const connectedHint = "Connected inputs need workflow execution. Save templates, then queue to see results.";
+    const connected = node.inputs?.some(input => input.link != null && input.name !== "adapter");
+    const connectedHint = "Resolve or Reroll queues the connected prompt inputs only.";
     const count = liveCounts(dialog);
     let busy = false;
     let valid = false;
@@ -1483,7 +1503,12 @@ function openEditor(node) {
         checkPrompts();
         button("critique").disabled = button("transfer").disabled = button("memory").disabled = button("import-image").disabled = button("pairs").disabled = button("library").disabled = busy;
         queueMicrotask(count);
-        dialog.querySelector("header span").textContent = "Seed " + seed;
+        for (const area of dialog.querySelectorAll("[data-seed-editor]")) area.inert = busy;
+        const wired = node.inputs?.some(p => p.name === "seed" && p.link != null);
+        dialog.querySelector("header span").textContent = externalSeed(node)
+            ? (observed === undefined ? "External Seed: " + (wired && broadcastValue(node) == null ? "pending" : seed)
+                : "Current external seed: " + seed + behavior)
+            : "Seed " + seed;
         for (const key of names) {
             templates[key].disabled = busy;
             fields[key].disabled = busy || !valid;
@@ -1491,8 +1516,7 @@ function openEditor(node) {
         refreshWording();
         for (const el of dialog.querySelectorAll("footer button")) el.disabled = busy;
         button("cleanup").disabled = busy;
-        button("resolve").disabled = button("reroll").disabled = busy || connected;
-        if (connected) status.textContent = connectedHint;
+        button("resolve").disabled = button("reroll").disabled = busy;
         button("lock").disabled = busy || !valid;
         button("undo").disabled = busy || !past.length;
         button("redo").disabled = busy || !future.length;
@@ -1585,13 +1609,27 @@ function openEditor(node) {
         refresh();
         status.textContent = "Resolving…";
         try {
-            const response = await api.fetchApi("/promptenvy/resolve", {
-                method: "POST", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ ...source, includePicks:true, variables: director.definitions(), seed: nextSeed, macros: await macroData(api, {...source, locked: false}) }),
-            });
-            const result = await response.json();
+            const draft = {...source, locked:false, broadcast:true, variables:JSON.stringify(director.definitions()),
+                seed:nextSeed, macros:await macroData(api, {...source, locked:false})};
+            let result;
+            const clients = initial ? [] : director.clients().filter(needsSeedJob);
+            if (connected || clients.length) {
+                status.textContent = "Waiting for connected inputs…";
+                result = await queuePreview(app, api, node, draft, clients);
+                nextSeed = result.seed;
+            } else {
+                const response = await api.fetchApi("/promptenvy/resolve", {
+                    method:"POST", headers:{"Content-Type":"application/json"},
+                    body:JSON.stringify({...draft, includePicks:true, variables:director.definitions()}),
+                });
+                result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Resolution failed");
+            }
             if (revision !== variableRevision) return;
-            if (!response.ok) throw new Error(result.error || "Resolution failed");
+            if (externalSeed(node) && !initial) {
+                behavior = observed === undefined ? "" : observed === nextSeed ? " · likely FIXED" : " · changed, possibly randomized";
+                observed = nextSeed;
+            }
             if (!initial && valid) past.push(snapshot());
             if (past.length > 30) past.shift();
             future.length = 0;
@@ -1604,9 +1642,23 @@ function openEditor(node) {
             refresh();
         }
     }
-    button("resolve").onclick = () => resolve(seed);
-    button("reroll").onclick = () => resolve(seed === Number.MAX_SAFE_INTEGER ? 0 : seed + 1);
-    if (connected) refresh();
+    function requestSeed(reroll) {
+        clearTimeout(variableTimer);
+        const drawn = new Set([seedSource(node)]);
+        for (const client of director.clients()) {
+            const source = seedSource(client);
+            if (source && !drawn.has(source)) {
+                broadcastValue(client, true);
+                drawn.add(source);
+            }
+        }
+        const next = broadcastValue(node, true) ?? (reroll && !externalSeed(node) ?
+            (seed === Number.MAX_SAFE_INTEGER ? 0 : seed + 1) : seed);
+        resolve(next);
+    }
+    button("resolve").onclick = () => requestSeed(false);
+    button("reroll").onclick = () => requestSeed(true);
+    if (connected) { status.textContent = connectedHint; refresh(); }
     else if (widget(node, "locked").value) {
         show({ seed, positive: widget(node, "positive").value, negative: widget(node, "negative").value });
     } else resolve(seed, true);
@@ -1749,6 +1801,7 @@ app.registerExtension({
     name: "PromptEnvy.Preview",
     getCustomWidgets() {
         return {
+            PROMPTENVY_SEED_SOURCE: seedSelector,
             PROMPTENVY_HISTORY_COUNT(node, name) {
                 const field = node.addWidget("button", name, "", () => {}, {serialize:true});
                 field.label = "Test rule";
@@ -1786,6 +1839,7 @@ app.registerExtension({
         };
     },
     setup() {
+        watchSeeds(app, api);
         setupCommunity(app.ui.settings);
         const onChange = () => queueMicrotask(() => document.dispatchEvent(new Event("promptenvy-encoder")));
         app.ui.settings.addSetting({
@@ -1842,6 +1896,7 @@ app.registerExtension({
         configure(app.ui.settings.getSettingValue(id), warn);
     },
     nodeCreated(node) {
+        if (node.comfyClass === "EnvySeed") return setupSeedNode(node);
         if (node.comfyClass === "PromptEnvyCondition") return attachCondition(node);
         if (node.comfyClass !== "PromptEnvy") return;
         for (const key of names) {

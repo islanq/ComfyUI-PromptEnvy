@@ -2,6 +2,7 @@ import hashlib
 import json
 import uuid
 
+from .seeds import EnvySeed
 from .wildcard_readers import wildcard_files, wildcard_signature
 from .engine import WILDCARDS, resolve
 from . import recipes, loras, conditions, adapters
@@ -45,6 +46,7 @@ class PromptEnvy:
                 "macros": ("PROMPTENVY_LIBRARY", {"tooltip": "Save or insert reusable text and macros for either prompt."}),
                 "variables": ("PROMPTENVY_VARIABLES",),
                 "adapter": (adapters.TYPE,),
+                "seed_source": ("PROMPTENVY_SEED_SOURCE",),
             },
         }
 
@@ -55,7 +57,7 @@ class PromptEnvy:
             return True
         return wildcard_signature(WILDCARDS)
 
-    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False, variables="[]", adapter=None):
+    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False, variables="[]", adapter=None, seed_source=""):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
         picks = {"positive": [], "negative": []}
@@ -102,11 +104,31 @@ class PromptEnvy:
         return result
 
 
-NODE_CLASS_MAPPINGS = {"EnvyousClient": EnvyousClient, "PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput,
+class SeedPreview(PromptEnvy):
+    """Transient output for a preview queue containing only prompt dependencies."""
+    CATEGORY = "_promptenvy"
+    OUTPUT_NODE = True
+    RETURN_TYPES = ()
+    RETURN_NAMES = ()
+    FUNCTION = "preview_branch"
+
+    @classmethod
+    def IS_CHANGED(cls, **kwargs):
+        return float("nan")
+
+    def preview_branch(self, **kwargs):
+        kwargs.pop("unique_id", None)
+        pos, neg, metadata, *_ = self.generate(**kwargs)
+        return {"ui": {"envy_preview": [metadata]}, "result": ()}
+
+
+NODE_CLASS_MAPPINGS = {"EnvySeed": EnvySeed, "PromptEnvySeedPreview": SeedPreview,
+                       "EnvyousClient": EnvyousClient, "PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput,
                        "EnvyLoadAdapter": adapters.EnvyLoadAdapter,
                        "EnvyAdaptationLoader": adapters.EnvyAdaptationLoader,
                        "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
-NODE_DISPLAY_NAME_MAPPINGS = {"EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",
+NODE_DISPLAY_NAME_MAPPINGS = {"EnvySeed": "EnvySeed", "PromptEnvySeedPreview": "PromptEnvy Preview (internal)",
+                              "EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",
                               "EnvyLoadAdapter": "EnvyLoad Adapter",
                               "EnvyAdaptationLoader": "EnvyAdaptation - Loader",
                               "PromptEnvyApplyLoRAs": "PromptEnvy Apply LoRAs"}
