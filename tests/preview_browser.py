@@ -51,6 +51,7 @@ with sync_playwright() as pw:
             return {ok:true,json:()=>data.action === "models" ? {models:["embed","one","two"]} :
                 data.action === "rank" ? {scores:[0.1,0.8],dimensions:2} :
                 data.mode === "Alternatives" ? {reasoning:data.thinking ? "Model notes" : "",text:["dawn","noon","dusk"].join(String.fromCharCode(10))} :
+                data.sampling ? {text:"scene " + data.sampling.seed} :
                 {text:data.model+" portrait",seconds:1.2,tokens:2}};
         }
         if(url.endsWith("/promptenvy/community")) {
@@ -732,14 +733,14 @@ with sync_playwright() as pw:
     ideas.get_by_text("Local AI", exact=True).click()
     ai = page.locator(".pe-ai")
     assert ai.get_by_label("AI provider").input_value() == "native"
-    ai.get_by_label("Embedding model").select_option(index=1)
-    assert ai.get_by_label("Embedding model").input_value() == "b"
+    ai.get_by_label("Embedding model", exact=True).select_option(index=1)
+    assert ai.get_by_label("Embedding model", exact=True).input_value() == "b"
     page.evaluate("window.nativeJob = {job:'test-id',model:'test.gguf',phase:'Loading',device:'CPU',seconds:9}")
     ai.get_by_text("Native AI: test.gguf · Loading · CPU · 9s").wait_for()
     ai.get_by_text("Force eject").click()
     page.wait_for_function("window.ejected === 'test-id'")
-    ai.get_by_label("Chat model").select_option(index=1)
-    assert ai.get_by_label("Chat model").input_value() == "a"
+    ai.get_by_label("Chat model", exact=True).select_option(index=1)
+    assert ai.get_by_label("Chat model", exact=True).input_value() == "a"
     ai.get_by_label("GGUF device").select_option("Partial GPU")
     ai.get_by_label("Partial GPU layers").fill("12")
     ai.get_by_label("Candidate tags").fill("fog, rain")
@@ -747,12 +748,12 @@ with sync_playwright() as pw:
     assert page.evaluate("localCalls.at(-1).layers === 12 && localCalls.at(-1).model === 'b'")
     ai.get_by_label("AI provider").select_option("ollama")
     ai.get_by_text("Discover models", exact=True).click()
-    ai.get_by_label("Embedding model").select_option("embed")
+    ai.get_by_label("Embedding model", exact=True).select_option("embed")
     ai.get_by_label("Candidate tags").fill("rain, fog")
     ai.get_by_text("Rank tags").click()
     assert ai.get_by_label("Candidate tags").input_value() == "fog, rain"
-    ai.get_by_label("Chat model").select_option("one")
-    ai.get_by_label("Compare model").select_option("two")
+    ai.get_by_label("Chat model", exact=True).select_option("one")
+    ai.get_by_label("Compare model", exact=True).select_option("two")
     ai.get_by_text("Expand prompt").click()
     ai.get_by_text("Replace template").nth(1).wait_for()
     assert template.input_value() == "portrait, ri"
@@ -781,11 +782,36 @@ with sync_playwright() as pw:
     toolbar.get_by_text("Zen", exact=True).click()
     zen = toolbar.locator(".pe-zen-body")
     assert zen.get_by_label("Selected text").input_value() == "two"
+    grip = toolbar.locator(".pe-zen-grip")
+    box = grip.bounding_box()
+    page.mouse.move(box["x"]+30,box["y"]+12)
+    page.mouse.down()
+    page.mouse.move(box["x"]+100,box["y"]+12,steps=5)
+    page.mouse.up()
+    assert grip.bounding_box()["x"] > box["x"] + 50
+    grip.dblclick()
+    toolbar.get_by_text("Model", exact=True).click()
+    search = toolbar.get_by_label("Search rewrite model", exact=True)
+    search.fill("ne o")
+    search.press("Enter")
     zen.get_by_label("Runs", exact=True).fill("2")
     zen.get_by_label("AI seed").fill("123")
     zen.get_by_text("Generate", exact=True).click()
     page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2")
     assert page.evaluate("localCalls.slice(-2).map(c=>c.sampling.seed).join() === '123,124'")
+    zen.get_by_text("scene 124", exact=True).hover()
+    final = zen.get_by_label("Final result")
+    assert final.input_value() == "scene 124"
+    zen.get_by_text("scene 124", exact=True).click()
+    zen.get_by_text("scene 123", exact=True).hover()
+    assert final.input_value() == "scene 123"
+    grip.hover()
+    assert final.input_value() == "scene 124"
+    zen.get_by_label("Random", exact=True).check()
+    zen.get_by_text("Regenerate", exact=True).click()
+    page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2 && localCalls.at(-1).sampling.seed !== 124")
+    start = int(zen.get_by_label("AI seed").input_value())
+    assert start >= 0 and page.evaluate("localCalls.slice(-2).map(c=>c.sampling.seed)") == [start,(start+1)%2147483648]
     zen.get_by_label("Runs", exact=True).fill("1")
     zen.get_by_label("Thinking", exact=True).check()
     zen.get_by_label("Rewrite template").select_option("Alternatives")

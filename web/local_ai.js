@@ -35,8 +35,10 @@ export function openLocalAI(api, field, side, results, drag, apply) {
     const native = panel.querySelector("[data-native]");
     const [context, layers] = native.querySelectorAll("input");
     const device = gpuPicker(layers, readRewrite("model")?.layers ?? 0);
+    const searches = [embed, chat, compare].map(modelSearch);
     let entries = {};
     function populate(models) {
+        searches.forEach(reset => reset());
         for (const [select, label] of [[embed,"Embedding model"], [chat,"Chat model"], [compare,"Compare (optional)"]]) {
             select.replaceChildren(new Option(label, ""));
             const role = select === embed ? "Embedding" : "Chat";
@@ -236,7 +238,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         panel.style.width = "min(490px,95vw)";
         panel.style.height = "";
         panel.querySelector(".pe-zen-grip").remove();
-        panel.style.margin = "";
+        for (const key of ["margin","inset","position"]) panel.style.removeProperty(key);
         zen.remove();
         zen = null;
         panel.classList.remove("pe-zen");
@@ -334,7 +336,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         zen.render = () => {
             generateButton.disabled = !!active.pending;
             const review = active.review;
-            list.replaceChildren();
+            if (!review) list.replaceChildren();
             list.parentElement.hidden = !review || review.choices.length < 2;
             replace.disabled = append.disabled = !review;
             output.value = tokens.textContent = "";
@@ -347,18 +349,23 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
             append.onclick = () => apply(choices[review.selected], true);
             const show = index => {
                 output.value = choices[index];
+                output.scrollTop = 0;
+                for (const [i, el] of [...list.children].entries()) el.dataset.preview = String(i === index);
                 thinking.hidden = !review.reasoning[index];
                 thinking.lastElementChild.textContent = review.reasoning[index] || "";
                 tokens.textContent = notes[index].textContent;
                 review.displayed = index;
             };
             zen.refreshTokens = () => { tokens.textContent = notes[review.displayed].textContent; };
-            list.onmouseleave = () => show(review.selected);
+            list.onpointerleave = () => show(review.selected);
             choices.forEach((value, i) => {
+                if (i < list.children.length) return;
                 const card = document.createElement("button");
+                card.type = "button";
+                card.dataset.choice = "Choice " + (i+1) + (review.seeds[i] == null ? "" : " · Seed " + review.seeds[i]);
                 card.textContent = value;
                 card.setAttribute("aria-pressed", String(i === review.selected));
-                card.onmouseenter = () => show(i);
+                card.onpointerenter = card.onpointermove = card.onfocus = () => show(i);
                 card.onclick = () => {
                     review.selected = i;
                     for (const el of list.children) el.setAttribute("aria-pressed", String(el === card));
@@ -366,7 +373,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
                 };
                 list.append(card);
             });
-            show(review.selected);
+            show(review.displayed ?? review.selected);
         };
         zen.render();
         position();
@@ -468,6 +475,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
     settings.append(gpu);
     const layerInput = gpu.querySelector("input");
     const device = gpuPicker(layerInput, 0);
+    const clearSearch = modelSearch(model);
     layerInput.onchange = () => {
         const saved = readRewrite("model");
         if (saved?.provider === "native" && model.value === saved.model)
@@ -481,6 +489,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
     provider.onchange = discover.onclick = () => {
         gpu.hidden = provider.value !== "native";
         device.reset(readRewrite("model")?.layers ?? 0);
+        clearSearch();
         model.replaceChildren(new Option("Choose a chat model", ""));
         request({action:"models", provider:provider.value}, data => {
             for (const id of data.models) model.add(new Option(data.entries?.[id]?.label || id, id));
@@ -555,10 +564,11 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
                 return add("small", seed == null ? "" : "Seed " + seed);
             });
             if (!active.review) {
-                active.review = {choices:[], reasoning:[], notes:[], apply, selected:0, protected:mask.protected};
+                active.review = {choices:[], seeds:[], reasoning:[], notes:[], apply, selected:0, protected:mask.protected};
                 active.review.retry = add("button", "Regenerate", () => generate(mode));
             }
             active.review.choices.push(...choices);
+            active.review.seeds.push(...choices.map(() => seed));
             active.review.notes.push(...notes);
             active.review.reasoning.push(...choices.map(() => data.reasoning));
             results.append(active.review.retry);
@@ -653,18 +663,32 @@ function zenControls(panel, zen) {
     grip.className = "pe-zen-grip";
     grip.textContent = "Zen - 🤖 Local AI Enhancement";
     panel.prepend(grip);
+    grip.title = "Drag to move · Double-click to center";
+    function place(x, y) {
+        const box = panel.getBoundingClientRect();
+        // Even on a small display let the body move aside while keeping the grip reachable.
+        const visible = Math.min(200, box.width, innerWidth);
+        const left = Math.max(visible - box.width, Math.min(innerWidth - visible, x));
+        const top = Math.max(0, Math.min(innerHeight - grip.offsetHeight - 40, y));
+        panel.style.setProperty("position", "fixed", "important");
+        panel.style.setProperty("margin", "0", "important");
+        panel.style.setProperty("inset", top + "px auto auto " + left + "px", "important");
+    }
     grip.onpointerdown = e => {
         if (e.button !== 0) return;
         e.preventDefault();
+        e.stopPropagation();
         const box = panel.getBoundingClientRect();
+        const dx = e.clientX - box.left, dy = e.clientY - box.top;
         grip.setPointerCapture(e.pointerId);
         grip.onpointermove = move => {
-            panel.style.margin = "0";
-            panel.style.left = Math.max(0, Math.min(innerWidth - box.width, box.left + move.clientX - e.clientX)) + "px";
-            panel.style.top = Math.max(0, Math.min(innerHeight - box.height, box.top + move.clientY - e.clientY)) + "px";
+            if (move.pointerId !== e.pointerId) return;
+            move.stopPropagation();
+            place(move.clientX - dx, move.clientY - dy);
         };
         grip.onlostpointercapture = () => { grip.onpointermove = null; };
     };
+    grip.ondblclick = () => place((innerWidth-panel.offsetWidth)/2, (innerHeight-panel.offsetHeight)/2);
     const options = document.createElement("div");
     options.className = "pe-zen-options-panel";
     options.innerHTML = `<div class="pe-zen-row"></div>
@@ -690,7 +714,16 @@ function zenControls(panel, zen) {
         row.append(wrap);
     }
     add("runs", "Runs", 1, 1, 8, 1, basic);
-    add("seed", "AI seed · -1 random", -1, -1, 2147483647, 1, basic);
+    add("seed", "AI seed", -1, -1, 2147483647, 1, basic);
+    add("random", "Random", Number(inputs.seed.value) === -1, null, null, 1, basic);
+    const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
+    inputs.seed.oninput = () => {
+        inputs.random.checked = inputs.seed.value === "-1";
+    };
+    inputs.random.onchange = () => {
+        if (inputs.random.checked || inputs.seed.value === "-1") inputs.seed.value = randomSeed();
+        saveRewrite("sampling", values());
+    };
     add("do_sample", "Sample", true, null, null, 1, basic);
     add("thinking", "Thinking", false, null, null, 1, basic);
     inputs.thinking.title = "Request thinking on compatible models and allow 1,536 extra output tokens";
@@ -717,7 +750,13 @@ function zenControls(panel, zen) {
         }
         const data = values();
         if (inputs.min_length.parentElement.hidden) data.min_length = 0;
-        if (data.seed === -1) data.seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
+        if (data.random || data.seed === -1) {
+            data.seed = randomSeed();
+            inputs.seed.value = data.seed;
+            inputs.random.checked = true;
+            saveRewrite("sampling", values());
+        }
+        delete data.random;
         return data;
     };
 }
@@ -729,4 +768,42 @@ function thinkingBox(text) {
     box.lastElementChild.textContent = text;
     box.hidden = !text;
     return box;
+}
+
+function modelSearch(select) {
+    const input = document.createElement("input");
+    input.type = "search";
+    input.placeholder = "Search " + select.getAttribute("aria-label").toLowerCase();
+    input.setAttribute("aria-label", input.placeholder);
+    input.style.cssText = "width:100%;min-width:0;margin:4px 0;padding:6px";
+    select.before(input);
+    function reset() {
+        input.value = "";
+        select.removeAttribute("size");
+        for (const option of select.options) option.hidden = false;
+    }
+    input.oninput = () => {
+        if (select.disabled) return;
+        const terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        if (!terms.length) return reset();
+        let count = 0;
+        for (const option of select.options) {
+            const key = (option.text + " " + option.value).toLowerCase();
+            option.hidden = !option.value || !terms.every(term => key.includes(term));
+            if (!option.hidden) count++;
+        }
+        select.size = Math.max(2, Math.min(6, count));
+        select.scrollTop = 0;
+    };
+    input.onkeydown = e => {
+        if (e.key !== "Enter" || select.disabled) return;
+        e.preventDefault();
+        const first = [...select.options].find(o => o.value && !o.hidden);
+        if (first) {
+            select.value = first.value;
+            select.dispatchEvent(new Event("change"));
+        }
+    };
+    select.addEventListener("change", reset);
+    return reset;
 }
