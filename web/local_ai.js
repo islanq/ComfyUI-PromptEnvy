@@ -144,6 +144,7 @@ export function openLocalAI(api, field, side, results, drag, apply) {
     reset();
     document.body.append(panel);
     panel.showModal();
+    nativeMonitor(panel, api, status);
     drag(panel);
     discover.click();
 }
@@ -216,6 +217,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
     const status = panel.querySelector("small"), results = panel.querySelector("[data-rewrites]");
     const [rewrite, expand, condense, alternatives, edit, setup, cancel, discover, save, remove, run] = panel.querySelectorAll("button");
     let active, controller;
+    nativeMonitor(panel, api, status, () => { if (active) position(); });
     function position() {
         const box = active.field.getBoundingClientRect();
         panel.style.left = Math.max(4, Math.min(box.left, innerWidth - panel.offsetWidth - 6)) + "px";
@@ -299,12 +301,23 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         }
         if (active) position();
     }
+    const gpu = document.createElement("label");
+    gpu.innerHTML = 'GGUF GPU layers · 0 CPU, -1 all <input type="number" min="-1" max="256" style="width:5em">';
+    settings.append(gpu);
+    const layerInput = gpu.querySelector("input");
+    layerInput.onchange = () => {
+        const saved = readRewrite("model");
+        if (saved?.provider === "native" && model.value === saved.model)
+            saveRewrite("model", {...saved, layers:Number(layerInput.value)});
+    };
     setup.onclick = () => {
         settings.hidden = false;
         provider.value = readRewrite("model")?.provider || "native";
         discover.click();
     };
     provider.onchange = discover.onclick = () => {
+        gpu.hidden = provider.value !== "native";
+        layerInput.value = readRewrite("model")?.layers ?? 0;
         model.replaceChildren(new Option("Choose a chat model", ""));
         request({action:"models", provider:provider.value}, data => {
             for (const id of data.models) model.add(new Option(data.entries?.[id]?.label || id, id));
@@ -315,7 +328,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
     };
     model.onchange = () => {
         if (!model.value) return;
-        saveRewrite("model", {provider:provider.value, model:model.value, label:model.selectedOptions[0].text});
+        saveRewrite("model", {provider:provider.value, model:model.value, label:model.selectedOptions[0].text,
+            layers:Number(layerInput.value), context:readRewrite("model")?.context});
         setup.title = model.selectedOptions[0].text;
         settings.hidden = true;
         status.textContent = "Using " + setup.title;
@@ -379,4 +393,52 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
             });
         });
     }
+}
+
+// Keep the native worker reachable even after a previous editor was dismissed.
+function nativeMonitor(panel, api, anchor, reposition) {
+    const bar = document.createElement("div");
+    bar.style.cssText = "overflow-wrap:anywhere;font-size:12px;padding:4px 0";
+    const label = document.createElement("span");
+    const eject = document.createElement("button");
+    eject.textContent = "Force eject";
+    eject.title = "Stop this PromptEnvy native request on the ComfyUI host and release its model";
+    eject.hidden = true;
+    bar.append(label, eject);
+    anchor.before(bar);
+    let timer, revision = 0;
+    const visible = () => panel.open || panel.matches(":popover-open");
+    async function refresh(job) {
+        const version = ++revision;
+        clearTimeout(timer);
+        if (!visible()) return;
+        if (job) {
+            eject.disabled = true;
+            label.textContent = "Stopping native worker… ";
+        }
+        try {
+            const response = await api.fetchApi("/promptenvy/local-ai", {
+                method:"POST", headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({provider:"native", action:job ? "eject" : "status", job}),
+                signal:AbortSignal.timeout(5000),
+            });
+            const data = await response.json();
+            if (revision !== version || !visible()) return;
+            if (!response.ok) throw Error(data.error || "Native status unavailable");
+            label.textContent = data.job ?
+                [data.phase, data.model, data.device, data.seconds + "s"].join(" · ") + " " : "Native AI · Idle";
+            eject.hidden = !data.job;
+            eject.disabled = data.phase === "Ejecting";
+            eject.onclick = () => refresh(data.job);
+        } catch (error) {
+            if (revision !== version || !visible()) return;
+            label.textContent = error.message;
+            eject.hidden = true;
+        }
+        reposition?.();
+        timer = setTimeout(() => refresh(), 1000);
+    }
+    panel.addEventListener("toggle", () => refresh());
+    panel.addEventListener("close", () => { clearTimeout(timer); revision++; });
+    if (visible()) refresh();
 }

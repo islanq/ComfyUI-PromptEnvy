@@ -47,6 +47,9 @@ def run(data):
         raise ValueError("Select a local provider.")
     provider = data["provider"]
     action = data.get("action")
+    if provider == "native" and action in ("status", "eject"):
+        from .native_ai import status, eject
+        return status() if action == "status" else eject(data.get("job"))
     if action not in ("models", "rank", "expand", "rewrite"):
         raise ValueError("Unknown local AI action.")
     try:

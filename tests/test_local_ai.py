@@ -99,7 +99,7 @@ class LocalAITests(TestCase):
                 self.assertEqual({e["role"] for e in entries.values()}, {"Chat", "Embedding", "Unknown"})
                 chat = next(k for k, e in entries.items() if e["role"] == "Chat")
                 args = dict(provider="native", action="expand", prompt="sky", side="positive", model=chat)
-                with patch.object(native_ai, "_gguf", return_value={"choices":[{"message":{"content":"clouds"}}]}) as load:
+                with patch.object(native_ai, "_launch", return_value={"choices":[{"message":{"content":"clouds"}}]}) as load:
                     self.assertEqual(local_ai.run(dict(args, context=4096, layers=12))["text"], "clouds")
                     self.assertEqual(load.call_args.args[2:], (4096, 12))
                     with self.assertRaises(ValueError):
@@ -131,3 +131,42 @@ class LocalAITests(TestCase):
             with self.assertRaisesRegex(ValueError, "did not shorten"):
                 local_ai.run(dict(provider="ollama", action="rewrite", model="one", side="positive",
                                   mode="Condense", prompt="pine trees"))
+
+    def test_eject_native_worker(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import time
+        from promptenvy import native_ai
+
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, PYTHONPATH=tmp):
+            Path(tmp, "llama_cpp.py").write_text("""
+import time
+class Llama:
+    def __init__(self, model_path, **kwargs):
+        self.path = model_path
+    def create_chat_completion(self, **kwargs):
+        if self.path.endswith('slow.gguf'):
+            time.sleep(15)
+        return {"done": True}
+    def close(self):
+        pass
+""")
+            body = dict(messages=[], max_tokens=32, temperature=0.4)
+            with ThreadPoolExecutor(1) as pool:
+                task = pool.submit(native_ai.infer, Path(tmp, "slow.gguf"), body, {})
+                for _ in range(200):
+                    state = local_ai.run(dict(provider="native", action="status"))
+                    if state["phase"] == "Generating":
+                        break
+                    time.sleep(.02)
+                self.assertEqual(state["phase"], "Generating")
+                with self.assertRaises(ValueError):
+                    native_ai.eject("stale")
+                with self.assertRaisesRegex(ValueError, "busy"):
+                    native_ai.infer(Path(tmp, "fast.gguf"), body, {})
+                local_ai.run(dict(provider="native", action="eject", job=state["job"]))
+                with self.assertRaisesRegex(ValueError, "ejected"):
+                    task.result(timeout=3)
+                self.assertEqual(native_ai.status()["phase"], "Idle")
+                self.assertTrue(native_ai.infer(Path(tmp, "fast.gguf"), body, {})["done"])

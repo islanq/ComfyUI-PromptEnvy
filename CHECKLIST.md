@@ -246,3 +246,4 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Offer local rewrites, alternatives and custom presets for templates and editable previews.
 - [x] Review token changes and preserve protected expressions before applying edits.
 - [ ] Check quality and latency with a user’s local chat model on real prompts.
+- [x] Show native model status and force-eject the active worker from Local AI or the rewrite toolbar.

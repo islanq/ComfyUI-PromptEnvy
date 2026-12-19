@@ -402,6 +402,12 @@ Review the original and suggested text with full-prompt replacement token estima
 
 Selecting text alone sends nothing to the model. A rewrite sends the selection and up to 240 characters on either side to the chosen provider on the ComfyUI host. Check server forwarding before using private text. Include entire LoRA tags, wildcards, variables and weighted groups when highlighting. PromptEnvy masks these expressions in the selection and rejects missing or reordered placeholders. Append is hidden for protected selections to avoid duplicating them.
 
+### Native model status and Force eject
+
+The rewrite toolbar and Local AI panel show the active native model, elapsed seconds, CPU or requested GPU layers, and progress through loading, generating or embedding, and unloading. Open **Model** in the toolbar to change GGUF GPU layers for the next request. The default of 0 runs on CPU, which can be slow for an 8B model. Use -1 for full offload with a GPU-enabled llama-cpp-python build and enough free VRAM.
+
+**Force eject** stops the displayed PromptEnvy native worker and discards its result. Wait for **Native AI · Idle** before retrying. Closing the editor or cancelling review can leave inference running. Reopen either panel to stop it. The worker is shared across users of the ComfyUI host, so check which job is active. Ejection leaves image generation models and external inference servers alone.
+
 ### Local AI playground
 
 Open **Resolve & Preview → Suggestions → Local AI** on either side. **ComfyUI folders** scans automatically when opened. Expand **Model folders and backends** to see scanned roots, missing paths and access errors. Discovery works without loading weights or starting another server.

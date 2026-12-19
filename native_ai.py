@@ -1,6 +1,10 @@
 """On-demand inference from trusted model directories on the ComfyUI host."""
 from contextlib import closing
-import gc
+import json
+import subprocess
+import sys
+import time
+import uuid
 import hashlib
 import importlib.util
 import os
@@ -9,7 +13,8 @@ import re
 import threading
 
 EXTRA = Path(__file__).with_name("ai_paths.txt")
-_busy = threading.Lock()
+_lock = threading.Lock()
+_active = None
 
 
 def discover(folders):
@@ -70,6 +75,7 @@ def _gguf(path, body, context, layers):
     embedding = "input" in body
     with closing(llama_cpp.Llama(model_path=str(path), n_ctx=context, n_gpu_layers=layers,
                          embedding=embedding, verbose=False)) as model:
+        _phase(body)
         if embedding:
             result = model.create_embedding(input=body["input"])
             for row in result["data"]:
@@ -91,6 +97,7 @@ def _hf(path, body, context):
     loader = AutoModel if embedding else AutoModelForCausalLM
     model = loader.from_pretrained(str(path), use_safetensors=True, torch_dtype="auto", **options).eval().cpu()
     limit = min(context, getattr(model.config, "max_position_embeddings", context))
+    _phase(body)
     with torch.inference_mode():
         if embedding:
             rows = []
@@ -118,19 +125,95 @@ def infer(path, body, options):
     if (type(context) is not int or not 512 <= context <= 32768 or
             type(layers) is not int or not -1 <= layers <= 256):
         raise ValueError("Use 512–32768 context tokens and -1 to 256 GPU layers.")
-    if not _busy.acquire(blocking=False):
-        raise ValueError("Another native model is running. Try again shortly.")
+    return _launch(path, body, context, layers)
+
+
+def status():
+    with _lock:
+        if not _active:
+            return dict(phase="Idle")
+        return dict(job=_active["job"], model=_active["model"], phase=_active["phase"],
+                    device=_active["device"], seconds=int(time.monotonic() - _active["start"]))
+
+
+def eject(job):
+    with _lock:
+        if not _active or job != _active["job"]:
+            raise ValueError("That native request has already ended.")
+        process = _active["process"]
+        if process.poll() is None:
+            process.kill()
+            _active["phase"] = "Ejecting"
+    return status()
+
+
+def _launch(path, body, context, layers):
+    global _active
+    with _lock:
+        if _active:
+            raise ValueError(f'{_active["model"]} is busy. Wait or use Force eject.')
+        process = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve())],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        _active = job = dict(job=uuid.uuid4().hex, model=path.name, phase="Loading",
+            device="CPU" if path.is_dir() or not layers else f"GPU layers {layers}",
+            start=time.monotonic(), process=process)
+    result = None
     try:
-        if path.is_dir():
-            return _hf(path, body, context)
-        return _gguf(path, body, context, layers)
-    except ImportError as exc:
-        raise ValueError("Install or update " + ("transformers" if path.is_dir() else "llama-cpp-python") +
-                         " in ComfyUI's Python environment.") from exc
-    except ValueError:
-        raise
-    except Exception as exc:
-        raise ValueError(f"Model failed ({type(exc).__name__}). Check architecture, memory and model role.") from exc
+        try:
+            with process.stdin:
+                process.stdin.write(json.dumps([str(path), body, context, layers]).encode())
+            for line in process.stdout:
+                if not line.startswith(b"PE:"):
+                    continue
+                message = json.loads(line[3:])
+                if "error" in message:
+                    raise ValueError(message["error"])
+                with _lock:
+                    if job["phase"] != "Ejecting":
+                        job["phase"] = message.get("phase", "Unloading")
+                if "result" in message:
+                    result = message["result"]
+        except BrokenPipeError:
+            pass
+        code = process.wait()
+        if job["phase"] == "Ejecting":
+            raise ValueError("Native model ejected. Request cancelled.")
+        if code or result is None:
+            raise ValueError(f"Native worker exited ({code}). Check memory and the ComfyUI console.")
+        return result
     finally:
-        gc.collect()
-        _busy.release()
+        try:
+            with process:
+                if process.poll() is None:
+                    process.kill()
+        finally:
+            with _lock:
+                _active = None
+
+
+def _send(**message):
+    _output.write(b"PE:" + json.dumps(message).encode() + b"\n")
+    _output.flush()
+
+
+def _phase(body):
+    _send(phase="Embedding" if "input" in body else "Generating")
+
+
+if __name__ == "__main__":
+    # Keep backend logging separate from the worker protocol, including native stdout.
+    _output = os.fdopen(os.dup(sys.stdout.fileno()), "wb")
+    os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+    filename, body, context, layers = json.load(sys.stdin.buffer)
+    path = Path(filename)
+    try:
+        result = _hf(path, body, context) if path.is_dir() else _gguf(path, body, context, layers)
+        _send(result=result)
+    except ImportError:
+        dependency = "transformers" if path.is_dir() else "llama-cpp-python"
+        _send(error=f"Install or update {dependency} in ComfyUI's Python environment.")
+    except ValueError as exc:
+        _send(error=str(exc))
+    except Exception as exc:
+        _send(error=f"Model failed ({type(exc).__name__}). Check architecture, memory and model role.")
