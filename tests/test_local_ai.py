@@ -170,3 +170,23 @@ class Llama:
                     task.result(timeout=3)
                 self.assertEqual(native_ai.status()["phase"], "Idle")
                 self.assertTrue(native_ai.infer(Path(tmp, "fast.gguf"), body, {})["done"])
+
+    def test_worker_os_error_details(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from promptenvy import native_ai
+
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, PYTHONPATH=tmp):
+            Path(tmp, "llama_cpp.py").write_text("""
+class Llama:
+    def __init__(self, **kwargs):
+        raise OSError("[WinError 126] missing CUDA DLL")
+""")
+            log = StringIO()
+            with redirect_stderr(log), self.assertRaisesRegex(
+                    ValueError, "Loading GGUF .* Qwen.gguf .* OSError: .*WinError 126.*CUDA DLL"):
+                native_ai.infer(Path(tmp, "Qwen.gguf"), {}, {})
+            self.assertIn("Traceback", log.getvalue())
+            self.assertEqual(native_ai.status()["phase"], "Idle")
