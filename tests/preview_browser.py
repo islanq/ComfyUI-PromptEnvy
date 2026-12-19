@@ -735,12 +735,13 @@ with sync_playwright() as pw:
     ai.get_by_label("Embedding model").select_option(index=1)
     assert ai.get_by_label("Embedding model").input_value() == "b"
     page.evaluate("window.nativeJob = {job:'test-id',model:'test.gguf',phase:'Loading',device:'CPU',seconds:9}")
-    ai.get_by_text("Loading · test.gguf · CPU · 9s").wait_for()
+    ai.get_by_text("Native AI: test.gguf · Loading · CPU · 9s").wait_for()
     ai.get_by_text("Force eject").click()
     page.wait_for_function("window.ejected === 'test-id'")
     ai.get_by_label("Chat model").select_option(index=1)
     assert ai.get_by_label("Chat model").input_value() == "a"
-    ai.get_by_label("GGUF GPU layers").fill("12")
+    ai.get_by_label("GGUF device").select_option("Partial GPU")
+    ai.get_by_label("Partial GPU layers").fill("12")
     ai.get_by_label("Candidate tags").fill("fog, rain")
     ai.get_by_text("Rank tags").click()
     assert page.evaluate("localCalls.at(-1).layers === 12 && localCalls.at(-1).model === 'b'")
@@ -780,6 +781,12 @@ with sync_playwright() as pw:
     toolbar.get_by_text("Zen", exact=True).click()
     zen = toolbar.locator(".pe-zen-body")
     assert zen.get_by_label("Selected text").input_value() == "two"
+    zen.get_by_label("Runs", exact=True).fill("2")
+    zen.get_by_label("AI seed").fill("123")
+    zen.get_by_text("Generate", exact=True).click()
+    page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2")
+    assert page.evaluate("localCalls.slice(-2).map(c=>c.sampling.seed).join() === '123,124'")
+    zen.get_by_label("Runs", exact=True).fill("1")
     zen.get_by_label("Rewrite template").select_option("Alternatives")
     zen.get_by_text("Generate", exact=True).click()
     zen.get_by_text("dusk", exact=True).hover()

@@ -254,3 +254,18 @@ def llama_supports_gpu_offload(): return False
                     native_ai._setup_cuda()
             self.assertEqual(native_ai._backend_root(True), root / "gpu")
             self.assertEqual(native_ai._backend_root(), root / "cpu")
+
+    def test_zen_sampling(self):
+        settings = dict(seed=0, do_sample=False, min_length=1, max_length=96, top_k=24,
+                        temperature=0.8, top_p=0.9, min_p=0.07, repetition_penalty=1.2,
+                        presence_penalty=-0.1)
+        options = local_ai._sampling(dict(sampling=settings), "native")
+        self.assertEqual(options["seed"], 0)
+        self.assertEqual(options["temperature"], 0)
+        self.assertEqual(options["max_tokens"], 96)
+        self.assertEqual(options["top_k"], 24)
+        self.assertNotIn("min_p", local_ai._sampling(dict(sampling=settings), "ollama"))
+        for bad in (dict(top_k=True), dict(min_length=96), dict(max_length=5000),
+                    dict(seed=-1), dict(top_p=float("nan")), dict(do_sample="true")):
+            with self.assertRaises(ValueError):
+                local_ai._sampling(dict(sampling={**settings, **bad}), "native")

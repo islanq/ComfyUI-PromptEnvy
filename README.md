@@ -402,7 +402,13 @@ Review the original and suggested text with full-prompt replacement token estima
 
 Selecting text alone sends nothing to the model. A rewrite sends the selection and up to 240 characters on either side to the chosen provider on the ComfyUI host. Check server forwarding before using private text. Include entire LoRA tags, wildcards, variables and weighted groups when highlighting. PromptEnvy masks these expressions in the selection and rejects missing or reordered placeholders. Append is hidden for protected selections to avoid duplicating them.
 
-#### Zen rewrite workspace
+#### Zen - 🤖 Local AI Enhancement
+
+Drag the title to move the window. **Runs** makes 1–8 sequential requests. Every result gets a choice card, and Alternatives can return three cards per run. Native inference reloads the model each run. Applying an early result stops further requests. Use Force eject to stop a native request already running.
+
+**AI seed** is independent of workflow seeds. Use -1 to draw a random starting seed or enter 0–2147483647. Each run increments the seed and wraps to zero. The preview shows the seed used. Fixed seeds can help reproduce a result with the same backend and settings. Turning off **Sample** requests greedy decoding, which can produce duplicates.
+
+**Advanced sampling** controls generated length in tokens, temperature, top K, top P, min P, repetition and presence penalties. Minimum length suppresses the GGUF end token, but other stop sequences may still end output. External servers receive seed, temperature, max tokens, top P and presence penalty, with support depending on the server. MTP and reusable inference state are unavailable. Zen saves sampling settings in this browser.
 
 Highlight a phrase in Resolve & Preview and choose **Zen**. The larger, resizable workspace keeps the original selection above the final result. You can also switch between **Zen** and **Compact** after generating to review the same suggestions.
 
@@ -412,9 +418,9 @@ Choose a template such as **Cinematic**, **Prompt tags** or **Natural language**
 
 ### Native model status and Force eject
 
-The rewrite toolbar and Local AI panel show the active native model, elapsed seconds, CPU or requested GPU layers, and progress through loading, generating or embedding, and unloading. Open **Model** in the toolbar to change GGUF GPU layers for the next request. The default of 0 runs on CPU, which can be slow for an 8B model. Use -1 for full offload with a GPU-enabled llama-cpp-python build and enough free VRAM.
+The rewrite toolbar and Local AI panel show the active native model, elapsed seconds, CPU or requested GPU layers, and progress through loading, generating or embedding, and unloading. Open **Model** in the toolbar to choose CPU, Partial GPU with a layer count, or Full GPU. Use Full GPU with a GPU-enabled llama-cpp-python build and enough free VRAM.
 
-**Force eject** stops the displayed PromptEnvy native worker and discards its result. Wait for **Native AI · Idle** before retrying. Closing the editor or cancelling review can leave inference running. Reopen either panel to stop it. The worker is shared across users of the ComfyUI host, so check which job is active. Ejection leaves image generation models and external inference servers alone.
+**Force eject** stops the displayed PromptEnvy native worker and discards its result. Wait for **Idle** before retrying. Closing the editor or cancelling review can leave inference running. Reopen either panel to stop it. The worker is shared across users of the ComfyUI host, so check which job is active. Ejection leaves image generation models and external inference servers alone.
 
 ### Local AI playground
 
@@ -430,7 +436,7 @@ PromptEnvy searches ComfyUI’s models directory and registered model roots (inc
   ```
 - **Hugging Face** uses the local Transformers and PyTorch installation on CPU. Choose a complete directory with `config.json`, tokenizer files and `model.safetensors` or its shard index. Chat requires a supported causal language model and chat template. Ranking uses mean pooling. Custom Python model code is disabled. Individual ComfyUI text encoder files are insufficient.
 - **Role labels** are filename hints. Both pickers show all candidates with likely matches first. Image generation GGUFs, unsupported architectures and incomplete models may appear but cannot perform these tasks.
-- **Context** defaults to 2,048 tokens. **GGUF GPU layers** defaults to 0 for CPU. Choose a positive layer count or -1 for full offloading with a GPU-enabled build. Start small if image models are already loaded. Native requests load one model at a time and release it after each request. Timings include loading.
+- **Context** defaults to 2,048 tokens. **GGUF device** defaults to CPU. Choose Partial GPU with a layer count or Full GPU with a GPU-enabled build. Start small if image models are already loaded. Native requests load one model at a time and release it after each request. Timings include loading.
 
 Use trusted model directories only. Any user with access to this ComfyUI instance can see scanned paths and run these models.
 
@@ -875,7 +881,7 @@ $node = '.\ComfyUI\custom_nodes\ComfyUI-PromptEnvy'
 .\python_embeded\python.exe "$node\native_ai.py" --check-gguf
 ~~~
 
-Verify the printed path and version. Set GGUF GPU layers to 0 for CPU builds.
+Verify the printed path and version. Select CPU for CPU builds.
 
 #### Optional NVIDIA backend for Windows portable
 
@@ -885,4 +891,4 @@ For a compatible NVIDIA GPU and CUDA 12.4 driver, run this from the portable roo
 .\python_embeded\python.exe .\ComfyUI\custom_nodes\ComfyUI-PromptEnvy\native_ai.py --setup-cuda
 ~~~
 
-Only a successful initialization and GPU capability check enables the new directory in gguf_gpu_backend.txt. This check does not load model weights. Use --check-gpu to repeat the check. In the rewrite toolbar choose Model and set GGUF GPU layers to -1 for full offload or a positive count for partial offload. Verify GPU memory use with nvidia-smi during a rewrite. Set layers to 0 to use your original CPU backend. Each setup run creates a fresh folder, including failed attempts.
+Only a successful initialization and GPU capability check enables the new directory in gguf_gpu_backend.txt. This check does not load model weights. Use --check-gpu to repeat the check. In the rewrite toolbar choose Model and select Full GPU or Partial GPU. Verify GPU memory use with nvidia-smi during a rewrite. Select CPU to use your original CPU backend. Each setup run creates a fresh folder, including failed attempts.

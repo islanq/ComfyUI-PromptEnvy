@@ -9,8 +9,8 @@ export function openLocalAI(api, field, side, results, drag, apply) {
         <button>Discover models</button></div>
         <div data-native>
             <label>Context <input type="number" min="512" max="32768" value="2048" style="width:6em"></label>
-            <label>GGUF GPU layers <input type="number" min="-1" max="256" value="0" style="width:5em"></label>
-            <small>0 CPU · -1 all · unload after each request</small>
+            <label>GGUF <input type="number" min="-1" max="256" value="0" style="width:5em"></label>
+            <small>Unload after each request</small>
             <details style="min-height:0"><summary>Model folders and backends</summary>
             <p>For extra folders add one absolute path per line to ai_paths.txt beside PromptEnvy’s __init__.py, then discover again. Hugging Face runs on CPU.</p>
             <div style="white-space:pre-line;overflow-wrap:anywhere;max-height:120px;overflow:auto"></div></details>
@@ -34,6 +34,7 @@ export function openLocalAI(api, field, side, results, drag, apply) {
     for (const select of [embed, chat, compare]) select.style.maxWidth = "100%";
     const native = panel.querySelector("[data-native]");
     const [context, layers] = native.querySelectorAll("input");
+    const device = gpuPicker(layers, readRewrite("model")?.layers ?? 0);
     let entries = {};
     function populate(models) {
         for (const [select, label] of [[embed,"Embedding model"], [chat,"Chat model"], [compare,"Compare (optional)"]]) {
@@ -63,7 +64,7 @@ export function openLocalAI(api, field, side, results, drag, apply) {
     chat.onchange = context.onchange = layers.onchange = () => {
         ready();
         if (chat.value) saveRewrite("model", {provider:provider.value, model:chat.value,
-            label:chat.selectedOptions[0].text, context:Number(context.value), layers:Number(layers.value)});
+            label:chat.selectedOptions[0].text, context:Number(context.value), layers:device.value()});
     };
     candidates.oninput = prompt.oninput = () => { evidence.textContent = ""; outputs.replaceChildren(); };
     done.onclick = () => panel.close();
@@ -72,14 +73,14 @@ export function openLocalAI(api, field, side, results, drag, apply) {
         const response = await api.fetchApi("/promptenvy/local-ai", {
             method:"POST", headers:{"Content-Type":"application/json"},
             body:JSON.stringify({provider:provider.value, action, ...payload,
-                ...(native.hidden ? {} : {context:Number(context.value), layers:Number(layers.value)})}),
+                ...(native.hidden ? {} : {context:Number(context.value), layers:device.value()})}),
         });
         const result = await response.json();
         if (!response.ok) throw Error(result.error || "Local request failed.");
         return result;
     }
     async function run(task) {
-        const controls = [discover, rank, expand, provider, embed, chat, compare, prompt, candidates, context, layers];
+        const controls = [discover, rank, expand, provider, embed, chat, compare, prompt, candidates, context, layers, device.select];
         controls.forEach(el => el.disabled = true);
         status.textContent = "Waiting for the local server…";
         try { await task(); }
@@ -233,6 +234,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         if (!zen) return;
         panel.style.width = "min(490px,95vw)";
         panel.style.height = "";
+        panel.querySelector(".pe-zen-grip").remove();
+        panel.style.margin = "";
         zen.remove();
         zen = null;
         panel.classList.remove("pe-zen");
@@ -246,6 +249,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
             return;
         }
         panel.style.width = "min(780px,95vw)";
+        panel.style.left = panel.style.top = "0";
         panel.classList.add("pe-zen");
         for (const button of [rewrite, expand, condense, alternatives, edit]) button.hidden = true;
         const editingCustom = !custom.hidden;
@@ -265,6 +269,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
             <div class="pe-zen-actions"><button>Save preset</button><button>Generate</button>
             <button disabled>Append</button><button disabled>Replace</button></div>`;
         panel.append(zen);
+        zenControls(panel, zen);
         const [source, output, command] = zen.querySelectorAll("textarea");
         const [contextLabel, tokens] = zen.querySelectorAll("small");
         const [savePreset, generateButton, append, replace] = zen.querySelectorAll("button");
@@ -419,7 +424,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         listPresets(values);
         presets.value = value;
     };
-    async function request(body, use) {
+    async function request(body, use, runs = 1) {
         controller?.abort();
         const current = controller = new AbortController();
         active.pending = true;
@@ -429,15 +434,20 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         results.replaceChildren();
         position();
         try {
-            const response = await api.fetchApi("/promptenvy/local-ai", {
-                method:"POST", headers:{"Content-Type":"application/json"},
-                body:JSON.stringify(body), signal:current.signal,
-            });
-            const data = await response.json();
-            if (current.signal.aborted) return;
-            if (!response.ok) throw Error(data.error || "Local request failed.");
-            status.textContent = "";
-            use(data, current.signal);
+            for (let i = 0; i < runs; i++) {
+                const payload = body.sampling ? {...body, sampling:{...body.sampling,
+                    seed:(body.sampling.seed + i) % 2147483648}} : body;
+                if (runs > 1) status.textContent = "Generating " + (i+1) + " of " + runs + "…";
+                const response = await api.fetchApi("/promptenvy/local-ai", {
+                    method:"POST", headers:{"Content-Type":"application/json"},
+                    body:JSON.stringify(payload), signal:current.signal,
+                });
+                const data = await response.json();
+                if (current.signal.aborted) return;
+                if (!response.ok) throw Error(data.error || "Local request failed.");
+                status.textContent = "";
+                use(data, current.signal, payload.sampling?.seed);
+            }
         } catch (error) {
             if (!current.signal.aborted) status.textContent = error.message;
         }
@@ -448,13 +458,14 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         }
     }
     const gpu = document.createElement("label");
-    gpu.innerHTML = 'GGUF GPU layers · 0 CPU, -1 all <input type="number" min="-1" max="256" style="width:5em">';
+    gpu.innerHTML = 'GGUF <input type="number" min="-1" max="256" style="width:5em">';
     settings.append(gpu);
     const layerInput = gpu.querySelector("input");
+    const device = gpuPicker(layerInput, 0);
     layerInput.onchange = () => {
         const saved = readRewrite("model");
         if (saved?.provider === "native" && model.value === saved.model)
-            saveRewrite("model", {...saved, layers:Number(layerInput.value)});
+            saveRewrite("model", {...saved, layers:device.value()});
     };
     setup.onclick = () => {
         settings.hidden = false;
@@ -463,7 +474,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
     };
     provider.onchange = discover.onclick = () => {
         gpu.hidden = provider.value !== "native";
-        layerInput.value = readRewrite("model")?.layers ?? 0;
+        device.reset(readRewrite("model")?.layers ?? 0);
         model.replaceChildren(new Option("Choose a chat model", ""));
         request({action:"models", provider:provider.value}, data => {
             for (const id of data.models) model.add(new Option(data.entries?.[id]?.label || id, id));
@@ -475,7 +486,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
     model.onchange = () => {
         if (!model.value) return;
         saveRewrite("model", {provider:provider.value, model:model.value, label:model.selectedOptions[0].text,
-            layers:Number(layerInput.value), context:readRewrite("model")?.context});
+            layers:device.value(), context:readRewrite("model")?.context});
+        zen?.syncProvider();
         setup.title = model.selectedOptions[0].text;
         settings.hidden = true;
         status.textContent = "Using " + setup.title;
@@ -497,9 +509,12 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         active.mode = mode;
         custom.hidden = !!zen || mode !== "Custom";
         const {provider, model, context, layers} = config;
-        request({provider, model, context, layers, action:"rewrite", mode, side,
+        const params = zen?.sampling();
+        if (zen && !params) return;
+        const {runs = 1, ...sampling} = params || {};
+        request({provider, model, context, layers, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
             instructions:mode === "Custom" ? instructions.value : "",
-            prompt:mask.prompt, before:before.slice(-240), after:after.slice(0,240)}, (data, signal) => {
+            prompt:mask.prompt, before:before.slice(-240), after:after.slice(0,240)}, (data, signal, seed) => {
             const lines = mode === "Alternatives" ? data.text.split(/\r?\n/).filter(s => s.trim()).slice(0,3) : [data.text];
             const choices = lines.map(line => mask.restore(line.trim()));
             function apply(value, append) {
@@ -525,23 +540,28 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
                 results.append(el);
                 return el;
             }
-            add("p", "Original · " + original.slice(start, end));
+            if (!active.review) add("p", "Original · " + original.slice(start, end));
             const notes = choices.map(value => {
                 add("p", value);
                 add("button", "Replace", () => apply(value, false));
                 if (!mask.protected) add("button", "Append", () => apply(value, true));
-                return add("small", "");
+                return add("small", seed == null ? "" : "Seed " + seed);
             });
-            add("button", "Regenerate", () => generate(mode));
-            active.review = {choices, notes, apply, selected:0, protected:mask.protected};
+            if (!active.review) {
+                active.review = {choices:[], notes:[], apply, selected:0, protected:mask.protected};
+                active.review.retry = add("button", "Regenerate", () => generate(mode));
+            }
+            active.review.choices.push(...choices);
+            active.review.notes.push(...notes);
+            results.append(active.review.retry);
             zen?.render();
             count(original, choices.map(value => ({text:before + value + after}))).then(({counts, family}) => {
                 if (signal.aborted || !counts) return;
-                notes.forEach((note, i) => note.textContent = family + " tokens · " + counts[0].tokens + " → " + counts[i+1].tokens);
+                notes.forEach((note, i) => note.textContent = (seed == null ? "" : "Seed " + seed + " · ") + family + " tokens · " + counts[0].tokens + " → " + counts[i+1].tokens);
                 zen?.refreshTokens?.();
                 position();
             });
-        });
+        }, runs);
     }
 }
 
@@ -575,8 +595,15 @@ function nativeMonitor(panel, api, anchor, reposition) {
             const data = await response.json();
             if (revision !== version || !visible()) return;
             if (!response.ok) throw Error(data.error || "Native status unavailable");
-            label.textContent = data.job ?
-                [data.phase, data.model, data.device, data.seconds + "s"].join(" · ") + " " : "Native AI · Idle";
+            const config = readRewrite("model");
+            const name = data.model || (config?.provider === "native" ?
+                config.label?.split(" · ")[1] || config.label || config.model : "No native model selected");
+            const phase = document.createElement("strong");
+            phase.textContent = data.phase || "Idle";
+            phase.style.color = ({Idle:"#a2abb5", Generating:"#55cc91", Embedding:"#55cc91",
+                Ejecting:"#ff807a", Unloading:"#e7b65f"})[data.phase] || "#68b9fa";
+            label.replaceChildren("Native AI: " + name + " · ", phase,
+                data.job ? " · " + data.device + " · " + data.seconds + "s " : "");
             eject.hidden = !data.job;
             eject.disabled = data.phase === "Ejecting";
             eject.onclick = () => refresh(data.job);
@@ -591,4 +618,96 @@ function nativeMonitor(panel, api, anchor, reposition) {
     panel.addEventListener("toggle", () => refresh());
     panel.addEventListener("close", () => { clearTimeout(timer); revision++; });
     if (visible()) refresh();
+}
+
+function gpuPicker(input, initial) {
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "GGUF device");
+    for (const text of ["CPU", "Partial GPU", "Full GPU"]) select.add(new Option(text, text));
+    input.before(select);
+    input.min = 1;
+    input.setAttribute("aria-label", "Partial GPU layers");
+    function reset(value) {
+        select.selectedIndex = value === -1 ? 2 : value > 0 ? 1 : 0;
+        input.hidden = value <= 0;
+        input.value = value > 0 ? value : 16;
+    }
+    reset(initial);
+    select.onchange = () => {
+        input.hidden = select.selectedIndex !== 1;
+        input.dispatchEvent(new Event("change"));
+    };
+    return {select, reset, value:() => [0, Number(input.value), -1][select.selectedIndex]};
+}
+
+function zenControls(panel, zen) {
+    const grip = document.createElement("div");
+    grip.className = "pe-zen-grip";
+    grip.textContent = "Zen - 🤖 Local AI Enhancement";
+    panel.prepend(grip);
+    grip.onpointerdown = e => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const box = panel.getBoundingClientRect();
+        grip.setPointerCapture(e.pointerId);
+        grip.onpointermove = move => {
+            panel.style.margin = "0";
+            panel.style.left = Math.max(0, Math.min(innerWidth - box.width, box.left + move.clientX - e.clientX)) + "px";
+            panel.style.top = Math.max(0, Math.min(innerHeight - box.height, box.top + move.clientY - e.clientY)) + "px";
+        };
+        grip.onlostpointercapture = () => { grip.onpointermove = null; };
+    };
+    const options = document.createElement("div");
+    options.className = "pe-zen-options-panel";
+    options.innerHTML = `<div class="pe-zen-row"></div>
+        <details><summary>Advanced sampling</summary><div class="pe-zen-row"></div>
+        <small>Lengths count generated tokens. MTP and reusable model state are unavailable.</small></details>`;
+    zen.querySelector(".pe-zen-actions").before(options);
+    const [basic, advanced] = options.querySelectorAll(".pe-zen-row");
+    const saved = readRewrite("sampling") || {};
+    const inputs = {};
+    const values = () => Object.fromEntries(Object.entries(inputs).map(([name, el]) =>
+        [name, el.type === "checkbox" ? el.checked : Number(el.value)]));
+    function add(name, label, value, min, max, step = 1, row = advanced) {
+        const wrap = document.createElement("label");
+        const el = inputs[name] = document.createElement("input");
+        if (typeof value === "boolean") {
+            el.type = "checkbox";
+            el.checked = saved[name] ?? value;
+        } else {
+            Object.assign(el, {type:"number", required:true, min, max, step, value:saved[name] ?? value});
+        }
+        el.onchange = () => { if (el.checkValidity()) saveRewrite("sampling", values()); };
+        wrap.append(label, el);
+        row.append(wrap);
+    }
+    add("runs", "Runs", 1, 1, 8, 1, basic);
+    add("seed", "AI seed · -1 random", -1, -1, 2147483647, 1, basic);
+    add("do_sample", "Sample", true, null, null, 1, basic);
+    add("min_length", "Min length", 0, 0, 4095);
+    add("max_length", "Max length", 512, 1, 4096);
+    add("temperature", "Temperature", 0.4, 0, 2, 0.01);
+    add("top_k", "Top K", 40, 1, 1000);
+    add("top_p", "Top P", 0.95, 0.001, 1, 0.001);
+    add("min_p", "Min P", 0.05, 0, 1, 0.001);
+    add("repetition_penalty", "Repetition penalty", 1, 0.1, 3, 0.01);
+    add("presence_penalty", "Presence penalty", 0, -2, 2, 0.01);
+    zen.syncProvider = () => {
+        for (const key of ["min_length","top_k","min_p","repetition_penalty"])
+            inputs[key].parentElement.hidden = readRewrite("model")?.provider !== "native";
+    };
+    zen.syncProvider();
+    zen.sampling = () => {
+        for (const el of Object.values(inputs)) {
+            if (!el.parentElement.hidden && !el.checkValidity()) {
+                options.querySelector("details").open = true;
+                el.reportValidity();
+                return null;
+            }
+        }
+        const data = values();
+        if (inputs.min_length.parentElement.hidden) data.min_length = 0;
+        if (data.seed === -1) data.seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
+        return data;
+    };
 }
