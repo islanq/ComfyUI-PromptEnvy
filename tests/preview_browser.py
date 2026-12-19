@@ -107,7 +107,7 @@ with sync_playwright() as pw:
     }""")
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
-    editor = Path("web/local_ai.js").read_text().replace("export ", "") + "\n" + Path("web/community.js").read_text().replace("export ", "") + "\n" + Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
+    editor = Path("web/seeds.js").read_text().replace("export ", "") + "\n" + Path("web/local_ai.js").read_text().replace("export ", "") + "\n" + Path("web/community.js").read_text().replace("export ", "") + "\n" + Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = "\n".join(line for line in Path("web/history.js").read_text().replace("export ", "").splitlines() if not line.startswith("import "))
@@ -1323,8 +1323,67 @@ with sync_playwright() as pw:
         assert draft.input_value() == "new text"
         click("close")
     page.wait_for_selector("dialog", state="detached")
+    page.evaluate("""() => {
+        window.originalPreviewApi = api.fetchApi;
+        node.id = 1;
+        node.inputs = [{name:"seed",link:12}];
+        window.probeSeed = 71;
+        window.hooks = 0;
+        node.getInputNode = () => ({widgets:[{afterQueued(){hooks++}}]});
+        app.graphToPrompt = async () => ({output:{
+            1:{inputs:{seed:["2",0]}},2:{class_type:"DemoSeed",inputs:{seed:probeSeed}},
+            3:{class_type:"SaveImage",inputs:{}}}});
+        api.fetchApi = async (url, opts) => {
+            if (url === "/prompt") {
+                const {prompt} = JSON.parse(opts.body);
+                if (prompt[3] || !prompt[2]) throw Error("Bad preview scope");
+                window.probeId = Object.keys(prompt).find(k => k.startsWith("envy_preview_"));
+                return {ok:true,json:()=>({prompt_id:"probe"})};
+            }
+            if (url === "/history/probe") return {ok:true,json:()=>({probe:{outputs:{
+                [probeId]:{envy_preview:[JSON.stringify({positive:"connected",negative:"",seed:probeSeed})]}
+            }}})};
+            return originalPreviewApi(url,opts);
+        };
+        launch();
+    }""")
+    page.get_by_text("External Seed: pending").wait_for()
+    click("resolve")
+    page.get_by_text("Current external seed: 71", exact=True).wait_for()
+    click("resolve")
+    page.get_by_text("likely FIXED", exact=False).wait_for()
+    page.evaluate("probeSeed=72")
+    click("reroll")
+    page.get_by_text("possibly randomized", exact=False).wait_for()
+    assert page.evaluate("hooks") == 3
+    assert page.get_by_label("positive preview").input_value() == "connected"
+    click("close")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("""() => {
+        api.fetchApi = originalPreviewApi;
+        node.inputs = [];
+        window.seedA = {id:2,comfyClass:"EnvySeed",widgets:[{name:"identity",value:"A"},{name:"seed",value:20}]};
+        window.seedB = {id:3,comfyClass:"EnvySeed",widgets:[{name:"identity",value:"B"},{name:"seed",value:30}]};
+        node.graph = {_nodes:[node,seedA,seedB]};
+        launch();
+    }""")
+    page.get_by_text("External Seed: 20").wait_for()
+    page.get_by_label("Seed source").select_option(index=2)
+    assert page.get_by_label("Broadcast seed").input_value() == "30"
+    page.get_by_text("Randomize each time", exact=False).click()
+    assert page.evaluate("seedB.widgets[1].value") == -1
+    click("resolve")
+    page.wait_for_selector("[data-action=resolve]:enabled")
+    last = int(page.locator(".pe-editor header span").first.inner_text().split(": ")[1].split(" ·")[0])
+    page.get_by_text("Use Last Seed", exact=False).click()
+    assert page.evaluate("seedB.widgets[1].value") == last
+    page.get_by_text("New Fixed Random Seed", exact=False).click()
+    assert page.evaluate("seedB.widgets[1].value >= 0 && seedA.widgets[1].value === 20")
+    click("close")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("node.graph={_nodes:[node]}")
     page.evaluate("node.inputs=[{link:0}]; launch()")
-    assert page.locator('[data-action=resolve]').is_disabled()
+    assert page.locator('[data-action=resolve]').is_enabled()
     assert page.locator('[data-action=library]').is_enabled()
     page.get_by_label("positive template").fill("{{caption}}, {{@studio}}")
     page.get_by_label("positive cleanup").select_option(label="Bundle · Swap then clean")

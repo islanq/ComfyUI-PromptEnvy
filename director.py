@@ -8,8 +8,8 @@ from pathlib import PureWindowsPath
 from .engine import LIMIT, VARIABLE, resolve
 from .loras import extract
 from . import adapters
+from .seeds import MAX, bind_seeds
 
-MAX = 2**53 - 1
 CLIENT = "EnvyousClient"
 
 
@@ -147,7 +147,9 @@ def prepare(data):
     prompt = data.get("prompt", {})
     if not isinstance(prompt, dict):
         return data
+    bind_seeds(prompt)
     directors = defaultdict(list)
+    definitions = {}
     # Only add a graph dependency for clients with a consumed adapter output.
     adapter_slot = EnvyousClient.RETURN_NAMES.index("adapter")
     consumers = {str(link[0]) for node in prompt.values() if isinstance(node, dict)
@@ -167,6 +169,9 @@ def prepare(data):
         if node.get("class_type") == "PromptEnvy" and fields.get("broadcast", True) is True:
             directors[group].append(fields.get("seed"))
             bases[group] = fields.get("adapter")
+            definitions[group] = fields.get("variables", "[]")
+            if isinstance(fields.get("seed"), list):
+                continue
             if fields.get("variables"):
                 try:
                     state = resolve_variables(_literal(fields, "variables"), fields.get("seed"))
@@ -211,7 +216,49 @@ def prepare(data):
             memo[key] = resolve(template, seed, values), seed
         return memo[key]
 
+    def dependencies(group, fields):
+        # Only capture reachable clients so unrelated edits keep their cache keys.
+        pending, visited, peers = [fields], set(), []
+        while pending:
+            peer = pending.pop()
+            if id(peer) in visited:
+                continue
+            visited.add(id(peer))
+            peers.append(peer)
+            template = peer.get("template")
+            if isinstance(template, str):
+                for ref in VARIABLE.findall(template):
+                    pending.extend(groups[group].get(ref, []))
+        return peers
+
     for group, fields, uses_adapter in clients:
+        master = directors[group][0] if group and len(directors[group]) == 1 else None
+        standalone = fields.get("mode") == "Standalone"
+        if not standalone and uses_adapter and "adapter" not in fields and isinstance(bases.get(group), list):
+            fields["adapter"] = bases[group].copy()
+        external = isinstance(master, list) and len(master) == 2 and str(master[0]) in prompt
+        if isinstance(fields.get("seed_value"), list):
+            fields["seed_mode"] = "fixed"
+        if standalone or master is not None:
+            peers = [fields] if standalone else dependencies(group, fields)
+            if not standalone and isinstance(fields.get("name"), str) and len(groups[group][fields["name"].strip()]) != 1:
+                fields["snapshot"] = json.dumps(dict(error="Expected exactly one client named " + fields["name"]))
+                continue
+            if (external and not standalone) or any(isinstance(p.get("seed_value"), list) for p in peers):
+                if external and not standalone:
+                    fields["master_seed"] = master
+                records = []
+                for index, peer in enumerate(peers):
+                    record = {key: peer[key] for key in ("name", "template", "family", "seed_mode", "seed_value")
+                              if key in peer}
+                    if isinstance(record.get("seed_value"), list):
+                        record["seed_mode"] = "fixed"
+                        if index:
+                            fields[f"peer_seed_{index}"] = record["seed_value"]
+                    records.append(record)
+                fields["snapshot"] = json.dumps(dict(deferred=True, peers=records, variables=definitions.get(group),
+                                                      master=None if external else master))
+                continue
         try:
             if fields.get("mode") == "Standalone":
                 seed = _seed(fields.get("seed_value", 0))
@@ -222,16 +269,23 @@ def prepare(data):
                 text, seed = shared(group, _literal(fields, "name").strip())
                 family = _literal(fields, "family").strip() or defaults.get(group, "")
                 text = map_loras(text, tables.get(group, {}), family)
-                # Link the original source, never the Director's adapted output.
-                base = bases.get(group)
-                if uses_adapter and "adapter" not in fields and isinstance(base, list) and len(base) == 2:
-                    fields["adapter"] = base.copy()
             result = dict(text=text, seed=seed)
         except (ValueError, OSError) as exc:
             # A broken unused branch should not prevent another output from running.
             result = dict(error=str(exc))
         fields["snapshot"] = json.dumps(result, ensure_ascii=False)
     return data
+
+
+class ClientInputs(dict):
+    """Queue-only integer sockets for the Director and referenced client seeds."""
+    def __contains__(self, key):
+        return super().__contains__(key) or key == "master_seed" or bool(re.fullmatch(r"peer_seed_\d+", key))
+
+    def __missing__(self, key):
+        if key in self:
+            return ("INT", {"forceInput": True})
+        raise KeyError(key)
 
 
 class EnvyousClient:
@@ -249,13 +303,27 @@ class EnvyousClient:
             "template": ("STRING", {"multiline": True, "dynamicPrompts": False, "default": ""}),
             "seed_mode": (["derived", "inherit", "fixed", "offset"],),
             "seed_value": ("INT", {"default": 0, "min": 0, "max": MAX, "control_after_generate": False}),
-        }, "optional": {"snapshot": ("STRING", {"forceInput": True}), "family": ("STRING", {"default": ""}),
-                        "adapter": (adapters.TYPE,)}}
+        }, "optional": ClientInputs({"snapshot": ("STRING", {"forceInput": True}), "family": ("STRING", {"default": ""}),
+                        "adapter": (adapters.TYPE,), "seed_source": ("PROMPTENVY_SEED_SOURCE",)})}
 
-    def emit(self, name, mode, director, template, seed_mode, seed_value, snapshot=None, family="", adapter=None):
+    def emit(self, name, mode, director, template, seed_mode, seed_value, snapshot=None, family="", adapter=None, seed_source="", master_seed=None, **peer_seeds):
         if not snapshot:
             raise ValueError("Missing Envyous Client snapshot. Queue through ComfyUI's prompt server.")
         value = json.loads(snapshot)
+        if value.get("deferred"):
+            if mode == "Standalone":
+                value = dict(text=resolve(template, _seed(seed_value), {}), seed=seed_value)
+                if MAPPED.search(value["text"]):
+                    raise ValueError("Switch to Envyous Client mode to use LoRA mappings")
+            else:
+                peers = value["peers"]
+                for index, peer in enumerate(peers):
+                    if isinstance(peer.get("seed_value"), list):
+                        peer["seed_value"] = _seed(seed_value if not index else peer_seeds.get(f"peer_seed_{index}"))
+                settings = value["variables"] or "[]"
+                result = preview_clients(dict(seed=master_seed if master_seed is not None else value["master"],
+                                              clients=peers, variables=json.loads(settings)))
+                value = result["clients"][0]
         if "error" in value:
             raise ValueError(f"Envyous Client {name}: {value['error']}")
         text = value["text"]
