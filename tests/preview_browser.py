@@ -127,6 +127,8 @@ with sync_playwright() as pw:
         "import.meta.url", '"https://local.test/web/dictionary.js"')
     editor = Path("web/seeds.js").read_text().replace("export ", "") + "\n" + Path("web/local_ai.js").read_text().replace("export ", "") + "\n" + Path("web/community.js").read_text().replace("export ", "") + "\n" + Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     editor = Path("web/console.js").read_text().replace("export ", "") + "\n" + editor
+    for module in ("main_menu", "wildcard_search"):
+        editor = Path(f"web/{module}.js").read_text().replace("export ", "") + "\n" + editor
     cache_js = Path("web/lora_cache.js").read_text().replace("export ", "")
     editor = "const {populateCatalog, watchCatalog, editCatalog} = (()=>{\n" + cache_js + "\nreturn {populateCatalog, watchCatalog, editCatalog};})();\n" + editor
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
@@ -998,7 +1000,7 @@ with sync_playwright() as pw:
         field.oninput = () => node.widgets[0].value = field.value;
         ext.nodeCreated(node);
         api.fetchApi = () => new Promise(resolve => window.finishLoad = () =>
-            resolve({ok:true,json:()=>["lighting","style/night"]}));
+            resolve({ok:true,json:()=>["lighting","style/night","atmospheric_details_bright"]}));
     }""")
     field = page.locator("textarea")
     field.press_sequentially("__")
@@ -1008,6 +1010,10 @@ with sync_playwright() as pw:
     field.press("ArrowDown")
     field.press("Enter")
     assert page.evaluate('node.widgets[0].value === "__style/night__"')
+    field.fill("__lighting__, __at d brigh__")
+    field.press("Enter")
+    assert field.input_value() == "__lighting__, __atmospheric_details_bright__"
+    field.fill("__style/night__")
     field.press_sequentially(", __LIG")
     page.get_by_text("__lighting__").click()
     assert field.input_value() == "__style/night__, __lighting__, "
