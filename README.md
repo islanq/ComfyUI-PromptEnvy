@@ -19,6 +19,12 @@ No extra Python dependencies are required.
 3. Click **Resolve / Preview** to inspect the positive and negative results before queuing. Edit either result and choose **Lock preview** to use both exactly as shown.
 4. The optional metadata output is a JSON string with both templates, results, seed and settings.
 
+### Node controls
+
+Hover over a control for a usage tip. **Seed** and **Seed Control** set prompt variation. **Locked** uses the current text literally. Enable **Broadcast** and match the **Director** name on your Envyous Clients.
+
+Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Seed & Cache Inspector** to compare queued jobs. Open **Resolve / Preview → Manage recipes** to edit recipes and bundles. For shared variables, turn on **Director broadcast** inside **Resolve / Preview** and expand **Variables**.
+
 ### Optional model and conditioning adapters
 
 Connect **EnvyLoad Adapter** to the optional **adapter** input on PromptEnvy. Connect PromptEnvy’s **adapter** output to **EnvyAdaptation - Loader**. This route can replace separate Apply LoRAs and CLIP Text Encode nodes.
@@ -91,7 +97,7 @@ Mapping selects LoRAs only. Choose the family to match the actual checkpoint in 
 
 #### Director snapshots in prompt history
 
-Enable **Record executed prompts** in the PromptEnvy history settings, turn on **Director broadcast** and queue a workflow that executes the main PromptEnvy node. After the job succeeds, open **Prompt history** and expand **Director** on its card. The connected browser reads the submitted job from ComfyUI history. Jobs that execute only clients, older entries and jobs without accessible queue history may have no snapshot.
+Enable **Record executed prompts** in the PromptEnvy history settings, turn on **Director broadcast** and queue a workflow that executes the main PromptEnvy node. After the job succeeds, open **Prompt History** and expand **Director** on its card. The connected browser reads the submitted job from ComfyUI history. Jobs that execute only clients, older entries and jobs without accessible queue history may have no snapshot.
 
 Review the variable values, client prompts, effective seeds and mappings. **Restore snapshot** prompts before replacing the main prompt pair, recipe, lock state, master seed, variable definitions, rerolls, locks, LoRA mappings and matching client templates, seed modes, seed values and families. The same director name and one active Envyous Client per saved name are required. Missing or ambiguous clients stop the restore before edits. Extra clients keep their own settings but share the restored Director values.
 
@@ -170,7 +176,7 @@ Test results do not record a generation. PromptEnvy metadata now includes resolv
 
 ### Seed and cache inspector
 
-Click **Seed & cache inspector** on a PromptEnvy node, choose **Start monitoring**, then close the inspector and queue two jobs. For a controlled test, fix the master seed and change only the Upscale client template between runs. Reopen the inspector after both finish. Filter by **Changed** to see which inputs differ, then **Seeds and clients** to check whether Base kept its seed. The inspector compares nodes by graph ID, so use the run selectors to compare jobs from the same workflow.
+Click **Seed & Cache Inspector** on a PromptEnvy node, choose **Start monitoring**, then close the inspector and queue two jobs. For a controlled test, fix the master seed and change only the Upscale client template between runs. Reopen the inspector after both finish. Filter by **Changed** to see which inputs differ, then **Seeds and clients** to check whether Base kept its seed. The inspector compares nodes by graph ID, so use the run selectors to compare jobs from the same workflow.
 
 - **Seed** shows the queued seed, a client’s effective seed and mode, or the client seed feeding a sampler directly. The arrow points to its source node ID. Other linked seed sources show Unknown. Numeric values outside JavaScript’s safe integer range are flagged.
 - **Observed** uses ComfyUI events. Cached means the server reported a cache hit. Started means the node began execution, even if the job later failed. Unknown can indicate an unused branch or a missing event. A cache hit alone does not prove the output was consumed.
@@ -237,7 +243,7 @@ Opening a project never applies entries automatically. Save templates or lock th
 
 ### Snippet library and macros
 
-Open **Snippet library** on the node or **Library** inside Resolve / Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text and mark favorites for quick access.
+Open **Snippets** on the node or **Library** inside Resolve / Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text and mark favorites for quick access.
 
 - **Insert macro** places `{{@studio_light}}` at the cursor. You can also type it directly in either template. Editing the saved snippet affects future resolutions.
 - **Insert text** copies the body into the selected prompt. **Append text** places it at the end. The copied body can still contain references to other snippets.
@@ -264,7 +270,7 @@ A small set of English phrase pairs flags possible contradictions, mixed styles 
 
 ### Cleanup recipes
 
-Use **Manage recipes** to create, test, save and rename recipes and bundles. The test selector at the bottom right defaults to the positive prompt and runs the entire recipe or bundle without changing your prompts. Assign rules separately in **Resolve / Preview**.
+Use **Resolve / Preview → Manage recipes** to create, test, save and rename recipes and bundles. The test selector at the bottom right defaults to the positive prompt and runs the entire recipe or bundle without changing your prompts. Assign rules separately in **Resolve / Preview**.
 
 1. Create a recipe called **Replacements**. Add **Find and replace**, enter `cloud` and `blue sky`, then save.
 2. Click **New recipe** and save **Remove duplicate tags** as **Cleanup**.
@@ -272,7 +278,7 @@ Use **Manage recipes** to create, test, save and rename recipes and bundles. The
 4. Close the manager. In the **Positive prompt** header, use **+ Add cleanup** to append the bundle. For `cloud, blue sky`, the first recipe produces `blue sky, blue sky` and the second produces `blue sky`. The negative prompt keeps its own chain.
 5. Choose **Save templates** to keep the workflow editable or **Lock preview** to use literal results. Closing without saving discards assignment changes. With connected inputs, queue to see the full result.
 
-Each prompt header shows a numbered chain, even while collapsed. Add any combination of **Basic cleanup**, saved recipes and bundles. Each item processes the previous result. Drag items or use the arrows to reorder them. Use **Ⅱ** to pause an item and **▶** to resume it in place. Paused items appear crossed out and stay paused when you save and reopen the workflow. Remove individual items or choose **Clear chain** to remove all items from that prompt. Basic cleanup trims and deduplicates tags. The node's cleanup toggle bypasses both sides when off. Locked output bypasses cleanup.
+Each prompt header shows a numbered chain, even while collapsed. Add any combination of **Basic cleanup**, saved recipes and bundles. Each item processes the previous result. Drag items or use the arrows to reorder them. Use **Ⅱ** to pause an item and **▶** to resume it in place. Paused items appear crossed out and stay paused when you save and reopen the workflow. Remove individual items or choose **Clear chain** to remove all items from that prompt. Basic cleanup trims and deduplicates tags. When steps are active, uncheck **Apply cleanup** in the editor footer to bypass both chains without removing them. Locked output bypasses cleanup.
 
 Recipes and bundles are stored in this browser's local storage for the current server address. Use JSON export and import to transfer them. Bundles copy their component recipes when added, and the workflow stores a copy of the assigned steps. To pick up later changes, re-add the edited recipe to the bundle and remove the old bundle from the chain and add the updated one. **Workflow steps** identifies embedded steps without a saved chain label. Each side supports up to 24 steps including paused chain items. Older recipes with different positive and negative rules appear as two reusable recipes.
 
@@ -295,13 +301,13 @@ For API workflows, `recipe` is a JSON string such as `{"positive":[{"type":"unde
 
 In **Settings → PromptEnvy → History**, turn on **Record executed prompts** to save prompt pairs, templates, seeds, cleanup settings and timestamps. Recording starts off. The browser saves results when it receives a PromptEnvy execution event. Previewing, editing and headless API calls without a connected editor do not record entries. A cached result uses its existing run ID.
 
-After a successful job, the connected browser checks ComfyUI job history for the recorded run. Reopen **Prompt history** after completion to see searchable model and LoRA names and links to saved images. PromptEnvy follows downstream connections and reads literal `ckpt_name`, `unet_name` and `lora_name` inputs from those nodes and their dependencies. Merged branches can show several loaders. Custom loaders and dynamically supplied names may be missing. These details are informational and restoring text leaves the workflow loaders unchanged.
+After a successful job, the connected browser checks ComfyUI job history for the recorded run. Reopen **Prompt History** after completion to see searchable model and LoRA names and links to saved images. PromptEnvy follows downstream connections and reads literal `ckpt_name`, `unet_name` and `lora_name` inputs from those nodes and their dependencies. Merged branches can show several loaders. Custom loaders and dynamically supplied names may be missing. These details are informational and restoring text leaves the workflow loaders unchanged.
 
 The **CLIP** line lists text encoder filenames from connected CLIP loaders, including multi-encoder loaders and matching Director client branches. **Embedded** identifies the checkpoint supplying CLIP when a separate encoder filename is unavailable. These names come from graph connections, independently of the token counter setting. Custom switches, dynamically supplied filenames and inactive paths can make the list incomplete or include unused encoders. The dashboard groups recorded encoders under **CLIP / text encoders**.
 
 Each entry can include up to 64 names per category and 64 saved output links. Temporary previews are excluded. JSON exports include these details and paths. Image files stay on the server, so moving or deleting them can break links. If job history is unavailable, the prompt record still works.
 
-The history search bar and dashboard filters stay pinned while you scroll. Open **Prompt history** on a node to search across entries for the current ComfyUI user. Check Favorite, choose a rating or enter tags, then click **Save**. Click a thumbnail to open the original. For batches, use the arrows to choose an output. Select **Compare** on two entries, even across pages, to see images, seeds and prompt text side by side. Each column has independent batch controls synced with its history card. Narrow windows stack the entries. Thumbnails load original files on demand from ComfyUI. Missing images leave the text available. **Delete** removes an entry after confirmation.
+The history search bar and dashboard filters stay pinned while you scroll. Open **Prompt History** on a node to search across entries for the current ComfyUI user. Check Favorite, choose a rating or enter tags, then click **Save**. Click a thumbnail to open the original. For batches, use the arrows to choose an output. Select **Compare** on two entries, even across pages, to see images, seeds and prompt text side by side. Each column has independent batch controls synced with its history card. Narrow windows stack the entries. Thumbnails load original files on demand from ComfyUI. Missing images leave the text available. **Delete** removes an entry after confirmation.
 
 - **Use exact text** locks both resolved prompts on the current node.
 - **Use templates** restores editable templates and the recorded seed. The current workflow supplies connected inputs.
@@ -407,7 +413,7 @@ Set **History influence** above zero, then open **Resolve / Preview → Suggesti
 
 ### Prompt dashboard
 
-Open **Prompt history → Dashboard** to explore the current history database, including imports. Use **Refresh** after recording more prompts. Pick the last 7 days, last 30 days or all time. The dashboard summarizes up to the latest 1,000 entries in that period and flags truncated results. Dates use UTC. The daily chart shows the last 30 days for All time. Select a bar for the exact count. Busiest day and longest streak cover the selected sample.
+Open **Prompt History → Dashboard** to explore the current history database, including imports. Use **Refresh** after recording more prompts. Pick the last 7 days, last 30 days or all time. The dashboard summarizes up to the latest 1,000 entries in that period and flags truncated results. Dates use UTC. The daily chart shows the last 30 days for All time. Select a bar for the exact count. Busiest day and longest streak cover the selected sample.
 
 - **Most used** counts distinct runs. **Most liked** counts runs marked favorite, rated 4–5 or chosen as an A/B winner, once per run. Star averages exclude unrated entries. Counts describe associations with a prompt, not the effect of a particular tag.
 - Choose positive or negative for tags, pairs and wildcard selections. Each ranking shows up to six results. Tags are comma-separated, case-insensitive and treat underscores as spaces. Analysis uses the first 32 distinct tags up to 96 characters and pairs the first 16. Model and LoRA rankings cover both sides.
@@ -422,7 +428,7 @@ Open **Prompt history → Dashboard** to explore the current history database, i
 
 ### Explore wording
 
-Drag the lower-right corner of **Prompt history** or **Dashboard** to resize. Each remembers its own size and position in this browser. Double-click the header to center it.
+Drag the lower-right corner of **Prompt History** or **Dashboard** to resize. Each remembers its own size and position in this browser. Double-click the header to center it.
 
 In **Resolve / Preview**, click **Wording** beside a template or editable preview to check that field against up to 1,000 recent history entries on the same prompt side. Underlines mark phrases with suggestions. Each choice shows the proposed change, supporting context and before/after token counts when available. Click a choice to apply it or **Dismiss** to keep the text. Changing a template requires resolving again. A preview edit leaves the template intact and supports **Undo**. For templates containing wildcards or other syntax, check the resolved preview if it contains plain text.
 
@@ -604,7 +610,7 @@ The browser downloads the file on startup or when the setting changes. Use a tru
 - Use `{2::red|1::blue}` for relative weights. Plain choices have weight 1. Nest choices directly, as in `{2::{red|blue}|1::green}`, or reference a file inside a choice.
 - Add UTF-8 files such as `wildcards/styles/night.txt` and reference them with `__styles/night__`. In TXT files each nonblank line is an option. Lines starting with # are ignored. Lines can reference other lists or contain inline choices.
 - Connect strings to `caption` or `input_1` and insert them with `{{caption}}` or `{{input_1}}`. Unconnected values become empty strings. Inserted text participates in expansion.
-- With no custom recipe, enable **cleanup** to trim comma-separated tags and remove empty tags and exact duplicates in first-seen order. Keep it off for prose or intentional repetition.
+- Choose **+ Add cleanup → Basic cleanup** in the desired prompt header to trim comma-separated tags and remove empty tags and exact duplicates in first-seen order. Keep it off for prose or intentional repetition.
 
 ### Wildcard file formats
 

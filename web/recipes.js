@@ -60,15 +60,27 @@ function readRecipes() {
 
 export function recipeSelectors(dialog, source, assignments, changed) {
     const basic = [{type:"dedupe"}];
-    const plan = source.cleanup && source.recipe ? decodeRecipe(source.recipe) : {
+    const plan = source.recipe ? decodeRecipe(source.recipe) : {
         positive: source.cleanup ? basic : [], negative: source.cleanup ? basic : [],
     };
+    const enabled = dialog.querySelector('[data-action="cleanup"]');
+    function syncCleanup() {
+        enabled.parentElement.hidden = !(plan.positive.length || plan.negative.length);
+        enabled.checked = source.cleanup;
+    }
+    enabled.onchange = () => {
+        source.recipe = JSON.stringify(plan);
+        source.cleanup = enabled.checked;
+        changed(null);
+    };
+    syncCleanup();
     const controls = [];
     const flatten = chain => chain.flatMap(item => item.paused ? [] : item.steps);
     for (const [index, side] of ["positive","negative"].entries()) {
         const header = dialog.querySelectorAll("summary")[index];
         const select = document.createElement("select");
         select.className = "pe-plan";
+        select.title = "Add cleanup steps, recipes or bundles to this prompt in execution order.";
         select.setAttribute("aria-label", side + " cleanup");
         select.onclick = event => event.stopPropagation();
         const strip = document.createElement("span");
@@ -91,8 +103,10 @@ export function recipeSelectors(dialog, source, assignments, changed) {
             }
             chain = next;
             plan[side] = steps;
-            source.cleanup = !!(plan.positive.length || plan.negative.length);
-            source.recipe = source.cleanup ? raw : "";
+            const hasSteps = !!(plan.positive.length || plan.negative.length);
+            source.cleanup = hasSteps && (enabled.parentElement.hidden || enabled.checked);
+            source.recipe = hasSteps ? raw : "";
+            syncCleanup();
             render();
             changed(side);
         }

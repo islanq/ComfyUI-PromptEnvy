@@ -123,6 +123,30 @@ with sync_playwright() as pw:
             if (data.action === "save") entries.push(data.item);
             return {ok:true,json:()=>({items:entries})};
         };
+        const menu = {comfyClass:"PromptEnvy", properties:{promptEnvyRecipe:"saved",promptEnvyVariables:[{name:"Hair"}]},
+            widgets:[], configure(info){info.widgets_values.forEach((v,i)=>this.widgets[i].value=v)},
+            addWidget(type,name,value,callback,options={}) {
+                const w = {name,type,value,options,callback};
+                this.widgets.push(w);
+                return w;
+            }};
+        const custom = ext.getCustomWidgets();
+        for (const key of ["positive","negative","seed","control_after_generate","cleanup","locked"])
+            menu.addWidget("text",key,null);
+        custom.PROMPTENVY_RECIPE(menu, "recipe");
+        menu.addWidget("toggle","broadcast",false);
+        menu.addWidget("text","director","Main");
+        custom.PROMPTENVY_LIBRARY(menu, "macros");
+        custom.PROMPTENVY_VARIABLES(menu, "variables");
+        ext.nodeCreated(menu);
+        const visible = menu.widgets.slice(2).filter(w=>!w.hidden);
+        if (visible.some(w=>!w.tooltip) || visible.map(w=>w.label).join("|") !==
+            "Seed|Seed Control|Locked|Broadcast|Director|Snippets|Prompt History|Seed & Cache Inspector|Resolve / Preview")
+            throw Error("Unexpected PromptEnvy control layout");
+        menu.configure({widgets_values:["cat","blur",7,"fixed",true,false,"","","Studio",true,""]});
+        if (menu.widgets[7].value !== true || menu.widgets[8].value !== "Studio" || menu.widgets[9].value !== "" ||
+            menu.widgets[6].serializeValue() !== "saved" || JSON.parse(menu.widgets[10].serializeValue()).definitions[0].name !== "Hair")
+            throw Error("Workflow values lost");
         ext.nodeCreated(node);
         window.condition = {comfyClass:"PromptEnvyCondition", inputs:[{name:"text",link:1}],
             widgets:Object.entries({source:"text",operator:"whole phrase",key:"",query:"cat",text:"",
@@ -444,9 +468,16 @@ with sync_playwright() as pw:
     assert "Replace" in recipe.locator(".steps article").first.inner_text()
     recipe.get_by_role("button", name="Close").click()
     recipe.wait_for(state="detached")
+    assert page.locator('[data-action="cleanup"]').is_hidden()
     assert page.get_by_label("positive cleanup").input_value() == ""
     page.locator("summary").first.click()
     page.get_by_label("positive cleanup").select_option(label="Bundle · Swap then clean")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "blue sky"
+    page.get_by_label("Apply cleanup", exact=True).uncheck()
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() != "blue sky"
+    page.get_by_label("Apply cleanup", exact=True).check()
     page.wait_for_selector('[data-action=lock]:enabled')
     assert out.input_value() == "blue sky"
     assert page.get_by_label("negative cleanup").input_value() == ""
