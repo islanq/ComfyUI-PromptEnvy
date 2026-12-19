@@ -59,7 +59,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
     const variables = structuredClone(node.properties.promptEnvyVariables || []);
     const panel = document.createElement("details");
     panel.className = "pe-variables";
-    panel.innerHTML = `<summary>Variables</summary><div class="pe-vars"></div>
+    panel.innerHTML = `<summary title="Define shared values once and reuse them in prompts and clients with {{Name}}.">Variables</summary><div class="pe-vars"></div>
         <button type="button">+ Add variable</button> <small role="status"></small>`;
     main.append(panel);
     const list = panel.querySelector(".pe-vars"), notice = panel.querySelector("small");
@@ -1338,6 +1338,8 @@ function openEditor(node) {
     .pe-editor .pe-code textarea {height:100%;min-height:76px;resize:none}
     .pe-editor p {margin:0;font-size:13px;opacity:.84}
     .pe-editor footer {border-top:1px solid #8884;padding-top:12px}
+    .pe-editor footer label[hidden] {display:none}
+    .pe-editor footer label:not([hidden]) {display:flex;gap:5px;align-items:center;cursor:pointer}
     .pe-editor main {container-type:inline-size}
     @container (max-width:630px) {.pe-editor details[open] {min-height:305px} .pe-editor details[open]:has(.pe-chip) {min-height:345px}}
     .pe-tag-graph {min-width:0}
@@ -1355,11 +1357,13 @@ function openEditor(node) {
     .pe-lists textarea {flex:1;min-height:120px}
     .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
     </style>
-    <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast">Director broadcast</button><span></span><button data-action="import-image">Import image</button><button data-action="dictionary">Dictionary</button><button data-action="transfer">Transfer</button><button data-action="memory">Memory</button><button data-action="pairs">Pairs</button><button data-action="library">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
+    <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast" title="Link clients by Director name and show shared variables and LoRA mappings.">Director broadcast</button><span></span><button data-action="import-image">Import image</button><button data-action="dictionary">Dictionary</button><button data-action="transfer">Transfer</button><button data-action="memory">Memory</button><button data-action="pairs">Pairs</button><button data-action="library" title="Save and insert snippets or reusable macros.">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><div class="pe-client-status" aria-live="polite" hidden></div>
     <div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><p role="status"></p>
     <button data-action="critique">Check prompts</button></div>
-    <footer><button data-action="recipe">Manage recipes</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
+    <footer><button data-action="recipe" title="Create and test recipes or bundles. Add them to each prompt using its cleanup menu.">Manage recipes</button>
+    <label hidden title="Apply both cleanup chains. Turn off to bypass them without deleting any steps."><input type="checkbox" data-action="cleanup"> Apply cleanup</label>
+    <button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
     <button data-action="save">Save templates</button><button data-action="fetch" hidden>Fetch clients</button>
     <button data-action="restore">Restore templates</button>
@@ -1486,6 +1490,7 @@ function openEditor(node) {
         }
         refreshWording();
         for (const el of dialog.querySelectorAll("footer button")) el.disabled = busy;
+        button("cleanup").disabled = busy;
         button("resolve").disabled = button("reroll").disabled = busy || connected;
         if (connected) status.textContent = connectedHint;
         button("lock").disabled = busy || !valid;
@@ -1512,7 +1517,7 @@ function openEditor(node) {
     const assignments = {...node.properties.promptEnvyAssignments};
     recipeSelectors(dialog, source, assignments, side => {
         const other = side === "positive" ? "negative" : "positive";
-        const keep = valid ? {[other]: fields[other].value} : {};
+        const keep = valid && side ? {[other]: fields[other].value} : {};
         valid = false;
         past.length = future.length = 0;
         if (connected) refresh();
@@ -1686,6 +1691,60 @@ function attachCondition(node) {
     };
 }
 
+// Keep editor-only values in the API prompt and in the workflow widget slots.
+function hideEditorValue(field) {
+    field.hidden = true;
+    if (field.options) field.options.hidden = true;
+    field.computeSize = () => [0, -4];
+}
+
+function editorValue(node, name, serializeValue) {
+    const field = node.addWidget("button", name, "", () => {}, {serialize:true, hidden:true});
+    hideEditorValue(field);
+    field.serializeValue = serializeValue;
+    return {widget:field};
+}
+
+function setupPromptMenu(node) {
+    const cleanup = widget(node, "cleanup");
+    if (cleanup) hideEditorValue(cleanup);
+    const controls = [
+        ["seed", "Seed", "Controls wildcard and choice selection. Use the same seed and inputs to repeat a prompt."],
+        ["control_after_generate", "Seed Control", "Keep the seed fixed, increment or decrement it, or randomize it for the next generation."],
+        ["locked", "Locked", "Use the current text literally, skipping expansion and cleanup. Restore templates in Resolve / Preview to recover the originals."],
+        ["broadcast", "Broadcast", "Share the seed, variables and base adapter with Envyous Clients using this Director name."],
+        ["director", "Director", "Enter the same name on each client. Enable only one broadcaster per name."],
+        ["macros", "Snippets", "Save, search and insert reusable text or a macro in either prompt."],
+        ["Prompt history", "Prompt History", "Review, rate or restore previous runs. Enable Record executed prompts in PromptEnvy settings to collect them."],
+        ["Seed & cache inspector", "Seed & Cache Inspector", "Start monitoring and queue two runs to compare seeds, inputs and cached nodes."],
+        ["Resolve / Preview", "Resolve / Preview", "Preview or lock resolved text, manage recipes and edit Director variables."],
+    ];
+    for (const [key, label, tooltip] of controls) {
+        const field = widget(node, key);
+        if (!field) continue;
+        field.label = label;
+        field.tooltip = tooltip;
+        if (field.options) field.options.tooltip = tooltip;
+    }
+
+    // Before this layout, the Snippets placeholder and Broadcast occupied
+    // each other's slots. Only Broadcast can contain a boolean.
+    const serialized = node.widgets.filter(w => w.serialize !== false);
+    const broadcast = serialized.findIndex(w => w.name === "broadcast");
+    const macros = serialized.findIndex(w => w.name === "macros");
+    const configure = node.configure;
+    if (broadcast < 0 || macros < 0 || !configure) return;
+    node.configure = function(info, ...args) {
+        const values = info?.widgets_values;
+        if (Array.isArray(values) && typeof values[macros] === "boolean" && typeof values[broadcast] !== "boolean") {
+            const migrated = values.slice();
+            [migrated[broadcast], migrated[macros]] = [values[macros], values[broadcast]];
+            info = {...info, widgets_values:migrated};
+        }
+        return configure.call(this, info, ...args);
+    };
+}
+
 app.registerExtension({
     name: "PromptEnvy.Preview",
     getCustomWidgets() {
@@ -1697,23 +1756,13 @@ app.registerExtension({
                 return {widget:field};
             },
             PROMPTENVY_VARIABLES(node, name) {
-                const field = node.addWidget("button", name, "", () => openEditor(node), {serialize:true});
-                field.label = "Director variables";
-                field.serializeValue = () => JSON.stringify({
+                return editorValue(node, name, () => JSON.stringify({
                     definitions:node.properties.promptEnvyVariables || [],
                     family:node.properties.promptEnvyFamily || "", mappings:node.properties.promptEnvyMappings || []
-                });
-                return {widget:field};
+                }));
             },
             PROMPTENVY_RECIPE(node, name) {
-                const button = node.addWidget("button", name, "", () => {
-                    const values = Object.fromEntries([...names, "seed"].map(key => [key, widget(node, key).value]));
-                    openRecipes(api, enableDragging, () => recipeSample(values),
-                        node.inputs?.some(input => input.link != null));
-                }, {serialize:true});
-                button.label = "Manage recipes";
-                button.serializeValue = () => node.properties.promptEnvyRecipe || "";
-                return {widget:button};
+                return editorValue(node, name, () => node.properties.promptEnvyRecipe || "");
             },
             PROMPTENVY_LIBRARY(node, name) {
                 const library = node.addWidget("button", name, "", () => {
@@ -1726,7 +1775,7 @@ app.registerExtension({
                             node.properties.promptEnvyOriginal);
                     });
                 }, {serialize: true});
-                library.label = "Snippet library";
+                library.label = "Snippets";
                 library.serializeValue = () => macroData(api, {
                     positive: widget(node, "positive").value,
                     negative: widget(node, "negative").value,
@@ -1808,5 +1857,6 @@ app.registerExtension({
         };
         node.addWidget("button", "Seed & cache inspector", null, () => openInspector(enableDragging), {serialize:false});
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
+        setupPromptMenu(node);
     },
 });
