@@ -202,3 +202,32 @@ class Llama:
             self.assertIn("Illegal CPU instruction", message)
             self.assertIn("LM Studio", message)
         self.assertFalse(native_ai._illegal_instruction(0xc0000005))
+
+    def test_isolated_backend(self):
+        import subprocess
+        import sys
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from promptenvy import native_ai
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = root / "native_ai.py"
+            script.write_bytes(Path(native_ai.__file__).read_bytes())
+            backend = root / "trusted backend"
+            package_dir = backend / "llama_cpp"
+            package_dir.mkdir(parents=True)
+            (package_dir / "__init__.py").write_text("""
+__version__ = "isolated"
+def llama_backend_init(): pass
+def llama_backend_free(): pass
+def llama_supports_gpu_offload(): return False
+""")
+            config = root / "gguf_backend.txt"
+            config.write_text(str(backend), encoding="utf-8-sig")
+            command = [sys.executable, str(script), "--check-gguf"]
+            self.assertIn("llama-cpp-python isolated", subprocess.check_output(command, text=True))
+            config.write_text("relative")
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("absolute folder", result.stderr)
