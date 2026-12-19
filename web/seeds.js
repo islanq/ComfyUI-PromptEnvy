@@ -1,12 +1,18 @@
 const lastSeeds = new WeakMap();
 const lastButtons = new WeakMap();
+const liveDraws = new WeakSet();
+
+function lastButton(node) {
+    return lastButtons.get(node) ?? seedWidget(node, seedActions[2]);
+}
 
 function rememberSeed(source, value) {
     if (!Number.isSafeInteger(value) || value < 0) return;
     lastSeeds.set(source, value);
     if (seedWidget(source, "seed")?.value !== -1) return;
-    const button = lastButtons.get(source);
+    const button = lastButton(source);
     if (button) {
+        button.envyDraw = value;
         button.label = "♻️ " + value;
         button.disabled = false;
         source.setDirtyCanvas?.(true, true);
@@ -14,8 +20,9 @@ function rememberSeed(source, value) {
 }
 
 function resetLast(source) {
-    const button = lastButtons.get(source);
+    const button = lastButton(source);
     if (!button) return;
+    delete button.envyDraw;
     button.label = seedActions[2];
     button.disabled = true;
     source.setDirtyCanvas?.(true, true);
@@ -120,8 +127,9 @@ export function setupSeedNode(node) {
     const last = seedButtons(node, () => node)[2];
     lastButtons.set(node, last);
     resetLast(node);
-    const use = last.callback;
-    last.callback = () => { if (!last.disabled) use(); };
+    last.callback = () => {
+        if (!last.disabled && Number.isSafeInteger(last.envyDraw)) setSeed(node, last.envyDraw);
+    };
     const seed = seedWidget(node, "seed");
     const changed = seed.callback;
     seed.callback = function(...args) {
@@ -130,7 +138,8 @@ export function setupSeedNode(node) {
     };
     const previous = node.onExecuted;
     node.onExecuted = function(message, ...args) {
-        rememberSeed(node, message.envy_seed?.[0]);
+        // An older execution can finish after a newer draw has already queued.
+        if (!liveDraws.has(node)) rememberSeed(node, message.envy_seed?.[0]);
         previous?.call(this, message, ...args);
     };
 }
@@ -211,13 +220,26 @@ function refreshSeeds(graph) {
 
 export function watchSeeds(app, api) {
     setInterval(() => refreshSeeds(app.graph), 600);
+    api.addEventListener("promptenvy-seeds", ({detail}) => {
+        const graph = app.rootGraph ?? app.graph;
+        for (const {id, seed, identity} of detail.draws) {
+            const node = graph?.getNodeById?.(Number(id)) ??
+                graph?._nodes?.find(n => String(n.id) === id);
+            if (node?.comfyClass !== "EnvySeed" || seedWidget(node, "seed")?.value !== -1) continue;
+            if (typeof identity === "string" && identity !== seedWidget(node, "identity")?.value) continue;
+            liveDraws.add(node);
+            rememberSeed(node, seed);
+        }
+        refreshSeeds(graph);
+    });
     api.addEventListener("execution_success", async ({detail}) => {
-        const graph = app.graph;
-        const targets = graph?._nodes?.filter(n => n.comfyClass === "EnvySeed");
+        const graph = app.rootGraph ?? app.graph;
+        const targets = graph?._nodes?.filter(n => n.comfyClass === "EnvySeed" && !liveDraws.has(n));
         if (!targets?.length || !detail.prompt_id) return;
         try {
             const job = await seedHistory(api, detail.prompt_id, 8);
             for (const n of targets) {
+                if (liveDraws.has(n)) continue;
                 const entry = job.prompt?.[2]?.[n.id];
                 const value = entry?.inputs?.seed;
                 if (entry?.class_type === "EnvySeed" && Number.isSafeInteger(value) && value >= 0)
@@ -428,8 +450,8 @@ export async function queuePreview(app, api, node, draft, clients = []) {
     }
     const result = JSON.parse(metadata);
     const source = seedSource(node);
-    if (source) rememberSeed(source, result.seed);
-    else syncPreviewTarget(node, targets.get(node), result.seed);
+    if (!source) syncPreviewTarget(node, targets.get(node), result.seed);
+    else if (!liveDraws.has(source)) rememberSeed(source, result.seed);
     return result;
 }
 
@@ -469,7 +491,7 @@ export function setupRepeater(node) {
         const value = message.envy_received?.[0];
         if (Number.isSafeInteger(value)) {
             const source = seedSource(node);
-            if (source) rememberSeed(source,value);
+            if (source && !liveDraws.has(source)) rememberSeed(source,value);
             state.received = value;
             refreshRepeater(node);
         }

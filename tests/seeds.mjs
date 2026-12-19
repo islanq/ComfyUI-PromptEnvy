@@ -190,3 +190,21 @@ select.callback("Local");
 assert.equal(base.value,21);
 assert.equal(adjusted.value,16);
 assert.equal(base.disabled,false);
+
+// A wireless broadcast must not depend on execution or history callbacks.
+const {watchSeeds} = await import("../web/seeds.js");
+const events = new EventTarget();
+const originalInterval = globalThis.setInterval;
+globalThis.setInterval = () => {};
+try { watchSeeds({rootGraph:shared.graph}, events); }
+finally { globalThis.setInterval = originalInterval; }
+shared.widgets[1].value = -1;
+for (const seed of [111,222]) {
+    events.dispatchEvent(new CustomEvent("promptenvy-seeds",
+        {detail:{draws:[{id:"9",identity:"Main",seed}]}}));
+    assert.equal(reuse.label, "♻️ " + seed);
+}
+shared.onExecuted({envy_seed:[111]});
+reuse.callback();
+assert.equal(shared.widgets[1].value,222);
+assert.ok(reuse.disabled);

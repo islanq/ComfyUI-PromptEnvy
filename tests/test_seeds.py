@@ -31,6 +31,24 @@ class SeedTests(TestCase):
         self.assertEqual(emit(graph["local"])[1], 17)
         self.assertEqual(graph["wired_main"]["inputs"]["seed"], 0)
 
+    def test_broadcast_draw_reaches_only_queuing_browser(self):
+        from unittest.mock import Mock
+        send = Mock()
+        for value in (0, 421727002165313, MAX):
+            graph = {"8": dict(class_type="EnvySeed", inputs=dict(seed=-1, identity="Main")),
+                     "9": dict(class_type="EnvySeed", inputs=dict(seed=123, identity="Fixed")),
+                     "1": dict(class_type="PromptEnvy", inputs=dict(seed=2, seed_source="8"))}
+            with patch("promptenvy.seeds.secrets.randbits", return_value=value) as draw:
+                package.prepare_queue(dict(prompt=graph, client_id="browser"), send)
+                draw.assert_called_once()
+            self.assertEqual(graph["1"]["inputs"]["seed"], value)
+            send.assert_called_once_with("promptenvy-seeds", {"draws":[
+                {"id":"8", "seed":value, "identity":"Main"}]}, "browser")
+            send.reset_mock()
+        graph["8"]["inputs"]["seed"] = -1
+        package.prepare_queue(dict(prompt=graph), send)
+        send.assert_not_called()
+
     def test_external_master(self):
         variables = json.dumps([dict(name="Hair", template="{silver|red}")])
         graph = {
