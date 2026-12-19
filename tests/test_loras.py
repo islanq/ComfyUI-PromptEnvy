@@ -19,10 +19,10 @@ class LoRATests(TestCase):
         self.assertEqual(output[0], text.split(", <lora-off")[0])
         self.assertEqual(output[1], neg)
         self.assertEqual(output[3], [("Krea/light.safetensors", -.5, -.5), ("detail", 1, .2)])
-        self.assertEqual(output[4:], ("sky, mist", "noise", None))
+        self.assertEqual(output[4:7], ("sky, mist", "noise", None))
         locked = node.generate(text, neg, 7, True, True)
         self.assertEqual(locked[0], text)
-        self.assertEqual(locked[3:], output[3:])
+        self.assertEqual(locked[3:7], output[3:7])
         self.assertEqual(loras.extract(" untouched, ,  ", ""), ([], " untouched, ,  ", ""))
 
     def test_logging_fallback_is_client_specific(self):

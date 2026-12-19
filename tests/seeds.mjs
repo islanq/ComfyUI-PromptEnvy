@@ -159,3 +159,34 @@ for (const [mode, expected] of [[-1,101],[-1,102],[-1,103],[-2,104],[-3,103],[19
     assert.equal(rg.lastSeed,expected);
     assert.equal(rg.widgets[0].value,mode);
 }
+
+const {repeaterSelector, setupRepeater} = await import("../web/seeds.js");
+const repeater = {comfyClass:"EnvySeedRepeater",properties:{},widgets:[],addWidget:receiver.addWidget};
+const base = repeater.addWidget("number","seed",21);
+const select = repeaterSelector(repeater,"source").widget;
+const operation = repeater.addWidget("combo","mode","Fixed");
+const amount = repeater.addWidget("number","offset",5);
+shared.widgets[1].value = Number.MAX_SAFE_INTEGER;
+const alternate = {id:12,comfyClass:"EnvySeed",widgets:[{name:"identity",value:"Other"},{name:"seed",value:-1}]};
+repeater.graph = {_nodes:[repeater,shared,alternate]};
+setupRepeater(repeater);
+const adjusted = repeater.widgets.at(-1);
+assert.equal(select.serializeValue(),"9");
+assert.equal(base.value,Number.MAX_SAFE_INTEGER);
+assert.ok(amount.hidden && adjusted.hidden);
+operation.value = "Offset +";
+operation.callback();
+assert.equal(adjusted.value,4);
+assert.ok(!amount.hidden && !adjusted.hidden);
+select.callback(select.options.values[2]);
+assert.equal(select.serializeValue(),"12");
+repeater.onExecuted({envy_received:[50]});
+assert.equal(base.value,50);
+assert.equal(adjusted.value,55);
+operation.value = "Offset -";
+operation.callback();
+assert.equal(adjusted.value,45);
+select.callback("Local");
+assert.equal(base.value,21);
+assert.equal(adjusted.value,16);
+assert.equal(base.disabled,false);
