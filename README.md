@@ -402,6 +402,14 @@ Review the original and suggested text with full-prompt replacement token estima
 
 Selecting text alone sends nothing to the model. A rewrite sends the selection and up to 240 characters on either side to the chosen provider on the ComfyUI host. Check server forwarding before using private text. Include entire LoRA tags, wildcards, variables and weighted groups when highlighting. PromptEnvy masks these expressions in the selection and rejects missing or reordered placeholders. Append is hidden for protected selections to avoid duplicating them.
 
+#### Zen rewrite workspace
+
+Highlight a phrase in Resolve & Preview and choose **Zen**. The larger, resizable workspace keeps the original selection above the final result. You can also switch between **Zen** and **Compact** after generating to review the same suggestions.
+
+Choose a template such as **Cinematic**, **Prompt tags** or **Natural language**, or type your own instructions. **Save preset** adds them to the browser’s saved instructions. Click **Generate** or press Ctrl+Enter in the instructions box. **Alternatives** requests three versions. Hover over a choice to preview it and click to keep it selected. Moving away from the choices restores the selected result.
+
+**Replace** and **Append** use the selected result. **Cancel** leaves the prompt untouched. Use **Model** to change the provider or GPU layers.
+
 ### Native model status and Force eject
 
 The rewrite toolbar and Local AI panel show the active native model, elapsed seconds, CPU or requested GPU layers, and progress through loading, generating or embedding, and unloading. Open **Model** in the toolbar to change GGUF GPU layers for the next request. The default of 0 runs on CPU, which can be slow for an 8B model. Use -1 for full offload with a GPU-enabled llama-cpp-python build and enough free VRAM.

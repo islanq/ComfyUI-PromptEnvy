@@ -50,6 +50,7 @@ with sync_playwright() as pw:
             })};
             return {ok:true,json:()=>data.action === "models" ? {models:["embed","one","two"]} :
                 data.action === "rank" ? {scores:[0.1,0.8],dimensions:2} :
+                data.mode === "Alternatives" ? {text:["dawn","noon","dusk"].join(String.fromCharCode(10))} :
                 {text:data.model+" portrait",seconds:1.2,tokens:2}};
         }
         if(url.endsWith("/promptenvy/community")) {
@@ -775,6 +776,17 @@ with sync_playwright() as pw:
     toolbar.get_by_text("Append", exact=True).click()
     assert page.evaluate("localCalls.at(-1).instructions === 'Use natural lighting'")
     assert template.input_value() == "two, one portrait portrait"
+    template.evaluate("el=>{el.focus();el.setSelectionRange(0,3)}")
+    toolbar.get_by_text("Zen", exact=True).click()
+    zen = toolbar.locator(".pe-zen-body")
+    assert zen.get_by_label("Selected text").input_value() == "two"
+    zen.get_by_label("Rewrite template").select_option("Alternatives")
+    zen.get_by_text("Generate", exact=True).click()
+    zen.get_by_text("dusk", exact=True).hover()
+    assert zen.get_by_label("Final result").input_value() == "dusk"
+    zen.get_by_text("noon", exact=True).click()
+    zen.get_by_text("Replace", exact=True).click()
+    assert template.input_value() == "noon, one portrait portrait"
     template.fill("portrait, <lora:lighting")
     matches = page.locator(".pe-lora-search .pe-suggestions button")
     matches.first.wait_for()

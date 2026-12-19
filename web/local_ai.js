@@ -219,17 +219,155 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
     let active, controller;
     nativeMonitor(panel, api, status, () => { if (active) position(); });
     function position() {
+        if (zen) return;
         const box = active.field.getBoundingClientRect();
         panel.style.left = Math.max(4, Math.min(box.left, innerWidth - panel.offsetWidth - 6)) + "px";
         panel.style.top = Math.max(4, Math.min(box.bottom + 4, innerHeight - panel.offsetHeight - 8)) + "px";
     }
+    const zenButton = document.createElement("button");
+    zenButton.textContent = "Zen";
+    zenButton.title = "Open the full rewrite workspace";
+    setup.before(zenButton);
+    let zen;
+    function leaveZen() {
+        if (!zen) return;
+        panel.style.width = "min(490px,95vw)";
+        panel.style.height = "";
+        zen.remove();
+        zen = null;
+        panel.classList.remove("pe-zen");
+        zenButton.textContent = "Zen";
+        for (const button of [rewrite, expand, condense, alternatives, edit]) button.hidden = false;
+    }
+    zenButton.onclick = () => {
+        if (zen) {
+            leaveZen();
+            position();
+            return;
+        }
+        panel.style.width = "min(780px,95vw)";
+        panel.classList.add("pe-zen");
+        for (const button of [rewrite, expand, condense, alternatives, edit]) button.hidden = true;
+        const editingCustom = !custom.hidden;
+        custom.hidden = true;
+        zenButton.textContent = "Compact";
+        zen = document.createElement("div");
+        zen.className = "pe-zen-body";
+        zen.innerHTML = `
+            <div class="pe-zen-caption"><strong>Selected text</strong><small></small></div>
+            <textarea readonly aria-label="Selected text"></textarea>
+            <div class="pe-zen-caption"><strong>Final result</strong><small></small></div>
+            <textarea readonly aria-label="Final result" placeholder="Choose a template or describe your edit, then generate."></textarea>
+            <div hidden><b>Choices</b> · Hover to preview, click to select<div class="pe-zen-options"></div></div>
+            <div class="pe-zen-caption"><strong>Instructions</strong>
+            <select aria-label="Rewrite template"></select></div>
+            <textarea aria-label="Custom instructions" maxlength="500" placeholder="Describe your changes…"></textarea>
+            <div class="pe-zen-actions"><button>Save preset</button><button>Generate</button>
+            <button disabled>Append</button><button disabled>Replace</button></div>`;
+        panel.append(zen);
+        const [source, output, command] = zen.querySelectorAll("textarea");
+        const [contextLabel, tokens] = zen.querySelectorAll("small");
+        const [savePreset, generateButton, append, replace] = zen.querySelectorAll("button");
+        const picker = zen.querySelector("select");
+        const list = zen.querySelector(".pe-zen-options");
+        source.value = active.original.slice(active.start, active.end);
+        contextLabel.textContent = active.side + (active.preview ? " preview" : " template");
+        const templates = {
+            Rewrite:"Improve clarity while preserving meaning.",
+            Expand:"Add concrete visual details.",
+            Condense:"Use fewer words while preserving key details.",
+            Alternatives:"Give three distinct replacements, one per line without numbering.",
+            Cinematic:"Describe the framing, lighting and atmosphere in cinematic language. Keep the subject and action.",
+            "Prompt tags":"Convert the selection to concise comma-separated visual tags.",
+            "Natural language":"Turn the selection into a fluent visual description without adding new subjects.",
+            Custom:"",
+        };
+        for (const name of Object.keys(templates)) picker.add(new Option(name, name));
+        const saved = document.createElement("optgroup");
+        saved.label = "Saved instructions";
+        picker.append(saved);
+        function populateSaved() {
+            saved.replaceChildren(...[...presets.options].slice(1).map(o => new Option(o.text, "saved:" + o.value)));
+        }
+        populateSaved();
+        picker.onchange = () => {
+            command.value = templates[picker.value] ?? picker.value.slice(6);
+            generateButton.textContent = "Generate";
+            if (picker.value === "Custom") command.focus();
+        };
+        picker.value = editingCustom ? "Custom" : active.mode || "Rewrite";
+        picker.onchange();
+        if (picker.value === "Custom") command.value = instructions.value;
+        command.oninput = () => {
+            picker.value = "Custom";
+            generateButton.textContent = "Generate";
+        };
+        savePreset.onclick = () => {
+            if (active.pending) return;
+            if (!command.value.trim()) return command.focus();
+            instructions.value = command.value.trim();
+            save.click();
+            populateSaved();
+            picker.value = "saved:" + instructions.value;
+        };
+        generateButton.onclick = () => {
+            if (active.pending) return;
+            if (!command.value.trim()) return command.focus();
+            const mode = ["Rewrite","Expand","Condense","Alternatives"].includes(picker.value) ? picker.value : "Custom";
+            if (mode === "Custom") instructions.value = command.value;
+            generate(mode);
+        };
+        command.onkeydown = e => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                generateButton.click();
+            }
+        };
+        zen.render = () => {
+            generateButton.disabled = !!active.pending;
+            const review = active.review;
+            list.replaceChildren();
+            list.parentElement.hidden = !review || review.choices.length < 2;
+            replace.disabled = append.disabled = !review;
+            output.value = tokens.textContent = "";
+            if (!review) return;
+            const {choices, apply, notes} = review;
+            generateButton.textContent = "Regenerate";
+            append.hidden = review.protected;
+            replace.onclick = () => apply(choices[review.selected], false);
+            append.onclick = () => apply(choices[review.selected], true);
+            const show = index => {
+                output.value = choices[index];
+                tokens.textContent = notes[index].textContent;
+                review.displayed = index;
+            };
+            zen.refreshTokens = () => { tokens.textContent = notes[review.displayed].textContent; };
+            list.onmouseleave = () => show(review.selected);
+            choices.forEach((value, i) => {
+                const card = document.createElement("button");
+                card.textContent = value;
+                card.setAttribute("aria-pressed", String(i === review.selected));
+                card.onmouseenter = () => show(i);
+                card.onclick = () => {
+                    review.selected = i;
+                    for (const el of list.children) el.setAttribute("aria-pressed", String(el === card));
+                    show(i);
+                };
+                list.append(card);
+            });
+            show(review.selected);
+        };
+        zen.render();
+        position();
+        if (!readRewrite("model")) setup.click();
+    };
     function close() {
         controller?.abort();
         active = null;
         panel.hidePopover();
     }
     panel.onbeforetoggle = e => {
-        if (e.newState === "closed") { controller?.abort(); active = null; }
+        if (e.newState === "closed") { leaveZen(); controller?.abort(); active = null; }
     };
     cancel.onclick = close;
     dialog.addEventListener("close", close);
@@ -242,6 +380,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         const end = start + raw.trim().length;
         if (active?.field === field && active.start === start && active.end === end) return;
         controller?.abort();
+        leaveZen();
         active = {field, side, preview, original, start, end};
         settings.hidden = custom.hidden = true;
         status.textContent = "";
@@ -283,6 +422,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
     async function request(body, use) {
         controller?.abort();
         const current = controller = new AbortController();
+        active.pending = true;
+        active.review = null;
+        zen?.render();
         status.textContent = "Waiting for local AI…";
         results.replaceChildren();
         position();
@@ -299,7 +441,11 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         } catch (error) {
             if (!current.signal.aborted) status.textContent = error.message;
         }
-        if (active) position();
+        if (active && !current.signal.aborted) {
+            active.pending = false;
+            if (zen) zen.querySelector(".pe-zen-actions button:nth-child(2)").disabled = false;
+            position();
+        }
     }
     const gpu = document.createElement("label");
     gpu.innerHTML = 'GGUF GPU layers · 0 CPU, -1 all <input type="number" min="-1" max="256" style="width:5em">';
@@ -348,7 +494,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         try { mask = protectRewrite(original, start, end); }
         catch (error) { status.textContent = error.message; position(); return; }
         settings.hidden = true;
-        custom.hidden = mode !== "Custom";
+        active.mode = mode;
+        custom.hidden = !!zen || mode !== "Custom";
         const {provider, model, context, layers} = config;
         request({provider, model, context, layers, action:"rewrite", mode, side,
             instructions:mode === "Custom" ? instructions.value : "",
@@ -386,9 +533,12 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
                 return add("small", "");
             });
             add("button", "Regenerate", () => generate(mode));
+            active.review = {choices, notes, apply, selected:0, protected:mask.protected};
+            zen?.render();
             count(original, choices.map(value => ({text:before + value + after}))).then(({counts, family}) => {
                 if (signal.aborted || !counts) return;
                 notes.forEach((note, i) => note.textContent = family + " tokens · " + counts[0].tokens + " → " + counts[i+1].tokens);
+                zen?.refreshTokens?.();
                 position();
             });
         });
