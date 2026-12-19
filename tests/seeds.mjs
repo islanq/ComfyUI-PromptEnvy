@@ -94,3 +94,35 @@ assert.ok(reuse.disabled);
 assert.equal(reuse.label,"♻️ Use Last Seed");
 shared.onExecuted({envy_seed:[578]});
 assert.ok(reuse.disabled);
+
+// Standard after-queue controls advance once before serialization. The actual
+// backend result is written back, unless the user edited the node meanwhile.
+const numeric = {name:"seed",value:40};
+const increment = {name:"control_after_generate", afterQueued(){ numeric.value++; }};
+source.widgets = [numeric, increment];
+let submitted;
+const previewApp = {graphToPrompt:async () => {
+    submitted = numeric.value;
+    return {output};
+}};
+await queuePreview(previewApp, api, {id:1}, {seed:42}, clients);
+assert.equal(submitted,41);
+assert.equal(numeric.value,87);
+const external = {id:2,inputs:[{name:"seed",link:1}],getInputNode:()=>source};
+output[2].inputs = {seed:["4",0]};
+const single = {async fetchApi(path, options) {
+    if (path === "/prompt") {
+        const {prompt} = JSON.parse(options.body);
+        const key = Object.keys(prompt).find(id => id.startsWith("envy_preview_"));
+        outputs[key] = {envy_preview:[JSON.stringify({seed:77})]};
+        return Response.json({prompt_id:"job"});
+    }
+    return api.fetchApi(path,options);
+}};
+source.widgets.push({afterQueued(){ numeric.value = -1; }});
+await queuePreview(previewApp,single,external,{});
+assert.equal(numeric.value,77);
+const pending = queuePreview(previewApp,single,external,{});
+setTimeout(() => numeric.value = 500, 50);
+await pending;
+assert.equal(numeric.value,500);

@@ -303,6 +303,40 @@ export function externalSeed(node) {
     return linkedSlot(node) >= 0 || !!seedSource(node);
 }
 
+// Follow pass-through reroutes only. Never rewrite an input of a seed calculation.
+function previewTarget(receiver) {
+    const slot = linkedSlot(receiver);
+    if (slot < 0) return;
+    let source = receiver.getInputNode?.(slot);
+    const seen = new Set();
+    while (source && /^(Reroute|Reroute \(rgthree\))$/.test(source.comfyClass || source.type)) {
+        if (seen.has(source)) return;
+        seen.add(source);
+        source = source.getInputNode?.(0);
+    }
+    if (!source || source.comfyClass === "EnvySeed") return;
+    const field = source.widgets?.find(w => /^(seed|noise_seed|seed_value|seed number)$/i.test(w.name))
+        ?? (/seed|primitive|^int$/i.test(source.comfyClass || source.type) ? seedWidget(source, "value") : null);
+    if (!field || !Number.isSafeInteger(field.value) || field.disabled ||
+        source.inputs?.some(input => input.name === field.name && input.link != null)) return;
+    return {source, field, link:receiver.inputs[slot].link, slot};
+}
+
+function syncPreviewTarget(receiver, target, value) {
+    if (!target || !Number.isSafeInteger(value)) return;
+    const {source, field, slot, link, expected} = target;
+    if (receiver.inputs?.[slot]?.link !== link || field.value !== expected ||
+        value < (field.options?.min ?? 0) || value > (field.options?.max ?? Number.MAX_SAFE_INTEGER)) return;
+    if (field.value !== value) {
+        source.graph?.beforeChange?.();
+        try {
+            field.value = value;
+            field.callback?.(value, source.graph?.list_of_graphcanvas?.[0], source);
+        } finally { source.graph?.afterChange?.(); }
+    }
+    source.setDirtyCanvas?.(true, true);
+}
+
 // Submit a separate output job. Only upstream prompt dependencies enter this queue.
 export async function queuePreview(app, api, node, draft, clients = []) {
     const upstream = new Set();
@@ -315,8 +349,19 @@ export async function queuePreview(app, api, node, draft, clients = []) {
         if (p.link != null && p.name !== "adapter") visit(node.getInputNode?.(index));
     });
     for (const client of clients) visit(client.getInputNode?.(linkedSlot(client)));
+    const targets = new Map();
+    const advance = new Set();
+    for (const receiver of [node, ...clients]) {
+        const target = previewTarget(receiver);
+        if (!target) continue;
+        targets.set(receiver, target);
+        const control = seedWidget(target.source, "control_after_generate");
+        if (control?.afterQueued) advance.add(control);
+    }
     const widgets = [...upstream].flatMap(n => n.widgets || []);
     for (const w of widgets) await w.beforeQueued?.();
+    // A preview should show the draw we submit, not the next queued value.
+    for (const control of advance) await control.afterQueued();
     const {output} = await app.graphToPrompt();
     const inputs = output[node.id]?.inputs;
     if (!inputs) throw Error("Enable this PromptEnvy node to preview its connected inputs.");
@@ -345,21 +390,29 @@ export async function queuePreview(app, api, node, draft, clients = []) {
         prompt[id + "_" + client.id] = {class_type:"PromptEnvySeedPreview",
             inputs:{positive:"", negative:"", seed, cleanup:false, locked:true}};
     }
+    for (const target of targets.values()) target.expected = target.field.value;
     const response = await api.fetchApi("/prompt", {method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({prompt, client_id:api.clientId})});
     const queued = await response.json();
     if (!response.ok || !queued.prompt_id) throw Error(queued.error?.message || "Could not queue seed preview.");
-    for (const w of widgets) await w.afterQueued?.();
+    // Some custom nodes restore a sentinel or prepare another draw in their hook.
+    // Track those automatic writes separately from edits made while waiting.
+    const unchanged = [...targets.values()].filter(target => target.field.value === target.expected);
+    for (const w of widgets) if (!advance.has(w)) await w.afterQueued?.();
+    for (const target of unchanged) target.expected = target.field.value;
     const job = await seedHistory(api, queued.prompt_id, 164);
     const metadata = job.outputs[id]?.envy_preview?.[0];
     if (!metadata) throw Error("No seed preview returned. Check the ComfyUI queue.");
     for (const client of clients) {
         const data = job.outputs[id + "_" + client.id]?.envy_preview?.[0];
         if (!data) throw Error("Missing client seed preview.");
-        clientValues.set(client, JSON.parse(data).seed);
+        const value = JSON.parse(data).seed;
+        clientValues.set(client, value);
+        syncPreviewTarget(client, targets.get(client), value);
     }
     const result = JSON.parse(metadata);
     const source = seedSource(node);
     if (source) rememberSeed(source, result.seed);
+    else syncPreviewTarget(node, targets.get(node), result.seed);
     return result;
 }

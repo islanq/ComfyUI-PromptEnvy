@@ -6,7 +6,7 @@ import re
 from pathlib import PureWindowsPath
 
 from .engine import LIMIT, VARIABLE, resolve
-from .loras import extract
+from .loras import extract, apply_display
 from . import adapters
 from .seeds import MAX, bind_seeds
 
@@ -147,6 +147,7 @@ def prepare(data):
     prompt = data.get("prompt", {})
     if not isinstance(prompt, dict):
         return data
+    apply_display(data)
     bind_seeds(prompt)
     directors = defaultdict(list)
     definitions = {}
