@@ -305,7 +305,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         }
         populateSaved();
         picker.onchange = () => {
-            command.value = templates[picker.value] ?? picker.value.slice(6);
+            command.value = templates[picker.value] ?? presetText(picker.value.slice(6));
             generateButton.textContent = "Generate";
             if (picker.value === "Custom") command.focus();
         };
@@ -316,13 +316,31 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             picker.value = "Custom";
             generateButton.textContent = "Generate";
         };
-        savePreset.onclick = () => {
-            if (active.pending) return;
-            if (!command.value.trim()) return command.focus();
-            instructions.value = command.value.trim();
-            save.click();
+        zen.refreshPresets = () => {
+            const previous = picker.value;
             populateSaved();
-            picker.value = "saved:" + instructions.value;
+            if ([...picker.options].some(option => option.value === previous)) picker.value = previous;
+            else picker.value = "Custom";
+        };
+        zen.selectPreset = name => { picker.value = "saved:" + name; };
+        const updatePreset = document.createElement("button");
+        const deletePreset = document.createElement("button");
+        updatePreset.textContent = "Update preset";
+        deletePreset.textContent = "Delete preset";
+        replace.after(updatePreset, deletePreset);
+        let selectedPreset = "";
+        picker.addEventListener("change", () => {
+            selectedPreset = picker.value.startsWith("saved:") ? picker.value.slice(6) : "";
+        });
+        zen.selectPreset = name => { picker.value = "saved:" + name; selectedPreset = name; };
+        savePreset.onclick = () => {
+            if (!active.pending) editPreset("save", "", command.value);
+        };
+        updatePreset.onclick = () => {
+            if (!active.pending) editPreset("update", selectedPreset, command.value);
+        };
+        deletePreset.onclick = async () => {
+            if (!active.pending) await editPreset("delete", selectedPreset, command.value);
         };
         generateButton.onclick = () => {
             if (active.pending) return;
@@ -438,20 +456,59 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             });
         }
     }
-    function listPresets(values) {
-        presets.replaceChildren(new Option("Saved instructions", ""));
-        for (const value of values) presets.add(new Option(value, value));
+    let savedPresets = [];
+    const update = document.createElement("button");
+    update.textContent = "Update";
+    remove.textContent = "Delete";
+    remove.before(update);
+    async function presetRequest(action, payload = {}) {
+        const response = await api.fetchApi("/promptenvy/ai-presets", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({action, ...payload}),
+        });
+        const data = await response.json();
+        if (!response.ok) throw Error(data.error || "Preset request failed.");
+        savedPresets = data.presets;
+        listPresets();
     }
-    listPresets(readRewrite("presets") || []);
-    presets.onchange = () => instructions.value = presets.value;
-    save.onclick = remove.onclick = e => {
-        const value = instructions.value.trim();
-        const values = (readRewrite("presets") || []).filter(v => v !== value);
-        if (e.currentTarget === save && value) values.unshift(value);
-        saveRewrite("presets", values);
-        listPresets(values);
-        presets.value = value;
-    };
+    function listPresets() {
+        presets.replaceChildren(new Option("Saved instructions", ""));
+        for (const entry of savedPresets) presets.add(new Option(entry.name, entry.name));
+        zen?.refreshPresets?.();
+    }
+    function presetText(name) {
+        return savedPresets.find(entry => entry.name === name)?.instructions || "";
+    }
+    async function loadPresets() {
+        try {
+            const legacy = readRewrite("presets");
+            if (Array.isArray(legacy) && legacy.length) {
+                await presetRequest("migrate", {presets:legacy});
+                saveRewrite("presets", []);
+            } else await presetRequest("list");
+        } catch (error) { status.textContent = error.message; }
+    }
+    presets.onchange = () => instructions.value = presetText(presets.value);
+    async function editPreset(action, name, value) {
+        try {
+            if (action === "delete") {
+                if (!name || !window.confirm("Delete preset " + name + "?")) return;
+                await presetRequest(action, {name});
+                return;
+            }
+            if (!value.trim()) throw Error("Enter instructions first.");
+            if (action === "update" && !name) throw Error("Select a saved preset first.");
+            const next = window.prompt("Preset name", name || value.trim().slice(0,85));
+            if (!next?.trim()) return;
+            await presetRequest(action, {name:next.trim(), old_name:name, instructions:value.trim()});
+            presets.value = next.trim();
+            if (zen) zen.selectPreset?.(next.trim());
+        } catch (error) { status.textContent = error.message; }
+    }
+    save.onclick = () => editPreset("save", "", instructions.value);
+    update.onclick = () => editPreset("update", presets.value, instructions.value);
+    remove.onclick = () => editPreset("delete", presets.value, instructions.value);
+    loadPresets();
     async function request(body, use, runs = 1) {
         controller?.abort();
         const current = controller = new AbortController();
