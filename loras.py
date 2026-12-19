@@ -32,11 +32,14 @@ def apply_display(data):
 
 NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
 TAG = re.compile(rf"<lora(?P<off>-off)?:(?P<name>[^:<>\r\n]+):(?P<weight>{NUMBER})(?::(?P<clip>{NUMBER}))?>", re.I)
-CONFIG = Path(__file__).with_name("lora_paths.txt")
 
 
-def register_paths(folders, config=CONFIG):
+
+def register_paths(folders, config=None):
     """Only the server operator can extend the global ComfyUI model registry."""
+    if config is None:
+        from .user_files import config_path
+        config = config_path("lora_paths.txt")
     if not config.is_file():
         return
     try:

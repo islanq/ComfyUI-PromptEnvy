@@ -31,7 +31,7 @@ function folderPanel(api, refresh) {
         <div style="overflow-wrap:anywhere" role="status"></div>
         <button type="button">Refresh folders and search</button>
         <p>First matching relative path wins. To add folders, enter one absolute server path per line.
-        Save the file beside PromptEnvy’s __init__.py and restart ComfyUI.</p>
+        Save the file as user/lora_paths.txt inside PromptEnvy and restart ComfyUI.</p>
         <textarea rows="3" aria-label="Additional LoRA folders" placeholder="D:&#92;Models&#92;LoRAs"
             style="background:var(--comfy-input-bg,#161616);color:inherit;width:100%;height:70px;box-sizing:border-box"></textarea>
         <button type="button">Download lora_paths.txt</button><small role="alert"></small>`;

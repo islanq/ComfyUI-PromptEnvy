@@ -13,14 +13,21 @@ from pathlib import Path
 import re
 import threading
 
-EXTRA = Path(__file__).with_name("ai_paths.txt")
+if __package__:
+    from .user_files import config_path, write_config
+else:
+    # Windows embedded Python can omit the script directory from sys.path.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from user_files import config_path, write_config
+
+EXTRA = config_path("ai_paths.txt")
 _lock = threading.Lock()
 _active = None
 
 
 def _backend_root(gpu=False):
-    config = Path(__file__).with_name("gguf_backend.txt")
-    gpu_config = config.with_name("gguf_gpu_backend.txt")
+    config = config_path("gguf_backend.txt", Path(__file__).parent)
+    gpu_config = config_path("gguf_gpu_backend.txt", Path(__file__).parent)
     if gpu and gpu_config.is_file():
         config = gpu_config
     if not config.is_file():
@@ -381,7 +388,7 @@ def _setup_cuda():
     result = subprocess.run([sys.executable, __file__, "--probe-cuda", str(root)])
     if result.returncode:
         raise SystemExit("CUDA probe failed. Existing settings unchanged. Unused folder: " + str(root))
-    Path(__file__).with_name("gguf_gpu_backend.txt").write_text(str(root), encoding="utf-8")
+    write_config(Path(__file__).parent / "user" / "gguf_gpu_backend.txt", str(root).encode())
     print("GPU backend enabled. Select -1 for full offload or 0 for your original CPU backend.")
 
 

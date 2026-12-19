@@ -117,8 +117,8 @@ class LocalAITests(TestCase):
         ]) as call:
             self.assertEqual(local_ai.run(data)["text"], "mist @@PE0@@")
             messages = call.call_args.args[2]["messages"]
-            self.assertEqual(json.loads(messages[1]["content"]), dict(
-                selection="fog @@PE0@@", instructions="Make it crisp", before="forest, ", after=", sunset"))
+            self.assertEqual(messages[1]["content"], "Editing instructions:\nMake it crisp\n\n"
+                             "Before context:\nforest, \n\nAfter context:\n, sunset\n\nText to edit:\nfog @@PE0@@")
         with patch.object(local_ai, "_request", return_value={"data":[{"id":"one"}]}):
             for invalid in (dict(mode="bad"), dict(before="x"*301), dict(instructions="")):
                 with self.assertRaises(ValueError):
@@ -214,6 +214,7 @@ class Llama:
             root = Path(tmp)
             script = root / "native_ai.py"
             script.write_bytes(Path(native_ai.__file__).read_bytes())
+            (root / "user_files.py").write_bytes(Path(native_ai.__file__).with_name("user_files.py").read_bytes())
             backend = root / "trusted backend"
             package_dir = backend / "llama_cpp"
             package_dir.mkdir(parents=True)
@@ -327,5 +328,5 @@ def llama_supports_gpu_offload(): return False
             local_ai.run(dict(provider="ollama", action="rewrite", model="one", mode="Rewrite",
                               side="positive", prompt=selected, before="portrait, ", after=", with golden fur."))
             messages = call.call_args.args[2]["messages"]
-            self.assertEqual(json.loads(messages[1]["content"]), dict(selection=selected, instructions=""))
+            self.assertEqual(messages[1]["content"], "Text to edit:\n" + selected)
             self.assertNotIn("golden fur", str(messages))

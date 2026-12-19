@@ -245,6 +245,9 @@ else:
     from aiohttp import web
     import folder_paths
 
+    from .user_files import migrate, settings_middleware
+    migrate()
+    PromptServer.instance.app.middlewares.append(settings_middleware(PromptServer.instance.user_manager))
     loras.register_paths(folder_paths)
     PromptServer.instance.add_on_prompt_handler(lambda data: prepare_queue(data, PromptServer.instance.send_sync))
 

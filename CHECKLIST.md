@@ -107,6 +107,7 @@ One user-confirmed check and 18 outstanding scenarios. Repeat the confirmed chec
 ## Storage and history
 
 - [x] Configure separate history and snippet folders per ComfyUI user.
+  - [x] Consolidate local path files under `user/` and back up each profile’s previous settings.
 - [x] Import JSON, JSONL, CSV, TXT and Markdown and export both libraries as JSON.
 - [x] Persist history, favorites, ratings and tags locally with SQLite.
 - [x] Store reusable snippets in SQLite with categories, favorites, search and JSON import/export.

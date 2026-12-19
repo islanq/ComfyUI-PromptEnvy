@@ -19,6 +19,14 @@ No extra Python dependencies are required.
 3. Click **Resolve & Preview** to inspect the positive and negative results before queuing. Edit either result and choose **Lock preview** to use both exactly as shown.
 4. The optional metadata output is a JSON string with both templates, results, seed and settings.
 
+### User files and settings backups
+
+On startup PromptEnvy moves existing AI and LoRA path lists, GGUF backend overrides and their backups into the extension’s `user/` folder. If both locations contain a file, the copy in `user/` takes precedence and the original stays in place. Keep this folder private.
+
+When ComfyUI loads or saves settings, PromptEnvy mirrors its saved preferences to `user/settings.json`. Each change keeps the previous version as `settings.json.bak`. Reloading unchanged settings preserves the backup. Additional ComfyUI profiles get separate copies under `user/profiles/<profile hash>/`.
+
+Change preferences in ComfyUI. The snapshot is a one-way export and can be empty until you save a preference. It excludes the Civitai API key and the temporary force-populate action. History, snippets and AI presets stay in their existing locations.
+
 ### Node controls
 
 Hover over a control for a usage tip. **Seed source** selects Local or a shared EnvySeed. Local keeps ComfyUI’s standard **Seed Control** options. For EnvySeed, choose **Random each time** (−1), **New fixed Random** to draw once and switch to **Use Last Seed**, or **Use Last Seed** to keep the last observed value. **Locked** uses the current text literally. Enable **Broadcast** to reveal **Director** and match the **Director** name on your Envyous Clients.
@@ -430,7 +438,7 @@ Open **Resolve & Preview → Suggestions → Local AI** on either side. **ComfyU
 
 #### Native model files
 
-PromptEnvy searches ComfyUI’s models directory and registered model roots (including extra model paths, excluding custom nodes and configs). For additional locations, copy [ai_paths.example.txt](ai_paths.example.txt) to `ai_paths.txt` beside this extension’s `__init__.py`. Add one absolute folder per line, such as `D:\Models\LLM`, then click **Discover models**. Nested directory links are skipped. A linked folder can be added explicitly as a root.
+PromptEnvy searches ComfyUI’s models directory and registered model roots (including extra model paths, excluding custom nodes and configs). For additional locations, copy [ai_paths.example.txt](user/ai_paths.example.txt) to `user/ai_paths.txt`. Add one absolute folder per line, such as `D:\Models\LLM`, then click **Discover models**. Nested directory links are skipped. A linked folder can be added explicitly as a root.
 
 - **GGUF** needs the optional `llama-cpp-python` package in ComfyUI’s Python environment. For Windows portable, run the following from the folder containing `python_embeded` and restart ComfyUI. Use a compatible GPU wheel instead if you want offloading.
   ```powershell
@@ -647,7 +655,7 @@ The companion node checks all names against ComfyUI's index before loading. Use 
 
 Open **Resolve & Preview → + LoRA → LoRA folders**. ComfyUI's registered roots appear in lookup order with their availability on the **server**. Identical relative paths share one search entry and the first matching root wins. Different subfolders remain distinct. **Refresh folders and search** checks the folders and reloads the index.
 
-ComfyUI's existing `extra_model_paths.yaml` entries are included automatically. To add more roots through PromptEnvy, enter absolute server paths in the folder panel and select **Download lora_paths.txt**, or copy [lora_paths.example.txt](lora_paths.example.txt) to `lora_paths.txt` beside this extension's `__init__.py`. Example file contents on Windows are shown below.
+ComfyUI's existing `extra_model_paths.yaml` entries are included automatically. To add more roots through PromptEnvy, enter absolute server paths in the folder panel and select **Download lora_paths.txt**, or copy [lora_paths.example.txt](user/lora_paths.example.txt) to `user/lora_paths.txt`. Example file contents on Windows are shown below.
 
 ```text
 D:\Models\LoRAs
@@ -873,13 +881,13 @@ This prints CPU, Python and backend information and attempts initialization with
 
 #### Isolated llama-cpp-python installation
 
-To keep a tested wheel separate from other custom nodes, put the absolute path of its pip target directory in `gguf_backend.txt` beside `native_ai.py`. Use only trusted local packages. This directory contains executable Python and native libraries. The GGUF worker and diagnostic use the override on their next launch. Removing the file restores the default backend.
+To keep a tested wheel separate from other custom nodes, put the absolute path of its pip target directory in `user/gguf_backend.txt`. Use only trusted local packages. This directory contains executable Python and native libraries. The GGUF worker and diagnostic use the override on their next launch. Removing the file restores the default backend.
 
 For an existing installation in `envy_test`, run in PowerShell from the portable root
 
 ~~~powershell
 $node = '.\ComfyUI\custom_nodes\ComfyUI-PromptEnvy'
-(Resolve-Path .\envy_test).Path | Set-Content "$node\gguf_backend.txt" -Encoding UTF8
+(Resolve-Path .\envy_test).Path | Set-Content "$node\user\gguf_backend.txt" -Encoding UTF8
 .\python_embeded\python.exe "$node\native_ai.py" --check-gguf
 ~~~
 
@@ -893,4 +901,4 @@ For a compatible NVIDIA GPU and CUDA 12.4 driver, run this from the portable roo
 .\python_embeded\python.exe .\ComfyUI\custom_nodes\ComfyUI-PromptEnvy\native_ai.py --setup-cuda
 ~~~
 
-Only a successful initialization and GPU capability check enables the new directory in gguf_gpu_backend.txt. This check does not load model weights. Use --check-gpu to repeat the check. In the rewrite toolbar choose Model and select Full GPU or Partial GPU. Verify GPU memory use with nvidia-smi during a rewrite. Select CPU to use your original CPU backend. Each setup run creates a fresh folder, including failed attempts.
+Only a successful initialization and GPU capability check enables the new directory in `user/gguf_gpu_backend.txt`. This check does not load model weights. Use --check-gpu to repeat the check. In the rewrite toolbar choose Model and select Full GPU or Partial GPU. Verify GPU memory use with nvidia-smi during a rewrite. Select CPU to use your original CPU backend. Each setup run creates a fresh folder, including failed attempts.
