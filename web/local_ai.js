@@ -276,8 +276,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             <div class="pe-zen-caption"><strong>Instructions</strong>
             <select aria-label="Rewrite template"></select></div>
             <textarea aria-label="Custom instructions" maxlength="500" placeholder="Describe your changes…"></textarea>
-            <div class="pe-zen-actions"><button>Save preset</button><button>Generate</button>
-            <button disabled>Append</button><button disabled>Replace</button></div>`;
+            <div class="pe-zen-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><button data-generate>Generate</button>
+            <button disabled>Append</button><button disabled>Replace</button><span style="flex:1 1 auto"></span><button>Save preset</button></div>`;
         panel.append(zen);
         const engineRow = document.createElement("div");
         engineRow.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap";
@@ -397,7 +397,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         beforeLength.oninput = afterLength.oninput = changeContextual;
         renderContextual(null);
 
-        const [savePreset, generateButton, append, replace] = zen.querySelectorAll("button");
+        const [generateButton, append, replace, savePreset] = zen.querySelectorAll(".pe-zen-actions button");
         const picker = zen.querySelector('select[aria-label="Rewrite template"]');
         const list = zen.querySelector(".pe-zen-options");
         const thinking = thinkingBox("");
@@ -445,8 +445,12 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const deletePreset = document.createElement("button");
         updatePreset.textContent = "Update preset";
         deletePreset.textContent = "Delete preset";
-        replace.after(updatePreset, deletePreset);
-        let selectedPreset = "";
+        savePreset.after(updatePreset, deletePreset);
+        generateButton.style.setProperty("background", "#287a45", "important");
+        generateButton.style.setProperty("color", "#fff", "important");
+        deletePreset.style.setProperty("background", "#963737", "important");
+        deletePreset.style.setProperty("color", "#fff", "important");
+        let selectedPreset = picker.value.startsWith("saved:") ? picker.value.slice(6) : "";
         picker.addEventListener("change", () => {
             selectedPreset = picker.value.startsWith("saved:") ? picker.value.slice(6) : "";
         });
@@ -455,7 +459,28 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             if (!active.pending) editPreset("save", "", command.value);
         };
         updatePreset.onclick = () => {
-            if (!active.pending) editPreset("update", selectedPreset, command.value);
+            if (active.pending) return;
+            if (!command.value.trim()) { command.focus(); return; }
+            if (!savedPresets.length) { status.textContent = "No saved presets to update."; return; }
+            const value = command.value;
+            const popup = document.createElement("dialog");
+            popup.style.cssText = "background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid var(--border-color,#555);border-radius:8px;padding:18px;width:min(420px,85vw)";
+            popup.innerHTML = '<form method="dialog" style="display:grid;gap:12px"><strong>Update preset</strong><label>Choose an existing preset<select aria-label="Preset to update" style="display:block;width:100%;margin-top:6px"></select></label><small>Replace the selected preset with the current instructions.</small><div style="display:flex;justify-content:flex-end;gap:8px"><button value="cancel">Cancel</button><button value="update">Update preset</button></div></form>';
+            const target = popup.querySelector("select");
+            for (const entry of savedPresets) target.add(new Option(entry.name, entry.name));
+            if (savedPresets.some(entry => entry.name === selectedPreset)) target.value = selectedPreset;
+            popup.addEventListener("close", async () => {
+                const confirmed = popup.returnValue === "update", name = target.value;
+                popup.remove();
+                if (!confirmed || !active || active.pending) return;
+                try {
+                    await presetRequest("update", {name, old_name:name, instructions:value.trim()});
+                    presets.value = name;
+                    zen?.selectPreset?.(name);
+                } catch (error) { status.textContent = error.message; }
+            }, {once:true});
+            panel.append(popup);
+            popup.showModal();
         };
         deletePreset.onclick = async () => {
             if (!active.pending) await editPreset("delete", selectedPreset, command.value);
@@ -666,7 +691,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         }
         if (active && !current.signal.aborted) {
             active.pending = false;
-            if (zen) zen.querySelector(".pe-zen-actions button:nth-child(2)").disabled = false;
+            if (zen) zen.querySelector("[data-generate]").disabled = false;
             position();
         }
     }
