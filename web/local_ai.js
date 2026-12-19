@@ -280,10 +280,10 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const [source, output, command] = zen.querySelectorAll("textarea");
         const [contextLabel, tokens] = zen.querySelectorAll("small");
         const contextual = document.createElement("div");
-        contextual.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap";
+        contextual.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap";
         contextual.innerHTML = '<label><input type="checkbox"> Contextual finalized view</label>' +
-            '<label>Before <input type="number" min="0" max="8192" step="25" style="width:5em" aria-label="Characters before"></label>' +
-            '<label>After <input type="number" min="0" max="8192" step="25" style="width:5em" aria-label="Characters after"></label>';
+            '<label>Before: <input type="number" min="0" max="8192" step="25" style="width:5em" aria-label="Characters before"></label>' +
+            '<label>After: <input type="number" min="0" max="8192" step="25" style="width:5em" aria-label="Characters after"></label>';
         const [contextualToggle, beforeLength, afterLength] = contextual.querySelectorAll("input");
         const savedView = readRewrite("contextualView") || {};
         contextualToggle.checked = savedView.enabled === true;
@@ -303,18 +303,30 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             contextualOutput.hidden = !enabled;
             contextualOutput.style.display = enabled ? "block" : "none";
             beforeLength.disabled = afterLength.disabled = !enabled;
+            for (const input of [beforeLength, afterLength]) {
+                input.parentElement.hidden = !enabled;
+                input.parentElement.style.display = enabled ? "inline-flex" : "none";
+            }
             contextualOutput.replaceChildren();
             if (!enabled || value == null || !active) return;
             const before = active.original.slice(0, active.start);
             const after = active.original.slice(active.end);
             const left = lengthValue(beforeLength), right = lengthValue(afterLength);
+            // Keep character budgets, but never show a word cut by the outer preview boundary.
+            let prefix = left ? before.slice(-left) : "";
+            let suffix = after.slice(0, right);
+            const cut = before.length - prefix.length;
+            if (cut > 0 && /\S/u.test(before[cut - 1]) && /^\S/u.test(prefix))
+                prefix = prefix.replace(/^\S+/u, "");
+            if (suffix.length < after.length && /\S/u.test(after[suffix.length]) && /\S$/u.test(suffix))
+                suffix = suffix.replace(/\S+$/u, "");
             const highlight = document.createElement("span");
             highlight.style.cssText = "background:#c5f5ce;color:#143b22;border-radius:3px;box-shadow:0 0 9px 2px #72e99b88;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:1px 2px";
             highlight.textContent = value;
             contextualOutput.append(
-                document.createTextNode((before.length > left ? "…" : "") + (left ? before.slice(-left) : "")),
+                document.createTextNode((before.length > prefix.length ? "…" : "") + prefix),
                 highlight,
-                document.createTextNode(after.slice(0, right) + (after.length > right ? "…" : ""))
+                document.createTextNode(suffix + (after.length > suffix.length ? "…" : ""))
             );
         }
         function changeContextual() {
