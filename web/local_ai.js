@@ -59,7 +59,12 @@ export function openLocalAI(api, field, side, results, drag, apply) {
         reset();
         if (!native.hidden) discover.click();
     };
-    embed.onchange = chat.onchange = ready;
+    embed.onchange = ready;
+    chat.onchange = context.onchange = layers.onchange = () => {
+        ready();
+        if (chat.value) saveRewrite("model", {provider:provider.value, model:chat.value,
+            label:chat.selectedOptions[0].text, context:Number(context.value), layers:Number(layers.value)});
+    };
     candidates.oninput = prompt.oninput = () => { evidence.textContent = ""; outputs.replaceChildren(); };
     done.onclick = () => panel.close();
     panel.onclose = () => panel.remove();
@@ -141,4 +146,237 @@ export function openLocalAI(api, field, side, results, drag, apply) {
     panel.showModal();
     drag(panel);
     discover.click();
+}
+
+const rewriteMemory = {};
+function saveRewrite(key, value) {
+    rewriteMemory[key] = value;
+    try { localStorage.setItem("PromptEnvy.Rewrite." + key, JSON.stringify(value)); } catch {}
+}
+function readRewrite(key) {
+    try { return JSON.parse(localStorage.getItem("PromptEnvy.Rewrite." + key)) ?? rewriteMemory[key]; }
+    catch { return rewriteMemory[key]; }
+}
+
+export function protectRewrite(text, start, end) {
+    const parts = [], stack = [];
+    let cursor = start, prompt = "", left;
+    const invalid = () => { throw Error("Select complete, balanced prompt expressions."); };
+    if (/@@PE/i.test(text)) invalid();
+    for (const match of text.matchAll(/\\[\s\S]|__[^_\n]+(?:_[^_\n]+)*__|<[^<>\n]+>|[()[\]{}<>]/g)) {
+        const token = match[0], right = match.index + token.length;
+        if (!stack.length) left = match.index;
+        if (left >= end) break;
+        if (token.length === 1) {
+            const index = "([{".indexOf(token);
+            if (index >= 0) stack.push(")]}"[index]);
+            else if (stack.pop() !== token && right > start) invalid();
+        }
+        if (stack.length || right <= start) continue;
+        if (left < start || right > end) invalid();
+        prompt += text.slice(cursor, left) + "@@PE" + parts.length + "@@";
+        parts.push(text.slice(left, right));
+        cursor = right;
+    }
+    if (stack.length) invalid();
+    prompt += text.slice(cursor, end);
+    function restore(value) {
+        let index = 0;
+        const plain = value.replace(/@@PE\d+@@/g, "");
+        const result = value.replace(/@@PE\d+@@/g, marker => {
+            if (marker !== "@@PE" + index + "@@") invalid();
+            return parts[index++];
+        });
+        if (index !== parts.length || /@@|__|[\\()[\]{}<>]/.test(plain) || !result.trim())
+            throw Error("The model changed prompt syntax. Try regenerating.");
+        return result;
+    }
+    return {prompt, restore, protected:parts.length > 0};
+}
+
+export function attachRewrite(dialog, templates, fields, api, checkpoint, count) {
+    const panel = document.createElement("div");
+    panel.className = "pe-rewrite";
+    panel.popover = "auto";
+    panel.style.width = "min(490px,95vw)";
+    panel.style.maxHeight = "50dvh";
+    panel.innerHTML = '<button>Rewrite</button><button>Expand</button><button>Condense</button>' +
+        '<button>Alternatives</button><button>Custom</button><button>Model</button><button>Cancel</button>' +
+        '<div hidden><select aria-label="Rewrite provider"><option value="native">ComfyUI folders</option>' +
+        '<option value="ollama">Ollama</option><option value="lmstudio">LM Studio</option>' +
+        '<option value="llamacpp">llama.cpp</option></select><button>Discover</button>' +
+        '<select style="max-width:100%" aria-label="Rewrite model"></select></div>' +
+        '<div hidden><input style="width:95%" maxlength="500" placeholder="Describe the edit">' +
+        '<select style="max-width:48%" aria-label="Saved instructions"></select><button>Save</button><button>Remove</button><button>Run</button></div>' +
+        '<small role="status"></small><div data-rewrites></div>';
+    dialog.append(panel);
+    const [settings, custom] = panel.querySelectorAll("div");
+    const [provider, model, presets] = panel.querySelectorAll("select");
+    const instructions = panel.querySelector("input");
+    const status = panel.querySelector("small"), results = panel.querySelector("[data-rewrites]");
+    const [rewrite, expand, condense, alternatives, edit, setup, cancel, discover, save, remove, run] = panel.querySelectorAll("button");
+    let active, controller;
+    function position() {
+        const box = active.field.getBoundingClientRect();
+        panel.style.left = Math.max(4, Math.min(box.left, innerWidth - panel.offsetWidth - 6)) + "px";
+        panel.style.top = Math.max(4, Math.min(box.bottom + 4, innerHeight - panel.offsetHeight - 8)) + "px";
+    }
+    function close() {
+        controller?.abort();
+        active = null;
+        panel.hidePopover();
+    }
+    panel.onbeforetoggle = e => {
+        if (e.newState === "closed") { controller?.abort(); active = null; }
+    };
+    cancel.onclick = close;
+    dialog.addEventListener("close", close);
+    function select(field, side, preview) {
+        if (document.activeElement !== field || field.readOnly || field.disabled || !dialog.open) return;
+        const original = field.value;
+        const raw = original.slice(field.selectionStart, field.selectionEnd);
+        if (!raw.trim()) return close();
+        const start = field.selectionStart + raw.length - raw.trimStart().length;
+        const end = start + raw.trim().length;
+        if (active?.field === field && active.start === start && active.end === end) return;
+        controller?.abort();
+        active = {field, side, preview, original, start, end};
+        settings.hidden = custom.hidden = true;
+        status.textContent = "";
+        setup.title = readRewrite("model")?.label || "Choose a local chat model";
+        results.replaceChildren();
+        panel.showPopover();
+        position();
+    }
+    for (const [side, template] of Object.entries(templates)) {
+        for (const field of [template, fields[side]]) {
+            const show = () => select(field, side, field !== template);
+            field.addEventListener("select", show);
+            field.addEventListener("pointerup", show);
+            field.addEventListener("input", () => { if (active?.field === field) close(); });
+            field.addEventListener("keydown", e => {
+                if (e.ctrlKey && e.shiftKey && e.code === "KeyR" && field.selectionStart !== field.selectionEnd) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    show();
+                    if (active?.field === field) generate("Rewrite");
+                } else if (active?.field === field) close();
+            });
+        }
+    }
+    function listPresets(values) {
+        presets.replaceChildren(new Option("Saved instructions", ""));
+        for (const value of values) presets.add(new Option(value, value));
+    }
+    listPresets(readRewrite("presets") || []);
+    presets.onchange = () => instructions.value = presets.value;
+    save.onclick = remove.onclick = e => {
+        const value = instructions.value.trim();
+        const values = (readRewrite("presets") || []).filter(v => v !== value);
+        if (e.currentTarget === save && value) values.unshift(value);
+        saveRewrite("presets", values);
+        listPresets(values);
+        presets.value = value;
+    };
+    async function request(body, use) {
+        controller?.abort();
+        const current = controller = new AbortController();
+        status.textContent = "Waiting for local AI…";
+        results.replaceChildren();
+        position();
+        try {
+            const response = await api.fetchApi("/promptenvy/local-ai", {
+                method:"POST", headers:{"Content-Type":"application/json"},
+                body:JSON.stringify(body), signal:current.signal,
+            });
+            const data = await response.json();
+            if (current.signal.aborted) return;
+            if (!response.ok) throw Error(data.error || "Local request failed.");
+            status.textContent = "";
+            use(data, current.signal);
+        } catch (error) {
+            if (!current.signal.aborted) status.textContent = error.message;
+        }
+        if (active) position();
+    }
+    setup.onclick = () => {
+        settings.hidden = false;
+        provider.value = readRewrite("model")?.provider || "native";
+        discover.click();
+    };
+    provider.onchange = discover.onclick = () => {
+        model.replaceChildren(new Option("Choose a chat model", ""));
+        request({action:"models", provider:provider.value}, data => {
+            for (const id of data.models) model.add(new Option(data.entries?.[id]?.label || id, id));
+            const saved = readRewrite("model");
+            if (saved?.provider === provider.value && data.models.includes(saved.model)) model.value = saved.model;
+            status.textContent = data.models.length ? "Choose a model, then a rewrite action." : "No models found.";
+        });
+    };
+    model.onchange = () => {
+        if (!model.value) return;
+        saveRewrite("model", {provider:provider.value, model:model.value, label:model.selectedOptions[0].text});
+        setup.title = model.selectedOptions[0].text;
+        settings.hidden = true;
+        status.textContent = "Using " + setup.title;
+        position();
+    };
+    edit.onclick = () => { custom.hidden = false; position(); instructions.focus(); };
+    run.onclick = () => generate("Custom");
+    for (const button of [rewrite, expand, condense, alternatives]) button.onclick = () => generate(button.textContent);
+
+    function generate(mode) {
+        const config = readRewrite("model");
+        if (!config) return setup.click();
+        const {field, original, start, end, side, preview} = active;
+        const before = original.slice(0, start), after = original.slice(end);
+        let mask;
+        try { mask = protectRewrite(original, start, end); }
+        catch (error) { status.textContent = error.message; position(); return; }
+        settings.hidden = true;
+        custom.hidden = mode !== "Custom";
+        const {provider, model, context, layers} = config;
+        request({provider, model, context, layers, action:"rewrite", mode, side,
+            instructions:mode === "Custom" ? instructions.value : "",
+            prompt:mask.prompt, before:before.slice(-240), after:after.slice(0,240)}, (data, signal) => {
+            const lines = mode === "Alternatives" ? data.text.split(/\r?\n/).filter(s => s.trim()).slice(0,3) : [data.text];
+            const choices = lines.map(line => mask.restore(line.trim()));
+            function apply(value, append) {
+                if (signal.aborted || field.value !== original || field.disabled || field.readOnly) {
+                    status.textContent = "Prompt changed. Select the text again.";
+                    return;
+                }
+                close();
+                if (preview) checkpoint();
+                field.focus();
+                field.setSelectionRange(append ? end : start, end);
+                const insert = append ? ", " + value : value;
+                // Keep the browser's native undo transaction when available.
+                if (!document.execCommand?.("insertText", false, insert)) {
+                    field.setRangeText(insert, append ? end : start, end, "end");
+                    field.dispatchEvent(new Event("input", {bubbles:true}));
+                }
+            }
+            function add(tag, label, click) {
+                const el = document.createElement(tag);
+                el.textContent = label;
+                if (click) el.onclick = click;
+                results.append(el);
+                return el;
+            }
+            add("p", "Original · " + original.slice(start, end));
+            const notes = choices.map(value => {
+                add("p", value);
+                add("button", "Replace", () => apply(value, false));
+                if (!mask.protected) add("button", "Append", () => apply(value, true));
+                return add("small", "");
+            });
+            add("button", "Regenerate", () => generate(mode));
+            count(original, choices.map(value => ({text:before + value + after}))).then(({counts, family}) => {
+                if (signal.aborted || !counts) return;
+                notes.forEach((note, i) => note.textContent = family + " tokens · " + counts[0].tokens + " → " + counts[i+1].tokens);
+                position();
+            });
+        });
+    }
 }

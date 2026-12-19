@@ -241,3 +241,8 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Preview images locally and inspect formatted workflow JSON with insert, replace and append actions.
 - [x] Read PNG comf chunks, nested JSON and additional WebP and JPEG EXIF encodings.
 - [x] Prefill Community from an optional Civitai key setting and suppress unchanged toggle announcements.
+
+### Selection rewriting
+- [x] Offer local rewrites, alternatives and custom presets for templates and editable previews.
+- [x] Review token changes and preserve protected expressions before applying edits.
+- [ ] Check quality and latency with a user’s local chat model on real prompts.

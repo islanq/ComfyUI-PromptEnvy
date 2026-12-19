@@ -47,7 +47,7 @@ def run(data):
         raise ValueError("Select a local provider.")
     provider = data["provider"]
     action = data.get("action")
-    if action not in ("models", "rank", "expand"):
+    if action not in ("models", "rank", "expand", "rewrite"):
         raise ValueError("Unknown local AI action.")
     try:
         if provider == "native":
@@ -96,10 +96,35 @@ def run(data):
             raise ValueError("Choose a prompt side.")
         instruction = (f"Expand the {side} image prompt. Preserve intent and all existing prompt syntax. "
                        "Use relevant optional tags only. Return only the revised prompt, without commentary.")
+        payload = dict(prompt=prompt, optional_tags=tags)
+        if action == "rewrite":
+            modes = {
+                "Rewrite": "Improve clarity while preserving meaning.",
+                "Expand": "Add concrete visual details.",
+                "Condense": "Use fewer words while preserving key details.",
+                "Alternatives": "Give three distinct replacements, one per line without numbering.",
+                "Custom": "Follow the editing request in the instructions field.",
+            }
+            mode = data.get("mode")
+            custom = data.get("instructions", "")
+            if mode not in modes or not isinstance(custom, str) or len(custom) > 500 or (
+                    mode == "Custom" and not custom.strip()):
+                raise ValueError("Choose a rewrite mode and enter up to 500 custom characters.")
+            payload = dict(selection=prompt, instructions=custom if mode == "Custom" else "")
+            for key in ("before", "after"):
+                value = data.get(key, "")
+                if not isinstance(value, str) or len(value) > 300:
+                    raise ValueError("Invalid selection context.")
+                payload[key] = value
+            instruction = (
+                f"Edit only the selection in a {side} image prompt. Before and after are context only. "
+                f"{modes[mode]} Copy every @@PE0@@ style placeholder exactly once in order per replacement. "
+                "Return only replacement text, without commentary, surrounding context or new prompt syntax. /no_think"
+            )
         result = complete("chat/completions", dict(model=model, stream=False,
             temperature=0.4, max_tokens=512, messages=[
                 dict(role="system", content=instruction),
-                dict(role="user", content=json.dumps(dict(prompt=prompt, optional_tags=tags), ensure_ascii=False))]))
+                dict(role="user", content=json.dumps(payload, ensure_ascii=False))]))
         choice = result["choices"][0]
         text = choice["message"]["content"]
         if not isinstance(text, str) or choice.get("finish_reason") == "length":
@@ -107,6 +132,8 @@ def run(data):
         text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
         if not text or "<think>" in text:
             raise ValueError("No complete prompt returned.")
+        if action == "rewrite" and mode == "Condense" and len(text) >= len(prompt.strip()):
+            raise ValueError("The model did not shorten the selection. Try again or choose another model.")
         return dict(text=text, seconds=round(time.monotonic() - start, 2),
                     tokens=(result.get("usage") or {}).get("completion_tokens"))
     except (TypeError, KeyError, AttributeError, IndexError) as exc:
