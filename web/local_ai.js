@@ -221,7 +221,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     const status = panel.querySelector("small"), results = panel.querySelector("[data-rewrites]");
     const [rewrite, expand, condense, alternatives, edit, setup, cancel, discover, save, remove, run] = panel.querySelectorAll("button");
     let active, controller;
-    nativeMonitor(panel, api, status, () => { if (active) position(); });
+    const refreshMonitor = nativeMonitor(panel, api, status, () => { if (active) position(); });
     function position() {
         if (zen) return;
         const box = active.field.getBoundingClientRect();
@@ -243,6 +243,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         for (const key of ["margin","inset","position"]) panel.style.removeProperty(key);
         zen.remove();
         zen = null;
+        setup.hidden = false;
+        setup.style.display = "";
+        refreshMonitor();
         panel.classList.remove("pe-zen");
         zenButton.textContent = "Zen";
         for (const button of [rewrite, expand, condense, alternatives, edit]) button.hidden = false;
@@ -273,10 +276,62 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             <div class="pe-zen-caption"><strong>Instructions</strong>
             <select aria-label="Rewrite template"></select></div>
             <textarea aria-label="Custom instructions" maxlength="500" placeholder="Describe your changes…"></textarea>
-            <div class="pe-zen-actions"><button>Save preset</button><button>Generate</button>
-            <button disabled>Append</button><button disabled>Replace</button></div>`;
+            <div class="pe-zen-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><button data-generate>Generate</button>
+            <button disabled>Append</button><button disabled>Replace</button><span style="flex:1 1 auto"></span><button>Save preset</button></div>`;
         panel.append(zen);
+        const engineRow = document.createElement("div");
+        engineRow.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap";
+        engineRow.innerHTML = '<label>Inference engine <select data-engine><option value="local">PromptEnvy Local AI</option><option value="comfy">ComfyUI Text Generation</option></select></label>' +
+            '<label data-comfy-model>Model <select aria-label="Native text encoder"></select></label>' +
+            '<label data-comfy-type>Encoder type <select aria-label="Encoder type"></select></label>';
+        zen.prepend(engineRow);
+        const [engine, nativeModel, encoderType] = engineRow.querySelectorAll("select");
+        zen.engine = engine;
+        engine.value = readRewrite("engine") === "comfy" ? "comfy" : "local";
         zenControls(panel, zen);
+        async function syncEngine() {
+            const workspace = zen;
+            const comfy = engine.value === "comfy";
+            for (const el of [nativeModel, encoderType]) el.parentElement.style.display = comfy ? "inline-flex" : "none";
+            setup.hidden = comfy;
+            setup.style.display = comfy ? "none" : "";
+            if (comfy) settings.hidden = true;
+            zen.syncProvider();
+            refreshMonitor();
+            if (!comfy) return;
+            nativeModel.disabled = encoderType.disabled = true;
+            try {
+                const response = await api.fetchApi("/promptenvy/local-ai", {
+                    method:"POST", headers:{"Content-Type":"application/json"},
+                    body:JSON.stringify({provider:"comfy",action:"models"})
+                });
+                const catalog = await response.json();
+                if (zen !== workspace || engine.value !== "comfy") return;
+                if (!response.ok) throw Error(catalog.error || "Native discovery failed.");
+                zen.comfyCatalog = catalog;
+                const config = readRewrite("comfyModel") || {};
+                nativeModel.replaceChildren(new Option("Choose a text encoder",""), ...catalog.models.map(v => new Option(v,v)));
+                encoderType.replaceChildren(...catalog.encoder_types.map(v => new Option(v,v)));
+                nativeModel.value = config.model || "";
+                encoderType.value = catalog.encoder_types.includes(config.encoder_type) ? config.encoder_type :
+                    (catalog.encoder_types.includes("krea2") ? "krea2" : catalog.encoder_types[0]);
+                nativeModel.disabled = encoderType.disabled = false;
+                zen.syncProvider();
+                refreshMonitor();
+            } catch (error) { if (zen === workspace) status.textContent = error.message; }
+        }
+        nativeModel.onchange = encoderType.onchange = () => {
+            saveRewrite("comfyModel", {provider:"comfy", model:nativeModel.value, encoder_type:encoderType.value});
+            refreshMonitor();
+        };
+        engine.onchange = () => {
+            if (active.pending) { engine.value = readRewrite("engine") || "local"; return; }
+            saveRewrite("engine", engine.value);
+            syncEngine();
+        };
+        zen.comfyConfig = () => nativeModel.disabled || !nativeModel.value ? null :
+            ({provider:"comfy",model:nativeModel.value,encoder_type:encoderType.value,...zen.nativeOptions()});
+        syncEngine();
         const [source, output, command] = zen.querySelectorAll("textarea");
         const [contextLabel, tokens] = zen.querySelectorAll("small");
         const contextual = document.createElement("div");
@@ -342,8 +397,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         beforeLength.oninput = afterLength.oninput = changeContextual;
         renderContextual(null);
 
-        const [savePreset, generateButton, append, replace] = zen.querySelectorAll("button");
-        const picker = zen.querySelector("select");
+        const [generateButton, append, replace, savePreset] = zen.querySelectorAll(".pe-zen-actions button");
+        const picker = zen.querySelector('select[aria-label="Rewrite template"]');
         const list = zen.querySelector(".pe-zen-options");
         const thinking = thinkingBox("");
         list.parentElement.after(thinking);
@@ -390,8 +445,12 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const deletePreset = document.createElement("button");
         updatePreset.textContent = "Update preset";
         deletePreset.textContent = "Delete preset";
-        replace.after(updatePreset, deletePreset);
-        let selectedPreset = "";
+        savePreset.after(updatePreset, deletePreset);
+        generateButton.style.setProperty("background", "#287a45", "important");
+        generateButton.style.setProperty("color", "#fff", "important");
+        deletePreset.style.setProperty("background", "#963737", "important");
+        deletePreset.style.setProperty("color", "#fff", "important");
+        let selectedPreset = picker.value.startsWith("saved:") ? picker.value.slice(6) : "";
         picker.addEventListener("change", () => {
             selectedPreset = picker.value.startsWith("saved:") ? picker.value.slice(6) : "";
         });
@@ -400,7 +459,28 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             if (!active.pending) editPreset("save", "", command.value);
         };
         updatePreset.onclick = () => {
-            if (!active.pending) editPreset("update", selectedPreset, command.value);
+            if (active.pending) return;
+            if (!command.value.trim()) { command.focus(); return; }
+            if (!savedPresets.length) { status.textContent = "No saved presets to update."; return; }
+            const value = command.value;
+            const popup = document.createElement("dialog");
+            popup.style.cssText = "background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid var(--border-color,#555);border-radius:8px;padding:18px;width:min(420px,85vw)";
+            popup.innerHTML = '<form method="dialog" style="display:grid;gap:12px"><strong>Update preset</strong><label>Choose an existing preset<select aria-label="Preset to update" style="display:block;width:100%;margin-top:6px"></select></label><small>Replace the selected preset with the current instructions.</small><div style="display:flex;justify-content:flex-end;gap:8px"><button value="cancel">Cancel</button><button value="update">Update preset</button></div></form>';
+            const target = popup.querySelector("select");
+            for (const entry of savedPresets) target.add(new Option(entry.name, entry.name));
+            if (savedPresets.some(entry => entry.name === selectedPreset)) target.value = selectedPreset;
+            popup.addEventListener("close", async () => {
+                const confirmed = popup.returnValue === "update", name = target.value;
+                popup.remove();
+                if (!confirmed || !active || active.pending) return;
+                try {
+                    await presetRequest("update", {name, old_name:name, instructions:value.trim()});
+                    presets.value = name;
+                    zen?.selectPreset?.(name);
+                } catch (error) { status.textContent = error.message; }
+            }, {once:true});
+            panel.append(popup);
+            popup.showModal();
         };
         deletePreset.onclick = async () => {
             if (!active.pending) await editPreset("delete", selectedPreset, command.value);
@@ -475,7 +555,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen.render();
         zen.stopLayout = editorLayout(panel, "PromptEnvy.zen.layout.v1", false);
         zen.keepVisible();
-        if (!readRewrite("model")) setup.click();
+        if (zen.engine.value !== "comfy" && !readRewrite("model")) setup.click();
     };
     function close() {
         controller?.abort();
@@ -611,7 +691,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         }
         if (active && !current.signal.aborted) {
             active.pending = false;
-            if (zen) zen.querySelector(".pe-zen-actions button:nth-child(2)").disabled = false;
+            if (zen) zen.querySelector("[data-generate]").disabled = false;
             position();
         }
     }
@@ -627,6 +707,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             saveRewrite("model", {...saved, layers:device.value()});
     };
     setup.onclick = () => {
+        if (zen?.engine?.value === "comfy") return;
         settings.hidden = false;
         provider.value = readRewrite("model")?.provider || "native";
         discover.click();
@@ -658,8 +739,12 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     for (const button of [rewrite, expand, condense, alternatives]) button.onclick = () => generate(button.textContent);
 
     function generate(mode) {
-        const config = readRewrite("model");
-        if (!config) return setup.click();
+        const comfy = zen?.engine?.value === "comfy";
+        const config = comfy ? zen.comfyConfig() : readRewrite("model");
+        if (!config) {
+            if (comfy) { status.textContent = "Choose a native text encoder first."; return; }
+            return setup.click();
+        }
         const {field, original, start, end, side, preview} = active;
         const before = original.slice(0, start), after = original.slice(end);
         let mask;
@@ -673,7 +758,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         if (zen && !params) return;
         const {runs = 1, thinking = false, ...sampling} = params || {};
         const independent = !!params && mode === "Alternatives";
-        request({provider, model, context, layers, thinking, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
+        request({provider, model, context, layers, encoder_type:config.encoder_type, use_default_template:config.use_default_template, mtp:config.mtp, thinking, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
             instructions:mode === "Custom" ? instructions.value : "",
             prompt:mask.prompt, ...(zen?.querySelector("[data-context]").checked ?
                 {include_context:true, before:before.slice(-240), after:after.slice(0,240)} : {})}, (data, signal, seed) => {
@@ -749,6 +834,9 @@ function nativeMonitor(panel, api, anchor, reposition) {
         const version = ++revision;
         clearTimeout(timer);
         if (!visible()) return;
+        const comfy = panel.querySelector("[data-engine]")?.value === "comfy";
+        if (comfy) { job = null; eject.hidden = true; eject.style.display = "none"; }
+        else eject.style.display = "";
         if (job) {
             eject.disabled = true;
             label.textContent = "Stopping native worker… ";
@@ -756,22 +844,23 @@ function nativeMonitor(panel, api, anchor, reposition) {
         try {
             const response = await api.fetchApi("/promptenvy/local-ai", {
                 method:"POST", headers:{"Content-Type":"application/json"},
-                body:JSON.stringify({provider:"native", action:job ? "eject" : "status", job}),
+                body:JSON.stringify({provider:comfy ? "comfy" : "native", action:job ? "eject" : "status", job}),
                 signal:AbortSignal.timeout(5000),
             });
             const data = await response.json();
             if (revision !== version || !visible()) return;
             if (!response.ok) throw Error(data.error || "Native status unavailable");
             const config = readRewrite("model");
-            const name = data.model || (config?.provider === "native" ?
+            const name = comfy ? (data.model || panel.querySelector('[aria-label="Native text encoder"]')?.value || readRewrite("comfyModel")?.model || "No text encoder selected") : data.model || (config?.provider === "native" ?
                 config.label?.split(" · ")[1] || config.label || config.model : "No native model selected");
             const phase = document.createElement("strong");
             phase.textContent = data.phase || "Idle";
             phase.style.color = ({Idle:"#a2abb5", Generating:"#55cc91", Embedding:"#55cc91",
                 Ejecting:"#ff807a", Unloading:"#e7b65f"})[data.phase] || "#68b9fa";
-            label.replaceChildren("Native AI: " + name + " · ", phase,
+            label.replaceChildren((comfy ? "ComfyUI Text Generation: " : "Native AI: ") + name + " · ", phase,
+                comfy ? (data.seconds != null ? " · " + data.seconds + "s" : "") :
                 data.job ? " · " + data.device + " · " + data.seconds + "s " : "");
-            eject.hidden = !data.job;
+            eject.hidden = comfy || !data.job;
             eject.disabled = data.phase === "Ejecting";
             eject.onclick = () => refresh(data.job);
         } catch (error) {
@@ -785,6 +874,7 @@ function nativeMonitor(panel, api, anchor, reposition) {
     panel.addEventListener("toggle", () => refresh());
     panel.addEventListener("close", () => { clearTimeout(timer); revision++; });
     if (visible()) refresh();
+    return () => refresh();
 }
 
 function gpuPicker(input, initial) {
@@ -851,7 +941,9 @@ function zenControls(panel, zen) {
         <small>Lengths count generated tokens. MTP and reusable model state are unavailable.</small></details>`;
     zen.querySelector(".pe-zen-actions").before(options);
     const [basic, advanced] = options.querySelectorAll(".pe-zen-row");
-    const saved = readRewrite("sampling") || {};
+    const isComfy = () => zen.engine?.value === "comfy";
+    const samplingKey = () => isComfy() ? "comfySampling" : "sampling";
+    const saved = readRewrite(samplingKey()) || {};
     const inputs = {};
     const values = () => Object.fromEntries(Object.entries(inputs).map(([name, el]) =>
         [name, el.type === "checkbox" ? el.checked : Number(el.value)]));
@@ -864,7 +956,7 @@ function zenControls(panel, zen) {
         } else {
             Object.assign(el, {type:"number", required:true, min, max, step, value:saved[name] ?? value});
         }
-        el.onchange = () => { if (el.checkValidity()) saveRewrite("sampling", values()); };
+        el.onchange = () => { if (el.checkValidity()) saveRewrite(samplingKey(), values()); };
         wrap.append(label, el);
         row.append(wrap);
     }
@@ -877,7 +969,7 @@ function zenControls(panel, zen) {
     };
     inputs.random.onchange = () => {
         if (inputs.random.checked || inputs.seed.value === "-1") inputs.seed.value = randomSeed();
-        saveRewrite("sampling", values());
+        saveRewrite(samplingKey(), values());
     };
     add("do_sample", "Sample", true, null, null, 1, basic);
     add("thinking", "Thinking", false, null, null, 1, basic);
@@ -892,9 +984,44 @@ function zenControls(panel, zen) {
     add("min_p", "Min P", 0.05, 0, 1, 0.001);
     add("repetition_penalty", "Repetition penalty", 1, 0.1, 3, 0.01);
     add("presence_penalty", "Presence penalty", 0, -2, 2, 0.01);
+    const nativeExtras = document.createElement("div");
+    nativeExtras.style.cssText = "display:flex;align-items:center;gap:16px;flex-wrap:wrap";
+    nativeExtras.innerHTML = '<label style="display:inline-flex;flex-direction:row;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" checked style="width:auto;flex:0 0 auto;margin:0"> Use default template</label> <label style="display:inline-flex;flex-direction:row;align-items:center;gap:6px">MTP <select style="width:auto"></select></label>';
+    advanced.after(nativeExtras);
+    const template = nativeExtras.querySelector("input"), mtp = nativeExtras.querySelector("select");
+    template.checked = readRewrite("comfyTemplate") !== false;
+    template.onchange = () => saveRewrite("comfyTemplate", template.checked);
+    mtp.onchange = () => saveRewrite("comfyMtp", mtp.value);
+    zen.nativeOptions = () => ({use_default_template:template.checked, mtp:mtp.value || "auto"});
     zen.syncProvider = () => {
+        const comfy = isComfy();
+        const catalog = zen.comfyCatalog;
+        const local = readRewrite("model")?.provider === "native";
         for (const key of ["min_length","top_k","min_p","repetition_penalty"])
-            inputs[key].parentElement.hidden = readRewrite("model")?.provider !== "native";
+            inputs[key].parentElement.hidden = comfy ? key === "min_length" : !local;
+        nativeExtras.style.display = comfy ? "flex" : "none";
+        options.querySelector("details small").textContent = comfy ?
+            "Native generation lengths count generated tokens." :
+            "Lengths count generated tokens. MTP and reusable model state are unavailable.";
+        const ranges = {max_length:[512,1,32768],temperature:[0.7,0.01,2],top_k:[64,0,1000],
+            top_p:[0.95,0,1],min_p:[0.05,0,1],repetition_penalty:[1.05,0,5],presence_penalty:[0,0,5]};
+        const old = {max_length:[512,1,4096],temperature:[0.8,0,2],top_k:[40,1,1000],
+            top_p:[0.95,0.001,1],min_p:[0.05,0,1],repetition_penalty:[1,0.1,3],presence_penalty:[0,-2,2]};
+        const settings = readRewrite(samplingKey()) || {};
+        if (zen.lastEngine !== comfy) {
+            for (const [key, el] of Object.entries(inputs)) {
+                const range = (comfy ? catalog?.sampling?.[key] || ranges[key] : old[key]);
+                if (range) {
+                    el.min = range[1]; el.max = range[2]; el.value = settings[key] ?? range[0];
+                } else if (el.type === "checkbox") el.checked = settings[key] ?? ["random","do_sample","variation"].includes(key);
+                else el.value = settings[key] ?? (key === "runs" ? 1 : key === "seed" ? -1 : 0);
+            }
+            zen.lastEngine = comfy;
+        }
+        const modes = catalog?.mtp || [];
+        mtp.replaceChildren(...modes.map(v => new Option(v,v)));
+        mtp.value = modes.includes(readRewrite("comfyMtp")) ? readRewrite("comfyMtp") : "auto";
+        mtp.parentElement.style.display = modes.length ? "inline-flex" : "none";
     };
     zen.syncProvider();
     zen.sampling = () => {
@@ -911,9 +1038,9 @@ function zenControls(panel, zen) {
             data.seed = randomSeed();
             inputs.seed.value = data.seed;
             inputs.random.checked = true;
-            saveRewrite("sampling", values());
+            saveRewrite(samplingKey(), values());
         }
-        if (data.do_sample && (data.temperature === 0 || (!inputs.top_k.parentElement.hidden && data.top_k === 1))) {
+        if (data.do_sample && (data.temperature === 0 || (!isComfy() && !inputs.top_k.parentElement.hidden && data.top_k === 1))) {
             options.querySelector("details").open = true;
             const el = data.temperature === 0 ? inputs.temperature : inputs.top_k;
             el.setCustomValidity("Sampling needs temperature above zero and Top K above one. Or turn Sample off.");
