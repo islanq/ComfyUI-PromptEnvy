@@ -75,3 +75,22 @@ assert.equal(control.value,"increment");
 broadcast.value = true;
 broadcast.callback(true);
 assert.ok(!director.hidden);
+
+const {setupSeedNode} = await import("../web/seeds.js");
+shared.addWidget = receiver.addWidget;
+shared.widgets[1].value = -1;
+setupSeedNode(shared);
+const reuse = shared.widgets.at(-1);
+assert.ok(reuse.disabled);
+assert.equal(reuse.label, "♻️ Use Last Seed");
+for (const value of [234, 0, 578]) {
+    shared.onExecuted({envy_seed:[value]});
+    assert.equal(reuse.label, "♻️ " + value);
+    assert.equal(reuse.disabled, false);
+}
+reuse.callback();
+assert.equal(shared.widgets[1].value,578);
+assert.ok(reuse.disabled);
+assert.equal(reuse.label,"♻️ Use Last Seed");
+shared.onExecuted({envy_seed:[578]});
+assert.ok(reuse.disabled);

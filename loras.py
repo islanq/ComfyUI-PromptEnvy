@@ -96,9 +96,9 @@ class ApplyLoRAs:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {"model": ("MODEL",), "lora_stack": ("LORA_STACK",)},
-                "optional": {"clip": ("CLIP",)}, "hidden": {"unique_id": "UNIQUE_ID"}}
+                "optional": {"clip": ("CLIP",), "display_loras": ("PROMPTENVY_LOG_LORAS",)}, "hidden": {"unique_id": "UNIQUE_ID"}}
 
-    def apply_stack(self, model, lora_stack, clip=None, unique_id=None):
+    def apply_stack(self, model, lora_stack, clip=None, unique_id=None, display_loras=False):
         if not lora_stack:
             return model, clip
         import folder_paths
@@ -108,10 +108,12 @@ class ApplyLoRAs:
         loader = LoraLoader()
         applied = []
         for name, strength, clip_strength in entries:
-            if not strength and clip is None:
+            if not strength and (clip is None or not clip_strength):
                 continue
             applied.append(name)
             model, clip = loader.load_lora(model, clip, name, strength, clip_strength if clip is not None else 0)
+            if display_loras is True:
+                print(f"EnvyPrompt loaded: {name}:{strength}")
         if unique_id is not None:
             return {"ui": {"promptenvy_applied": applied}, "result": (model, clip)}
         return model, clip

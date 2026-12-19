@@ -221,3 +221,10 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Resolve and reroll connected seeds with upstream-only preview jobs and seed change hints.
 - [x] Resolve Director and referenced client seeds at execution time.
 - [ ] Verify a third-party random seed node and shared sampler in a live ComfyUI workflow.
+
+### Seed feedback, LoRA indexing and window preferences
+
+- [x] Show the latest random seed on EnvySeed and disable the button after reuse.
+- [x] Preload LoRA metadata, retain complete results across refreshes and offer a forced rebuild.
+- [x] Separate window size and placement preferences, both enabled by default.
+- [x] Optionally log applied LoRAs and model weights in both downstream loaders.

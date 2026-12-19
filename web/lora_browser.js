@@ -1,3 +1,4 @@
+import { populateCatalog, watchCatalog, editCatalog } from "./lora_cache.js";
 const pathKey = name => name.replaceAll("\\", "/");
 const stackPattern = /<lora(?:-off)?:([^:<>\r\n]+):[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?::[+-]?(?:\d+(?:\.\d*)?|\.\d+))?>/gi;
 
@@ -206,6 +207,7 @@ export function browseLoras(field, api, getIndex, enableDragging) {
                 if (provider !== "samples") {
                     if (!data.items?.length) throw new Error("Model unavailable. Refresh the browser.");
                     updateItem(item, data.items[0]);
+                    editCatalog(api, item.path, data.items[0]);
                     form.hidden = true;
                     render();
                 }
@@ -273,31 +275,27 @@ export function browseLoras(field, api, getIndex, enableDragging) {
         prev.disabled = !page;
         next.disabled = page+1 >= pages;
     }
-    async function load() {
+    function displayCatalog({paths, metadata, pending}) {
+        items = paths.map(path => {
+            const item = {...path};
+            const meta = metadata.get(path.path);
+            if (meta || !pending) updateItem(item, meta || {});
+            return item;
+        });
+        indexed = pending ? metadata.size : items.length;
+        filter.disabled = !!pending;
+        if (!pending) {
+            const selected = filter.value;
+            const families = [...new Set(items.map(item => item.family))].sort();
+            filter.replaceChildren(new Option("All families", ""), ...families.map(f => new Option(f, f)));
+            filter.value = families.includes(selected) ? selected : "";
+        }
+        render();
+    }
+    async function load(force = false) {
         reload.disabled = true;
-        try {
-            const paths = await getIndex();
-            items = paths.map(p => ({...p}));
-            indexed = 0;
-            filter.replaceChildren(new Option("All families", ""));
-            render(true);
-            const families = new Set();
-            for (let i=0; i<items.length && dialog.open; i+=48) {
-                const batch = items.slice(i, i+48);
-                const data = await post({action:"lora_catalog", names:batch.map(item => item.path)});
-                const byName = new Map(data.items.map(item => [item.name, item]));
-                for (const item of batch) {
-                    const meta = byName.get(item.path) || {};
-                    updateItem(item, meta);
-                    if (!families.has(item.family)) {
-                        families.add(item.family);
-                        filter.add(new Option(item.family, item.family));
-                    }
-                }
-                indexed += batch.length;
-                if (!i || indexed === items.length || search.value || filter.value || page*size >= i) render();
-            }
-        } catch (error) { status.textContent = error.message; }
+        try { await populateCatalog(api, getIndex, force); }
+        catch (error) { status.textContent = error.message; }
         finally { reload.disabled = false; }
     }
     search.oninput = filter.onchange = only.onchange = () => render(true);
@@ -323,15 +321,17 @@ export function browseLoras(field, api, getIndex, enableDragging) {
     remove.onclick = () => {
         if (stacks.value && confirm("Delete stack “" + stacks.value + "”?")) collection("delete", {name:stacks.value});
     };
-    reload.onclick = load;
+    reload.onclick = () => load(true);
     done.onclick = () => dialog.close();
     dialog.oncancel = event => { if (busy) event.preventDefault(); };
-    dialog.onclose = () => { abort.abort(); dialog.remove(); };
+    dialog.onclose = () => { unsubscribe(); abort.abort(); dialog.remove(); };
     document.body.append(dialog);
     dialog.showModal();
     enableDragging(dialog);
     heading();
     showStack();
     collection("list");
+    filter.disabled = true;
+    const unsubscribe = watchCatalog(displayCatalog);
     load();
 }

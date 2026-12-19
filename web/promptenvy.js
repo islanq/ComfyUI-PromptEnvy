@@ -7,7 +7,7 @@ import { openTransfer } from "./transfer.js";
 import { openMemory, rememberPicks } from "./memory.js";
 import { attachImageImport } from "./image_import.js";
 import { setupInspector, openInspector } from "./inspector.js";
-import { loraSearch, loraControls, loraIndex } from "./loras.js";
+import { populateLoras, loraSearch, loraControls, loraIndex } from "./loras.js";
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
@@ -391,12 +391,15 @@ function splitColumns(dialog, library) {
 }
 
 function enableDragging(dialog) {
+    if (dialog.className !== "pe-editor" && !dialog.matches(".pe-catalog,.pe-history,.pe-library")) {
+        editorLayout(dialog, "PromptEnvy." + [...dialog.classList].join(".") + ".layout.v1", false);
+    }
     if (dialog.classList.contains("pe-catalog")) editorLayout(dialog, "PromptEnvy.catalog.layout.v1");
     if (dialog.classList.contains("pe-history")) {
         editorLayout(dialog, dialog.classList.contains("pe-dashboard") ? "PromptEnvy.dashboard.layout.v1" : "PromptEnvy.history.layout.v1");
     }
     if (dialog.classList.contains("pe-library")) {
-        editorLayout(dialog, "PromptEnvy.library.layout.v1");
+        editorLayout(dialog, dialog.classList.contains("pe-pairs") ? "PromptEnvy.pairs.layout.v1" : "PromptEnvy.library.layout.v1");
         splitColumns(dialog, true);
     }
     const header = dialog.querySelector("header");
@@ -970,20 +973,28 @@ function editTools(field, node, side) {
     return () => highlight(field, layer);
 }
 
-function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1") {
-    const panels = Array.from(dialog.querySelectorAll("details"));
+const sizeSetting = "PromptEnvy.Windows.RememberSize";
+const placementSetting = "PromptEnvy.Windows.RememberPlacement";
+const logSetting = "PromptEnvy.LoRAs.DisplayLoaded";
+const forceSetting = "PromptEnvy.LoRAs.ForcePopulate";
+
+function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememberPanels = true) {
+    const panels = rememberPanels ? Array.from(dialog.querySelectorAll("details")) : [];
     const expand = dialog.querySelector("[data-action=expand]");
     let prefs = {};
     try { prefs = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+    const rememberSize = app.ui.settings.getSettingValue(sizeSetting) !== false;
+    const rememberPlacement = app.ui.settings.getSettingValue(placementSetting) !== false;
+    if (!rememberPlacement) delete prefs.inset;
     function save() {
         if (!dialog.open || dialog.classList.contains("expanded")) return;
         prefs = {
-            width: dialog.style.width, height: dialog.style.height,
-            inset: dialog.style.inset, open: panels.map(panel => panel.open),
+            width: rememberSize ? dialog.style.width : undefined, height: rememberSize ? dialog.style.height : undefined,
+            inset: rememberPlacement ? dialog.style.inset : undefined, open: panels.map(panel => panel.open),
         };
         try { localStorage.setItem(key, JSON.stringify(prefs)); } catch {}
     }
-    for (const prop of ["width", "height"]) {
+    if (rememberSize) for (const prop of ["width", "height"]) {
         if (/^[\d.]+px$/.test(prefs[prop])) dialog.style[prop] = prefs[prop];
     }
     if (prefs.inset) {
@@ -1802,6 +1813,8 @@ app.registerExtension({
     getCustomWidgets() {
         return {
             PROMPTENVY_SEED_SOURCE: seedSelector,
+            PROMPTENVY_LOG_LORAS: (node, name) => editorValue(node, name,
+                () => app.ui.settings.getSettingValue(logSetting) === true),
             PROMPTENVY_HISTORY_COUNT(node, name) {
                 const field = node.addWidget("button", name, "", () => {}, {serialize:true});
                 field.label = "Test rule";
@@ -1840,6 +1853,21 @@ app.registerExtension({
     },
     setup() {
         watchSeeds(app, api);
+        const settings = app.ui.settings;
+        for (const [id, name, defaultValue, tooltip] of [
+            [sizeSetting, "Remember window size", true, "Restore the size of PromptEnvy windows when reopened."],
+            [placementSetting, "Remember window placement", true, "Restore window positions when reopened."],
+            [logSetting, "Display LoRAs loaded", false, "Print the LoRA path and model weight in the ComfyUI server console when a loader applies it."],
+        ]) settings.addSetting({id, name, type:"boolean", defaultValue, tooltip});
+        settings.addSetting({id:forceSetting, name:"Force LoRA populate", type:"boolean", defaultValue:false,
+            tooltip:"Switch on to rebuild the local LoRA catalog now. Resets when finished.",
+            async onChange(enabled) {
+                if (!enabled) return;
+                try { await populateLoras(api, true); }
+                catch (error) { alert(error.message); }
+                finally { await settings.setSettingValue(forceSetting, false); }
+            }});
+        setTimeout(() => populateLoras(api).catch(error => console.warn("PromptEnvy LoRA index", error)), 1000);
         setupCommunity(app.ui.settings);
         const onChange = () => queueMicrotask(() => document.dispatchEvent(new Event("promptenvy-encoder")));
         app.ui.settings.addSetting({
