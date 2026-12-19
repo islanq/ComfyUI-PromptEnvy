@@ -56,13 +56,13 @@ class AdapterTests(TestCase):
         first = generate("old, <lora:a:1>", "", 0, False, True, adapter=self.base)[-1]
         chain, = self.source("second", adapter=first)
         second = generate("new", "<lora:b:0.3>", 0, False, True, adapter=chain)[-1]
-        with patch("builtins.print") as log:
+        with patch("promptenvy.loras.announce") as log:
             loaded = self.unpack(second, unique_id="4")
             log.assert_not_called()
             logged = self.unpack(second, unique_id="4", display_loras=True)
             self.assertEqual(logged["ui"]["promptenvy_load_log"], [call.args[0] for call in log.call_args_list])
             self.assertEqual([call.args[0] for call in log.call_args_list],
-                             ["EnvyPrompt loaded: a.pt:1.0", "EnvyPrompt loaded: b.pt:0.3"])
+                             ["loaded: a.pt:1.0", "loaded: b.pt:0.3"])
         self.assertEqual(loaded["ui"]["promptenvy_applied"], ["a.pt", "b.pt"])
         self.assertEqual(loaded["result"][0], "second/a.pt:1.0/b.pt:0.3")
         self.assertEqual(loaded["result"][2], ("clip/a.pt:1.0/b.pt:0.3", "new"))

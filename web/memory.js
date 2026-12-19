@@ -1,3 +1,4 @@
+import { envyWarn } from "./console.js";
 async function memoryRequest(api, data) {
     const response = await api.fetchApi("/promptenvy/memory", {
         method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(data),
@@ -16,7 +17,7 @@ export function rememberPicks(api, picks) {
         }
     }
     if (rows.length) memoryRequest(api, {scope:"session", action:"recent", picks:rows})
-        .catch(error => console.warn("PromptEnvy recent picks", error));
+        .catch(error => envyWarn("recent picks", error));
 }
 
 export function openMemory(api, node, drag, actions) {

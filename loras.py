@@ -1,4 +1,5 @@
 """ComfyUI LoRA discovery, stack extraction and application."""
+from .console_output import PREFIX, announce
 from collections import OrderedDict
 import logging
 import math
@@ -41,7 +42,7 @@ def register_paths(folders, config=CONFIG):
     try:
         lines = config.read_text(encoding="utf-8-sig").splitlines()
     except (OSError, UnicodeError):
-        logging.exception("PromptEnvy could not read %s", config)
+        logging.exception("%s could not read %s", PREFIX, config)
         return
     for line in lines:
         value = line.strip()
@@ -49,7 +50,7 @@ def register_paths(folders, config=CONFIG):
             continue
         path = Path(os.path.expandvars(os.path.expanduser(value)))
         if not path.is_absolute():
-            logging.warning("PromptEnvy skipped non-absolute LoRA root %s", value)
+            logging.warning("%s skipped non-absolute LoRA root %s", PREFIX, value)
             continue
         folders.add_model_folder_path("loras", str(path))
 
@@ -138,8 +139,8 @@ class ApplyLoRAs:
             applied.append(name)
             model, clip = loader.load_lora(model, clip, name, strength, clip_strength if clip is not None else 0)
             if display_loras is True:
-                message = f"EnvyPrompt loaded: {name!s}:{strength}".replace("\n", " ").replace("\r", " ")
-                print(message, flush=True)
+                message = f"loaded: {name!s}:{strength}".replace("\n", " ").replace("\r", " ")
+                announce(message)
                 messages.append(message)
         if unique_id is not None:
             return {"ui": {"promptenvy_applied": applied, "promptenvy_load_log": messages}, "result": (model, clip)}
