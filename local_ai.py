@@ -155,7 +155,7 @@ def _validate_reply(data, text):
 
 
 def run(data):
-    if not isinstance(data, dict) or data.get("provider") not in (*PORTS, "native"):
+    if not isinstance(data, dict) or data.get("provider") not in (*PORTS, "native", "comfy"):
         raise ValueError("Select a local provider.")
     provider = data["provider"]
     action = data.get("action")
@@ -165,7 +165,15 @@ def run(data):
     if action not in ("models", "rank", "expand", "rewrite"):
         raise ValueError("Unknown local AI action.")
     try:
-        if provider == "native":
+        if provider == "comfy":
+            from . import comfy_ai
+            catalog = comfy_ai.discover()
+            if action == "models":
+                return catalog
+            if action == "rank":
+                raise ValueError("ComfyUI text generation does not support ranking.")
+            models = catalog["models"]
+        elif provider == "native":
             import folder_paths
             from .native_ai import discover, infer
             catalog, paths = discover(folder_paths)
@@ -211,6 +219,12 @@ def run(data):
         side = data.get("side")
         if side not in ("positive", "negative"):
             raise ValueError("Choose a prompt side.")
+        if provider == "comfy":
+            options = comfy_ai.sampling(data)
+            messages = _build_messages(data, {**options, "temperature": options["temperature"] if options["do_sample"] else 0})
+            text, reasoning = comfy_ai.infer(data, messages, options)
+            _validate_reply(data, text)
+            return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2), tokens=None)
         sampling = _sampling(data, provider)
         messages = _build_messages(data, sampling)
         thinking = data.get("thinking") is True
