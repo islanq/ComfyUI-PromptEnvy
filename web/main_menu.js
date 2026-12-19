@@ -7,11 +7,29 @@ export function mainMenu(app, api) {
 
     async function reboot() {
         if (!window.confirm("Reboot ComfyUI for everyone on this server? Running and queued jobs may be lost. Save your workflow first.")) return;
+        const post = {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"};
+        if (["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)) {
+            try {
+                const ticket = await api.fetchApi("/promptenvy/reboot-token", post);
+                if (!ticket.ok) {
+                    notify(`Reboot unavailable (HTTP ${ticket.status}). Restart ComfyUI manually once after updating PromptEnvy.`, "error");
+                    return;
+                }
+                const {token} = await ticket.json();
+                if (!token) throw Error();
+                const result = await api.fetchApi("/promptenvy/reboot", {
+                    ...post, headers: {...post.headers, "X-PromptEnvy-Reboot-Token": token},
+                });
+                if (result.status === 202) notify("Restart scheduled. Wait for ComfyUI to reconnect.");
+                else notify(`Restart rejected (HTTP ${result.status}). Check the server console.`, "error");
+            } catch {
+                notify("Could not confirm the restart. Check the ComfyUI console.", "warn");
+            }
+            return;
+        }
         let response;
         try {
-            response = await api.fetchApi("/manager/reboot", {
-                method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
-            });
+            response = await api.fetchApi("/manager/reboot", post);
             // Older Manager releases expose only GET.
             if (response.status === 405) response = await api.fetchApi("/manager/reboot", {cache: "no-store"});
         } catch {

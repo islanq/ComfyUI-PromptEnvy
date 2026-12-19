@@ -15,7 +15,7 @@ function command(path, label) {
     return action.function;
 }
 const reboot = command("File", "⟳ Reboot ComfyUI");
-globalThis.window = {confirm: () => false};
+globalThis.window = {location: {hostname: "remote.example"}, confirm: () => false};
 await reboot();
 assert.equal(calls.length, 0);
 window.confirm = () => true;
@@ -39,3 +39,11 @@ assert.equal(calls.at(-1).options.cache, "no-store");
 assert.deepEqual(names, ["day"]);
 assert.deepEqual(synced, [["day"], "style/night", null]);
 assert.equal(notices.at(-1).severity, "success");
+
+window.location.hostname = "127.0.0.1";
+response = {ok: true, status: 202, json: async () => ({token: "test"})};
+await reboot();
+assert.equal(calls.at(-2).url, "/promptenvy/reboot-token");
+assert.equal(calls.at(-1).url, "/promptenvy/reboot");
+assert.equal(calls.at(-1).options.headers["X-PromptEnvy-Reboot-Token"], "test");
+assert.equal(notices.at(-1).severity, "info");

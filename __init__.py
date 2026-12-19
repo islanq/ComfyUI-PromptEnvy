@@ -246,6 +246,8 @@ else:
     import folder_paths
 
     from .user_files import migrate, settings_middleware
+    from . import reboot
+    reboot.register(PromptServer.instance.routes)
     migrate()
     PromptServer.instance.app.middlewares.append(settings_middleware(PromptServer.instance.user_manager))
     loras.register_paths(folder_paths)
