@@ -281,7 +281,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const [contextLabel, tokens] = zen.querySelectorAll("small");
         const contextual = document.createElement("div");
         contextual.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap";
-        contextual.innerHTML = '<label><input type="checkbox"> Contextual finalized view</label>' +
+        contextual.innerHTML = '<label style="display:inline-flex;flex-direction:row;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" style="width:auto;flex:0 0 auto;margin:0"> Contextual finalized view</label>' +
             '<label>Before: <input type="number" min="0" max="8192" step="25" style="width:5em" aria-label="Characters before"></label>' +
             '<label>After: <input type="number" min="0" max="8192" step="25" style="width:5em" aria-label="Characters after"></label>';
         const [contextualToggle, beforeLength, afterLength] = contextual.querySelectorAll("input");
@@ -306,6 +306,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             for (const input of [beforeLength, afterLength]) {
                 input.parentElement.hidden = !enabled;
                 input.parentElement.style.display = enabled ? "inline-flex" : "none";
+                input.parentElement.style.flexDirection = "row";
+                input.parentElement.style.alignItems = "center";
+                input.parentElement.style.gap = "4px";
             }
             contextualOutput.replaceChildren();
             if (!enabled || value == null || !active) return;
