@@ -29,7 +29,8 @@ class DirectorTests(TestCase):
         graph = prepare(self.graph)["prompt"]
         hair, seed, *_ = emit(graph["2"])
         self.assertLessEqual(seed, MAX)
-        text, master, stack, clean = emit(graph["3"])
+        text, master, stack, clean, adapter = emit(graph["3"])
+        self.assertIsNone(adapter)
         self.assertEqual(master, MAX)
         self.assertEqual(clean, f"{hair}, {hair}")
         self.assertIn("<lora:", text)

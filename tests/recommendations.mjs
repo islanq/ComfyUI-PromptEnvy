@@ -60,3 +60,7 @@ const mixed = blendSuggestions(blended, personalLab, new Set(["rain"]), new Set(
 assert.match(explainSuggestion(mixed[0]), /Overlap.*Learned.*Personal frequency.*preference ×2/);
 assert.doesNotMatch(explainSuggestion(blended[0]), /Personal/);
 assert.equal(mixed[0].score, blended[0].score + 6.4);
+
+const adapterLoader = parent("adapter", parent("adapter", parent("model",
+    {widgets:[widget("ckpt_name","SDXL/studio.safetensors")]})));
+assert.equal(modelContext(links({comfyClass:"KSampler", ...parent("model", adapterLoader)})).model, "sdxl/studio.safetensors");

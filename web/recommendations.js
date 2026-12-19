@@ -43,7 +43,7 @@ export function modelContext(node, override = "") {
                     const name = promptWidget(loader, key);
                     if (typeof name === "string" && name && !parentAt(loader, key)) models.add(modelKey(name));
                 }
-                loader = parentAt(loader, "model");
+                loader = parentAt(loader, "model") || parentAt(loader, "adapter");
             }
             continue;
         }

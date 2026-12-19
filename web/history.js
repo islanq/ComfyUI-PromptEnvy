@@ -139,6 +139,21 @@ function runContext(graph, outputs, source) {
         }
     }
     for (const id of walk(children, roots)) followClip(graph[id]?.inputs || {});
+    // An adapter can carry a CLIP from a loader upstream of the prompt.
+    for (const id of roots) {
+        const seen = new Set();
+        let adapter = graph[id]?.inputs?.adapter;
+        while (Array.isArray(adapter) && !seen.has(adapter[0])) {
+            seen.add(adapter[0]);
+            const inputs = graph[adapter[0]]?.inputs;
+            if (!inputs) break;
+            if (inputs.clip) {
+                followClip(inputs);
+                break;
+            }
+            adapter = inputs.adapter;
+        }
+    }
     for (const id of clipNodes) {
         const inputs = graph[id].inputs || {};
         followClip(inputs);
@@ -150,7 +165,7 @@ function runContext(graph, outputs, source) {
     }
     for (const id of walk(parents, downstream)) {
         const inputs = graph[id]?.inputs || {};
-        if (graph[id]?.class_type === "PromptEnvyApplyLoRAs") {
+        if (["PromptEnvyApplyLoRAs", "EnvyAdaptationLoader"].includes(graph[id]?.class_type)) {
             for (const name of outputs[id]?.promptenvy_applied || []) {
                 if (typeof name === "string" && name.length <= 1024) loras.add(name);
             }
