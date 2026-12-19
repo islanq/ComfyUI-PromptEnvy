@@ -14,7 +14,7 @@ import { api } from "../../scripts/api.js";
 
 import { configure, matches, normalize, setupWords, personalMatches, editWords } from "./dictionary.js";
 
-import { personalControls, personalIndex, setupHistory, attachHistory, learned, wordingOptions, wordingCounts, preferenceButtons, openVocabulary } from "./history.js";
+import { phraseMatches, loadWording, personalControls, personalIndex, setupHistory, attachHistory, learned, wordingOptions, wordingCounts, preferenceButtons, openVocabulary } from "./history.js";
 
 import { macroData, openPairs, openLibrary, insertSnippet } from "./library.js";
 
@@ -450,8 +450,22 @@ function highlight(field, layer) {
     const labels = ["Comment (literal text)", "LoRA tag", "Wildcard or input", "Weight"];
     const fragment = document.createDocumentFragment();
     let offset = 0;
+    const phrases = phraseMatches(field.value, field.dataset.wordingSide);
+    function plain(end) {
+        for (const item of phrases) {
+            if (item.start < offset || item.end > end) continue;
+            fragment.append(field.value.slice(offset, item.start));
+            const mark = document.createElement("span");
+            mark.className = "pe-wording-mark";
+            mark.textContent = field.value.slice(item.start, item.end);
+            mark.title = "Click for “" + item.target + "”";
+            fragment.append(mark);
+            offset = item.end;
+        }
+        fragment.append(field.value.slice(offset,end));
+    }
     for (const match of field.value.matchAll(pattern)) {
-        fragment.append(field.value.slice(offset, match.index));
+        plain(match.index);
         const token = document.createElement("span");
         const kind = match.slice(1).findIndex(part => part !== undefined);
         token.title = labels[kind];
@@ -460,7 +474,8 @@ function highlight(field, layer) {
         fragment.append(token);
         offset = match.index + match[0].length;
     }
-    fragment.append(field.value.slice(offset) + "\n");
+    plain(field.value.length);
+    fragment.append("\n");
     layer.replaceChildren(fragment);
     layer.scrollTop = field.scrollTop;
 }
@@ -686,11 +701,12 @@ function predict(node, side, text, end, manual, field) {
 
 const connectedFields = new WeakSet();
 
-function autocomplete(field, node, side) {
+function autocomplete(field, node, side, beforeWording) {
+    const wordingOnly = !!beforeWording;
     if (!(field instanceof HTMLTextAreaElement) || connectedFields.has(field)) return;
     connectedFields.add(field);
     const trigger = field.closest("label")?.querySelector(".pe-lora-add");
-    const suggestLora = loraSearch(field, api, suggestionLimit, trigger, enableDragging);
+    const suggestLora = wordingOnly ? () => false : loraSearch(field, api, suggestionLimit, trigger, enableDragging);
     const menu = document.createElement("div");
     menu.className = "pe-suggestions";
     menu.style.cssText = "position:fixed;z-index:2147483647;background:var(--comfy-menu-bg,#222);" +
@@ -739,7 +755,10 @@ function autocomplete(field, node, side) {
         const before = field.value.slice(0, end).replace(/__[\p{L}\p{N}_./-]+?__/gu, " ");
         const prefix = before.match(/__([\p{L}\p{N}_./-]*)$/u);
         ordinary = !prefix;
-        const prediction = ordinary && predict(node, side, field.value, end, manual, field);
+        const hits = phraseMatches(field.value, side).filter(m => m.start < end && end <= m.end);
+        const prediction = hits.length ? {start:hits[0].start, stop:hits[0].end, terms:hits.slice(0,suggestionLimit()).map(m=>m.target)} :
+            ordinary && !wordingOnly && predict(node, side, field.value, end, manual, field);
+        if (wordingOnly && !hits.length) return;
         if (ordinary && !prediction) return;
         (field.closest("dialog") || document.body).append(menu);
         if (!ordinary && !choices) {
@@ -758,10 +777,11 @@ function autocomplete(field, node, side) {
                 if (reason) option.title = explainSuggestion(reason);
                 option.onpointerdown = event => event.preventDefault();
                 function accept(comma) {
+                    if (hits.length) beforeWording?.();
                     const suffix = ordinary ? null : field.value.slice(end).match(/^[\p{L}\p{N}_./-]*?__/u);
-                    let stop = end + (suffix?.[0].length ?? 0);
+                    let stop = prediction?.stop ?? end + (suffix?.[0].length ?? 0);
                     let insertion = option.textContent;
-                    if (comma) {
+                    if (comma && !hits.length) {
                         const separator = field.value.slice(stop).match(/^[ \t]*(?:,[ \t]*)?/)[0];
                         stop += separator.length;
                         insertion += field.value[stop] === "\n" ? "," : ", ";
@@ -787,13 +807,20 @@ function autocomplete(field, node, side) {
         choices = event.detail;
         if (!ordinary && menu.isConnected && document.activeElement === field) suggest();
     });
-    field.addEventListener("focus", () => { if (!loading) choices = undefined; });
+    field.addEventListener("focus", () => {
+        if (!loading) choices = undefined;
+        loadWording(api);
+    });
     function dictionaryReady() {
         if (document.activeElement === field && !field.closest("[inert]")) suggest();
     }
-    field.addEventListener("focus", () => document.addEventListener("promptenvy-dictionary", dictionaryReady));
+    field.addEventListener("focus", () => {
+        document.addEventListener("promptenvy-dictionary", dictionaryReady);
+        document.addEventListener("promptenvy-wording", dictionaryReady);
+    });
     field.addEventListener("blur", () => {
         document.removeEventListener("promptenvy-dictionary", dictionaryReady);
+        document.removeEventListener("promptenvy-wording", dictionaryReady);
         close();
     });
     field.addEventListener("click", () => suggest());
@@ -830,6 +857,7 @@ function autocomplete(field, node, side) {
 }
 
 function editorWording(dialog, templates, fields, checkpoint) {
+    loadWording(api);
     const popup = document.createElement("div");
     popup.popover = "auto";
     popup.className = "pe-wording-review";
@@ -853,6 +881,12 @@ function editorWording(dialog, templates, fields, checkpoint) {
     for (const [side, template] of Object.entries(templates)) {
         for (const field of [template, fields[side]]) {
             const layer = field.previousElementSibling;
+            field.dataset.wordingSide = side;
+            if (field !== template) autocomplete(field, null, side, checkpoint);
+            const paint = () => highlight(field, layer);
+            document.addEventListener("promptenvy-wording", paint);
+            dialog.addEventListener("close", () => document.removeEventListener("promptenvy-wording", paint), {once:true});
+            paint();
             const trigger = document.createElement("button");
             trigger.type = "button";
             trigger.className = "pe-check";
@@ -881,24 +915,32 @@ function editorWording(dialog, templates, fields, checkpoint) {
                 popup.style.top = top + "px";
                 popup.style.maxHeight = (innerHeight - top - 10) + "px";
                 try {
-                    const options = await wordingOptions(api, text, side);
+                    await loadWording(api);
+                    const matches = phraseMatches(text, side);
+                    const options = matches.length ? matches.slice(0,3).map(m => ({
+                        ...m, label:text.slice(m.start,m.end) + " → " + m.target,
+                        evidence:m.kind === "prefer" ? "Preferred wording" : "Personal synonym",
+                        text:text.slice(0,m.start) + m.target + text.slice(m.end)
+                    })) : await wordingOptions(api, text, side);
                     if (!current()) return;
                     if (!options.length) {
                         note.textContent = "No repeated tags or similar phrases found in history.";
                         return;
                     }
-                    const marked = new Set(options.flatMap(option => option.indices));
-                    layer.replaceChildren();
-                    text.split(",").forEach((part, index) => {
-                        if (index) layer.append(",");
-                        if (!marked.has(index)) return layer.append(part);
-                        const mark = document.createElement("span");
-                        mark.className = "pe-wording-mark";
-                        mark.textContent = part;
-                        layer.append(mark);
-                    });
-                    layer.append("\n");
-                    layer.scrollTop = field.scrollTop;
+                    if (!matches.length) {
+                        const marked = new Set(options.flatMap(option => option.indices));
+                        layer.replaceChildren();
+                        text.split(",").forEach((part, index) => {
+                            if (index) layer.append(",");
+                            if (!marked.has(index)) return layer.append(part);
+                            const mark = document.createElement("span");
+                            mark.className = "pe-wording-mark";
+                            mark.textContent = part;
+                            layer.append(mark);
+                        });
+                        layer.append("\n");
+                        layer.scrollTop = field.scrollTop;
+                    }
                     const {counts, family} = await wordingCounts(api, app, text, options);
                     if (!current()) return;
                     note.textContent = family + (counts ? " · Full prompt tokens" : " · Token counts unavailable");
@@ -978,6 +1020,15 @@ const sizeSetting = "PromptEnvy.Windows.RememberSize";
 const placementSetting = "PromptEnvy.Windows.RememberPlacement";
 const logSetting = "PromptEnvy.LoRAs.DisplayLoaded";
 const forceSetting = "PromptEnvy.LoRAs.ForcePopulate";
+
+const toggleStates = new Map();
+function toggleChanged(id, name, enabled) {
+    const previous = toggleStates.get(id);
+    toggleStates.set(id, enabled);
+    if (typeof previous !== "boolean" || previous === enabled) return false;
+    announceSetting(id, name, enabled);
+    return true;
+}
 
 function announceSetting(id, name, enabled, silent = false) {
     if (typeof enabled !== "boolean") return;
@@ -1792,15 +1843,18 @@ function setupPromptMenu(node) {
         ["Seed & cache inspector", "Seed & Cache Inspector", "Start monitoring and queue two runs to compare seeds, inputs and cached nodes."],
         ["Resolve / Preview", "Resolve & Preview", "Preview or lock resolved text, manage recipes and edit Director variables."],
     ];
+    const toggleValues = new Map();
     for (const [key, label, tooltip] of controls) {
         const field = widget(node, key);
         if (!field) continue;
         field.label = label;
         if (key === "locked" || key === "broadcast") {
             const previous = field.callback;
+            toggleValues.set(field,field.value);
             field.callback = function(enabled, ...args) {
                 const result = previous?.call(this, enabled, ...args);
-                announceSetting(label, label, enabled);
+                if (toggleValues.get(field) !== enabled && !app.configuringGraph && !node.graph?.configuring) announceSetting(label, label, enabled);
+                toggleValues.set(field,enabled);
                 return result;
             };
         }
@@ -1822,7 +1876,9 @@ function setupPromptMenu(node) {
             [migrated[broadcast], migrated[macros]] = [values[macros], values[broadcast]];
             info = {...info, widgets_values:migrated};
         }
-        return configure.call(this, info, ...args);
+        const result = configure.call(this, info, ...args);
+        for (const field of toggleValues.keys()) toggleValues.set(field,field.value);
+        return result;
     };
 }
 
@@ -1879,7 +1935,7 @@ app.registerExtension({
             [placementSetting, "Remember window placement", true, "Restore window positions when reopened."],
             [logSetting, "Display LoRAs loaded", false, "Print the LoRA path and model weight in the ComfyUI server console when a loader applies it."],
         ]) settings.addSetting({id, name, type:"boolean", defaultValue, tooltip,
-            onChange:enabled => announceSetting(id, name, enabled)});
+            onChange:enabled => toggleChanged(id, name, enabled)});
         let synced;
         const syncLogging = () => {
             if (!api.clientId || api.clientId === synced) return;
@@ -1896,8 +1952,7 @@ app.registerExtension({
         settings.addSetting({id:forceSetting, name:"Force LoRA populate", type:"boolean", defaultValue:false,
             tooltip:"Switch on to rebuild the local LoRA catalog now. Resets when finished.",
             async onChange(enabled) {
-                announceSetting(forceSetting, "Force LoRA populate", enabled);
-                if (!enabled) return;
+                if (!toggleChanged(forceSetting, "Force LoRA populate", enabled) || !enabled) return;
                 try { await populateLoras(api, true); }
                 catch (error) { alert(error.message); }
                 finally { await settings.setSettingValue(forceSetting, false); }
@@ -1906,7 +1961,7 @@ app.registerExtension({
         setupCommunity(app.ui.settings);
         const onChange = () => queueMicrotask(() => document.dispatchEvent(new Event("promptenvy-encoder")));
         app.ui.settings.addSetting({
-            onChange:enabled => announceSetting(watchId, "Watch wildcard files", enabled),
+            onChange:enabled => toggleChanged(watchId, "Watch wildcard files", enabled),
             id: watchId, name: "Watch wildcard files", type: "boolean", defaultValue: false,
             tooltip: "Check shared lists every three seconds while the editor is visible. Reopen the editor after changing this setting.",
         });
@@ -1930,7 +1985,7 @@ app.registerExtension({
             tooltip: "Maximum number of tag or wildcard suggestions.",
         });
         app.ui.settings.addSetting({
-            onChange:enabled => announceSetting(spacesId, "Auto remove underscores", enabled),
+            onChange:enabled => toggleChanged(spacesId, "Auto remove underscores", enabled),
             id: spacesId, name: "Auto remove underscores", type: "boolean", defaultValue: false,
             tooltip: "Replace underscores with spaces in suggestions and inserted tags. Wildcards stay intact.",
         });
@@ -1946,7 +2001,10 @@ app.registerExtension({
                 tooltip: "Folder relative to your ComfyUI user directory. Switching does not move files. Reload after changing.",
             });
         }
-        setupHistory(app, api, warn, announceSetting);
+        setupHistory(app, api, warn, toggleChanged);
+        for (const key of [sizeSetting, placementSetting, logSetting, forceSetting, watchId, spacesId, "PromptEnvy.History.Record"]) {
+            toggleStates.set(key, settings.getSettingValue(key));
+        }
         setupInspector(api);
         setupWords(app.ui.settings);
         let timer;

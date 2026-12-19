@@ -658,8 +658,12 @@ with sync_playwright() as pw:
     ideas = page.locator(".pe-recommendations")
     ideas.get_by_text("1 run · 1 liked · with portrait", exact=True).wait_for()
     assert not ideas.get_by_text("weak light").count()
+    page.evaluate('prefs["PromptEnvy.Community.CivitaiKey"]="test-prefill"')
     ideas.get_by_text("Community", exact=True).click()
     community = page.locator(".pe-community")
+    assert community.get_by_label("Optional Civitai API key").input_value() == "test-prefill"
+    community.get_by_label("Optional Civitai API key").fill("")
+    page.evaluate('prefs["PromptEnvy.Community.CivitaiKey"]=""')
     community.get_by_label("Community model").select_option(label="Example.safetensors")
     assert page.evaluate("window.communityRequest === undefined")
     community.get_by_text("Look up model").click()
@@ -989,6 +993,9 @@ with sync_playwright() as pw:
         const log = ext.getCustomWidgets().PROMPTENVY_LOG_LORAS({
             addWidget:()=>({options:{}})
         }, "display_loras").widget;
+        window.settingRequest = null;
+        allSettings[id].onChange(false);
+        if (settingRequest) throw Error("Announced startup setting");
         for (const enabled of [true,false]) {
             prefs[id] = enabled;
             allSettings[id].onChange(enabled);
@@ -1370,10 +1377,28 @@ with sync_playwright() as pw:
         vocab.locator("input[type=file]").set_input_files({"name":"vocab.json","mimeType":"application/json",
             "buffer":backup.value.path().read_bytes()})
         vocab.get_by_text("Imported 1.", exact=False).wait_for(timeout=4000)
+        vocab.get_by_label("Original phrase").fill("boy")
+        vocab.get_by_label("Alternative phrase").fill("man")
+        vocab.get_by_label("Preference", exact=True).select_option("prefer")
+        vocab.get_by_text("Save rule").click()
+        vocab.get_by_text("2 saved rules", exact=False).wait_for()
         vocab.get_by_text("Close").click()
         review.get_by_text("Personal synonym").wait_for(timeout=4000)
         review.get_by_text("early morning light → dawn", exact=False).click(timeout=4000)
         assert draft.input_value() == "dawn, river"
+        draft.fill("There was a boy")
+        page.locator(".pe-suggestions").get_by_text("man", exact=True).wait_for()
+        draft.press("Tab")
+        assert draft.input_value() == "There was a man"
+        draft.fill("There was a boy working on a car, cowboy, __boy__")
+        assert page.locator(".pe-wording-mark").all_text_contents() == ["boy"]
+        draft.fill("There was a boy working on a car")
+        click("resolve")
+        page.wait_for_function("document.querySelectorAll('.pe-wording-mark').length === 2")
+        page.get_by_label("Check positive wording in preview").click()
+        review.get_by_text("boy → man", exact=False).click()
+        assert page.get_by_label("positive preview").input_value() == "There was a man working on a car"
+        draft.fill("dawn, river")
         assert page.locator('[data-action=lock]').is_disabled()
         page.evaluate("""() => {
             const fetch = api.fetchApi;
@@ -1531,11 +1556,12 @@ with sync_playwright() as pw:
     png.add_text("parameters", "forest\nNegative prompt: haze\nSteps: 25")
     stream = BytesIO()
     image.save(stream, "PNG", pnginfo=png)
+    click("import-image")
     with page.expect_file_chooser() as chooser:
-        click("import-image")
+        panel.get_by_text("Choose image").click()
     chooser.value.set_files({"name":"test.png","mimeType":"image/png","buffer":stream.getvalue()})
-    panel.locator("select").wait_for()
-    assert panel.locator("textarea").last.input_value() == "haze"
+    panel.get_by_label("Prompt source").wait_for()
+    assert panel.get_by_label("Imported negative").input_value() == "haze"
     dismiss()
     drop("PNG")
     panel.get_by_text("No supported prompt", exact=False).wait_for()
@@ -1544,9 +1570,9 @@ with sync_playwright() as pw:
     info.add_itxt("promptenvy", json.dumps({"tiles":[{"positive":"sky","negative":"fog"},
         {"positive":"海","negative":"","templates":{"positive":"__sea__","negative":"rain"}}]}, ensure_ascii=False), zip=True)
     drop("PNG", pnginfo=info)
-    panel.locator("select").select_option(label="Tile 2 · resolved")
+    panel.get_by_label("Prompt source").select_option(label="Tile 2 · resolved")
     assert panel.locator("textarea").first.input_value() == "海"
-    panel.locator("select").select_option(label="Tile 2 · templates")
+    panel.get_by_label("Prompt source").select_option(label="Tile 2 · templates")
     assert panel.locator("textarea").first.input_value() == "__sea__"
     dismiss()
     assert page.get_by_label("positive template").input_value() == data[0]["positive"]
@@ -1555,17 +1581,32 @@ with sync_playwright() as pw:
         "2":{"class_type":"CLIPTextEncode","inputs":{"text":"beach"}},
         "3":{"class_type":"CLIPTextEncode","inputs":{"text":"clouds"}}})
     drop("WEBP", exif=exif)
-    panel.locator("select").wait_for()
-    assert panel.locator("textarea").last.input_value() == "clouds"
+    panel.get_by_label("Prompt source").wait_for()
+    assert panel.get_by_label("Imported negative").input_value() == "clouds"
     dismiss("Apply to templates")
     assert page.get_by_label("positive template").input_value() == "beach"
     exif = Image.Exif()
     exif[0x8769] = {0x9286:b"UNICODE\0" + "猫\nNegative prompt: blur\nSteps: 20, Seed: 5".encode("utf-16-be")}
     drop("JPEG", exif=exif)
-    panel.locator("select").wait_for()
-    panel.locator("input").last.uncheck()
+    panel.get_by_label("Prompt source").wait_for()
+    panel.locator("[type=checkbox]").last.uncheck()
     dismiss("Apply to templates")
     assert page.get_by_label("positive template").input_value() == "猫"
     assert page.get_by_label("negative template").input_value() == "clouds"
+    workflow = PngInfo()
+    workflow.add(b"comf", b"workflow\0" + json.dumps(json.dumps({"nodes":[{"type":"Custom","note":"river"}]})).encode())
+    positive = page.get_by_label("positive template")
+    positive.fill("a  view")
+    positive.evaluate("el => el.setSelectionRange(2,2)")
+    for action, expected in [("Insert selection at cursor","a river view"),
+                             ("Replace prompt with selected text","river"),
+                             ("Append prompt with selected text","river river")]:
+        drop("PNG",pnginfo=workflow)
+        panel.locator("summary").click()
+        code = panel.get_by_label("Embedded workflow JSON")
+        assert '\n  "nodes"' in code.input_value()
+        code.evaluate("el=>{const i=el.value.indexOf('river');el.focus();el.setSelectionRange(i,i+5)}")
+        dismiss(action)
+        assert positive.input_value() == expected
     print("Browser checks passed")
     browser.close()

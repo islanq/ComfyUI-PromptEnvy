@@ -234,3 +234,10 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] EnvySeed Repeater with synchronized sources, pass-through and signed offsets.
 - [x] EnvyInfo with prompt, LoRA, seed, sampler, model and dimension outputs plus JSON for multiple passes.
 - [ ] Confirm the new nodes in a live ComfyUI workflow with multiple samplers.
+
+### Wording, image import and settings
+
+- [x] Offer whole-phrase vocabulary replacements while typing and underline matches in templates and previews.
+- [x] Preview images locally and inspect formatted workflow JSON with insert, replace and append actions.
+- [x] Read PNG comf chunks, nested JSON and additional WebP and JPEG EXIF encodings.
+- [x] Prefill Community from an optional Civitai key setting and suppress unchanged toggle announcements.

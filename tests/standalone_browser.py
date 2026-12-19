@@ -21,6 +21,18 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
     page.route("http://localhost/", lambda route: route.fulfill(path=page_file))
     page.goto("http://localhost/")
     image = Image.new("RGB", (10, 20))
+    from io import BytesIO
+    exif = Image.Exif()
+    exif[0x8298] = "workflow:" + json.dumps({"nodes":[{"type":"CLIPTextEncode","widgets_values":["clouds"]}]})
+    stream = BytesIO()
+    image.save(stream, "WEBP", exif=exif)
+    damaged = bytearray(stream.getvalue())
+    start = damaged.index(b"MM\0*") if b"MM\0*" in damaged else damaged.index(b"II*\0")
+    damaged[start+18:start+22] = (999999).to_bytes(4, "big" if damaged[start] == 77 else "little")
+    assert page.evaluate("""async bytes => {
+        const fields = await imageFields(new Blob([new Uint8Array(bytes)]));
+        return imageChoices(fields)[0].positive;
+    }""", list(damaged)) == "clouds"
     png = Path(tmp) / "test.png"
     info = PngInfo()
     info.add_text("promptenvy", json.dumps({"positive":"青", "negative":"blur",
