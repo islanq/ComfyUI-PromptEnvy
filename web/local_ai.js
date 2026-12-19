@@ -244,6 +244,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen.remove();
         zen = null;
         setup.hidden = false;
+        setup.style.display = "";
         panel.classList.remove("pe-zen");
         zenButton.textContent = "Zen";
         for (const button of [rewrite, expand, condense, alternatives, edit]) button.hidden = false;
@@ -290,8 +291,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         async function syncEngine() {
             const workspace = zen;
             const comfy = engine.value === "comfy";
-            for (const el of [nativeModel, encoderType]) el.parentElement.style.display = comfy ? "" : "none";
+            for (const el of [nativeModel, encoderType]) el.parentElement.style.display = comfy ? "inline-flex" : "none";
             setup.hidden = comfy;
+            setup.style.display = comfy ? "none" : "";
             if (comfy) settings.hidden = true;
             zen.syncProvider();
             if (!comfy) return;
@@ -391,7 +393,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         renderContextual(null);
 
         const [savePreset, generateButton, append, replace] = zen.querySelectorAll("button");
-        const picker = zen.querySelector("select");
+        const picker = zen.querySelector('select[aria-label="Rewrite template"]');
         const list = zen.querySelector(".pe-zen-options");
         const thinking = thinkingBox("");
         list.parentElement.after(thinking);
@@ -675,6 +677,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             saveRewrite("model", {...saved, layers:device.value()});
     };
     setup.onclick = () => {
+        if (zen?.engine?.value === "comfy") return;
         settings.hidden = false;
         provider.value = readRewrite("model")?.provider || "native";
         discover.click();
