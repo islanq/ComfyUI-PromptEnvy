@@ -321,6 +321,20 @@ else:
     from .history import history
     import sqlite3
 
+    @PromptServer.instance.routes.post("/promptenvy/ai-presets")
+    async def ai_presets_request(request):
+        from .local_ai import manage_presets
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        try:
+            path = database(PromptServer.instance.user_manager, request, "ai_presets").with_suffix(".json")
+            result = await asyncio.to_thread(manage_presets, path, await request.json())
+            return web.json_response(result, headers={"Cache-Control": "no-store"})
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except OSError:
+            return web.json_response({"error": "Could not access AI presets"}, status=500)
+
     @PromptServer.instance.routes.post("/promptenvy/local-ai")
     async def local_ai_request(request):
         from .local_ai import IncompleteReply, run
