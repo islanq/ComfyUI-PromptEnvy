@@ -195,6 +195,8 @@ def _launch(path, body, context, layers):
             raise ValueError("Native model ejected. Request cancelled.")
         if error:
             raise ValueError(error)
+        if path.suffix.lower() == ".gguf" and _illegal_instruction(code):
+            raise ValueError(_backend_error(job["phase"], path))
         if code or result is None:
             raise ValueError(f"Native worker exited ({code}). Check memory and the ComfyUI console.")
         return result
@@ -241,10 +243,24 @@ def _windows_dll_paths():
     return handles
 
 
+def _illegal_instruction(code):
+    return isinstance(code, int) and (code & 0xffffffff) == 0xc000001d
+
+
+def _backend_error(stage, path):
+    return (f"{stage} · {path.name} · Illegal CPU instruction (0xc000001d). "
+            "Check llama-cpp-python CPU compatibility or serve this GGUF through LM Studio.")
+
+
 def _failure(stage, path, exc):
     detail = " ".join(str(exc).split())[:700]
     message = f"{stage} · {path.name} · {type(exc).__name__}: {detail}"
     code = getattr(exc, "winerror", None)
+    if path.suffix.lower() == ".gguf" and (_illegal_instruction(code) or "0xc000001d" in detail.lower()):
+        if any(frame.name == "__init__" and "llama_backend_init(" in (frame.line or "")
+               for frame in traceback.extract_tb(exc.__traceback__)):
+            stage = "Initializing llama.cpp before loading weights"
+        return _backend_error(stage, path)
     if code in (126, 127, 193) or "dll" in detail.lower():
         message += " Check the backend wheel, its CUDA dependencies and the x64 Visual C++ runtime."
     elif code in (8, 14, 1455) or isinstance(exc, MemoryError):
@@ -255,6 +271,30 @@ def _failure(stage, path, exc):
     elif isinstance(exc, PermissionError):
         message += " Check model file permissions."
     return message
+
+
+def _check_gguf():
+    """Exercise the same backend startup without opening a model or ComfyUI."""
+    import platform
+    print("Python", sys.version.split()[0], platform.machine(), flush=True)
+    if os.name == "nt":
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as cpu:
+            print("CPU", winreg.QueryValueEx(cpu, "ProcessorNameString")[0], flush=True)
+        dll_handles = _windows_dll_paths()
+    import llama_cpp
+    print("llama-cpp-python", llama_cpp.__version__, flush=True)
+    llama_cpp.llama_backend_init()
+    try:
+        print("Backend initialized. GPU offload supported:", llama_cpp.llama_supports_gpu_offload())
+    finally:
+        llama_cpp.llama_backend_free()
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["--check-gguf"]:
+    _check_gguf()
+    sys.exit(0)
 
 
 if __name__ == "__main__":
