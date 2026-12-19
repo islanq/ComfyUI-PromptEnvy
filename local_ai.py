@@ -221,7 +221,7 @@ def run(data):
                 data = dict(data, context=max(context, sampling["max_tokens"] + 2048))
         result = complete("chat/completions", dict(model=model, stream=False,
             **sampling, messages=messages))
-        text, reasoning = _split_reply(result["choices"][0])
+        text, reasoning = _split_reply(result["choices"][0], thinking=thinking)
         _validate_reply(data, text)
         return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2),
                     tokens=(result.get("usage") or {}).get("completion_tokens"))
@@ -251,7 +251,7 @@ def _sampling(data, provider):
                 options[key] = values[key]
     return options
 
-def _split_reply(choice):
+def _split_reply(choice, thinking=True):
     message = choice["message"]
     text = message.get("content") or ""
     if not isinstance(text, str):
@@ -269,6 +269,13 @@ def _split_reply(choice):
     answer, start = [], 0
     for tag in tags:
         if bool(tag[1]) != inside:
+            if tag[1] and not inside:
+                answer.append(text[start:tag.start()].strip())
+                start = tag.end()
+                continue
+            if not thinking and inside and not tag[1] and not text[start:tag.start()].strip():
+                start = tag.end()
+                continue
             raise IncompleteReply("Malformed thinking tags. Try generating again.")
         (parts if inside else answer).append(text[start:tag.start()].strip())
         inside = not inside
