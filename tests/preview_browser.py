@@ -43,6 +43,11 @@ with sync_playwright() as pw:
                 return {ok:true,json:()=>({phase:"Idle"})};
             }
             (window.localCalls ??= []).push(data);
+            if (data.independent) {
+                const i = data.sampling.seed - 321;
+                if (i === 1) return {ok:false, json:()=>({retryable:true,error:"Incomplete response"})};
+                return {ok:true, json:()=>({text:["dawn","","noon","dusk"][i], reasoning:data.thinking ? "Model notes "+i : ""})};
+            }
             if (data.provider === "native" && data.action === "models") return {ok:true,json:()=>({
                 models:["a","b"], roots:["/models/LLM"], missing:[], entries:{
                     a:{label:"Chat · chat.gguf",role:"Chat"}, b:{label:"Embedding · bge.gguf",role:"Embedding"}
@@ -812,15 +817,21 @@ with sync_playwright() as pw:
     page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2 && localCalls.at(-1).sampling.seed !== 124")
     start = int(zen.get_by_label("AI seed").input_value())
     assert start >= 0 and page.evaluate("localCalls.slice(-2).map(c=>c.sampling.seed)") == [start,(start+1)%2147483648]
-    zen.get_by_label("Runs", exact=True).fill("1")
+    zen.get_by_label("AI seed").fill("321")
+    zen.get_by_label("Runs", exact=True).fill("4")
     zen.get_by_label("Thinking", exact=True).check()
     zen.get_by_label("Rewrite template").select_option("Alternatives")
     zen.get_by_text("Generate", exact=True).click()
     zen.get_by_text("Model thinking").click()
-    assert zen.get_by_text("Model notes").is_visible()
+    assert zen.get_by_text("Model notes 0").is_visible()
+    assert page.evaluate("localCalls.slice(-4).map(c=>c.sampling.seed).join() === '321,322,323,324'")
     zen.get_by_text("dusk", exact=True).hover()
     assert zen.get_by_label("Final result").input_value() == "dusk"
+    assert zen.get_by_text("Model notes 3").is_visible()
     zen.get_by_text("noon", exact=True).click()
+    grip.hover()
+    assert final.input_value() == "noon"
+    assert zen.get_by_text("Model notes 2").is_visible()
     zen.get_by_text("Replace", exact=True).click()
     assert template.input_value() == "noon, one portrait portrait"
     template.fill("portrait, <lora:lighting")

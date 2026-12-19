@@ -297,3 +297,24 @@ def llama_supports_gpu_offload(): return False
             body = call.call_args.args[2]
             self.assertEqual(body["max_tokens"], 2048)
             self.assertIn("/think", body["messages"][0]["content"])
+
+    def test_seeded_alternatives_with_thinking(self):
+        def request(seed):
+            with patch.object(local_ai, "_request", side_effect=[
+                {"data":[{"id":"one"}]}, {"choices":[{"message":{"content":"<think>notes</think>dawn"}}]}
+            ]) as call:
+                result = local_ai.run(dict(provider="ollama", action="rewrite", model="one",
+                    side="positive", mode="Alternatives", independent=True, thinking=True,
+                    prompt="sunrise", sampling=dict(seed=seed, variation=True)))
+                body = call.call_args.args[2]
+                self.assertEqual(result["text"], "dawn")
+                self.assertEqual(body["seed"], seed)
+                system = body["messages"][0]["content"]
+                self.assertIn("exactly one", system)
+                self.assertIn("/think", system)
+                return system
+        first = request(123)
+        self.assertNotEqual(first, request(124))
+        self.assertEqual(first, request(123))
+        with self.assertRaises(local_ai.IncompleteReply):
+            local_ai._split_reply(dict(message=dict(content="<think>unfinished")))
