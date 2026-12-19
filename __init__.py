@@ -218,6 +218,23 @@ def watch_wildcards(version, name, root=WILDCARDS):
     return result
 
 
+def prepare_queue(data, send):
+    # Broadcast-only sources may have no executable output dependencies. Forward
+    # the exact queue draw even when the executor never calls EnvySeed.emit.
+    prompt = data.get("prompt")
+    client = data.get("client_id")
+    if not isinstance(prompt, dict) or not isinstance(client, str) or not client:
+        return prepare(data)
+    random_ids = [key for key, node in prompt.items() if isinstance(node, dict)
+                  and node.get("class_type") == "EnvySeed" and node.get("inputs", {}).get("seed") == -1]
+    result = prepare(data)
+    if random_ids:
+        draws = [{"id": str(key), "seed": prompt[key]["inputs"]["seed"],
+                  "identity": prompt[key]["inputs"].get("identity")} for key in random_ids]
+        send("promptenvy-seeds", {"draws": draws}, client)
+    return result
+
+
 try:
     from server import PromptServer
 except ModuleNotFoundError as exc:
@@ -229,7 +246,7 @@ else:
     import folder_paths
 
     loras.register_paths(folder_paths)
-    PromptServer.instance.add_on_prompt_handler(prepare)
+    PromptServer.instance.add_on_prompt_handler(lambda data: prepare_queue(data, PromptServer.instance.send_sync))
 
     @PromptServer.instance.routes.post("/promptenvy/setting")
     async def setting_state(request):

@@ -959,6 +959,26 @@ with sync_playwright() as pw:
         api.addEventListener = events.addEventListener.bind(events);
         api.apiURL = path => path;
         ext.setup();
+        const source = {id:8, comfyClass:"EnvySeed", widgets:[],
+            addWidget(type,name,value,callback,options={}) {
+                const w = {type,name,value,callback,options};
+                this.widgets.push(w);
+                return w;
+            }};
+        source.addWidget("text","identity","Main");
+        const number = source.addWidget("number","seed",-1);
+        source.graph = app.rootGraph = {_nodes:[source]};
+        ext.nodeCreated(source);
+        const last = source.widgets.at(-1);
+        for (const seed of [0, 421727002165313, 72]) {
+            events.dispatchEvent(new CustomEvent("promptenvy-seeds",
+                {detail:{draws:[{id:"8",identity:"Main",seed}]}}));
+            if (last.disabled || last.label !== "♻️ " + seed || number.value !== -1)
+                throw Error("Missing broadcast draw");
+        }
+        last.callback();
+        if (!last.disabled || number.value !== 72) throw Error("Did not lock last draw");
+        delete app.rootGraph;
         const savedFetch = api.fetchApi;
         api.fetchApi = async (url,opts) => {
             if (url !== "/promptenvy/setting") return savedFetch(url,opts);

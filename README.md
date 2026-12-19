@@ -90,7 +90,7 @@ Add **EnvySeed** and give it an identity such as `EnvySeed 01`. PromptEnvy and E
 
 - **🎲 Randomize each time** sets `-1`. Each queue draws one shared value per source.
 - **⏸️ New Fixed Random Seed** draws once and keeps the value. You can also type a fixed integer from 0 to 9007199254740991.
-- **♻️ Use Last Seed** starts disabled on EnvySeed. After a random draw it shows the number. Click it to fix that seed and reset the button until the next random draw. Use this after a random preview to repeat it on the next run.
+- **♻️ Use Last Seed** starts disabled on EnvySeed. While the seed field stays at `-1`, the button shows the latest random draw as soon as the server prepares the queue, even for wireless broadcasts. You do not need to wait for the image to finish. Click it to fix that seed and reset the button until the next random draw. Use this after a random preview to repeat it on the next run.
 
 Editing a broadcast from a receiver changes the source immediately for everyone, even if you close the editor without saving templates. Connected and broadcast clients use the supplied seed directly.
 
