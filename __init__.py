@@ -5,7 +5,7 @@ import uuid
 
 from .seeds import EnvySeed, EnvySeedRepeater
 from .generation_info import EnvyInfo
-from .wildcard_readers import wildcard_files, wildcard_signature
+from .wildcard_readers import wildcard_files, wildcard_signature, wildcard_roots
 from .engine import WILDCARDS, resolve
 from . import recipes, loras, conditions, adapters
 from .comparison import Sweep, ComparisonGrid
@@ -188,10 +188,10 @@ def test_condition(data):
     return conditions.evaluate(**rule)
 
 
-def _list_names(root, paths):
+def _list_names(paths):
     from .engine import TOKEN
     names = set()
-    for path in paths:
+    for root, path in paths:
         name = path.relative_to(root).with_suffix("").as_posix()
         if TOKEN.fullmatch(f"__{name}__") and "__" not in name:
             names.add(name)
@@ -199,7 +199,7 @@ def _list_names(root, paths):
 
 
 def wildcard_names(root=WILDCARDS):
-    return _list_names(root.resolve(), wildcard_files(root))
+    return _list_names((folder, path) for folder in wildcard_roots(root) for path in wildcard_files(folder))
 
 
 def watch_wildcards(version, name, root=WILDCARDS):
@@ -209,7 +209,7 @@ def watch_wildcards(version, name, root=WILDCARDS):
     current = hashlib.sha256(repr(signature).encode("utf-8")).hexdigest()
     result = {"version": current}
     if version != current:
-        result["names"] = _list_names(root.resolve(), (Path(row[0]) for row in signature))
+        result["names"] = _list_names((Path(row[0]), Path(row[1])) for row in signature)
     if name:
         try:
             result["revision"] = edit_list({"action": "revision", "name": name}, root)

@@ -95,3 +95,24 @@ class WildcardReaders(TestCase):
         self.assertEqual(changed["names"], ["day"])
         self.assertIsNone(changed["revision"])
         self.assertIsNone(package.watch_wildcards("", "../outside", self.root)["revision"])
+
+    def test_extra_roots(self):
+        local = self.root / "local"
+        self.write("local/day.json", '["local"]')
+        self.write("one/day.txt", "external")
+        self.write("one/style/night.txt", "first")
+        self.write("two/style/night.txt", "second")
+        one, two = self.root / "one", self.root / "two"
+        config = self.write("paths.txt", f"\ufeff# comment\nrelative\n{one}\n{one}\n{two}")
+        with patch("promptenvy.engine.WILDCARDS", local), patch(
+                "promptenvy.wildcard_readers.config_path", return_value=config):
+            self.assertEqual(package.wildcard_names(local), ["day", "style/night"])
+            self.assertEqual(resolve("__day__ __style/night__", 1, {}, root=local), "local first")
+            item = edit_list(dict(name="style/night", action="read"), local)
+            self.assertTrue(item["external"])
+            with self.assertRaisesRegex(ValueError, "read-only"):
+                edit_list(dict(item, name="style/night", action="save", seed=1), local)
+            version = package.watch_wildcards("", "", local)["version"]
+            config.write_text(f"{two}\n{one}", encoding="utf-8")
+            self.assertEqual(package.watch_wildcards(version, "", local)["names"], ["day", "style/night"])
+            self.assertEqual(read_list(local, "style/night"), ["second"])

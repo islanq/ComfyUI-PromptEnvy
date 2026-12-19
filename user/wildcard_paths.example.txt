@@ -1,0 +1,5 @@
+# Copy to wildcard_paths.txt beside this file. One absolute folder per line.
+# Remove the leading # from your paths. Only include dedicated wildcard folders.
+# PromptEnvy checks its own wildcards first, then these read-only folders in order.
+# D:\Shared\Wildcards
+# /mnt/prompts/wildcards

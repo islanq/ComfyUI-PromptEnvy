@@ -1209,7 +1209,7 @@ async function browseLists(editor, seed) {
         pending = value;
         select.disabled = reload.disabled = value;
         text.disabled = test.disabled = value || !revision;
-        save.disabled = value || !revision || conflict;
+        save.disabled = value || !revision || conflict || text.readOnly;
     }
     async function run(action) {
         busy(true);
@@ -1229,6 +1229,7 @@ async function browseLists(editor, seed) {
                 dirty = false;
                 if (action === "read") {
                     text.value = result.text;
+                    text.readOnly = Boolean(result.external);
                     suffix = result.suffix || ".txt";
                     const hints = {
                         ".txt": "One option per line. # starts a comment.",
@@ -1237,7 +1238,7 @@ async function browseLists(editor, seed) {
                         ".yaml": "Use a YAML sequence of strings.",
                         ".md": "Use a bulleted or numbered list.",
                     };
-                    status.textContent = name + suffix + " · " + hints[suffix === ".yml" ? ".yaml" : suffix === ".markdown" ? ".md" : suffix];
+                    status.textContent = (text.readOnly ? "External · Read-only · " : "") + name + suffix + " · " + hints[suffix === ".yml" ? ".yaml" : suffix === ".markdown" ? ".md" : suffix];
                 } else status.textContent = "Saved. Resolve again to refresh the preview.";
             }
         } catch (error) { status.textContent = error.message; }
