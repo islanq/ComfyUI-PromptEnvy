@@ -50,7 +50,7 @@ with sync_playwright() as pw:
             })};
             return {ok:true,json:()=>data.action === "models" ? {models:["embed","one","two"]} :
                 data.action === "rank" ? {scores:[0.1,0.8],dimensions:2} :
-                data.mode === "Alternatives" ? {text:["dawn","noon","dusk"].join(String.fromCharCode(10))} :
+                data.mode === "Alternatives" ? {reasoning:data.thinking ? "Model notes" : "",text:["dawn","noon","dusk"].join(String.fromCharCode(10))} :
                 {text:data.model+" portrait",seconds:1.2,tokens:2}};
         }
         if(url.endsWith("/promptenvy/community")) {
@@ -787,8 +787,11 @@ with sync_playwright() as pw:
     page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2")
     assert page.evaluate("localCalls.slice(-2).map(c=>c.sampling.seed).join() === '123,124'")
     zen.get_by_label("Runs", exact=True).fill("1")
+    zen.get_by_label("Thinking", exact=True).check()
     zen.get_by_label("Rewrite template").select_option("Alternatives")
     zen.get_by_text("Generate", exact=True).click()
+    zen.get_by_text("Model thinking").click()
+    assert zen.get_by_text("Model notes").is_visible()
     zen.get_by_text("dusk", exact=True).hover()
     assert zen.get_by_label("Final result").input_value() == "dusk"
     zen.get_by_text("noon", exact=True).click()

@@ -1341,6 +1341,10 @@ function openEditor(node) {
     .pe-editor .pe-zen-row input[type=number] {width:6em;padding:5px}
     .pe-editor .pe-zen-row:first-child input[type=number] {width:9em}
     .pe-editor .pe-zen-options-panel details {min-height:0;height:auto;flex:none}
+    .pe-editor details.pe-thinking[open] {min-height:0;flex:none}
+    .pe-editor details.pe-thinking[hidden] {display:none}
+    .pe-editor .pe-thinking summary {cursor:pointer;font-weight:600}
+    .pe-editor .pe-thinking div {white-space:pre-wrap;overflow-wrap:anywhere;max-height:22dvh;overflow:auto;opacity:.85;padding:8px}
     .pe-editor .pe-zen-body {display:flex;flex-direction:column;gap:9px;margin-top:10px}
     .pe-editor .pe-zen-body textarea {height:clamp(70px,11dvh,160px);padding:12px;line-height:1.55}
     .pe-editor .pe-zen-body textarea:nth-of-type(2) {height:clamp(95px,16dvh,240px);border-color:#52bc90}

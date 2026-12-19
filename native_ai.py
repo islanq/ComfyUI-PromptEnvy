@@ -154,7 +154,8 @@ def _hf(path, body, context):
                 vector = model(**tokens).last_hidden_state[0].float().mean(dim=0)
                 rows.append(dict(index=index, embedding=vector.tolist()))
             return dict(data=rows)
-        text = tokenizer.apply_chat_template(body["messages"], tokenize=False, add_generation_prompt=True)
+        text = tokenizer.apply_chat_template(body["messages"], tokenize=False, add_generation_prompt=True,
+                                             enable_thinking=body.get("enable_thinking", False))
         tokens = tokenizer(text, return_tensors="pt", add_special_tokens=False)
         length = tokens.input_ids.shape[1]
         budget = min(body["max_tokens"], limit - length)
@@ -176,7 +177,12 @@ def _hf(path, body, context):
                 return scores
             options["logits_processor"] = [penalize]
         generated = model.generate(**tokens, **options)[0, length:]
-        content = tokenizer.decode(generated, skip_special_tokens=True)
+        # Preserve reasoning delimiters even when the tokenizer marks them special.
+        special = set(tokenizer.all_special_ids)
+        keep = {i for i in special if tokenizer.convert_ids_to_tokens(i) in
+                ("<think>", "</think>", "<thinking>", "</thinking>")}
+        content = tokenizer.decode([i for i in generated.tolist() if i not in special or i in keep],
+                                   skip_special_tokens=False)
         return dict(choices=[dict(message=dict(content=content),
                                   finish_reason="length" if len(generated) == budget else "stop")],
                     usage=dict(completion_tokens=len(generated)))

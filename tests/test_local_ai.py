@@ -269,3 +269,31 @@ def llama_supports_gpu_offload(): return False
                     dict(seed=-1), dict(top_p=float("nan")), dict(do_sample="true")):
             with self.assertRaises(ValueError):
                 local_ai._sampling(dict(sampling={**settings, **bad}), "native")
+
+    def test_thinking_formats(self):
+        for message in (
+            dict(content="<think>notes</think>forest"),
+            dict(content="notes</think>forest"),
+            dict(content="<thinking>notes</thinking>forest"),
+            dict(reasoning_content="notes", content="forest"),
+            dict(reasoning="notes", content="forest"),
+            dict(thinking="notes", content="forest"),
+        ):
+            self.assertEqual(local_ai._split_reply(dict(message=message)), ("forest", "notes"))
+        for content in ("<think>unfinished", "<think>notes</think>", None):
+            with self.assertRaises(ValueError):
+                local_ai._split_reply(dict(message=dict(content=content)))
+        with self.assertRaises(ValueError):
+            local_ai._split_reply(dict(message=dict(content="unfinished"), finish_reason="length"))
+
+    def test_thinking_rewrite(self):
+        with patch.object(local_ai, "_request", side_effect=[
+            {"data":[{"id":"one"}]}, {"choices":[{"message":{"content":"<think>notes</think>mist"}}]}
+        ]) as call:
+            result = local_ai.run(dict(provider="ollama", action="rewrite", model="one",
+                                       side="positive", mode="Rewrite", prompt="fog", thinking=True))
+            self.assertEqual(result["text"], "mist")
+            self.assertEqual(result["reasoning"], "notes")
+            body = call.call_args.args[2]
+            self.assertEqual(body["max_tokens"], 2048)
+            self.assertIn("/think", body["messages"][0]["content"])

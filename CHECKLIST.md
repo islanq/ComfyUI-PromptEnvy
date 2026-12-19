@@ -249,3 +249,4 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Show native model status and force-eject the active worker from Local AI or the rewrite toolbar.
 - [x] Add Zen rewrite workspace with hover previews, selectable alternatives, prompt templates and saved instructions.
 - [x] Move Zen by its title, select GPU mode, generate multiple results with independent AI seeds and tune sampling.
+- [x] Support optional thinking mode and collapsible per-result model reasoning in Local AI and Zen.

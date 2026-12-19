@@ -406,6 +406,8 @@ Selecting text alone sends nothing to the model. A rewrite sends the selection a
 
 Drag the title to move the window. **Runs** makes 1–8 sequential requests. Every result gets a choice card, and Alternatives can return three cards per run. Native inference reloads the model each run. Applying an early result stops further requests. Use Force eject to stop a native request already running.
 
+**Thinking** in Zen and Local AI requests reasoning from compatible models. It adds 1,536 tokens to the total generation budget and increases native context if necessary, which may increase VRAM use and latency. Expand **Model thinking** below the result to inspect reasoning returned in a separate field or tagged block. It follows the previewed choice. Replace and Append use only the final answer. Providers that do not expose reasoning have no panel. If the answer is cut short, increase Max length in Advanced sampling.
+
 **AI seed** is independent of workflow seeds. Use -1 to draw a random starting seed or enter 0–2147483647. Each run increments the seed and wraps to zero. The preview shows the seed used. Fixed seeds can help reproduce a result with the same backend and settings. Turning off **Sample** requests greedy decoding, which can produce duplicates.
 
 **Advanced sampling** controls generated length in tokens, temperature, top K, top P, min P, repetition and presence penalties. Minimum length suppresses the GGUF end token, but other stop sequences may still end output. External servers receive seed, temperature, max tokens, top P and presence penalty, with support depending on the server. MTP and reusable inference state are unavailable. Zen saves sampling settings in this browser.

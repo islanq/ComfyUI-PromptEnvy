@@ -20,7 +20,7 @@ export function openLocalAI(api, field, side, results, drag, apply) {
         <div><select aria-label="Embedding model"></select> <button>Rank tags</button></div>
         <small></small>
         <div><select aria-label="Chat model"></select> <select aria-label="Compare model"></select>
-        <button>Expand prompt</button></div>
+        <label><input type="checkbox" data-thinking> Thinking</label><button>Expand prompt</button></div>
         <p role="status"></p><section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px"></section>`;
     const [provider, embed, chat, compare] = panel.querySelectorAll("select");
     const [done, discover, rank, expand] = panel.querySelectorAll("button");
@@ -117,7 +117,7 @@ export function openLocalAI(api, field, side, results, drag, apply) {
     });
     expand.onclick = () => run(async () => {
         outputs.replaceChildren();
-        const input = {prompt:prompt.value, tags:tags().slice(0,8), side};
+        const input = {thinking:panel.querySelector("[data-thinking]").checked, prompt:prompt.value, tags:tags().slice(0,8), side};
         for (const model of new Set([chat.value, compare.value].filter(Boolean))) {
             if (!panel.open) return;
             status.textContent = "Running " + (entries[model]?.label || model) + "…";
@@ -129,6 +129,7 @@ export function openLocalAI(api, field, side, results, drag, apply) {
                 (result.tokens == null ? "" : " · " + result.tokens + " output tokens");
             const text = card.querySelector("textarea");
             text.value = result.text;
+            if (result.reasoning) card.append(thinkingBox(result.reasoning));
             card.querySelector("button").onclick = () => {
                 if (field.value !== original || field.disabled || field.readOnly || !text.value.trim()) {
                     status.textContent = "Check the template and preview before replacing.";
@@ -275,6 +276,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         const [savePreset, generateButton, append, replace] = zen.querySelectorAll("button");
         const picker = zen.querySelector("select");
         const list = zen.querySelector(".pe-zen-options");
+        const thinking = thinkingBox("");
+        output.after(thinking);
         source.value = active.original.slice(active.start, active.end);
         contextLabel.textContent = active.side + (active.preview ? " preview" : " template");
         const templates = {
@@ -335,6 +338,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
             list.parentElement.hidden = !review || review.choices.length < 2;
             replace.disabled = append.disabled = !review;
             output.value = tokens.textContent = "";
+            thinking.hidden = true;
             if (!review) return;
             const {choices, apply, notes} = review;
             generateButton.textContent = "Regenerate";
@@ -343,6 +347,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
             append.onclick = () => apply(choices[review.selected], true);
             const show = index => {
                 output.value = choices[index];
+                thinking.hidden = !review.reasoning[index];
+                thinking.lastElementChild.textContent = review.reasoning[index] || "";
                 tokens.textContent = notes[index].textContent;
                 review.displayed = index;
             };
@@ -511,8 +517,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         const {provider, model, context, layers} = config;
         const params = zen?.sampling();
         if (zen && !params) return;
-        const {runs = 1, ...sampling} = params || {};
-        request({provider, model, context, layers, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
+        const {runs = 1, thinking = false, ...sampling} = params || {};
+        request({provider, model, context, layers, thinking, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
             instructions:mode === "Custom" ? instructions.value : "",
             prompt:mask.prompt, before:before.slice(-240), after:after.slice(0,240)}, (data, signal, seed) => {
             const lines = mode === "Alternatives" ? data.text.split(/\r?\n/).filter(s => s.trim()).slice(0,3) : [data.text];
@@ -541,6 +547,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
                 return el;
             }
             if (!active.review) add("p", "Original · " + original.slice(start, end));
+            if (data.reasoning) results.append(thinkingBox(data.reasoning));
             const notes = choices.map(value => {
                 add("p", value);
                 add("button", "Replace", () => apply(value, false));
@@ -548,11 +555,12 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
                 return add("small", seed == null ? "" : "Seed " + seed);
             });
             if (!active.review) {
-                active.review = {choices:[], notes:[], apply, selected:0, protected:mask.protected};
+                active.review = {choices:[], reasoning:[], notes:[], apply, selected:0, protected:mask.protected};
                 active.review.retry = add("button", "Regenerate", () => generate(mode));
             }
             active.review.choices.push(...choices);
             active.review.notes.push(...notes);
+            active.review.reasoning.push(...choices.map(() => data.reasoning));
             results.append(active.review.retry);
             zen?.render();
             count(original, choices.map(value => ({text:before + value + after}))).then(({counts, family}) => {
@@ -684,6 +692,8 @@ function zenControls(panel, zen) {
     add("runs", "Runs", 1, 1, 8, 1, basic);
     add("seed", "AI seed · -1 random", -1, -1, 2147483647, 1, basic);
     add("do_sample", "Sample", true, null, null, 1, basic);
+    add("thinking", "Thinking", false, null, null, 1, basic);
+    inputs.thinking.title = "Request thinking on compatible models and allow 1,536 extra output tokens";
     add("min_length", "Min length", 0, 0, 4095);
     add("max_length", "Max length", 512, 1, 4096);
     add("temperature", "Temperature", 0.4, 0, 2, 0.01);
@@ -710,4 +720,13 @@ function zenControls(panel, zen) {
         if (data.seed === -1) data.seed = crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
         return data;
     };
+}
+
+function thinkingBox(text) {
+    const box = document.createElement("details");
+    box.className = "pe-thinking";
+    box.innerHTML = "<summary>Model thinking</summary><div></div>";
+    box.lastElementChild.textContent = text;
+    box.hidden = !text;
+    return box;
 }
