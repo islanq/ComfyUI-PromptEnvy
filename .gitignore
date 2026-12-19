@@ -222,8 +222,16 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Local server LoRA directories
+# Legacy local configuration
+/ai_paths.txt.bak
+/lora_paths.txt.bak
+/gguf_backend.txt.bak
+/gguf_gpu_backend.txt.bak
 /lora_paths.txt
 /ai_paths.txt
 /gguf_backend.txt
 /gguf_gpu_backend.txt
+
+# Local configuration and profile snapshots
+/user/*
+!/user/*.example.txt

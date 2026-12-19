@@ -12,7 +12,7 @@ export function openLocalAI(api, field, side, results, drag, apply) {
             <label>GGUF <input type="number" min="-1" max="256" value="0" style="width:5em"></label>
             <small>Unload after each request</small>
             <details style="min-height:0"><summary>Model folders and backends</summary>
-            <p>For extra folders add one absolute path per line to ai_paths.txt beside PromptEnvy’s __init__.py, then discover again. Hugging Face runs on CPU.</p>
+            <p>For extra folders add one absolute path per line to PromptEnvy’s user/ai_paths.txt, then discover again. Hugging Face runs on CPU.</p>
             <div style="white-space:pre-line;overflow-wrap:anywhere;max-height:120px;overflow:auto"></div></details>
         </div>
         <label>Prompt<textarea aria-label="AI prompt" maxlength="8192"></textarea></label>
