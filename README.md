@@ -156,7 +156,9 @@ For maintainers, run `python standalone/sync_reader.py` after editing the shared
 
 ### Import prompts from an image
 
-Drop a PNG, WebP, JPG or JPEG file onto the open PromptEnvy editor, or click **Import image**. Choose a source, review the two text fields and check the templates you want to replace. **Apply to templates** edits the draft. Use **Resolve** to preview or **Save templates** to commit. Empty fields start unchecked, and **Cancel** leaves your draft alone.
+Drop a PNG, WebP, JPG or JPEG file onto the open PromptEnvy editor, or click **Import image** to open the local image reader, then **Choose image**. Choose a source, review the two text fields and check the templates you want to replace. **Apply to templates** edits the draft. Use **Resolve** to preview or **Save templates** to commit. Empty fields start unchecked, and **Cancel** leaves your draft alone.
+
+Expand **Embedded workflow · JSON** to inspect the formatted workflow or API prompt, even if a custom node has no recognized prompt fields. Select text, choose **Positive** or **Negative**, then insert at the saved cursor, replace the template, or append. The selection is copied literally, including any quotes or JSON escapes you highlight. Workflow JSON can contain private paths or credentials, so review it before sharing.
 
 - PromptEnvy records offer resolved text and original templates, including individual comparison tiles.
 - ComfyUI prompt graphs can supply PromptEnvy node text or positive and negative text from standard sampler connections to CLIP Text Encode. For workflow-only files, individual supported text nodes appear as fallback choices. Custom conditioning chains may be unreadable.
@@ -370,7 +372,7 @@ Open **Resolve & Preview → Suggestions → Community**. This works even when H
 2. On a checkpoint match it requests the first 50 [Most Collected results](https://developer.civitai.com/site/reference/images) for that version with metadata enabled and your selected rating limit. No images are downloaded. Repacked, converted or private models can have no public hash match.
 3. **Next page** follows the API cursor, up to 20 pages total (at most 1,000 results before filtering). **Collect 5 pages** requests up to five additional pages sequentially. Stop after the current page or close the panel to end the batch. Each completed page is saved. **Refresh** starts again at page one. The summary distinguishes total results, unique version-matched images, positive prompts and images with at least one numeric LoRA weight. Metadata can be missing. Counts can overlap.
 
-**Maximum rating** defaults to PG. Choose PG, PG-13, R, X or XXX to include that rating and all lower ratings. PromptEnvy remembers this choice in ComfyUI settings. It applies to Community lookups and active Community suggestions. Civitai limits anonymous results. To use your account permissions, enter an optional read-only API key on a trusted local or HTTPS ComfyUI server. The panel clears the key on close. Collections are separate by rating and key fingerprint. Changing the limit leaves previous collections on disk.
+**Maximum rating** defaults to PG. Choose PG, PG-13, R, X or XXX to include that rating and all lower ratings. PromptEnvy remembers this choice in ComfyUI settings. It applies to Community lookups and active Community suggestions. Civitai limits anonymous results. To use your account permissions, enter an optional read-only API key on a trusted local or HTTPS ComfyUI server. To prefill Community, save **Civitai API key** under **Settings → PromptEnvy → Community**. This stores the key in ComfyUI settings, which may be readable by anyone with access to that profile. Leave it blank to enter a key for one session. Closing Community clears its temporary field. It does not erase your saved setting. Collections are separate by rating and key fingerprint. Changing the limit leaves previous collections on disk.
 
 The first hash may take several minutes. PromptEnvy reuses it until the resolved path, size, modification time or change time differs. The per-profile cache lives in `PromptEnvy/community.sqlite3` and is excluded from profile backups. It holds model identifiers, timestamps, cursors, matched image IDs, hashed creator identifiers, prompt text and structured LoRA version IDs and weights. Lookups reuse collections for 24 hours. Older records stay on disk until replaced. A failed refresh leaves the previous collection intact.
 
@@ -481,7 +483,9 @@ Up to three candidates are compared using full prompt counts from the selected t
 
 ### Personal vocabulary
 
-Open **Wording → Vocabulary** in the editor or **Vocabulary** on the dashboard. Choose the positive or negative side, enter an original phrase and an alternative, then select **Save rule**. These rules affect wording suggestions only. They work even with recording disabled and no existing runs.
+Open **Wording → Vocabulary** in the editor or **Vocabulary** on the dashboard. Choose the positive or negative side, enter an original phrase and an alternative, then select **Save rule**. These rules work with recording disabled and no existing runs.
+
+For example, save **boy → man** as a positive rule. Type `There was a boy` and click **man** or press **Tab** to change just that word without adding a comma. Continue typing to leave the text unchanged. In **Resolve & Preview**, click inside an underlined phrase to see its alternatives, or click **Wording** to review them. The match also works in `There was a boy working on a car` and skips `cowboy`, LoRA tags and wildcard names.
 
 - **Prefer** prioritizes a replacement, for example “early morning light” → “dawn”.
 - **Synonym** offers an additional alternative without giving it priority.
@@ -557,7 +561,7 @@ Under **ComfyUI Settings → PromptEnvy**, **Remember window size** and **Rememb
 
 - **Force LoRA populate** starts a full background refresh and switches off when finished. Use it after replacing files or changing sidecars under existing filenames.
 - **Display LoRAs loaded** is off by default. Enable it to print a line such as `[EnvyPrompt] loaded: Krea2/lighting.safetensors:0.75` in the ComfyUI server and browser consoles when PromptEnvy Apply LoRAs or EnvyAdaptation Loader applies a LoRA. The number is the model weight. Reusing a cached loader result does not run the loader again.
-- Changing a PromptEnvy boolean setting or the node’s **Locked** or **Broadcast** switch reports **ACTIVATED** or **DEACTIVATED** in both consoles. The purple `[EnvyPrompt]` prefix identifies these messages. Set `NO_COLOR` to disable terminal coloring. The LoRA logging switch controls load messages independently of these confirmations.
+- Startup silently restores saved settings. Changing a PromptEnvy boolean setting or the node’s **Locked** or **Broadcast** switch reports **ACTIVATED** or **DEACTIVATED** in both consoles. The purple `[EnvyPrompt]` prefix identifies these messages. Set `NO_COLOR` to disable terminal coloring. The LoRA logging switch controls load messages independently of these confirmations.
 
 ### Visual LoRA browser
 

@@ -1,7 +1,13 @@
+const civitaiKeyId = "PromptEnvy.Community.CivitaiKey";
 const ratingId = "PromptEnvy.Community.MaximumRating";
 const ratings = ["PG", "PG-13", "R", "X", "XXX"];
 
 export function setupCommunity(settings) {
+    settings.addSetting({
+        id:civitaiKeyId, name:"Civitai API key", type:"text", defaultValue:"",
+        attrs:{type:"password", autocomplete:"off", spellcheck:false},
+        tooltip:"Optional read-only key stored in ComfyUI settings and prefilled in Community. Leave blank for panel-only use.",
+    });
     for (const source of ["Overlap", "Learned"]) settings.addSetting({
         id: "PromptEnvy.Community." + source, type:"slider", name:source + " influence",
         defaultValue:50, attrs:{min:0, max:100, step:5},
@@ -31,6 +37,7 @@ export function openCommunity(api, context, drag, settings, activate) {
     const result = panel.lastElementChild;
     const rating = panel.querySelector('[aria-label="Maximum rating"]');
     const key = panel.querySelector("input");
+    key.value = settings.getSettingValue(civitaiKeyId) || "";
     for (const label of ratings) rating.add(new Option(label, label));
     const saved = settings.getSettingValue(ratingId);
     rating.value = ratings.includes(saved) ? saved : "PG";
