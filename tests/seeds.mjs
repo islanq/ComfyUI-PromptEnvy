@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { queuePreview, broadcastValue, needsSeedJob } from "../web/seeds.js";
+import { seedSelector, layoutSeeds, queuePreview, broadcastValue, needsSeedJob } from "../web/seeds.js";
 
 let advances = 0;
 const source = {widgets:[{afterQueued() { advances++; }}]};
@@ -35,3 +35,43 @@ const result = await queuePreview(app, api, {id:1}, {seed:42}, clients);
 assert.equal(result.seed, 42);
 assert.equal(advances, 1);
 assert.deepEqual(clients.map(client => broadcastValue(client)), [87,87]);
+
+// The visible controls can move without shifting saved workflow slots.
+
+globalThis.document = {querySelectorAll: () => []};
+const receiver = {comfyClass:"PromptEnvy", properties:{}, widgets:[],
+    addWidget(type,name,value,callback,options={}) {
+        const field = {type,name,value,callback,options};
+        this.widgets.push(field);
+        return field;
+    }};
+const local = receiver.addWidget("number","seed",23);
+const control = receiver.addWidget("combo","control_after_generate","increment");
+const broadcast = receiver.addWidget("toggle","broadcast",false);
+const director = receiver.addWidget("text","director","Studio");
+const shared = {id:9, comfyClass:"EnvySeed",widgets:[{name:"identity",value:"Main"},{name:"seed",value:-1}]};
+receiver.graph = shared.graph = {_nodes:[receiver,shared]};
+const apiField = seedSelector(receiver,"seed_source").widget;
+layoutSeeds(receiver);
+const [selector, number, mode] = receiver.widgets;
+const [random, once, keep] = mode.options.values;
+assert.equal(apiField.serializeValue(),"9");
+assert.equal(mode.value, random);
+assert.ok(local.hidden && control.hidden && director.hidden);
+const last = broadcastValue(receiver);
+mode.callback(keep);
+assert.equal(number.value,last);
+mode.callback(random);
+assert.equal(number.value,-1);
+mode.callback(once);
+assert.ok(Number.isSafeInteger(number.value) && number.value >= 0);
+assert.equal(mode.value,keep);
+assert.equal(shared.widgets[1].value,number.value);
+selector.callback("Local");
+assert.equal(apiField.serializeValue(),"local");
+assert.ok(!control.hidden && !local.hidden && number.hidden && mode.hidden);
+assert.equal(local.value,23);
+assert.equal(control.value,"increment");
+broadcast.value = true;
+broadcast.callback(true);
+assert.ok(!director.hidden);

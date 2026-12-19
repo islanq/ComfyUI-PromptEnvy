@@ -16,14 +16,14 @@ No extra Python dependencies are required.
 
 1. Add **PromptEnvy** and connect its positive and negative outputs to the text inputs of two CLIP Text Encode nodes. Convert their text widgets to inputs if needed.
 2. Queue the default example, `a {red|blue} bicycle, __lighting__`. Set the seed control to **fixed** to repeat a result with unchanged files and inputs. Change the seed to reroll.
-3. Click **Resolve / Preview** to inspect the positive and negative results before queuing. Edit either result and choose **Lock preview** to use both exactly as shown.
+3. Click **Resolve & Preview** to inspect the positive and negative results before queuing. Edit either result and choose **Lock preview** to use both exactly as shown.
 4. The optional metadata output is a JSON string with both templates, results, seed and settings.
 
 ### Node controls
 
-Hover over a control for a usage tip. **Seed** and **Seed Control** set prompt variation. **Locked** uses the current text literally. Enable **Broadcast** and match the **Director** name on your Envyous Clients.
+Hover over a control for a usage tip. **Seed source** selects Local or a shared EnvySeed. Local keeps ComfyUI’s standard **Seed Control** options. For EnvySeed, choose **Random each time** (−1), **New fixed Random** to draw once and switch to **Use Last Seed**, or **Use Last Seed** to keep the last observed value. **Locked** uses the current text literally. Enable **Broadcast** to reveal **Director** and match the **Director** name on your Envyous Clients.
 
-Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Seed & Cache Inspector** to compare queued jobs. Open **Resolve / Preview → Manage recipes** to edit recipes and bundles. For shared variables, turn on **Director broadcast** inside **Resolve / Preview** and expand **Variables**.
+Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Seed & Cache Inspector** to compare queued jobs. Open **Resolve & Preview → Manage recipes** to edit recipes and bundles. For shared variables, turn on **Director broadcast** inside **Resolve & Preview** and expand **Variables**.
 
 ### Optional model and conditioning adapters
 
@@ -46,7 +46,7 @@ Checkpoint MODEL + CLIP → EnvyLoad Adapter → PromptEnvy → EnvyAdaptation -
 ### Director and Envyous Clients
 
 Give a **PromptEnvy** node a unique `director` name (default `Main`). Set its seed control to fixed for repeatable previews. Add **Envyous Client** nodes anywhere in the same graph, with matching director names. No cable to the director is needed.
-1. Open **Resolve / Preview** and turn on **Director broadcast** beside the PromptEnvy title. The switch updates the node immediately. Enable it on just one director per group, including when reopening an older workflow.
+1. Open **Resolve & Preview** and turn on **Director broadcast** beside the PromptEnvy title. The switch updates the node immediately. Enable it on just one director per group, including when reopening an older workflow.
 2. Eligible clients appear automatically. **Fetch clients** beside **Save templates** refreshes the list while retaining drafts for clients still present. Standalone, muted, bypassed and other groups’ clients are excluded.
 3. Expand a client below **Negative prompt** to edit its template and preview its seed and resolved text. **Save templates** or **Lock preview** saves the client templates alongside the main prompts. Locking only freezes the main prompts. Closing discards template drafts.
 
@@ -216,7 +216,7 @@ For CSV and JSON, snippets require `name` and `text`. History requires `positive
 
 ### Portable prompts and profile backups
 
-Open **Resolve / Preview → Transfer**. Both exports produce a versioned JSON file. Choose a file to review the contents before confirming an import. Only import trusted files. New wildcard files are shared with **everyone on the ComfyUI server**. Backups may contain private prompts and filenames.
+Open **Resolve & Preview → Transfer**. Both exports produce a versioned JSON file. Choose a file to review the contents before confirming an import. Only import trusted files. New wildcard files are shared with **everyone on the ComfyUI server**. Backups may contain private prompts and filenames.
 
 **Export prompt bundle** collects the two current template drafts, referenced library macros (including nested snippets), and wildcard files referenced by those templates and snippets. It follows nested lists and includes every option, even unselected ones. It leaves out unrelated snippets, history and preferences. **Import and replace draft templates** installs missing dependencies and loads the templates into the editor. Review them, then resolve or save. A conflicting snippet body or wildcard stops the import. The bundle does not recreate graph inputs, Director clients, recipes, seeds or model files.
 
@@ -238,7 +238,7 @@ Back up workflow files, model weights and generated images separately. Session m
 
 ### Memory
 
-Open **Resolve / Preview → Memory**. The panel opens in Session. Choose a scope before saving, or select an entry and use **Copy to project** or **Copy to global**. Copying preserves the source. Entries with identical names are separate snapshots.
+Open **Resolve & Preview → Memory**. The panel opens in Session. Choose a scope before saving, or select an entry and use **Copy to project** or **Copy to global**. Copying preserves the source. Entries with identical names are separate snapshots.
 
 | Scope | Lifetime and visibility |
 | --- | --- |
@@ -257,7 +257,7 @@ Opening a project never applies entries automatically. Save templates or lock th
 
 ### Snippet library and macros
 
-Open **Snippets** on the node or **Library** inside Resolve / Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text and mark favorites for quick access.
+Open **Snippets** on the node or **Library** inside Resolve & Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text and mark favorites for quick access.
 
 - **Insert macro** places `{{@studio_light}}` at the cursor. You can also type it directly in either template. Editing the saved snippet affects future resolutions.
 - **Insert text** copies the body into the selected prompt. **Append text** places it at the end. The copied body can still contain references to other snippets.
@@ -270,13 +270,13 @@ The browser includes referenced definitions with each queue request. These can a
 
 ### Prompt pairs
 
-In **Resolve / Preview → Pairs**, enter a name and choose **Save current templates** to capture both editor templates together. Saving an existing name asks before replacing it. Select a saved pair to review both sides, then choose **Replace both templates**. An empty side clears that template. The seed and cleanup chains stay unchanged. Resolve again to refresh the preview or choose **Save templates** to update the node.
+In **Resolve & Preview → Pairs**, enter a name and choose **Save current templates** to capture both editor templates together. Saving an existing name asks before replacing it. Select a saved pair to review both sides, then choose **Replace both templates**. An empty side clears that template. The seed and cleanup chains stay unchanged. Resolve again to refresh the preview or choose **Save templates** to update the node.
 
 Pairs are local to this browser and server address. **Export all** downloads a JSON array with `name`, `positive` and `negative` strings per pair. **Import JSON** accepts up to 8 MiB, skips duplicate names and rejects the whole file if any entry is invalid. Wildcard and macro references remain in the text. Transfer the referenced lists and snippets separately.
 
 ### Check prompts
 
-In **Resolve / Preview**, the **Check prompts** count updates as you type. Open it to review findings, then click either phrase to select it in the editor. The checker reads the editable previews when current and switches to the templates after a template edit or when preview is unavailable. Resolve again to check the actual wildcard picks. Connected text that arrives only during workflow execution cannot be checked here.
+In **Resolve & Preview**, the **Check prompts** count updates as you type. Open it to review findings, then click either phrase to select it in the editor. The checker reads the editable previews when current and switches to the templates after a template edit or when preview is unavailable. Resolve again to check the actual wildcard picks. Connected text that arrives only during workflow execution cannot be checked here.
 
 The browser compares comma-separated and newline-separated tags, ignoring differences in case, underscores and spacing. It flags repeated tags, repeated English words, different weights such as `fog, (fog:1.3)`, and tags used in both positive and negative prompts. Active LoRA paths are compared across both sides, including separate model and CLIP strengths. Disabled and all-zero LoRAs are skipped.
 
@@ -284,7 +284,7 @@ A small set of English phrase pairs flags possible contradictions, mixed styles 
 
 ### Cleanup recipes
 
-Use **Resolve / Preview → Manage recipes** to create, test, save and rename recipes and bundles. The test selector at the bottom right defaults to the positive prompt and runs the entire recipe or bundle without changing your prompts. Assign rules separately in **Resolve / Preview**.
+Use **Resolve & Preview → Manage recipes** to create, test, save and rename recipes and bundles. The test selector at the bottom right defaults to the positive prompt and runs the entire recipe or bundle without changing your prompts. Assign rules separately in **Resolve & Preview**.
 
 1. Create a recipe called **Replacements**. Add **Find and replace**, enter `cloud` and `blue sky`, then save.
 2. Click **New recipe** and save **Remove duplicate tags** as **Cleanup**.
@@ -337,7 +337,7 @@ By default the database is stored in plain text within SQLite at `PromptEnvy/his
 
 ### Community Intelligence · Civitai lookup
 
-Open **Resolve / Preview → Suggestions → Community**. This works even when History influence is off. Check the selected checkpoint or diffusion model. PromptEnvy preselects a unique match from the workflow when possible. You can also choose an installed file manually.
+Open **Resolve & Preview → Suggestions → Community**. This works even when History influence is off. Check the selected checkpoint or diffusion model. PromptEnvy preselects a unique match from the workflow when possible. You can also choose an installed file manually.
 
 1. **Look up model** reads the file in chunks on the ComfyUI server and sends its SHA-256 to Civitai's [model version endpoint](https://developer.civitai.com/site/reference/model-versions). It never uploads your file, local filename, workflow or prompts. A hash can identify which model you have. Opening the panel only lists local models.
 2. On a checkpoint match it requests the first 50 [Most Collected results](https://developer.civitai.com/site/reference/images) for that version with metadata enabled and your selected rating limit. No images are downloaded. Repacked, converted or private models can have no public hash match.
@@ -365,7 +365,7 @@ LoRA counts use matching images, including those without prompts. The ten most f
 
 ### Local AI playground
 
-Open **Resolve / Preview → Suggestions → Local AI** on either side. **ComfyUI folders** scans automatically when opened. Expand **Model folders and backends** to see scanned roots, missing paths and access errors. Discovery works without loading weights or starting another server.
+Open **Resolve & Preview → Suggestions → Local AI** on either side. **ComfyUI folders** scans automatically when opened. Expand **Model folders and backends** to see scanned roots, missing paths and access errors. Discovery works without loading weights or starting another server.
 
 #### Native model files
 
@@ -402,7 +402,7 @@ The ComfyUI server connects to `127.0.0.1` using `/v1/models`, `/v1/embeddings` 
 
 ### Train personal suggestions
 
-Open **Resolve / Preview → Suggestions → Personal → Train personal** beside either template. Repeat on the other side to train it separately. This is independent of the recent-history slider. Type a tag prefix or press Ctrl+Space. Suggestions and autocomplete tooltips label personal frequency, overlap and learned similarity separately from Community evidence. The preference multiplier is the average weight of distinct sets containing the proposed tag.
+Open **Resolve & Preview → Suggestions → Personal → Train personal** beside either template. Repeat on the other side to train it separately. This is independent of the recent-history slider. Type a tag prefix or press Ctrl+Space. Suggestions and autocomplete tooltips label personal frequency, overlap and learned similarity separately from Community evidence. The preference multiplier is the average weight of distinct sets containing the proposed tag.
 
 Training uses the newest 500 eligible runs across models in the current history database. Ratings of 1 or 2 are excluded. Each distinct tag set starts at weight one, with one extra point each for a favorite, a rating of 4 or 5, and winning at least one comparison. Duplicate sets keep their highest weight. A tag must recur in distinct sets. At ten or more sets the trainer also attempts weighted embeddings using the same CPU method as Community. When evidence is sparse, the Personal section explains why only statistics are available.
 
@@ -418,7 +418,7 @@ Suggestions also checks the top ten community LoRA versions against installed fi
 
 ### Contextual suggestions
 
-Set **History influence** above zero, then open **Resolve / Preview → Suggestions** beside either template. Click a suggestion to append it to that side. This uses the same local history signal as tag autocomplete. Hover a history-backed autocomplete entry for its evidence. No language model or external lookup is involved.
+Set **History influence** above zero, then open **Resolve & Preview → Suggestions** beside either template. Click a suggestion to append it to that side. This uses the same local history signal as tag autocomplete. Hover a history-backed autocomplete entry for its evidence. No language model or external lookup is involved.
 
 - The panel checks the last 20 recorded entries. It counts distinct runs containing each simple tag on the selected side, skips ratings of 1–2 and omits tags already present. “Liked” counts runs with a favorite, a 4–5 rating or an A/B win. The counts describe your history, not a prediction of quality.
 - A shared prompt tag or connected input tag boosts a run's contribution. The reader checks referenced `caption` and `input_1` inputs and applicable PromptEnvy Input chains for literal text widgets. It cannot see text generated only during execution.
@@ -444,7 +444,7 @@ Open **Prompt History → Dashboard** to explore the current history database, i
 
 Drag the lower-right corner of **Prompt History** or **Dashboard** to resize. Each remembers its own size and position in this browser. Double-click the header to center it.
 
-In **Resolve / Preview**, click **Wording** beside a template or editable preview to check that field against up to 1,000 recent history entries on the same prompt side. Underlines mark phrases with suggestions. Each choice shows the proposed change, supporting context and before/after token counts when available. Click a choice to apply it or **Dismiss** to keep the text. Changing a template requires resolving again. A preview edit leaves the template intact and supports **Undo**. For templates containing wildcards or other syntax, check the resolved preview if it contains plain text.
+In **Resolve & Preview**, click **Wording** beside a template or editable preview to check that field against up to 1,000 recent history entries on the same prompt side. Underlines mark phrases with suggestions. Each choice shows the proposed change, supporting context and before/after token counts when available. Click a choice to apply it or **Dismiss** to keep the text. Changing a template requires resolving again. A preview edit leaves the template intact and supports **Undo**. For templates containing wildcards or other syntax, check the resolved preview if it contains plain text.
 
 Choose **Explore wording** on a history entry or paste plain comma-separated text into the dashboard draft. Select the period and positive or negative side, then click **Find alternatives**. **Try in draft** lets you review a change and run the analysis again. **Copy draft** copies the result. Closing discards the draft and leaves history and workflow prompts unchanged.
 
@@ -514,7 +514,7 @@ With linked inputs, you can edit templates and insert snippets. Click **Resolve*
 
 ### LoRA search and controls
 
-In **Resolve / Preview**, click **+ LoRA** beside either template, or type `<lora:` in a template or node prompt box. The search uses the relative paths returned by ComfyUI's LoRA index, including extra LoRA roots configured in ComfyUI. It caches the list for one minute. Refresh ComfyUI's model list after installing files.
+In **Resolve & Preview**, click **+ LoRA** beside either template, or type `<lora:` in a template or node prompt box. The search uses the relative paths returned by ComfyUI's LoRA index, including extra LoRA roots configured in ComfyUI. It caches the list for one minute. Refresh ComfyUI's model list after installing files.
 
 Try `krea sli light` or `light KREA sli`. Every fragment must occur somewhere in the path, in any order and without regard to case. Both queries match `Krea2/Sliders/lighting.safetensors` and exclude `SDXL/Sliders/lighting.safetensors`. Slash and backslash both separate search terms. Narrow the query to see more specific matches.
 
@@ -574,7 +574,7 @@ The companion node checks all names against ComfyUI's index before loading. Use 
 
 ### LoRA directories
 
-Open **Resolve / Preview → + LoRA → LoRA folders**. ComfyUI's registered roots appear in lookup order with their availability on the **server**. Identical relative paths share one search entry and the first matching root wins. Different subfolders remain distinct. **Refresh folders and search** checks the folders and reloads the index.
+Open **Resolve & Preview → + LoRA → LoRA folders**. ComfyUI's registered roots appear in lookup order with their availability on the **server**. Identical relative paths share one search entry and the first matching root wins. Different subfolders remain distinct. **Refresh folders and search** checks the folders and reloads the index.
 
 ComfyUI's existing `extra_model_paths.yaml` entries are included automatically. To add more roots through PromptEnvy, enter absolute server paths in the folder panel and select **Download lora_paths.txt**, or copy [lora_paths.example.txt](lora_paths.example.txt) to `lora_paths.txt` beside this extension's `__init__.py`. Example file contents on Windows are shown below.
 
@@ -599,7 +599,7 @@ Click or press Tab to insert a suggestion followed by a comma and space. Existin
 
 #### Personal dictionary
 
-Open **Resolve / Preview → Dictionary**. Search the bundled tags and click a match to add it, or enter your own words and phrases, one per line or separated by commas. Click **Save dictionary**. Remove lines and save to delete entries. You can also edit the comma-separated list in **Settings → PromptEnvy → Autocomplete → Personal dictionary**.
+Open **Resolve & Preview → Dictionary**. Search the bundled tags and click a match to add it, or enter your own words and phrases, one per line or separated by commas. Click **Save dictionary**. Remove lines and save to delete entries. You can also edit the comma-separated list in **Settings → PromptEnvy → Autocomplete → Personal dictionary**.
 
 Personal matches appear first in both prompt fields, in the order you saved them. Capitalization, spaces and underscores are ignored when checking for duplicates. The editor keeps the original spelling so you can switch underscore removal on and off. Your personal list is stored in your ComfyUI settings and stays active when you switch remote dictionaries.
 
