@@ -18,6 +18,27 @@ _lock = threading.Lock()
 _active = None
 
 
+def _backend_root():
+    config = Path(__file__).with_name("gguf_backend.txt")
+    if not config.is_file():
+        return None
+    root = Path(config.read_text(encoding="utf-8-sig").strip())
+    if not root.is_absolute() or not (root / "llama_cpp" / "__init__.py").is_file():
+        raise ValueError("gguf_backend.txt must point to an absolute folder containing llama_cpp.")
+    return root
+
+
+def _load_llama():
+    # Only the diagnostic or dedicated GGUF worker may import this local override.
+    root = _backend_root()
+    if root:
+        sys.path.insert(0, str(root))
+    import llama_cpp
+    if root and Path(llama_cpp.__file__).resolve().parent != (root / "llama_cpp").resolve():
+        raise ValueError("Could not activate the configured GGUF backend.")
+    return llama_cpp
+
+
 def discover(folders):
     roots = [Path(folders.models_dir)]
     for key in sorted(folders.folder_names_and_paths):
@@ -65,13 +86,18 @@ def discover(folders):
         if errors:
             reports.append(f"Unreadable directories · {len(errors)}")
     missing = [name for name in ("llama_cpp", "transformers") if importlib.util.find_spec(name) is None]
+    try:
+        if _backend_root() and "llama_cpp" in missing:
+            missing.remove("llama_cpp")
+    except ValueError as exc:
+        reports.append(str(exc))
     return dict(models=sorted(entries, key=lambda k: entries[k]["label"].lower()),
                 entries=entries, roots=reports, missing=missing), paths
 
 
 def _gguf(path, body, context, layers):
     _stage("Importing llama-cpp-python")
-    import llama_cpp
+    llama_cpp = _load_llama()
     if layers and not llama_cpp.llama_supports_gpu_offload():
         raise ValueError("This llama-cpp-python build is CPU only. Set GPU layers to 0.")
     embedding = "input" in body
@@ -283,7 +309,8 @@ def _check_gguf():
                             r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as cpu:
             print("CPU", winreg.QueryValueEx(cpu, "ProcessorNameString")[0], flush=True)
         dll_handles = _windows_dll_paths()
-    import llama_cpp
+    llama_cpp = _load_llama()
+    print("Backend path", llama_cpp.__file__, flush=True)
     print("llama-cpp-python", llama_cpp.__version__, flush=True)
     llama_cpp.llama_backend_init()
     try:

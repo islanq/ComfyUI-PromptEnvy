@@ -854,3 +854,17 @@ If Windows reports an illegal instruction (0xc000001d) during llama_backend_init
 ~~~
 
 This prints CPU, Python and backend information and attempts initialization without opening a GGUF. If it fails, check CPU instruction compatibility of the installed llama-cpp-python build and its native libraries. GPU layer settings take effect later. As an alternative, load the GGUF in LM Studio, start its local server on port 1234, and select LM Studio in the rewrite model picker.
+
+#### Isolated llama-cpp-python installation
+
+To keep a tested wheel separate from other custom nodes, put the absolute path of its pip target directory in `gguf_backend.txt` beside `native_ai.py`. Use only trusted local packages. This directory contains executable Python and native libraries. The GGUF worker and diagnostic use the override on their next launch. Removing the file restores the default backend.
+
+For an existing installation in `envy_test`, run in PowerShell from the portable root
+
+~~~powershell
+$node = '.\ComfyUI\custom_nodes\ComfyUI-PromptEnvy'
+(Resolve-Path .\envy_test).Path | Set-Content "$node\gguf_backend.txt" -Encoding UTF8
+.\python_embeded\python.exe "$node\native_ai.py" --check-gguf
+~~~
+
+Verify the printed path and version. Set GGUF GPU layers to 0 for CPU builds.
