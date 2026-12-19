@@ -4,7 +4,7 @@ import uuid
 
 from .wildcard_readers import wildcard_files, wildcard_signature
 from .engine import WILDCARDS, resolve
-from . import recipes, loras, conditions
+from . import recipes, loras, conditions, adapters
 from .comparison import Sweep, ComparisonGrid
 from .png_metadata import SaveImage
 from .storage import database
@@ -16,8 +16,8 @@ from .director import EnvyousClient, prepare, preview_clients, resolve_variables
 class PromptEnvy:
     CATEGORY = "PromptEnvy"
     FUNCTION = "generate"
-    RETURN_TYPES = ("STRING", "STRING", "STRING", "LORA_STACK", "STRING", "STRING")
-    RETURN_NAMES = ("positive", "negative", "metadata", "lora_stack", "positive_clean", "negative_clean")
+    RETURN_TYPES = ("STRING", "STRING", "STRING", "LORA_STACK", "STRING", "STRING", adapters.TYPE)
+    RETURN_NAMES = ("positive", "negative", "metadata", "lora_stack", "positive_clean", "negative_clean", "adapter")
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -43,6 +43,7 @@ class PromptEnvy:
                 "director": ("STRING", {"default": "Main"}),
                 "broadcast": ("BOOLEAN", {"default": False}),
                 "variables": ("PROMPTENVY_VARIABLES",),
+                "adapter": (adapters.TYPE,),
             },
         }
 
@@ -53,7 +54,7 @@ class PromptEnvy:
             return True
         return wildcard_signature(WILDCARDS)
 
-    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False, variables="[]"):
+    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False, variables="[]", adapter=None):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
         picks = {"positive": [], "negative": []}
@@ -92,15 +93,21 @@ class PromptEnvy:
             "templates": {"positive": positive, "negative": negative},
             "positive": pos, "negative": neg,
         }, ensure_ascii=False)
-        result = (pos, neg, metadata, *loras.extract(pos, neg))
+        stack, positive_clean, negative_clean = loras.extract(pos, neg)
+        result = (pos, neg, metadata, stack, positive_clean, negative_clean,
+                  adapters.bind(adapter, stack, positive_clean, negative_clean))
         if unique_id is not None:
             return {"ui": {"promptenvy": [metadata], "promptenvy_picks": [picks], "promptenvy_run": [uuid.uuid4().hex]}, "result": result}
         return result
 
 
 NODE_CLASS_MAPPINGS = {"EnvyousClient": EnvyousClient, "PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput,
+                       "EnvyLoadAdapter": adapters.EnvyLoadAdapter,
+                       "EnvyAdaptationLoader": adapters.EnvyAdaptationLoader,
                        "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
 NODE_DISPLAY_NAME_MAPPINGS = {"EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",
+                              "EnvyLoadAdapter": "EnvyLoad Adapter",
+                              "EnvyAdaptationLoader": "EnvyAdaptation - Loader",
                               "PromptEnvyApplyLoRAs": "PromptEnvy Apply LoRAs"}
 
 conditions.register(NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS)

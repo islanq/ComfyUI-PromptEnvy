@@ -206,3 +206,10 @@ These two recipe ideas are on hold and excluded from active progress.
 - [ ] Compare hybrid retrieval against each individual source on held-out examples.
 - [ ] Record user ratings and aggregate model comparison results.
 - [ ] Review privacy and dataset permissions before adding portable model exports.
+
+### Adapter workflow
+
+- [x] Add EnvyLoad Adapter and EnvyAdaptation - Loader with optional CLIP and chaining.
+- [x] Route the original base to directed clients with an independent override per branch.
+- [x] Test LoRA isolation and encoding of clean positive, negative and client text with mocked ComfyUI nodes.
+- [ ] Verify a live multi-pass generation using real checkpoints, CLIP and LoRA files.

@@ -7,6 +7,7 @@ from pathlib import PureWindowsPath
 
 from .engine import LIMIT, VARIABLE, resolve
 from .loras import extract
+from . import adapters
 
 MAX = 2**53 - 1
 CLIENT = "EnvyousClient"
@@ -147,11 +148,17 @@ def prepare(data):
     if not isinstance(prompt, dict):
         return data
     directors = defaultdict(list)
+    # Only add a graph dependency for clients with a consumed adapter output.
+    adapter_slot = EnvyousClient.RETURN_NAMES.index("adapter")
+    consumers = {str(link[0]) for node in prompt.values() if isinstance(node, dict)
+                 and isinstance(node.get("inputs"), dict) for link in node["inputs"].values()
+                 if isinstance(link, list) and len(link) == 2 and link[1] == adapter_slot}
+    bases = {}
     defaults = {}
     variables, errors, tables = {}, {}, {}
     groups = defaultdict(lambda: defaultdict(list))
     clients = []
-    for node in prompt.values():
+    for node_id, node in prompt.items():
         if not isinstance(node, dict) or not isinstance(node.get("inputs"), dict):
             continue
         fields = node["inputs"]
@@ -159,6 +166,7 @@ def prepare(data):
         group = group.strip() if isinstance(group, str) else ""
         if node.get("class_type") == "PromptEnvy" and fields.get("broadcast", True) is True:
             directors[group].append(fields.get("seed"))
+            bases[group] = fields.get("adapter")
             if fields.get("variables"):
                 try:
                     state = resolve_variables(_literal(fields, "variables"), fields.get("seed"))
@@ -170,7 +178,7 @@ def prepare(data):
                     errors[group] = str(exc)
         elif node.get("class_type") == CLIENT:
             fields.pop("snapshot", None)
-            clients.append((group, fields))
+            clients.append((group, fields, str(node_id) in consumers))
             name = fields.get("name")
             if fields.get("mode") == "Envyous Client" and isinstance(name, str):
                 groups[group][name.strip()].append(fields)
@@ -203,7 +211,7 @@ def prepare(data):
             memo[key] = resolve(template, seed, values), seed
         return memo[key]
 
-    for group, fields in clients:
+    for group, fields, uses_adapter in clients:
         try:
             if fields.get("mode") == "Standalone":
                 seed = _seed(fields.get("seed_value", 0))
@@ -214,6 +222,10 @@ def prepare(data):
                 text, seed = shared(group, _literal(fields, "name").strip())
                 family = _literal(fields, "family").strip() or defaults.get(group, "")
                 text = map_loras(text, tables.get(group, {}), family)
+                # Link the original source, never the Director's adapted output.
+                base = bases.get(group)
+                if uses_adapter and "adapter" not in fields and isinstance(base, list) and len(base) == 2:
+                    fields["adapter"] = base.copy()
             result = dict(text=text, seed=seed)
         except (ValueError, OSError) as exc:
             # A broken unused branch should not prevent another output from running.
@@ -225,8 +237,8 @@ def prepare(data):
 class EnvyousClient:
     CATEGORY = "PromptEnvy"
     FUNCTION = "emit"
-    RETURN_TYPES = ("STRING", "INT", "LORA_STACK", "STRING")
-    RETURN_NAMES = ("text", "seed", "lora_stack", "clean_text")
+    RETURN_TYPES = ("STRING", "INT", "LORA_STACK", "STRING", adapters.TYPE)
+    RETURN_NAMES = ("text", "seed", "lora_stack", "clean_text", "adapter")
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -237,9 +249,10 @@ class EnvyousClient:
             "template": ("STRING", {"multiline": True, "dynamicPrompts": False, "default": ""}),
             "seed_mode": (["derived", "inherit", "fixed", "offset"],),
             "seed_value": ("INT", {"default": 0, "min": 0, "max": MAX, "control_after_generate": False}),
-        }, "optional": {"snapshot": ("STRING", {"forceInput": True}), "family": ("STRING", {"default": ""})}}
+        }, "optional": {"snapshot": ("STRING", {"forceInput": True}), "family": ("STRING", {"default": ""}),
+                        "adapter": (adapters.TYPE,)}}
 
-    def emit(self, name, mode, director, template, seed_mode, seed_value, snapshot=None, family=""):
+    def emit(self, name, mode, director, template, seed_mode, seed_value, snapshot=None, family="", adapter=None):
         if not snapshot:
             raise ValueError("Missing Envyous Client snapshot. Queue through ComfyUI's prompt server.")
         value = json.loads(snapshot)
@@ -247,7 +260,7 @@ class EnvyousClient:
             raise ValueError(f"Envyous Client {name}: {value['error']}")
         text = value["text"]
         stack, clean, _ = extract(text, "")
-        return text, value["seed"], stack, clean
+        return text, value["seed"], stack, clean, adapters.bind(adapter, stack, clean)
 
 
 def preview_clients(data):

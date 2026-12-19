@@ -19,6 +19,24 @@ No extra Python dependencies are required.
 3. Click **Resolve / Preview** to inspect the positive and negative results before queuing. Edit either result and choose **Lock preview** to use both exactly as shown.
 4. The optional metadata output is a JSON string with both templates, results, seed and settings.
 
+### Optional model and conditioning adapters
+
+Connect **EnvyLoad Adapter** to the optional **adapter** input on PromptEnvy. Connect PromptEnvy’s **adapter** output to **EnvyAdaptation - Loader**. This route can replace separate Apply LoRAs and CLIP Text Encode nodes.
+
+```text
+Checkpoint MODEL + CLIP → EnvyLoad Adapter → PromptEnvy → EnvyAdaptation - Loader → model, clip, condition
+                                                ⋮
+                                  Director broadcast (Main)
+                                                ⋮
+                                       Envyous Client → EnvyAdaptation - Loader → model, clip, condition
+```
+
+- Use **model** for the sampler. The loader applies active LoRAs from the resolved prompt in stack order, then encodes the cleaned text with the resulting CLIP. Both active and disabled LoRA tags are stripped before encoding. Leave the separate Apply LoRAs node out of this route to avoid applying weights twice.
+- **condition** defaults to the main positive prompt. For both sampler inputs, connect a second loader to the same adapter output and choose **negative**. Each loader applies the same branch stack independently. A client always encodes its single text.
+- Enable **Director broadcast** and give the client the same Director name. With its **adapter** input empty and output connected, the client inherits the Director’s incoming adapter at queue time. For example, a main prompt with a lighting LoRA and a client with a detail LoRA each start from the same source. Only lighting affects the main result and only detail affects the client. An explicit client input takes priority. Standalone clients need their own input.
+- **Chaining** an adapter into EnvyLoad Adapter replaces the base model, inherits CLIP unless overridden and keeps earlier LoRA instructions. A subsequent prompt appends its own LoRAs and replaces the text. Use a fresh source for independent branches or incompatible model families.
+- **Model only** works without CLIP. In that case leave **clip** and **condition** disconnected. An adapter passed directly from source to loader has no prompt to encode. Existing text, seed, metadata and stack outputs keep their original positions.
+
 ### Director and Envyous Clients
 
 Give a **PromptEnvy** node a unique `director` name (default `Main`). Set its seed control to fixed for repeatable previews. Add **Envyous Client** nodes anywhere in the same graph, with matching director names. No cable to the director is needed.
