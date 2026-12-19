@@ -1331,11 +1331,16 @@ function openEditor(node) {
     .pe-editor .pe-wording-mark {text-decoration:underline dotted #53c59b 2px;text-underline-offset:3px}
     .pe-editor .pe-rewrite button {padding:5px 8px;margin:2px}
     .pe-editor .pe-rewrite p {white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
-    .pe-editor .pe-rewrite.pe-zen {inset:0!important;margin:auto;
+    .pe-editor .pe-rewrite.pe-zen {inset:0;margin:auto;
         max-height:92dvh!important;max-width:96vw;resize:both;min-width:min(360px,90vw);padding:18px}
     .pe-editor .pe-zen::backdrop {background:#05080988}
     .pe-editor .pe-zen [hidden], .pe-editor .pe-zen [data-rewrites] {display:none!important}
-    .pe-editor .pe-zen::before {content:"Zen rewrite";font-size:18px;font-weight:650;margin-right:18px}
+    .pe-editor .pe-zen-grip {display:inline-block;font-size:17px;font-weight:650;cursor:move;touch-action:none;user-select:none;padding:6px 20px 6px 0}
+    .pe-editor .pe-zen-row {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0}
+    .pe-editor .pe-zen-row label {display:flex;align-items:center;gap:6px}
+    .pe-editor .pe-zen-row input[type=number] {width:6em;padding:5px}
+    .pe-editor .pe-zen-row:first-child input[type=number] {width:9em}
+    .pe-editor .pe-zen-options-panel details {min-height:0;height:auto;flex:none}
     .pe-editor .pe-zen-body {display:flex;flex-direction:column;gap:9px;margin-top:10px}
     .pe-editor .pe-zen-body textarea {height:clamp(70px,11dvh,160px);padding:12px;line-height:1.55}
     .pe-editor .pe-zen-body textarea:nth-of-type(2) {height:clamp(95px,16dvh,240px);border-color:#52bc90}

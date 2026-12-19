@@ -123,8 +123,15 @@ def _gguf(path, body, context, layers):
                     # Some GGUF backends expose one vector per token.
                     row["embedding"] = [sum(col) / len(vector) for col in zip(*vector)]
             return result
-        return model.create_chat_completion(messages=body["messages"], max_tokens=body["max_tokens"],
-                                            temperature=body["temperature"])
+        options = {k: body[k] for k in ("messages", "seed", "temperature", "max_tokens",
+                                         "top_k", "top_p", "min_p", "presence_penalty") if k in body}
+        if "repetition_penalty" in body:
+            options["repeat_penalty"] = body["repetition_penalty"]
+        if body.get("min_length"):
+            from llama_cpp.llama import LogitsProcessorList, MinTokensLogitsProcessor
+            options["logits_processor"] = LogitsProcessorList([
+                MinTokensLogitsProcessor(body["min_length"], model.token_eos())])
+        return model.create_chat_completion(**options)
 
 
 def _hf(path, body, context):
@@ -153,8 +160,22 @@ def _hf(path, body, context):
         budget = min(body["max_tokens"], limit - length)
         if budget <= 0:
             raise ValueError("Prompt exceeds context. Shorten it or increase context.")
-        generated = model.generate(**tokens, max_new_tokens=budget, do_sample=True,
-                                   temperature=body["temperature"])[0, length:]
+        if "seed" in body:
+            torch.manual_seed(body["seed"])
+        if body.get("min_length", 0) >= budget:
+            raise ValueError("Increase context or reduce minimum length.")
+        options = dict(max_new_tokens=budget, min_new_tokens=body.get("min_length", 0),
+                       do_sample=body["temperature"] > 0,
+                       repetition_penalty=body.get("repetition_penalty", 1.0))
+        if options["do_sample"]:
+            options.update({k: body[k] for k in ("temperature", "top_k", "top_p", "min_p") if k in body})
+        if body.get("presence_penalty"):
+            def penalize(ids, scores):
+                seen = ids[0, length:].unique()
+                scores[0, seen] -= body["presence_penalty"]
+                return scores
+            options["logits_processor"] = [penalize]
+        generated = model.generate(**tokens, **options)[0, length:]
         content = tokenizer.decode(generated, skip_special_tokens=True)
         return dict(choices=[dict(message=dict(content=content),
                                   finish_reason="length" if len(generated) == budget else "stop")],

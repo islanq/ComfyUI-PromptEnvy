@@ -248,3 +248,4 @@ These two recipe ideas are on hold and excluded from active progress.
 - [ ] Check quality and latency with a user’s local chat model on real prompts.
 - [x] Show native model status and force-eject the active worker from Local AI or the rewrite toolbar.
 - [x] Add Zen rewrite workspace with hover previews, selectable alternatives, prompt templates and saved instructions.
+- [x] Move Zen by its title, select GPU mode, generate multiple results with independent AI seeds and tune sampling.

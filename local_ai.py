@@ -125,7 +125,7 @@ def run(data):
                 "Return only replacement text, without commentary, surrounding context or new prompt syntax. /no_think"
             )
         result = complete("chat/completions", dict(model=model, stream=False,
-            temperature=0.4, max_tokens=512, messages=[
+            **_sampling(data, provider), messages=[
                 dict(role="system", content=instruction),
                 dict(role="user", content=json.dumps(payload, ensure_ascii=False))]))
         choice = result["choices"][0]
@@ -141,3 +141,32 @@ def run(data):
                     tokens=(result.get("usage") or {}).get("completion_tokens"))
     except (TypeError, KeyError, AttributeError, IndexError) as exc:
         raise ValueError("Unexpected local model response. Check the model type.") from exc
+
+
+def _sampling(data, provider):
+    values = data.get("sampling", {})
+    limits = {
+        "seed": (0, 2147483647, int), "max_length": (1, 4096, int),
+        "min_length": (0, 4095, int), "temperature": (0, 2, float),
+        "top_k": (1, 1000, int), "top_p": (0.001, 1, float), "min_p": (0, 1, float),
+        "repetition_penalty": (0.1, 3, float), "presence_penalty": (-2, 2, float),
+    }
+    if not isinstance(values, dict) or type(values.get("do_sample", True)) is not bool:
+        raise ValueError("Invalid sampling settings.")
+    for key, (low, high, kind) in limits.items():
+        value = values.get(key, low)
+        if type(value) not in (int, kind) or not low <= value <= high:
+            raise ValueError(f"Invalid {key}. Expected {low} to {high}.")
+    maximum = values.get("max_length", 512)
+    if values.get("min_length", 0) >= maximum:
+        raise ValueError("Minimum length must be below maximum length.")
+    options = dict(max_tokens=maximum, temperature=values.get("temperature", 0.4)
+                   if values.get("do_sample", True) else 0)
+    for key in ("seed", "top_p", "presence_penalty"):
+        if key in values:
+            options[key] = values[key]
+    if provider == "native":
+        for key in ("min_length", "top_k", "min_p", "repetition_penalty"):
+            if key in values:
+                options[key] = values[key]
+    return options
