@@ -58,18 +58,31 @@ function choose(node, label) {
 }
 
 export function seedSelector(node, name) {
-    const combo = node.addWidget("combo", name, "Local", label => choose(node, label),
-        {values:["Local"], serialize:true});
+    // Keep the API field in its original workflow slot. Only move display widgets.
+    const field = node.addWidget("button", name, "", () => {}, {serialize:true, hidden:true});
+    field.hidden = true;
+    field.computeSize = () => [0, -4];
+    field.serializeValue = () => String(seedSource(node)?.id ?? "local");
+    const combo = node.addWidget("combo", "Seed source", "Local", label => choose(node, label),
+        {values:["Local"], serialize:false});
     combo.label = "Seed source";
     combo.tooltip = "Choose an EnvySeed broadcast or Local. A direct seed connection takes priority.";
-    combo.serializeValue = () => String(seedSource(node)?.id ?? "local");
+
     const number = node.addWidget("number", "Broadcast seed", 0, v => setSeed(seedSource(node), v),
         {min:-1, max:Number.MAX_SAFE_INTEGER, step:10, precision:0, serialize:false});
-    const buttons = seedButtons(node, () => seedSource(node));
-    for (const field of [number, ...buttons]) field.serialize = false;
-    seedControls.set(node, {combo, number, buttons});
-    for (const field of [combo, number, ...buttons]) field.hidden = true;
-    return {widget:combo};
+    number.label = "Seed";
+    number.tooltip = "Edit the shared EnvySeed. Use -1 for a new seed each queue.";
+    const modes = ["🎲 Random each time", "⏸ New fixed Random", "♻️ Use Last Seed"];
+    const mode = node.addWidget("combo", "Broadcast control", modes[0], choice => {
+        try { act(seedSource(node), modes.indexOf(choice)); }
+        catch (error) { alert(error.message); }
+        refreshSeeds(node.graph);
+    }, {values:modes, serialize:false});
+    mode.label = "Seed Control";
+    mode.tooltip = "Randomize every queue, draw a fixed seed once, or keep the last observed seed.";
+    for (const w of [combo, number, mode]) w.serialize = false;
+    seedControls.set(node, {combo, number, mode, modes});
+    return {widget:field};
 }
 
 function seedButtons(node, get) {
@@ -89,34 +102,76 @@ export function setupSeedNode(node) {
     };
 }
 
-function refreshSeeds(graph) {
-    if (!graph?._nodes) return;
-    for (const node of graph._nodes) {
-        const controls = seedControls.get(node);
-        if (!controls) continue;
-        const {combo, number, buttons} = controls;
-        const list = sources(node), source = seedSource(node);
-        const labels = ["Local", ...list.map(sourceLabel)];
+export function layoutSeeds(node) {
+    const controls = seedControls.get(node);
+    if (controls) {
+        const {combo, number, mode} = controls;
+        const widgets = node.widgets;
+        const local = seedWidget(node, node.comfyClass === "EnvyousClient" ? "seed_mode" : "seed");
+        if (local) {
+            for (const w of [combo, number, mode]) widgets.splice(widgets.indexOf(w), 1);
+            widgets.splice(widgets.indexOf(local), 0, combo, number, mode);
+        }
+    }
+    const broadcast = seedWidget(node, "broadcast");
+    if (broadcast) {
+        const callback = broadcast.callback;
+        broadcast.callback = function(...args) {
+            const result = callback?.apply(this, args);
+            refreshNode(node);
+            return result;
+        };
+    }
+    refreshNode(node);
+}
+
+function refreshNode(node) {
+    const controls = seedControls.get(node);
+    let dirty = false;
+    function hide(w, hidden) {
+        if (!w || !!w.hidden === hidden) return;
+        w.hidden = hidden;
+        if (w.options) w.options.hidden = hidden;
+        dirty = true;
+    }
+    if (node.comfyClass === "PromptEnvy")
+        hide(seedWidget(node, "director"), !seedWidget(node, "broadcast")?.value);
+    if (controls) {
+        const {combo, number, mode, modes} = controls;
+        const source = seedSource(node);
+        const labels = ["Local", ...sources(node).map(sourceLabel)];
         const value = source ? sourceLabel(source) : "Local";
-        const hidden = !list.length || linkedSlot(node) >= 0;
         const next = seedWidget(source, "seed")?.value ?? 0;
-        if (combo.hidden === hidden && combo.value === value && number.value === next &&
-            JSON.stringify(combo.options.values) === JSON.stringify(labels)) continue;
-        combo.options.values = labels;
-        combo.value = value;
-        combo.hidden = hidden;
-        for (const w of [number, ...buttons]) w.hidden = !source;
-        number.value = next;
+        const action = next === -1 ? modes[0] : modes[2];
+        const wired = linkedSlot(node) >= 0;
+        hide(combo, wired);
+        hide(number, !source);
+        hide(mode, !source);
         const client = node.comfyClass === "EnvyousClient";
         for (const key of client ? ["seed_mode","seed_value"] : ["seed","control_after_generate"]) {
             const w = seedWidget(node, key);
-            if (w && linkedSlot(node) < 0) w.hidden = !!source;
+            if (w && !w.type?.startsWith("converted-widget")) hide(w, wired || !!source);
         }
-        if (source && node.computeSize && node.size) {
-            const h = node.computeSize()[1];
-            if (node.size[1] < h) node.setSize([node.size[0], h]);
+        if (combo.value !== value || number.value !== next || mode.value !== action ||
+            JSON.stringify(combo.options.values) !== JSON.stringify(labels)) {
+            combo.options.values = labels;
+            combo.value = value;
+            number.value = next;
+            mode.value = action;
+            dirty = true;
         }
-        node.setDirtyCanvas?.(true, true);
+    }
+    if (!dirty) return;
+    if (node.computeSize && node.size) {
+        const h = node.computeSize()[1];
+        if (node.size[1] < h) node.setSize([node.size[0], h]);
+    }
+    node.setDirtyCanvas?.(true, true);
+}
+
+function refreshSeeds(graph) {
+    for (const node of graph?._nodes || []) {
+        if (seedControls.has(node)) refreshNode(node);
     }
 }
 

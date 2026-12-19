@@ -124,7 +124,7 @@ with sync_playwright() as pw:
             return {ok:true,json:()=>({items:entries})};
         };
         const menu = {comfyClass:"PromptEnvy", properties:{promptEnvyRecipe:"saved",promptEnvyVariables:[{name:"Hair"}]},
-            widgets:[], configure(info){info.widgets_values.forEach((v,i)=>this.widgets[i].value=v)},
+            widgets:[], configure(info){info.widgets_values.forEach((v,i)=>this.widgets.filter(w=>w.serialize!==false)[i].value=v)},
             addWidget(type,name,value,callback,options={}) {
                 const w = {name,type,value,options,callback};
                 this.widgets.push(w);
@@ -138,14 +138,18 @@ with sync_playwright() as pw:
         menu.addWidget("text","director","Main");
         custom.PROMPTENVY_LIBRARY(menu, "macros");
         custom.PROMPTENVY_VARIABLES(menu, "variables");
+        custom.PROMPTENVY_SEED_SOURCE(menu, "seed_source");
         ext.nodeCreated(menu);
         const visible = menu.widgets.slice(2).filter(w=>!w.hidden);
         if (visible.some(w=>!w.tooltip) || visible.map(w=>w.label).join("|") !==
-            "Seed|Seed Control|Locked|Broadcast|Director|Snippets|Prompt History|Seed & Cache Inspector|Resolve / Preview")
+            "Seed source|Seed|Seed Control|Locked|Broadcast|Snippets|Prompt History|Seed & Cache Inspector|Resolve & Preview")
             throw Error("Unexpected PromptEnvy control layout");
         menu.configure({widgets_values:["cat","blur",7,"fixed",true,false,"","","Studio",true,""]});
-        if (menu.widgets[7].value !== true || menu.widgets[8].value !== "Studio" || menu.widgets[9].value !== "" ||
-            menu.widgets[6].serializeValue() !== "saved" || JSON.parse(menu.widgets[10].serializeValue()).definitions[0].name !== "Hair")
+        const saved = menu.widgets.filter(w=>w.serialize!==false);
+        saved[7].callback(true);
+        if (saved[8].hidden) throw Error("Director hidden during broadcast");
+        if (saved[7].value !== true || saved[8].value !== "Studio" || saved[9].value !== "" ||
+            saved[6].serializeValue() !== "saved" || JSON.parse(saved[10].serializeValue()).definitions[0].name !== "Hair")
             throw Error("Workflow values lost");
         ext.nodeCreated(node);
         window.condition = {comfyClass:"PromptEnvyCondition", inputs:[{name:"text",link:1}],

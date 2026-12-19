@@ -1,4 +1,4 @@
-import { needsSeedJob, seedSource, seedSelector, setupSeedNode, watchSeeds, externalSeed, broadcastValue, seedEditor, queuePreview } from "./seeds.js";
+import { layoutSeeds, needsSeedJob, seedSource, seedSelector, setupSeedNode, watchSeeds, externalSeed, broadcastValue, seedEditor, queuePreview } from "./seeds.js";
 import { openLocalAI } from "./local_ai.js";
 import { openCommunity, setupCommunity } from "./community.js";
 import { inputTags, modelContext, explainSuggestion, blendSuggestions, familyCheck } from "./recommendations.js";
@@ -1763,13 +1763,13 @@ function setupPromptMenu(node) {
     const controls = [
         ["seed", "Seed", "Controls wildcard and choice selection. Use the same seed and inputs to repeat a prompt."],
         ["control_after_generate", "Seed Control", "Keep the seed fixed, increment or decrement it, or randomize it for the next generation."],
-        ["locked", "Locked", "Use the current text literally, skipping expansion and cleanup. Restore templates in Resolve / Preview to recover the originals."],
+        ["locked", "Locked", "Use the current text literally, skipping expansion and cleanup. Restore templates in Resolve & Preview to recover the originals."],
         ["broadcast", "Broadcast", "Share the seed, variables and base adapter with Envyous Clients using this Director name."],
         ["director", "Director", "Enter the same name on each client. Enable only one broadcaster per name."],
         ["macros", "Snippets", "Save, search and insert reusable text or a macro in either prompt."],
         ["Prompt history", "Prompt History", "Review, rate or restore previous runs. Enable Record executed prompts in PromptEnvy settings to collect them."],
         ["Seed & cache inspector", "Seed & Cache Inspector", "Start monitoring and queue two runs to compare seeds, inputs and cached nodes."],
-        ["Resolve / Preview", "Resolve / Preview", "Preview or lock resolved text, manage recipes and edit Director variables."],
+        ["Resolve / Preview", "Resolve & Preview", "Preview or lock resolved text, manage recipes and edit Director variables."],
     ];
     for (const [key, label, tooltip] of controls) {
         const field = widget(node, key);
@@ -1897,6 +1897,7 @@ app.registerExtension({
     },
     nodeCreated(node) {
         if (node.comfyClass === "EnvySeed") return setupSeedNode(node);
+        if (node.comfyClass === "EnvyousClient") return layoutSeeds(node);
         if (node.comfyClass === "PromptEnvyCondition") return attachCondition(node);
         if (node.comfyClass !== "PromptEnvy") return;
         for (const key of names) {
@@ -1913,5 +1914,6 @@ app.registerExtension({
         node.addWidget("button", "Seed & cache inspector", null, () => openInspector(enableDragging), {serialize:false});
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
         setupPromptMenu(node);
+        layoutSeeds(node);
     },
 });
