@@ -113,7 +113,7 @@ def _gguf(path, body, context, layers):
     embedding = "input" in body
     _stage("Loading GGUF")
     with closing(llama_cpp.Llama(model_path=str(path), n_ctx=context, n_gpu_layers=layers,
-                         embedding=embedding, verbose=False)) as model:
+                         embedding=embedding, seed=body.get("seed", 0xffffffff), verbose=False)) as model:
         _phase(body)
         if embedding:
             result = model.create_embedding(input=body["input"])
