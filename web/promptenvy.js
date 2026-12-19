@@ -1331,6 +1331,23 @@ function openEditor(node) {
     .pe-editor .pe-wording-mark {text-decoration:underline dotted #53c59b 2px;text-underline-offset:3px}
     .pe-editor .pe-rewrite button {padding:5px 8px;margin:2px}
     .pe-editor .pe-rewrite p {white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+    .pe-editor .pe-rewrite.pe-zen {inset:0!important;margin:auto;
+        max-height:92dvh!important;max-width:96vw;resize:both;min-width:min(360px,90vw);padding:18px}
+    .pe-editor .pe-zen::backdrop {background:#05080988}
+    .pe-editor .pe-zen [hidden], .pe-editor .pe-zen [data-rewrites] {display:none!important}
+    .pe-editor .pe-zen::before {content:"Zen rewrite";font-size:18px;font-weight:650;margin-right:18px}
+    .pe-editor .pe-zen-body {display:flex;flex-direction:column;gap:9px;margin-top:10px}
+    .pe-editor .pe-zen-body textarea {height:clamp(70px,11dvh,160px);padding:12px;line-height:1.55}
+    .pe-editor .pe-zen-body textarea:nth-of-type(2) {height:clamp(95px,16dvh,240px);border-color:#52bc90}
+    .pe-editor .pe-zen-caption,.pe-editor .pe-zen-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .pe-editor .pe-zen-caption > :last-child {margin-left:auto;max-width:70%}
+    .pe-editor .pe-zen-caption small {opacity:.75}
+    .pe-editor .pe-zen-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));margin-top:5px}
+    .pe-editor .pe-zen-options button {white-space:pre-wrap;text-align:left;max-height:110px;overflow:auto;overflow-wrap:anywhere}
+    .pe-editor .pe-zen-options button[aria-pressed=true] {border-color:#52bc90;background:#52bc9026}
+    .pe-editor .pe-zen-actions {position:sticky;bottom:0;padding:6px 0;background:var(--comfy-menu-bg,#222)}
+    .pe-editor .pe-zen-actions button:nth-child(3) {margin-left:auto}
+    .pe-editor .pe-zen-actions button:last-child {background:#96e5b9;color:#103c2b}
     .pe-editor .pe-rewrite, .pe-editor .pe-wording-review {position:fixed;inset:auto;margin:0;width:min(360px,94vw);box-sizing:border-box;
         padding:12px;background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8887;
         border-radius:12px;overflow:auto;box-shadow:0 10px 32px #0005;font:14px/1.5 system-ui}
