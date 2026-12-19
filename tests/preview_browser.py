@@ -36,6 +36,12 @@ with sync_playwright() as pw:
         }
         if(url.endsWith("/promptenvy/local-ai")) {
             const data = JSON.parse(opts.body);
+            if (data.action === "status") return {ok:true,json:()=>window.nativeJob || {phase:"Idle"}};
+            if (data.action === "eject") {
+                window.ejected = data.job;
+                window.nativeJob = null;
+                return {ok:true,json:()=>({phase:"Idle"})};
+            }
             (window.localCalls ??= []).push(data);
             if (data.provider === "native" && data.action === "models") return {ok:true,json:()=>({
                 models:["a","b"], roots:["/models/LLM"], missing:[], entries:{
@@ -727,6 +733,10 @@ with sync_playwright() as pw:
     assert ai.get_by_label("AI provider").input_value() == "native"
     ai.get_by_label("Embedding model").select_option(index=1)
     assert ai.get_by_label("Embedding model").input_value() == "b"
+    page.evaluate("window.nativeJob = {job:'test-id',model:'test.gguf',phase:'Loading',device:'CPU',seconds:9}")
+    ai.get_by_text("Loading · test.gguf · CPU · 9s").wait_for()
+    ai.get_by_text("Force eject").click()
+    page.wait_for_function("window.ejected === 'test-id'")
     ai.get_by_label("Chat model").select_option(index=1)
     assert ai.get_by_label("Chat model").input_value() == "a"
     ai.get_by_label("GGUF GPU layers").fill("12")
