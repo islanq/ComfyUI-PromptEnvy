@@ -79,7 +79,7 @@ Add **EnvySeed** and give it an identity such as `EnvySeed 01`. PromptEnvy and E
 
 Editing a broadcast from a receiver changes the source immediately for everyone, even if you close the editor without saving templates. Connected and broadcast clients use the supplied seed directly.
 
-**Resolve** and **Reroll** request a fresh evaluation of connected inputs. The editor shows **External Seed** and compares successive results. A repeated value suggests a fixed source. A changed value could also come from a counter. The source controls whether its value advances. Standard seed controls advance before the preview is submitted. Resolve and Reroll copy the returned seed back to supported writable seed widgets on the connected node, including through simple reroutes. If the source uses a special number such as `-1` for random mode, replacing it with the preview value can fix the seed. Read-only outputs and edits made while waiting are left alone.
+**Resolve** and **Reroll** request a fresh evaluation of connected inputs. The editor shows **External Seed** and compares successive results. A repeated value suggests a fixed source. A changed value could also come from a counter. The source controls whether its value advances. Standard seed controls advance before the preview is submitted. Resolve and Reroll copy the returned seed back to supported writable seed widgets on the connected node, including through simple reroutes. The rgthree Seed node keeps its random (`-1`), increment (`-2`) or decrement (`-3`) mode. Its last-seed display shows the draw used by the preview. If an earlier version left a fixed number in the node, select **Randomize Each Time** once to resume random draws. Read-only outputs and edits made while waiting are left alone.
 
 A connected preview submits a separate ComfyUI queue job for the required upstream inputs, including external seeds of fetched clients. It leaves out downstream generation and saving. Expensive upstream nodes can still run, and the preview appears in ComfyUI history.
 
@@ -529,8 +529,8 @@ Try `krea sli light` or `light KREA sli`. Every fragment must occur somewhere in
 Under **ComfyUI Settings → PromptEnvy**, **Remember window size** and **Remember window placement** are independently enabled by default. Changes apply when you reopen a window.
 
 - **Force LoRA populate** starts a full background refresh and switches off when finished. Use it after replacing files or changing sidecars under existing filenames.
-- **Display LoRAs loaded** is off by default. Enable it to print a line such as `EnvyPrompt loaded: Krea2/lighting.safetensors:0.75` in the ComfyUI server and browser consoles when PromptEnvy Apply LoRAs or EnvyAdaptation Loader applies a LoRA. The number is the model weight. Reusing a cached loader result does not run the loader again.
-- Changing a PromptEnvy boolean setting or the node’s **Locked** or **Broadcast** switch reports **ACTIVATED** or **DEACTIVATED** in both consoles. The LoRA logging switch controls load messages independently of these confirmations.
+- **Display LoRAs loaded** is off by default. Enable it to print a line such as `[EnvyPrompt] loaded: Krea2/lighting.safetensors:0.75` in the ComfyUI server and browser consoles when PromptEnvy Apply LoRAs or EnvyAdaptation Loader applies a LoRA. The number is the model weight. Reusing a cached loader result does not run the loader again.
+- Changing a PromptEnvy boolean setting or the node’s **Locked** or **Broadcast** switch reports **ACTIVATED** or **DEACTIVATED** in both consoles. The purple `[EnvyPrompt]` prefix identifies these messages. Set `NO_COLOR` to disable terminal coloring. The LoRA logging switch controls load messages independently of these confirmations.
 
 ### Visual LoRA browser
 

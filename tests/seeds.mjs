@@ -126,3 +126,36 @@ const pending = queuePreview(previewApp,single,external,{});
 setTimeout(() => numeric.value = 500, 50);
 await pending;
 assert.equal(numeric.value,500);
+
+// rgthree chooses a seed inside api.queuePrompt, after graph serialization.
+// Its widget stays in the selected mode and the last-seed display advances.
+const rg = {id:4, comfyClass:"Seed (rgthree)", widgets:[{name:"seed",value:-1}]};
+const receiverRG = {id:2, inputs:[{name:"seed",link:8}], getInputNode:()=>rg};
+const graphRG = {graphToPrompt:async () => ({
+    workflow:{nodes:[{id:4,widgets_values:[rg.widgets[0].value]}]},
+    output:{2:{inputs:{seed:["4",0]}},4:{class_type:rg.comfyClass,inputs:{seed:rg.widgets[0].value}},
+        5:{class_type:"SaveImage",inputs:{}}}
+})};
+let draw = 100;
+const queueRG = {
+    async queuePrompt(index,{workflow,output}) {
+        assert.equal(index,0);
+        assert.ok(!output[5]);
+        const seed = output[4].inputs.seed;
+        assert.equal(workflow.nodes[0].widgets_values[0],seed);
+        const value = seed === -1 ? ++draw : seed === -2 ? rg.lastSeed + 1 :
+            seed === -3 ? rg.lastSeed - 1 : seed;
+        rg.lastSeed = workflow.nodes[0].widgets_values[0] = output[4].inputs.seed = value;
+        const id = Object.keys(output).find(key => key.startsWith("envy_preview_"));
+        outputs[id] = {envy_preview:[JSON.stringify({seed:value})]};
+        return {prompt_id:"job"};
+    },
+    fetchApi:api.fetchApi
+};
+for (const [mode, expected] of [[-1,101],[-1,102],[-1,103],[-2,104],[-3,103],[19,19],[19,19]]) {
+    rg.widgets[0].value = mode;
+    const preview = await queuePreview(graphRG,queueRG,receiverRG,{});
+    assert.equal(preview.seed,expected);
+    assert.equal(rg.lastSeed,expected);
+    assert.equal(rg.widgets[0].value,mode);
+}

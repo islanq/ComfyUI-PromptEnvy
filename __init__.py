@@ -1,3 +1,4 @@
+from .console_output import announce
 import hashlib
 import json
 import uuid
@@ -241,7 +242,7 @@ else:
         if key == "DisplayLoaded":
             loras.set_display(data.get("client_id"), enabled)
         if not data.get("silent"):
-            print(f"EnvyPrompt {labels[key]}: {'ACTIVATED' if enabled else 'DEACTIVATED'}", flush=True)
+            announce(f"{labels[key]}: {'ACTIVATED' if enabled else 'DEACTIVATED'}")
         return web.json_response({"enabled": enabled})
 
     @PromptServer.instance.routes.get("/promptenvy/lora-thumbnail")

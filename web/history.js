@@ -1,3 +1,4 @@
+import { envyWarn } from "./console.js";
 import { rankContext } from "./recommendations.js";
 const recordId = "PromptEnvy.History.Record";
 const weightId = "PromptEnvy.History.Learning";
@@ -323,7 +324,7 @@ function trackJobs(app, api, warn) {
                 await refreshLearning(app, api, warn);
                 return;
             }
-        } catch (error) { console.warn("PromptEnvy history", error); }
+        } catch (error) { envyWarn("history", error); }
         warn("Could not attach generation details to prompt history.");
     });
 }
@@ -350,7 +351,7 @@ export function setupHistory(app, api, warn, announceSetting) {
 
 export function attachHistory(node, app, api, apply, enableDragging) {
     const warn = detail => {
-        console.warn("PromptEnvy:", detail);
+        envyWarn(detail);
         app.extensionManager?.toast?.add({severity: "warn", summary: "PromptEnvy", detail, life: 7000});
     };
     const previous = node.onExecuted;

@@ -1,3 +1,4 @@
+import { envyLog, envyWarn } from "./console.js";
 import { layoutSeeds, needsSeedJob, seedSource, seedSelector, setupSeedNode, watchSeeds, externalSeed, broadcastValue, seedEditor, queuePreview } from "./seeds.js";
 import { openLocalAI } from "./local_ai.js";
 import { openCommunity, setupCommunity } from "./community.js";
@@ -980,11 +981,11 @@ const forceSetting = "PromptEnvy.LoRAs.ForcePopulate";
 
 function announceSetting(id, name, enabled, silent = false) {
     if (typeof enabled !== "boolean") return;
-    if (!silent) console.info("EnvyPrompt " + name + ": " + (enabled ? "ACTIVATED" : "DEACTIVATED"));
+    if (!silent) envyLog(name + ": " + (enabled ? "ACTIVATED" : "DEACTIVATED"));
     api.fetchApi("/promptenvy/setting", {method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({key:id.split(".").at(-1), enabled, silent, client_id:api.clientId})})
         .then(response => { if (!response.ok) throw Error("Restart ComfyUI to enable console updates."); })
-        .catch(error => console.warn("PromptEnvy setting", error));
+        .catch(error => envyWarn("setting", error));
 }
 
 function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememberPanels = true) {
@@ -1888,7 +1889,7 @@ app.registerExtension({
         api.addEventListener("reconnected", () => { synced = undefined; syncLogging(); });
         api.addEventListener("executed", ({detail}) => {
             if (settings.getSettingValue(logSetting) === true)
-                for (const message of detail.output?.promptenvy_load_log || []) console.info(message);
+                for (const message of detail.output?.promptenvy_load_log || []) envyLog(message);
         });
         settings.addSetting({id:forceSetting, name:"Force LoRA populate", type:"boolean", defaultValue:false,
             tooltip:"Switch on to rebuild the local LoRA catalog now. Resets when finished.",
@@ -1899,7 +1900,7 @@ app.registerExtension({
                 catch (error) { alert(error.message); }
                 finally { await settings.setSettingValue(forceSetting, false); }
             }});
-        setTimeout(() => populateLoras(api).catch(error => console.warn("PromptEnvy LoRA index", error)), 1000);
+        setTimeout(() => populateLoras(api).catch(error => envyWarn("LoRA index", error)), 1000);
         setupCommunity(app.ui.settings);
         const onChange = () => queueMicrotask(() => document.dispatchEvent(new Event("promptenvy-encoder")));
         app.ui.settings.addSetting({
@@ -1933,7 +1934,7 @@ app.registerExtension({
         });
         const id = "PromptEnvy.Autocomplete.DictionaryURL";
         const warn = detail => {
-            console.warn("PromptEnvy:", detail);
+            envyWarn(detail);
             app.extensionManager?.toast?.add({severity: "warn", summary: "PromptEnvy", detail, life: 7000});
         };
         for (const kind of ["History", "Snippets"]) {

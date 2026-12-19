@@ -319,6 +319,9 @@ function previewTarget(receiver) {
         ?? (/seed|primitive|^int$/i.test(source.comfyClass || source.type) ? seedWidget(source, "value") : null);
     if (!field || !Number.isSafeInteger(field.value) || field.disabled ||
         source.inputs?.some(input => input.name === field.name && input.link != null)) return;
+    // rgthree uses negative values for random, increment and decrement. Its
+    // queue hook writes the actual draw to the prompt and its last-seed UI.
+    if (field.value < 0 || typeof source.getSeedToUse === "function") return;
     return {source, field, link:receiver.inputs[slot].link, slot};
 }
 
@@ -362,7 +365,7 @@ export async function queuePreview(app, api, node, draft, clients = []) {
     for (const w of widgets) await w.beforeQueued?.();
     // A preview should show the draw we submit, not the next queued value.
     for (const control of advance) await control.afterQueued();
-    const {output} = await app.graphToPrompt();
+    const {workflow, output} = await app.graphToPrompt();
     const inputs = output[node.id]?.inputs;
     if (!inputs) throw Error("Enable this PromptEnvy node to preview its connected inputs.");
     const prompt = Object.create(null);
@@ -391,10 +394,18 @@ export async function queuePreview(app, api, node, draft, clients = []) {
             inputs:{positive:"", negative:"", seed, cleanup:false, locked:true}};
     }
     for (const target of targets.values()) target.expected = target.field.value;
-    const response = await api.fetchApi("/prompt", {method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({prompt, client_id:api.clientId})});
-    const queued = await response.json();
-    if (!response.ok || !queued.prompt_id) throw Error(queued.error?.message || "Could not queue seed preview.");
+    // Use the same frontend queue hooks as a normal run. Only the preview
+    // branch is executable. The workflow is metadata for seed providers.
+    let queued;
+    if (typeof api.queuePrompt === "function") {
+        queued = await api.queuePrompt(0, {workflow, output:prompt});
+    } else {
+        const response = await api.fetchApi("/prompt", {method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({prompt, client_id:api.clientId, extra_data:{extra_pnginfo:{workflow}}})});
+        queued = await response.json();
+        if (!response.ok) throw Error(queued.error?.message || "Could not queue seed preview.");
+    }
+    if (!queued?.prompt_id) throw Error("Could not queue seed preview.");
     // Some custom nodes restore a sentinel or prepare another draw in their hook.
     // Track those automatic writes separately from edits made while waiting.
     const unchanged = [...targets.values()].filter(target => target.field.value === target.expected);
