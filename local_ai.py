@@ -68,6 +68,8 @@ def run(data):
 
         def complete(endpoint, body):
             if provider == "native":
+                if "messages" in body:
+                    body["enable_thinking"] = data.get("thinking") is True
                 return infer(paths[body["model"]], body, data)
             return _request(provider, endpoint, body)
 
@@ -122,22 +124,29 @@ def run(data):
             instruction = (
                 f"Edit only the selection in a {side} image prompt. Before and after are context only. "
                 f"{modes[mode]} Copy every @@PE0@@ style placeholder exactly once in order per replacement. "
-                "Return only replacement text, without commentary, surrounding context or new prompt syntax. /no_think"
+                "Return only replacement text, without commentary, surrounding context or new prompt syntax."
             )
+        thinking = data.get("thinking") is True
+        if thinking:
+            instruction += " /think"
+        elif action == "rewrite":
+            instruction += " /no_think"
+        sampling = _sampling(data, provider)
+        if thinking:
+            sampling["max_tokens"] += 1536
+            if provider == "native":
+                context = data.get("context", 2048)
+                if type(context) is not int or not 512 <= context <= 32768:
+                    raise ValueError("Invalid native context.")
+                data = dict(data, context=max(context, sampling["max_tokens"] + 2048))
         result = complete("chat/completions", dict(model=model, stream=False,
-            **_sampling(data, provider), messages=[
+            **sampling, messages=[
                 dict(role="system", content=instruction),
                 dict(role="user", content=json.dumps(payload, ensure_ascii=False))]))
-        choice = result["choices"][0]
-        text = choice["message"]["content"]
-        if not isinstance(text, str) or choice.get("finish_reason") == "length":
-            raise ValueError("Incomplete result. Try a shorter prompt or a non-thinking model.")
-        text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
-        if not text or "<think>" in text:
-            raise ValueError("No complete prompt returned.")
+        text, reasoning = _split_reply(result["choices"][0])
         if action == "rewrite" and mode == "Condense" and len(text) >= len(prompt.strip()):
             raise ValueError("The model did not shorten the selection. Try again or choose another model.")
-        return dict(text=text, seconds=round(time.monotonic() - start, 2),
+        return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2),
                     tokens=(result.get("usage") or {}).get("completion_tokens"))
     except (TypeError, KeyError, AttributeError, IndexError) as exc:
         raise ValueError("Unexpected local model response. Check the model type.") from exc
@@ -170,3 +179,31 @@ def _sampling(data, provider):
             if key in values:
                 options[key] = values[key]
     return options
+
+def _split_reply(choice):
+    message = choice["message"]
+    text = message.get("content") or ""
+    if not isinstance(text, str):
+        raise ValueError("Expected a text response.")
+    parts = []
+    for key in ("reasoning_content", "reasoning", "thinking"):
+        value = message.get(key)
+        if isinstance(value, str) and value.strip():
+            parts.append(value.strip())
+            break
+    # Some chat templates supply the opening tag in the assistant prefix.
+    pattern = r"<(/?)(?:think|thinking)\s*>"
+    tags = list(re.finditer(pattern, text, re.I))
+    inside = bool(tags and tags[0][1])
+    answer, start = [], 0
+    for tag in tags:
+        if bool(tag[1]) != inside:
+            raise ValueError("Malformed thinking tags. Try generating again.")
+        (parts if inside else answer).append(text[start:tag.start()].strip())
+        inside = not inside
+        start = tag.end()
+    answer.append(text[start:].strip())
+    final = "\n".join(filter(None, answer))
+    if inside or not final or choice.get("finish_reason") == "length":
+        raise ValueError("No complete final answer. Enable Thinking in Zen or increase Max length and context.")
+    return final, "\n\n".join(dict.fromkeys(filter(None, parts)))
