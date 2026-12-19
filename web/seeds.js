@@ -1,4 +1,26 @@
 const lastSeeds = new WeakMap();
+const lastButtons = new WeakMap();
+
+function rememberSeed(source, value) {
+    if (!Number.isSafeInteger(value) || value < 0) return;
+    lastSeeds.set(source, value);
+    if (seedWidget(source, "seed")?.value !== -1) return;
+    const button = lastButtons.get(source);
+    if (button) {
+        button.label = "♻️ " + value;
+        button.disabled = false;
+        source.setDirtyCanvas?.(true, true);
+    }
+}
+
+function resetLast(source) {
+    const button = lastButtons.get(source);
+    if (!button) return;
+    button.label = seedActions[2];
+    button.disabled = true;
+    source.setDirtyCanvas?.(true, true);
+}
+
 const selectedSeeds = new WeakMap();
 const editorSeeds = new WeakMap();
 const seedControls = new WeakMap();
@@ -36,6 +58,7 @@ function setSeed(source, value) {
 
     source.graph?.beforeChange?.();
     field.value = value;
+    if (value !== -1) resetLast(source);
     field.callback?.(value);
     source.graph?.afterChange?.();
     source.setDirtyCanvas?.(true, true);
@@ -94,10 +117,20 @@ function seedButtons(node, get) {
 export function setupSeedNode(node) {
     const identity = seedWidget(node, "identity");
     identity.label = "🪪 identity";
-    seedButtons(node, () => node);
+    const last = seedButtons(node, () => node)[2];
+    lastButtons.set(node, last);
+    resetLast(node);
+    const use = last.callback;
+    last.callback = () => { if (!last.disabled) use(); };
+    const seed = seedWidget(node, "seed");
+    const changed = seed.callback;
+    seed.callback = function(...args) {
+        if (seed.value !== -1) resetLast(node);
+        return changed?.apply(this, args);
+    };
     const previous = node.onExecuted;
     node.onExecuted = function(message, ...args) {
-        if (Number.isSafeInteger(message.envy_seed?.[0])) lastSeeds.set(node, message.envy_seed[0]);
+        rememberSeed(node, message.envy_seed?.[0]);
         previous?.call(this, message, ...args);
     };
 }
@@ -187,7 +220,7 @@ export function watchSeeds(app, api) {
                 const entry = job.prompt?.[2]?.[n.id];
                 const value = entry?.inputs?.seed;
                 if (entry?.class_type === "EnvySeed" && Number.isSafeInteger(value) && value >= 0)
-                    lastSeeds.set(n, value);
+                    rememberSeed(n, value);
             }
         } catch { /* No history available for this queue. */ }
     });
@@ -262,7 +295,7 @@ export function broadcastValue(node, fresh = false) {
     if (!source) return needsSeedJob(node) ? clientValues.get(node) : undefined;
     const seed = seedWidget(source, "seed").value;
     const value = seed === -1 ? (fresh ? randomSeed() : (lastSeeds.get(source) ?? randomSeed())) : seed;
-    lastSeeds.set(source, value);
+    if (fresh || !lastSeeds.has(source)) rememberSeed(source, value);
     return value;
 }
 
@@ -327,6 +360,6 @@ export async function queuePreview(app, api, node, draft, clients = []) {
     }
     const result = JSON.parse(metadata);
     const source = seedSource(node);
-    if (source) lastSeeds.set(source, result.seed);
+    if (source) rememberSeed(source, result.seed);
     return result;
 }

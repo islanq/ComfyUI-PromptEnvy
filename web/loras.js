@@ -1,3 +1,4 @@
+import { populateCatalog, editCatalog } from "./lora_cache.js";
 import { familyCheck } from "./recommendations.js";
 import { browseLoras } from "./lora_browser.js";
 
@@ -14,6 +15,13 @@ export function loraIndex(api) {
         }).catch(error => { catalog = null; throw error; });
     }
     return catalog;
+}
+
+export function populateLoras(api, force = false) {
+    return populateCatalog(api, () => {
+        if (force) catalog = null;
+        return loraIndex(api);
+    }, force);
 }
 
 function folderPanel(api, refresh) {
@@ -220,6 +228,7 @@ async function readLora(api, name, {words, hints} = {}) {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "LoRA information unavailable");
+    if (words) editCatalog(api, name, {words:result.words ?? words});
     return result;
 }
 

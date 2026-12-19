@@ -49,14 +49,14 @@ class EnvyAdaptationLoader:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {"adapter": (TYPE,)},
-                "optional": {"side": (["positive", "negative"],)},
+                "optional": {"side": (["positive", "negative"],), "display_loras": ("PROMPTENVY_LOG_LORAS",)},
                 "hidden": {"unique_id": "UNIQUE_ID"}}
 
-    def unpack(self, adapter, side="positive", unique_id=None):
+    def unpack(self, adapter, side="positive", unique_id=None, display_loras=False):
         if adapter is None:
             raise ValueError("Connect EnvyLoad Adapter to this prompt or its broadcasting Director.")
         text = adapter.negative if side == "negative" and adapter.negative is not None else adapter.positive
-        applied = ApplyLoRAs().apply_stack(adapter.model, adapter.stack, adapter.clip, unique_id)
+        applied = ApplyLoRAs().apply_stack(adapter.model, adapter.stack, adapter.clip, unique_id, display_loras)
         ui = {}
         if isinstance(applied, dict):
             ui = applied["ui"]

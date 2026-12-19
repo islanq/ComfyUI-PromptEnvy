@@ -63,6 +63,7 @@ with sync_playwright() as pw:
             }
             if (data.action === "lora_lookup") return {ok:true,json:()=>({samples:["data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="],items:[{name:data.name,
                 selected:data.index ?? -1, title:data.alias || "Matched name", provider:data.provider, notes:"Example notes", base:"Krea2"}]})};
+            if (data.action === "lora_catalog") window.catalogCalls=(window.catalogCalls||0)+1;
             if (data.action === "lora_catalog") return {ok:true,json:()=>({items:data.names.map(name => ({
                 name, base:name.split("/")[0].split(String.fromCharCode(92))[0], preview:name.includes("v1"),
                 title:name.includes("v1")?"Golden lamp":"",author:"Ada",triggers:["lit_style"]
@@ -108,6 +109,8 @@ with sync_playwright() as pw:
     dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
         "import.meta.url", '"https://local.test/web/dictionary.js"')
     editor = Path("web/seeds.js").read_text().replace("export ", "") + "\n" + Path("web/local_ai.js").read_text().replace("export ", "") + "\n" + Path("web/community.js").read_text().replace("export ", "") + "\n" + Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
+    cache_js = Path("web/lora_cache.js").read_text().replace("export ", "")
+    editor = "const {populateCatalog, watchCatalog, editCatalog} = (()=>{\n" + cache_js + "\nreturn {populateCatalog, watchCatalog, editCatalog};})();\n" + editor
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = "\n".join(line for line in Path("web/history.js").read_text().replace("export ", "").splitlines() if not line.startswith("import "))
@@ -388,7 +391,25 @@ with sync_playwright() as pw:
             window.setTimeout = oldTimer;
             prefs["PromptEnvy.Wildcards.Watch"] = false;
         }""")
-    page.evaluate("launch()")
+    page.evaluate("""() => {
+        const key = "PromptEnvy.editor.layout.v1";
+        const layout = JSON.parse(localStorage.getItem(key));
+        window.savedLayout = {...layout, inset:"20px auto auto 12px"};
+        localStorage.setItem(key,JSON.stringify(savedLayout));
+        prefs["PromptEnvy.Windows.RememberSize"] = false;
+        launch();
+    }""")
+    assert editor.evaluate("el => !el.style.width && el.style.left === '12px'")
+    click("close")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("""() => {
+        localStorage.setItem("PromptEnvy.editor.layout.v1",JSON.stringify(savedLayout));
+        prefs["PromptEnvy.Windows.RememberSize"] = true;
+        prefs["PromptEnvy.Windows.RememberPlacement"] = false;
+        launch();
+    }""")
+    assert editor.evaluate("el => !el.style.inset")
+    page.evaluate('prefs["PromptEnvy.Windows.RememberPlacement"] = true')
     assert editor.bounding_box()["width"] == 900
     assert not page.locator("details").last.evaluate("el => el.open")
     page.locator("summary").last.click()
@@ -839,7 +860,9 @@ with sync_playwright() as pw:
     catalog.get_by_text("Stack saved.").wait_for()
     catalog.get_by_text("Done").click()
     template.fill("portrait")
+    count = page.evaluate("catalogCalls")
     catalog = browse()
+    assert page.evaluate("catalogCalls") == count
     catalog.get_by_label("Favorites").check()
     assert catalog.locator("article").count() == 1
     assert catalog.locator("details").evaluate("el => el.open")

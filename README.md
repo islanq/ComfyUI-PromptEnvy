@@ -75,7 +75,7 @@ Add **EnvySeed** and give it an identity such as `EnvySeed 01`. PromptEnvy and E
 
 - **🎲 Randomize each time** sets `-1`. Each queue draws one shared value per source.
 - **⏸️ New Fixed Random Seed** draws once and keeps the value. You can also type a fixed integer from 0 to 9007199254740991.
-- **♻️ Use Last Seed** fixes the last observed value. Use this after a random preview to repeat it on the next run.
+- **♻️ Use Last Seed** starts disabled on EnvySeed. After a random draw it shows the number. Click it to fix that seed and reset the button until the next random draw. Use this after a random preview to repeat it on the next run.
 
 Editing a broadcast from a receiver changes the source immediately for everyone, even if you close the editor without saving templates. Connected and broadcast clients use the supplied seed directly.
 
@@ -524,11 +524,18 @@ Try `krea sli light` or `light KREA sli`. Every fragment must occur somewhere in
 - Use **↑** and **↓** to swap tags, **Sort LoRAs A–Z** to order by filename, or **×** to remove one. Reordering swaps only the tags, leaving surrounding words in their original positions.
 - **Save templates** retains disabled entries as `<lora-off:path:weight>`. **Resolve** omits them. **Lock preview** uses the literal preview. Manually locking an unresolved template also passes through its literal markers.
 
+### Global window and LoRA settings
+
+Under **ComfyUI Settings → PromptEnvy**, **Remember window size** and **Remember window placement** are independently enabled by default. Changes apply when you reopen a window.
+
+- **Force LoRA populate** starts a full background refresh and switches off when finished. Use it after replacing files or changing sidecars under existing filenames.
+- **Display LoRAs loaded** is off by default. Enable it to print a line such as `EnvyPrompt loaded: Krea2/lighting.safetensors:0.75` in the ComfyUI server console when PromptEnvy Apply LoRAs or EnvyAdaptation Loader applies a LoRA. The number is the model weight. Reusing a cached loader result does not run the loader again.
+
 ### Visual LoRA browser
 
 In either template, choose **+ LoRA → Browse LoRAs**. Drag the header or resize the window. Use **Add** on any number of cards, then **Done** to return to your draft. **Save templates** commits those edits to the node.
 
-- Search by relative path, title, author, family or trigger phrase in any word order. Filename results appear first while metadata loads in batches. The family filter groups known base model labels and keeps missing metadata under **Unknown**. A family label does not guarantee compatibility.
+- Search by relative path, title, author, family or trigger phrase in any word order. Indexing starts in the background at startup. On the first scan, filenames appear first and the family dropdown becomes available when indexing completes. Closing the browser does not interrupt the scan. The latest completed catalog is cached in browser storage where available. Reopening checks for added or removed filenames. Full metadata refreshes run on startup or opening if the catalog is over a day old. The previous results stay available during refresh. The family filter groups known base model labels and keeps missing metadata under **Unknown**. A family label does not guarantee compatibility.
 - Select **★** to favorite a LoRA. Check **Favorites** to show only starred entries. **Refresh** reloads the model index and metadata.
 - Place a local image beside a model, for example `lighting.preview.png` or `lighting.jpg` next to `lighting.safetensors`. The browser supports PNG, JPEG and WebP previews up to 32 MiB and 24 megapixels. It generates thumbnails locally. Cards without usable previews still support search and insertion.
 - Expand **Reusable stacks**, name the current template's LoRAs and choose **Save current stack**. This captures up to 64 literal tags in order, including weights and disabled states. Other prompt text and trigger phrases stay out of the stack. Choose a saved stack to review its tags, then **Append stack** to add them to either template. Repeated LoRAs prompt for confirmation. Stacks reference files by name, so moving or deleting models may require updating the tags.
