@@ -231,3 +231,26 @@ def llama_supports_gpu_offload(): return False
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("absolute folder", result.stderr)
+
+    def test_gpu_backend_selection_and_probe_failure(self):
+        from promptenvy import native_ai
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from types import SimpleNamespace
+        import sys
+
+        with TemporaryDirectory() as tmp, patch.object(native_ai, "__file__", str(Path(tmp)/"native_ai.py")):
+            root = Path(tmp)
+            for config, folder in [("gguf_backend", "cpu"), ("gguf_gpu_backend", "gpu")]:
+                package = root / folder / "llama_cpp"
+                package.mkdir(parents=True)
+                (package / "__init__.py").touch()
+                (root / (config + ".txt")).write_text(str(package.parent), encoding="utf-8")
+            self.assertEqual(native_ai._backend_root(), root / "cpu")
+            self.assertEqual(native_ai._backend_root(True), root / "gpu")
+            with patch.object(sys, "platform", "win32"), patch("tempfile.mkdtemp", return_value=tmp), \
+                    patch("subprocess.run", return_value=SimpleNamespace(returncode=1)):
+                with self.assertRaisesRegex(SystemExit, "probe failed"):
+                    native_ai._setup_cuda()
+            self.assertEqual(native_ai._backend_root(True), root / "gpu")
+            self.assertEqual(native_ai._backend_root(), root / "cpu")

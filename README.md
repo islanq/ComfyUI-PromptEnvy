@@ -868,3 +868,13 @@ $node = '.\ComfyUI\custom_nodes\ComfyUI-PromptEnvy'
 ~~~
 
 Verify the printed path and version. Set GGUF GPU layers to 0 for CPU builds.
+
+#### Optional NVIDIA backend for Windows portable
+
+For a compatible NVIDIA GPU and CUDA 12.4 driver, run this from the portable root in PowerShell. The installer displays the GPU and driver, downloads a checksum-pinned llama-cpp-python 0.3.22 CUDA wheel into a new private directory under python_embeded, and adds NVIDIA runtime packages if PyTorch lacks the CUDA 12 DLLs. Allow space for several hundred MB of downloads.
+
+~~~powershell
+.\python_embeded\python.exe .\ComfyUI\custom_nodes\ComfyUI-PromptEnvy\native_ai.py --setup-cuda
+~~~
+
+Only a successful initialization and GPU capability check enables the new directory in gguf_gpu_backend.txt. This check does not load model weights. Use --check-gpu to repeat the check. In the rewrite toolbar choose Model and set GGUF GPU layers to -1 for full offload or a positive count for partial offload. Verify GPU memory use with nvidia-smi during a rewrite. Set layers to 0 to use your original CPU backend. Each setup run creates a fresh folder, including failed attempts.

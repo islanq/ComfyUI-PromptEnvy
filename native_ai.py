@@ -18,21 +18,31 @@ _lock = threading.Lock()
 _active = None
 
 
-def _backend_root():
+def _backend_root(gpu=False):
     config = Path(__file__).with_name("gguf_backend.txt")
+    gpu_config = config.with_name("gguf_gpu_backend.txt")
+    if gpu and gpu_config.is_file():
+        config = gpu_config
     if not config.is_file():
         return None
     root = Path(config.read_text(encoding="utf-8-sig").strip())
     if not root.is_absolute() or not (root / "llama_cpp" / "__init__.py").is_file():
-        raise ValueError("gguf_backend.txt must point to an absolute folder containing llama_cpp.")
+        raise ValueError(f"{config.name} must point to an absolute folder containing llama_cpp.")
     return root
 
 
-def _load_llama():
+def _load_llama(gpu=False, candidate=None):
     # Only the diagnostic or dedicated GGUF worker may import this local override.
-    root = _backend_root()
+    root = candidate or _backend_root(gpu)
     if root:
         sys.path.insert(0, str(root))
+    if gpu and os.name == "nt" and root:
+        # Windows wheels use LoadLibrary with PATH for transitive dependencies.
+        folders = [root / "llama_cpp" / "lib", *root.glob("nvidia/*/bin")]
+        torch = importlib.util.find_spec("torch")
+        if torch and torch.origin:
+            folders.append(Path(torch.origin).parent / "lib")
+        os.environ["PATH"] = os.pathsep.join([*map(str, folders), os.environ.get("PATH", "")])
     import llama_cpp
     if root and Path(llama_cpp.__file__).resolve().parent != (root / "llama_cpp").resolve():
         raise ValueError("Could not activate the configured GGUF backend.")
@@ -97,9 +107,9 @@ def discover(folders):
 
 def _gguf(path, body, context, layers):
     _stage("Importing llama-cpp-python")
-    llama_cpp = _load_llama()
+    llama_cpp = _load_llama(bool(layers))
     if layers and not llama_cpp.llama_supports_gpu_offload():
-        raise ValueError("This llama-cpp-python build is CPU only. Set GPU layers to 0.")
+        raise ValueError("GPU offload unavailable. Check the GPU backend and driver or set GPU layers to 0.")
     embedding = "input" in body
     _stage("Loading GGUF")
     with closing(llama_cpp.Llama(model_path=str(path), n_ctx=context, n_gpu_layers=layers,
@@ -299,7 +309,7 @@ def _failure(stage, path, exc):
     return message
 
 
-def _check_gguf():
+def _check_gguf(gpu=False, candidate=None):
     """Exercise the same backend startup without opening a model or ComfyUI."""
     import platform
     print("Python", sys.version.split()[0], platform.machine(), flush=True)
@@ -309,18 +319,54 @@ def _check_gguf():
                             r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as cpu:
             print("CPU", winreg.QueryValueEx(cpu, "ProcessorNameString")[0], flush=True)
         dll_handles = _windows_dll_paths()
-    llama_cpp = _load_llama()
+    llama_cpp = _load_llama(gpu, candidate)
     print("Backend path", llama_cpp.__file__, flush=True)
     print("llama-cpp-python", llama_cpp.__version__, flush=True)
     llama_cpp.llama_backend_init()
     try:
-        print("Backend initialized. GPU offload supported:", llama_cpp.llama_supports_gpu_offload())
+        supported = llama_cpp.llama_supports_gpu_offload()
+        print("Backend initialized. GPU offload supported:", supported)
+        if gpu and not supported:
+            raise SystemExit("No GPU offload detected. Check your NVIDIA driver.")
     finally:
         llama_cpp.llama_backend_free()
 
 
-if __name__ == "__main__" and sys.argv[1:] == ["--check-gguf"]:
-    _check_gguf()
+def _setup_cuda():
+    """Install only into a private directory and probe in a disposable process."""
+    import tempfile
+    if sys.platform != "win32" or sys.maxsize < 2**32:
+        raise SystemExit("CUDA setup requires 64-bit Windows.")
+    subprocess.run(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv"], check=True)
+    root = Path(tempfile.mkdtemp(prefix="promptenvy-cu124-", dir=Path(sys.executable).parent))
+    print("Installing in", root, flush=True)
+    wheel = ("https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.22-cu124/"
+             "llama_cpp_python-0.3.22-py3-none-win_amd64.whl"
+             "#sha256=26def557296606b7866c53b2b2189b68cbd2317dcc638ab0fd9cc2cc10ba2070")
+    packages = [wheel]
+    torch = importlib.util.find_spec("torch")
+    lib = Path(torch.origin).parent / "lib" if torch and torch.origin else None
+    if not lib or not all((lib / dll).is_file() for dll in
+                          ("cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll")):
+        packages.extend(["nvidia-cuda-runtime-cu12==12.4.127", "nvidia-cublas-cu12==12.4.5.8"])
+    subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", "--only-binary=:all:",
+                    "--target", str(root), *packages], check=True)
+    result = subprocess.run([sys.executable, __file__, "--probe-cuda", str(root)])
+    if result.returncode:
+        raise SystemExit("CUDA probe failed. Existing settings unchanged. Unused folder: " + str(root))
+    Path(__file__).with_name("gguf_gpu_backend.txt").write_text(str(root), encoding="utf-8")
+    print("GPU backend enabled. Select -1 for full offload or 0 for your original CPU backend.")
+
+
+if __name__ == "__main__" and len(sys.argv) > 1:
+    if sys.argv[1] == "--setup-cuda":
+        _setup_cuda()
+    elif sys.argv[1] == "--probe-cuda":
+        _check_gguf(True, Path(sys.argv[2]))
+    elif sys.argv[1] in ("--check-gguf", "--check-gpu"):
+        _check_gguf(sys.argv[1] == "--check-gpu")
+    else:
+        raise SystemExit("Unknown diagnostic option.")
     sys.exit(0)
 
 
