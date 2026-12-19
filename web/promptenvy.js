@@ -1,3 +1,4 @@
+import { mainMenu } from "./main_menu.js";
 import { envyLog, envyWarn } from "./console.js";
 import { repeaterSelector, setupRepeater, layoutSeeds, needsSeedJob, seedSource, seedSelector, setupSeedNode, watchSeeds, externalSeed, broadcastValue, seedEditor, queuePreview } from "./seeds.js";
 import { openLocalAI, attachRewrite } from "./local_ai.js";
@@ -1921,6 +1922,7 @@ function setupPromptMenu(node) {
 
 app.registerExtension({
     name: "PromptEnvy.Preview",
+    ...mainMenu(app, api),
     getCustomWidgets() {
         return {
             PROMPTENVY_SEED_SOURCE: seedSelector,

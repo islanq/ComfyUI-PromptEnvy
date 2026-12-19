@@ -27,6 +27,11 @@ When ComfyUI loads or saves settings, PromptEnvy mirrors its saved preferences t
 
 Change preferences in ComfyUI. The snapshot is a one-way export and can be empty until you save a preference. It excludes the Civitai API key and the temporary force-populate action. History, snippets and AI presets stay in their existing locations.
 
+### ComfyUI main menu
+
+- **File → ⟳ Reboot ComfyUI** asks for confirmation and uses ComfyUI-Manager. Save your workflow and let queued jobs finish first. Manager must be enabled and allow reboots.
+- **Edit → Refresh EnvyPrompt Wildcards** rescans the built-in and configured wildcard folders even when watching is off. Resolve again to update existing previews.
+
 ### Node controls
 
 Hover over a control for a usage tip. **Seed source** selects Local or a shared EnvySeed. Local keeps ComfyUI’s standard **Seed Control** options. For EnvySeed, choose **Random each time** (−1), **New fixed Random** to draw once and switch to **Use Last Seed**, or **Use Last Seed** to keep the last observed value. **Locked** uses the current text literally. Enable **Broadcast** to reveal **Director** and match the **Director** name on your Envyous Clients.
