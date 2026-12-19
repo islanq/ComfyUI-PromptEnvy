@@ -794,6 +794,15 @@ with sync_playwright() as pw:
     page.mouse.move(box["x"]+100,box["y"]+12,steps=5)
     page.mouse.up()
     assert grip.bounding_box()["x"] > box["x"] + 50
+    toolbar.evaluate("el => Object.assign(el.style, {width:'690px',height:'480px'})")
+    toolbar.get_by_text("Compact", exact=True).click()
+    assert toolbar.bounding_box()["width"] < 500
+    toolbar.get_by_text("Zen", exact=True).click()
+    assert toolbar.bounding_box()["width"] == 690 and toolbar.bounding_box()["height"] == 480
+    toolbar.get_by_text("Cancel", exact=True).click()
+    template.evaluate("el=>{el.focus();el.setSelectionRange(0,0);el.setSelectionRange(0,3)}")
+    toolbar.get_by_text("Zen", exact=True).click()
+    assert toolbar.bounding_box()["width"] == 690 and toolbar.bounding_box()["height"] == 480
     grip.dblclick()
     toolbar.get_by_text("Model", exact=True).click()
     search = toolbar.get_by_label("Search rewrite model", exact=True)

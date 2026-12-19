@@ -858,7 +858,7 @@ function autocomplete(field, node, side, beforeWording) {
 
 function editorWording(dialog, templates, fields, checkpoint) {
     attachRewrite(dialog, templates, fields, api, checkpoint,
-        (text, options) => wordingCounts(api, app, text, options));
+        (text, options) => wordingCounts(api, app, text, options), editorLayout);
     loadWording(api);
     const popup = document.createElement("div");
     popup.popover = "auto";
@@ -1050,7 +1050,7 @@ function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememberPanel
     const rememberPlacement = app.ui.settings.getSettingValue(placementSetting) !== false;
     if (!rememberPlacement) delete prefs.inset;
     function save() {
-        if (!dialog.open || dialog.classList.contains("expanded")) return;
+        if ((!dialog.open && !dialog.matches(":popover-open")) || dialog.classList.contains("expanded")) return;
         prefs = {
             width: rememberSize ? dialog.style.width : undefined, height: rememberSize ? dialog.style.height : undefined,
             inset: rememberPlacement ? dialog.style.inset : undefined, open: panels.map(panel => panel.open),
@@ -1082,6 +1082,10 @@ function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememberPanel
     };
     const observer = new MutationObserver(save);
     observer.observe(dialog, {attributes: true, attributeFilter: ["style"]});
+    if (dialog.popover) return () => {
+        save();
+        observer.disconnect();
+    };
     dialog.addEventListener("close", () => observer.disconnect(), {once: true});
 }
 

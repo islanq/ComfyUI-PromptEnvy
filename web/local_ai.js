@@ -199,7 +199,7 @@ export function protectRewrite(text, start, end) {
     return {prompt, restore, protected:parts.length > 0};
 }
 
-export function attachRewrite(dialog, templates, fields, api, checkpoint, count) {
+export function attachRewrite(dialog, templates, fields, api, checkpoint, count, editorLayout) {
     const panel = document.createElement("div");
     panel.className = "pe-rewrite";
     panel.popover = "auto";
@@ -235,6 +235,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
     let zen;
     function leaveZen() {
         if (!zen) return;
+        // Disconnect before the shared popover returns to compact dimensions.
+        zen.stopLayout();
         panel.style.width = "min(490px,95vw)";
         panel.style.height = "";
         panel.querySelector(".pe-zen-grip").remove();
@@ -252,7 +254,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
             return;
         }
         panel.style.width = "min(780px,95vw)";
-        panel.style.left = panel.style.top = "0";
+        panel.style.removeProperty("inset");
         panel.classList.add("pe-zen");
         for (const button of [rewrite, expand, condense, alternatives, edit]) button.hidden = true;
         const editingCustom = !custom.hidden;
@@ -386,7 +388,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
             show(review.displayed ?? review.selected);
         };
         zen.render();
-        position();
+        zen.stopLayout = editorLayout(panel, "PromptEnvy.zen.layout.v1", false);
+        zen.keepVisible();
         if (!readRewrite("model")) setup.click();
     };
     function close() {
@@ -706,6 +709,12 @@ function zenControls(panel, zen) {
             place(move.clientX - dx, move.clientY - dy);
         };
         grip.onlostpointercapture = () => { grip.onpointermove = null; };
+    };
+    zen.keepVisible = () => {
+        const box = panel.getBoundingClientRect();
+        if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight)
+            place(Math.max(0, Math.min(box.left, innerWidth - box.width)),
+                  Math.max(0, Math.min(box.top, innerHeight - box.height)));
     };
     grip.ondblclick = () => place((innerWidth-panel.offsetWidth)/2, (innerHeight-panel.offsetHeight)/2);
     const options = document.createElement("div");
