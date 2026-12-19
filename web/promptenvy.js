@@ -1,6 +1,6 @@
 import { envyLog, envyWarn } from "./console.js";
 import { repeaterSelector, setupRepeater, layoutSeeds, needsSeedJob, seedSource, seedSelector, setupSeedNode, watchSeeds, externalSeed, broadcastValue, seedEditor, queuePreview } from "./seeds.js";
-import { openLocalAI } from "./local_ai.js";
+import { openLocalAI, attachRewrite } from "./local_ai.js";
 import { openCommunity, setupCommunity } from "./community.js";
 import { inputTags, modelContext, explainSuggestion, blendSuggestions, familyCheck } from "./recommendations.js";
 import { attachCritique } from "./critique.js";
@@ -857,6 +857,8 @@ function autocomplete(field, node, side, beforeWording) {
 }
 
 function editorWording(dialog, templates, fields, checkpoint) {
+    attachRewrite(dialog, templates, fields, api, checkpoint,
+        (text, options) => wordingCounts(api, app, text, options));
     loadWording(api);
     const popup = document.createElement("div");
     popup.popover = "auto";
@@ -1327,7 +1329,9 @@ function openEditor(node) {
     .pe-editor .pe-code textarea::selection {background:#5896ff66;color:transparent}
     .pe-editor button.pe-check {padding:1px 5px;font-size:11px;margin-left:5px}
     .pe-editor .pe-wording-mark {text-decoration:underline dotted #53c59b 2px;text-underline-offset:3px}
-    .pe-editor .pe-wording-review {position:fixed;inset:auto;margin:0;width:min(360px,94vw);box-sizing:border-box;
+    .pe-editor .pe-rewrite button {padding:5px 8px;margin:2px}
+    .pe-editor .pe-rewrite p {white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+    .pe-editor .pe-rewrite, .pe-editor .pe-wording-review {position:fixed;inset:auto;margin:0;width:min(360px,94vw);box-sizing:border-box;
         padding:12px;background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8887;
         border-radius:12px;overflow:auto;box-shadow:0 10px 32px #0005;font:14px/1.5 system-ui}
     .pe-editor .pe-wording-review button:first-child {float:right;padding:4px 8px}

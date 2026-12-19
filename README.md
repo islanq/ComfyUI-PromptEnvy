@@ -392,6 +392,16 @@ With at least five identified creators, a separate evaluation fit holds out roug
 
 LoRA counts use matching images, including those without prompts. The ten most frequent version IDs show mean recorded weights including zeros and negatives. Missing values are excluded. These results describe popular examples and cannot establish optimal settings.
 
+### Rewrite highlighted text
+
+In **Resolve & Preview**, highlight words in a positive or negative template or editable preview. Choose **Model** to discover and select a local chat model. Choosing a chat model in the Local AI playground also sets this browser’s default. For fast repeated edits, try a non-thinking 4B chat model kept loaded in Ollama or LM Studio.
+
+Choose **Rewrite**, **Expand**, **Condense**, **Alternatives** or **Custom**. Custom instructions can be saved in this browser. Ctrl+Shift+R requests Rewrite while text is selected if the browser passes the shortcut through. Use the toolbar if your browser reserves it for reload.
+
+Review the original and suggested text with full-prompt replacement token estimates. **Replace** changes the selection, **Append** inserts a comma and the suggestion immediately after it, and **Regenerate** retries. Cancel leaves the prompt alone. Use Ctrl+Z for native text undo in Chromium. Preview changes also support the editor’s Undo button.
+
+Selecting text alone sends nothing to the model. A rewrite sends the selection and up to 240 characters on either side to the chosen provider on the ComfyUI host. Check server forwarding before using private text. Include entire LoRA tags, wildcards, variables and weighted groups when highlighting. PromptEnvy masks these expressions in the selection and rejects missing or reordered placeholders. Append is hidden for protected selections to avoid duplicating them.
+
 ### Local AI playground
 
 Open **Resolve & Preview → Suggestions → Local AI** on either side. **ComfyUI folders** scans automatically when opened. Expand **Model folders and backends** to see scanned roots, missing paths and access errors. Discovery works without loading weights or starting another server.

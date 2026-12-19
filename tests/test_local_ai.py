@@ -107,3 +107,27 @@ class LocalAITests(TestCase):
                     with self.assertRaises(ValueError):
                         local_ai.run(dict(args, context=-1))
                     load.assert_called_once()
+
+    def test_selection_rewrite(self):
+        data = dict(provider="ollama", action="rewrite", model="one", side="positive",
+                    mode="Custom", instructions="Make it crisp", prompt="fog @@PE0@@",
+                    before="forest, ", after=", sunset")
+        with patch.object(local_ai, "_request", side_effect=[
+            {"data":[{"id":"one"}]}, {"choices":[{"message":{"content":"mist @@PE0@@"}}]}
+        ]) as call:
+            self.assertEqual(local_ai.run(data)["text"], "mist @@PE0@@")
+            messages = call.call_args.args[2]["messages"]
+            self.assertEqual(json.loads(messages[1]["content"]), dict(
+                selection="fog @@PE0@@", instructions="Make it crisp", before="forest, ", after=", sunset"))
+        with patch.object(local_ai, "_request", return_value={"data":[{"id":"one"}]}):
+            for invalid in (dict(mode="bad"), dict(before="x"*301), dict(instructions="")):
+                with self.assertRaises(ValueError):
+                    local_ai.run({**data, **invalid})
+
+    def test_condense_rejects_longer_result(self):
+        with patch.object(local_ai, "_request", side_effect=[
+            {"data":[{"id":"one"}]}, {"choices":[{"message":{"content":"a very long story"}}]}
+        ]):
+            with self.assertRaisesRegex(ValueError, "did not shorten"):
+                local_ai.run(dict(provider="ollama", action="rewrite", model="one", side="positive",
+                                  mode="Condense", prompt="pine trees"))

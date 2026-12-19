@@ -747,6 +747,24 @@ with sync_playwright() as pw:
     assert page.evaluate("localCalls.slice(-2).every(c=>c.tags.join() === 'fog,rain')")
     ai.get_by_text("Replace template").nth(1).click()
     assert template.input_value() == "two portrait"
+    template.evaluate("el=>{el.focus();el.setSelectionRange(4,12)}")
+    toolbar = page.locator(".pe-rewrite:visible")
+    toolbar.get_by_text("Rewrite", exact=True).click()
+    toolbar.get_by_text("Replace", exact=True).wait_for()
+    assert page.evaluate("localCalls.at(-1).prompt === 'portrait' && localCalls.at(-1).before === 'two '")
+    toolbar.get_by_text("Regenerate").click()
+    toolbar.get_by_text("Replace", exact=True).click()
+    assert template.input_value() == "two one portrait"
+    template.press("Control+z")
+    assert template.input_value() == "two portrait"
+    template.evaluate("el=>el.setSelectionRange(0,3)")
+    toolbar.get_by_text("Custom", exact=True).click()
+    toolbar.get_by_placeholder("Describe the edit").fill("Use natural lighting")
+    toolbar.get_by_text("Save", exact=True).click()
+    toolbar.get_by_text("Run", exact=True).click()
+    toolbar.get_by_text("Append", exact=True).click()
+    assert page.evaluate("localCalls.at(-1).instructions === 'Use natural lighting'")
+    assert template.input_value() == "two, one portrait portrait"
     template.fill("portrait, <lora:lighting")
     matches = page.locator(".pe-lora-search .pe-suggestions button")
     matches.first.wait_for()
