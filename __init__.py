@@ -323,12 +323,14 @@ else:
 
     @PromptServer.instance.routes.post("/promptenvy/local-ai")
     async def local_ai_request(request):
-        from .local_ai import run
+        from .local_ai import IncompleteReply, run
         if request.content_type != "application/json":
             raise web.HTTPUnsupportedMediaType()
         try:
             result = await asyncio.to_thread(run, await request.json())
             return web.json_response(result, headers={"Cache-Control": "no-store"})
+        except IncompleteReply as exc:
+            return web.json_response({"error": str(exc), "retryable": True}, status=422)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
 

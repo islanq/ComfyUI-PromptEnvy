@@ -263,7 +263,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         zen.innerHTML = `
             <div class="pe-zen-caption"><strong>Selected text</strong><small></small></div>
             <textarea readonly aria-label="Selected text"></textarea>
-            <div class="pe-zen-caption"><strong>Final result</strong><small></small></div>
+            <div class="pe-zen-caption"><strong>Final result</strong><small aria-live="polite"></small></div>
             <textarea readonly aria-label="Final result" placeholder="Choose a template or describe your edit, then generate."></textarea>
             <div hidden><b>Choices</b> · Hover to preview, click to select<div class="pe-zen-options"></div></div>
             <div class="pe-zen-caption"><strong>Instructions</strong>
@@ -279,14 +279,14 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         const picker = zen.querySelector("select");
         const list = zen.querySelector(".pe-zen-options");
         const thinking = thinkingBox("");
-        output.after(thinking);
+        list.parentElement.after(thinking);
         source.value = active.original.slice(active.start, active.end);
         contextLabel.textContent = active.side + (active.preview ? " preview" : " template");
         const templates = {
             Rewrite:"Improve clarity while preserving meaning.",
             Expand:"Add concrete visual details.",
             Condense:"Use fewer words while preserving key details.",
-            Alternatives:"Give three distinct replacements, one per line without numbering.",
+            Alternatives:"Generate at least three independently seeded alternatives.",
             Cinematic:"Describe the framing, lighting and atmosphere in cinematic language. Keep the subject and action.",
             "Prompt tags":"Convert the selection to concise comma-separated visual tags.",
             "Natural language":"Turn the selection into a fluent visual description without adding new subjects.",
@@ -347,30 +347,40 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
             append.hidden = review.protected;
             replace.onclick = () => apply(choices[review.selected], false);
             append.onclick = () => apply(choices[review.selected], true);
+            const caption = () => {
+                const index = review.displayed;
+                tokens.textContent = (index === review.selected ? "Selected " : "Preview ") +
+                    (index + 1) + " / " + choices.length + " · " + notes[index].textContent;
+            };
             const show = index => {
+                review.displayed = index;
                 output.value = choices[index];
                 output.scrollTop = 0;
-                for (const [i, el] of [...list.children].entries()) el.dataset.preview = String(i === index);
+                for (const [i, el] of [...list.children].entries()) {
+                    el.dataset.preview = String(i === index);
+                    el.setAttribute("aria-pressed", String(i === review.selected));
+                }
                 thinking.hidden = !review.reasoning[index];
                 thinking.lastElementChild.textContent = review.reasoning[index] || "";
-                tokens.textContent = notes[index].textContent;
-                review.displayed = index;
+                caption();
             };
-            zen.refreshTokens = () => { tokens.textContent = notes[review.displayed].textContent; };
-            list.onpointerleave = () => show(review.selected);
+            zen.refreshTokens = caption;
+            list.onmouseleave = () => show(review.selected);
             choices.forEach((value, i) => {
                 if (i < list.children.length) return;
                 const card = document.createElement("button");
                 card.type = "button";
-                card.dataset.choice = "Choice " + (i+1) + (review.seeds[i] == null ? "" : " · Seed " + review.seeds[i]);
+                const duplicate = choices.indexOf(value);
+                card.dataset.choice = "Choice " + (i+1) + (review.seeds[i] == null ? "" : " · Seed " + review.seeds[i]) +
+                    (duplicate === i ? "" : " · Same as " + (duplicate+1));
                 card.textContent = value;
-                card.setAttribute("aria-pressed", String(i === review.selected));
-                card.onpointerenter = card.onpointermove = card.onfocus = () => show(i);
-                card.onclick = () => {
-                    review.selected = i;
-                    for (const el of list.children) el.setAttribute("aria-pressed", String(el === card));
-                    show(i);
-                };
+                const preview = () => { if (review.displayed !== i) show(i); };
+                const choose = () => { review.selected = i; show(i); };
+                card.addEventListener("mouseenter", preview);
+                card.addEventListener("pointerover", preview);
+                card.addEventListener("focus", preview);
+                card.addEventListener("pointerdown", e => { if (e.button === 0 && e.pointerType === "mouse") choose(); });
+                card.addEventListener("click", choose);
                 list.append(card);
             });
             show(review.displayed ?? review.selected);
@@ -447,6 +457,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         results.replaceChildren();
         position();
         try {
+            const failures = [];
             for (let i = 0; i < runs; i++) {
                 const payload = body.sampling ? {...body, sampling:{...body.sampling,
                     seed:(body.sampling.seed + i) % 2147483648}} : body;
@@ -457,10 +468,17 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
                 });
                 const data = await response.json();
                 if (current.signal.aborted) return;
-                if (!response.ok) throw Error(data.error || "Local request failed.");
-                status.textContent = "";
-                use(data, current.signal, payload.sampling?.seed);
+                if (!response.ok && !data.retryable) throw Error(data.error || "Local request failed.");
+                try {
+                    if (!response.ok) throw Error(data.error);
+                    use(data, current.signal, payload.sampling?.seed);
+                } catch (error) {
+                    failures.push("Run " + (i+1) + " · " + error.message);
+                }
             }
+            status.textContent = failures.join(" ");
+            if (!failures.length && active.review && new Set(active.review.choices).size < active.review.choices.length)
+                status.textContent = "Repeated wording detected. Check Sample and try a higher temperature.";
         } catch (error) {
             if (!current.signal.aborted) status.textContent = error.message;
         }
@@ -527,10 +545,11 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
         const params = zen?.sampling();
         if (zen && !params) return;
         const {runs = 1, thinking = false, ...sampling} = params || {};
-        request({provider, model, context, layers, thinking, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
+        const independent = !!params && mode === "Alternatives";
+        request({provider, model, context, layers, thinking, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
             instructions:mode === "Custom" ? instructions.value : "",
             prompt:mask.prompt, before:before.slice(-240), after:after.slice(0,240)}, (data, signal, seed) => {
-            const lines = mode === "Alternatives" ? data.text.split(/\r?\n/).filter(s => s.trim()).slice(0,3) : [data.text];
+            const lines = mode === "Alternatives" && !independent ? data.text.split(/\r?\n/).filter(s => s.trim()).slice(0,3) : [data.text];
             const choices = lines.map(line => mask.restore(line.trim()));
             function apply(value, append) {
                 if (signal.aborted || field.value !== original || field.disabled || field.readOnly) {
@@ -579,7 +598,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count)
                 zen?.refreshTokens?.();
                 position();
             });
-        }, runs);
+        }, independent ? Math.max(3, runs) : runs);
     }
 }
 
@@ -726,10 +745,12 @@ function zenControls(panel, zen) {
     };
     add("do_sample", "Sample", true, null, null, 1, basic);
     add("thinking", "Thinking", false, null, null, 1, basic);
+    add("variation", "Seeded wording variation", true);
+    inputs.variation.title = "Use the AI seed to vary phrasing guidance in addition to token sampling";
     inputs.thinking.title = "Request thinking on compatible models and allow 1,536 extra output tokens";
     add("min_length", "Min length", 0, 0, 4095);
     add("max_length", "Max length", 512, 1, 4096);
-    add("temperature", "Temperature", 0.4, 0, 2, 0.01);
+    add("temperature", "Temperature", 0.8, 0, 2, 0.01);
     add("top_k", "Top K", 40, 1, 1000);
     add("top_p", "Top P", 0.95, 0.001, 1, 0.001);
     add("min_p", "Min P", 0.05, 0, 1, 0.001);
@@ -755,6 +776,14 @@ function zenControls(panel, zen) {
             inputs.seed.value = data.seed;
             inputs.random.checked = true;
             saveRewrite("sampling", values());
+        }
+        if (data.do_sample && (data.temperature === 0 || (!inputs.top_k.parentElement.hidden && data.top_k === 1))) {
+            options.querySelector("details").open = true;
+            const el = data.temperature === 0 ? inputs.temperature : inputs.top_k;
+            el.setCustomValidity("Sampling needs temperature above zero and Top K above one. Or turn Sample off.");
+            el.reportValidity();
+            el.setCustomValidity("");
+            return null;
         }
         delete data.random;
         return data;

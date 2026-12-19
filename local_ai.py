@@ -42,6 +42,10 @@ def _unit(values):
     return [v / length for v in values]
 
 
+class IncompleteReply(ValueError):
+    """The model replied but this candidate cannot be applied."""
+
+
 def run(data):
     if not isinstance(data, dict) or data.get("provider") not in (*PORTS, "native"):
         raise ValueError("Select a local provider.")
@@ -111,6 +115,8 @@ def run(data):
                 "Custom": "Follow the editing request in the instructions field.",
             }
             mode = data.get("mode")
+            if data.get("independent") is True:
+                modes["Alternatives"] = "Give exactly one distinct rephrasing with the same meaning."
             custom = data.get("instructions", "")
             if mode not in modes or not isinstance(custom, str) or len(custom) > 500 or (
                     mode == "Custom" and not custom.strip()):
@@ -126,12 +132,20 @@ def run(data):
                 f"{modes[mode]} Copy every @@PE0@@ style placeholder exactly once in order per replacement. "
                 "Return only replacement text, without commentary, surrounding context or new prompt syntax."
             )
+        sampling = _sampling(data, provider)
+        if (action == "rewrite" and data.get("sampling", {}).get("variation") is True
+                and "seed" in sampling and sampling["temperature"] > 0):
+            # Vary wording without passing the numeric seed into the generated prompt.
+            styles = ("vary the opening words", "use precise synonyms", "vary the sentence rhythm",
+                      "use a different grammatical structure", "favor direct phrasing",
+                      "reorder equivalent descriptors", "use natural phrasing", "vary the main verb")
+            instruction += (" When consistent with the requested edit, " +
+                            styles[sampling["seed"] % len(styles)] + ". Keep the same facts and format.")
         thinking = data.get("thinking") is True
         if thinking:
             instruction += " /think"
         elif action == "rewrite":
             instruction += " /no_think"
-        sampling = _sampling(data, provider)
         if thinking:
             sampling["max_tokens"] += 1536
             if provider == "native":
@@ -145,7 +159,7 @@ def run(data):
                 dict(role="user", content=json.dumps(payload, ensure_ascii=False))]))
         text, reasoning = _split_reply(result["choices"][0])
         if action == "rewrite" and mode == "Condense" and len(text) >= len(prompt.strip()):
-            raise ValueError("The model did not shorten the selection. Try again or choose another model.")
+            raise IncompleteReply("The model did not shorten the selection. Try again or choose another model.")
         return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2),
                     tokens=(result.get("usage") or {}).get("completion_tokens"))
     except (TypeError, KeyError, AttributeError, IndexError) as exc:
@@ -198,12 +212,12 @@ def _split_reply(choice):
     answer, start = [], 0
     for tag in tags:
         if bool(tag[1]) != inside:
-            raise ValueError("Malformed thinking tags. Try generating again.")
+            raise IncompleteReply("Malformed thinking tags. Try generating again.")
         (parts if inside else answer).append(text[start:tag.start()].strip())
         inside = not inside
         start = tag.end()
     answer.append(text[start:].strip())
     final = "\n".join(filter(None, answer))
     if inside or not final or choice.get("finish_reason") == "length":
-        raise ValueError("No complete final answer. Enable Thinking in Zen or increase Max length and context.")
+        raise IncompleteReply("No complete final answer. Enable Thinking in Zen or increase Max length and context.")
     return final, "\n\n".join(dict.fromkeys(filter(None, parts)))
