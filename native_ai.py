@@ -5,6 +5,7 @@ import subprocess
 import sys
 import time
 import uuid
+import traceback
 import hashlib
 import importlib.util
 import os
@@ -69,10 +70,12 @@ def discover(folders):
 
 
 def _gguf(path, body, context, layers):
+    _stage("Importing llama-cpp-python")
     import llama_cpp
     if layers and not llama_cpp.llama_supports_gpu_offload():
         raise ValueError("This llama-cpp-python build is CPU only. Set GPU layers to 0.")
     embedding = "input" in body
+    _stage("Loading GGUF")
     with closing(llama_cpp.Llama(model_path=str(path), n_ctx=context, n_gpu_layers=layers,
                          embedding=embedding, verbose=False)) as model:
         _phase(body)
@@ -89,9 +92,11 @@ def _gguf(path, body, context, layers):
 
 
 def _hf(path, body, context):
+    _stage("Importing Transformers")
     import torch
     from transformers import AutoModel, AutoModelForCausalLM, AutoTokenizer
     options = dict(local_files_only=True, trust_remote_code=False)
+    _stage("Loading Transformers model")
     tokenizer = AutoTokenizer.from_pretrained(str(path), **options)
     embedding = "input" in body
     loader = AutoModel if embedding else AutoModelForCausalLM
@@ -153,12 +158,20 @@ def _launch(path, body, context, layers):
         if _active:
             raise ValueError(f'{_active["model"]} is busy. Wait or use Force eject.')
         process = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve())],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         _active = job = dict(job=uuid.uuid4().hex, model=path.name, phase="Loading",
             device="CPU" if path.is_dir() or not layers else f"GPU layers {layers}",
             start=time.monotonic(), process=process)
-    result = None
+    # A detached Windows worker cannot rely on inherited console handles.
+    # Drain stderr concurrently so verbose native libraries cannot block inference.
+    def log_errors():
+        for line in process.stderr:
+            print("[EnvyPrompt] " + line.decode("utf-8", "replace").rstrip(), file=sys.stderr)
+
+    reader = threading.Thread(target=log_errors, daemon=True)
+    reader.start()
+    result = error = None
     try:
         try:
             with process.stdin:
@@ -168,7 +181,8 @@ def _launch(path, body, context, layers):
                     continue
                 message = json.loads(line[3:])
                 if "error" in message:
-                    raise ValueError(message["error"])
+                    error = message["error"]
+                    continue
                 with _lock:
                     if job["phase"] != "Ejecting":
                         job["phase"] = message.get("phase", "Unloading")
@@ -179,6 +193,8 @@ def _launch(path, body, context, layers):
         code = process.wait()
         if job["phase"] == "Ejecting":
             raise ValueError("Native model ejected. Request cancelled.")
+        if error:
+            raise ValueError(error)
         if code or result is None:
             raise ValueError(f"Native worker exited ({code}). Check memory and the ComfyUI console.")
         return result
@@ -187,6 +203,7 @@ def _launch(path, body, context, layers):
             with process:
                 if process.poll() is None:
                     process.kill()
+                reader.join(timeout=1)
         finally:
             with _lock:
                 _active = None
@@ -197,8 +214,47 @@ def _send(**message):
     _output.flush()
 
 
+def _stage(name):
+    global _current_stage
+    _current_stage = name
+    _send(phase=name)
+
+
 def _phase(body):
-    _send(phase="Embedding" if "input" in body else "Generating")
+    _stage("Embedding" if "input" in body else "Generating")
+
+
+def _windows_dll_paths():
+    # The child does not inherit DLL directories registered by ComfyUI/PyTorch.
+    handles = []
+    for package in ("torch", "nvidia"):
+        spec = importlib.util.find_spec(package)
+        if not spec:
+            continue
+        for root in spec.submodule_search_locations or ():
+            for directory in Path(root).glob("lib" if package == "torch" else "*/bin"):
+                if directory.is_dir():
+                    try:
+                        handles.append(os.add_dll_directory(str(directory.resolve())))
+                    except OSError as exc:
+                        print(f"Skipping optional DLL directory {directory}: {exc}", file=sys.stderr)
+    return handles
+
+
+def _failure(stage, path, exc):
+    detail = " ".join(str(exc).split())[:700]
+    message = f"{stage} · {path.name} · {type(exc).__name__}: {detail}"
+    code = getattr(exc, "winerror", None)
+    if code in (126, 127, 193) or "dll" in detail.lower():
+        message += " Check the backend wheel, its CUDA dependencies and the x64 Visual C++ runtime."
+    elif code in (8, 14, 1455) or isinstance(exc, MemoryError):
+        message += " Check available RAM and Windows paging file capacity."
+    elif isinstance(exc, ImportError):
+        dependency = "transformers" if path.is_dir() else "llama-cpp-python"
+        message += f" Check {dependency} in ComfyUI's Python environment."
+    elif isinstance(exc, PermissionError):
+        message += " Check model file permissions."
+    return message
 
 
 if __name__ == "__main__":
@@ -207,13 +263,12 @@ if __name__ == "__main__":
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
     filename, body, context, layers = json.load(sys.stdin.buffer)
     path = Path(filename)
+    _current_stage = "Preparing native backend"
     try:
+        if os.name == "nt" and not path.is_dir():
+            dll_handles = _windows_dll_paths()
         result = _hf(path, body, context) if path.is_dir() else _gguf(path, body, context, layers)
         _send(result=result)
-    except ImportError:
-        dependency = "transformers" if path.is_dir() else "llama-cpp-python"
-        _send(error=f"Install or update {dependency} in ComfyUI's Python environment.")
-    except ValueError as exc:
-        _send(error=str(exc))
     except Exception as exc:
-        _send(error=f"Model failed ({type(exc).__name__}). Check architecture, memory and model role.")
+        _send(error=_failure(_current_stage, path, exc))
+        traceback.print_exc()
