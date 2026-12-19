@@ -221,7 +221,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     const status = panel.querySelector("small"), results = panel.querySelector("[data-rewrites]");
     const [rewrite, expand, condense, alternatives, edit, setup, cancel, discover, save, remove, run] = panel.querySelectorAll("button");
     let active, controller;
-    nativeMonitor(panel, api, status, () => { if (active) position(); });
+    const refreshMonitor = nativeMonitor(panel, api, status, () => { if (active) position(); });
     function position() {
         if (zen) return;
         const box = active.field.getBoundingClientRect();
@@ -245,6 +245,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen = null;
         setup.hidden = false;
         setup.style.display = "";
+        refreshMonitor();
         panel.classList.remove("pe-zen");
         zenButton.textContent = "Zen";
         for (const button of [rewrite, expand, condense, alternatives, edit]) button.hidden = false;
@@ -296,6 +297,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             setup.style.display = comfy ? "none" : "";
             if (comfy) settings.hidden = true;
             zen.syncProvider();
+            refreshMonitor();
             if (!comfy) return;
             nativeModel.disabled = encoderType.disabled = true;
             try {
@@ -315,10 +317,13 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                     (catalog.encoder_types.includes("krea2") ? "krea2" : catalog.encoder_types[0]);
                 nativeModel.disabled = encoderType.disabled = false;
                 zen.syncProvider();
+                refreshMonitor();
             } catch (error) { if (zen === workspace) status.textContent = error.message; }
         }
-        nativeModel.onchange = encoderType.onchange = () => saveRewrite("comfyModel", {
-            provider:"comfy", model:nativeModel.value, encoder_type:encoderType.value});
+        nativeModel.onchange = encoderType.onchange = () => {
+            saveRewrite("comfyModel", {provider:"comfy", model:nativeModel.value, encoder_type:encoderType.value});
+            refreshMonitor();
+        };
         engine.onchange = () => {
             if (active.pending) { engine.value = readRewrite("engine") || "local"; return; }
             saveRewrite("engine", engine.value);
@@ -804,6 +809,9 @@ function nativeMonitor(panel, api, anchor, reposition) {
         const version = ++revision;
         clearTimeout(timer);
         if (!visible()) return;
+        const comfy = panel.querySelector("[data-engine]")?.value === "comfy";
+        if (comfy) { job = null; eject.hidden = true; eject.style.display = "none"; }
+        else eject.style.display = "";
         if (job) {
             eject.disabled = true;
             label.textContent = "Stopping native worker… ";
@@ -811,22 +819,23 @@ function nativeMonitor(panel, api, anchor, reposition) {
         try {
             const response = await api.fetchApi("/promptenvy/local-ai", {
                 method:"POST", headers:{"Content-Type":"application/json"},
-                body:JSON.stringify({provider:"native", action:job ? "eject" : "status", job}),
+                body:JSON.stringify({provider:comfy ? "comfy" : "native", action:job ? "eject" : "status", job}),
                 signal:AbortSignal.timeout(5000),
             });
             const data = await response.json();
             if (revision !== version || !visible()) return;
             if (!response.ok) throw Error(data.error || "Native status unavailable");
             const config = readRewrite("model");
-            const name = data.model || (config?.provider === "native" ?
+            const name = comfy ? (data.model || panel.querySelector('[aria-label="Native text encoder"]')?.value || readRewrite("comfyModel")?.model || "No text encoder selected") : data.model || (config?.provider === "native" ?
                 config.label?.split(" · ")[1] || config.label || config.model : "No native model selected");
             const phase = document.createElement("strong");
             phase.textContent = data.phase || "Idle";
             phase.style.color = ({Idle:"#a2abb5", Generating:"#55cc91", Embedding:"#55cc91",
                 Ejecting:"#ff807a", Unloading:"#e7b65f"})[data.phase] || "#68b9fa";
-            label.replaceChildren("Native AI: " + name + " · ", phase,
+            label.replaceChildren((comfy ? "ComfyUI Text Generation: " : "Native AI: ") + name + " · ", phase,
+                comfy ? (data.seconds != null ? " · " + data.seconds + "s" : "") :
                 data.job ? " · " + data.device + " · " + data.seconds + "s " : "");
-            eject.hidden = !data.job;
+            eject.hidden = comfy || !data.job;
             eject.disabled = data.phase === "Ejecting";
             eject.onclick = () => refresh(data.job);
         } catch (error) {
@@ -840,6 +849,7 @@ function nativeMonitor(panel, api, anchor, reposition) {
     panel.addEventListener("toggle", () => refresh());
     panel.addEventListener("close", () => { clearTimeout(timer); revision++; });
     if (visible()) refresh();
+    return () => refresh();
 }
 
 function gpuPicker(input, initial) {
@@ -950,7 +960,8 @@ function zenControls(panel, zen) {
     add("repetition_penalty", "Repetition penalty", 1, 0.1, 3, 0.01);
     add("presence_penalty", "Presence penalty", 0, -2, 2, 0.01);
     const nativeExtras = document.createElement("div");
-    nativeExtras.innerHTML = '<label><input type="checkbox" checked> Use default template</label> <label>MTP <select></select></label>';
+    nativeExtras.style.cssText = "display:flex;align-items:center;gap:16px;flex-wrap:wrap";
+    nativeExtras.innerHTML = '<label style="display:inline-flex;flex-direction:row;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" checked style="width:auto;flex:0 0 auto;margin:0"> Use default template</label> <label style="display:inline-flex;flex-direction:row;align-items:center;gap:6px">MTP <select style="width:auto"></select></label>';
     advanced.after(nativeExtras);
     const template = nativeExtras.querySelector("input"), mtp = nativeExtras.querySelector("select");
     template.checked = readRewrite("comfyTemplate") !== false;
@@ -963,7 +974,7 @@ function zenControls(panel, zen) {
         const local = readRewrite("model")?.provider === "native";
         for (const key of ["min_length","top_k","min_p","repetition_penalty"])
             inputs[key].parentElement.hidden = comfy ? key === "min_length" : !local;
-        nativeExtras.style.display = comfy ? "" : "none";
+        nativeExtras.style.display = comfy ? "flex" : "none";
         options.querySelector("details small").textContent = comfy ?
             "Native generation lengths count generated tokens." :
             "Lengths count generated tokens. MTP and reusable model state are unavailable.";
@@ -985,7 +996,7 @@ function zenControls(panel, zen) {
         const modes = catalog?.mtp || [];
         mtp.replaceChildren(...modes.map(v => new Option(v,v)));
         mtp.value = modes.includes(readRewrite("comfyMtp")) ? readRewrite("comfyMtp") : "auto";
-        mtp.parentElement.style.display = modes.length ? "" : "none";
+        mtp.parentElement.style.display = modes.length ? "inline-flex" : "none";
     };
     zen.syncProvider();
     zen.sampling = () => {
