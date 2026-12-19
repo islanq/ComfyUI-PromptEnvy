@@ -279,6 +279,54 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zenControls(panel, zen);
         const [source, output, command] = zen.querySelectorAll("textarea");
         const [contextLabel, tokens] = zen.querySelectorAll("small");
+        const contextual = document.createElement("div");
+        contextual.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:wrap";
+        contextual.innerHTML = '<label><input type="checkbox"> Contextual finalized view</label>' +
+            '<label>Before <input type="number" min="0" max="8192" step="25" style="width:5em" aria-label="Characters before"></label>' +
+            '<label>After <input type="number" min="0" max="8192" step="25" style="width:5em" aria-label="Characters after"></label>';
+        const [contextualToggle, beforeLength, afterLength] = contextual.querySelectorAll("input");
+        const savedView = readRewrite("contextualView") || {};
+        contextualToggle.checked = savedView.enabled === true;
+        beforeLength.value = savedView.before ?? 240;
+        afterLength.value = savedView.after ?? 240;
+        const contextualOutput = document.createElement("div");
+        contextualOutput.setAttribute("role", "region");
+        contextualOutput.setAttribute("aria-label", "Contextual finalized result");
+        contextualOutput.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;min-height:5em;max-height:18em;padding:10px;border:1px solid var(--border-color,#555);border-radius:6px;background:var(--comfy-input-bg,#202020);color:var(--input-text,#ddd);font:inherit;line-height:1.65;user-select:text";
+        output.before(contextual);
+        output.after(contextualOutput);
+        const lengthValue = input => Math.max(0, Math.min(8192, Math.trunc(Number(input.value) || 0)));
+        function renderContextual(value) {
+            const enabled = contextualToggle.checked;
+            output.hidden = enabled;
+            output.style.display = enabled ? "none" : "";
+            contextualOutput.hidden = !enabled;
+            contextualOutput.style.display = enabled ? "block" : "none";
+            beforeLength.disabled = afterLength.disabled = !enabled;
+            contextualOutput.replaceChildren();
+            if (!enabled || value == null || !active) return;
+            const before = active.original.slice(0, active.start);
+            const after = active.original.slice(active.end);
+            const left = lengthValue(beforeLength), right = lengthValue(afterLength);
+            const highlight = document.createElement("span");
+            highlight.style.cssText = "background:#c5f5ce;color:#143b22;border-radius:3px;box-shadow:0 0 9px 2px #72e99b88;box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:1px 2px";
+            highlight.textContent = value;
+            contextualOutput.append(
+                document.createTextNode((before.length > left ? "…" : "") + (left ? before.slice(-left) : "")),
+                highlight,
+                document.createTextNode(after.slice(0, right) + (after.length > right ? "…" : ""))
+            );
+        }
+        function changeContextual() {
+            saveRewrite("contextualView", {enabled:contextualToggle.checked,
+                before:lengthValue(beforeLength), after:lengthValue(afterLength)});
+            const review = active?.review;
+            renderContextual(review?.choices[review.displayed ?? review.selected]);
+        }
+        contextualToggle.onchange = changeContextual;
+        beforeLength.oninput = afterLength.oninput = changeContextual;
+        renderContextual(null);
+
         const [savePreset, generateButton, append, replace] = zen.querySelectorAll("button");
         const picker = zen.querySelector("select");
         const list = zen.querySelector(".pe-zen-options");
@@ -362,6 +410,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             list.parentElement.hidden = !review || review.choices.length < 2;
             replace.disabled = append.disabled = !review;
             output.value = tokens.textContent = "";
+            renderContextual(null);
             thinking.hidden = true;
             if (!review) return;
             const {choices, apply, notes} = review;
@@ -377,6 +426,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             const show = index => {
                 review.displayed = index;
                 output.value = choices[index];
+                renderContextual(choices[index]);
                 output.scrollTop = 0;
                 for (const [i, el] of [...list.children].entries()) {
                     el.dataset.preview = String(i === index);
