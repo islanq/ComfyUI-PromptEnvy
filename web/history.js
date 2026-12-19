@@ -328,9 +328,10 @@ function trackJobs(app, api, warn) {
     });
 }
 
-export function setupHistory(app, api, warn) {
+export function setupHistory(app, api, warn, announceSetting) {
     trackJobs(app, api, warn);
     app.ui.settings.addSetting({
+        onChange:enabled => announceSetting?.(recordId, "Record executed prompts", enabled),
         id: recordId, type: "boolean", defaultValue: false, name: "Record executed prompts",
         tooltip: "Save prompt pairs to SQLite on this ComfyUI server when this browser receives results.",
     });

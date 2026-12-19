@@ -30,6 +30,10 @@ with sync_playwright() as pw:
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
     window.api={apiURL:path=>path, async fetchApi(url,opts){
+        if(url.endsWith("/promptenvy/setting")) {
+            window.settingRequest = JSON.parse(opts.body);
+            return {ok:true};
+        }
         if(url.endsWith("/promptenvy/local-ai")) {
             const data = JSON.parse(opts.body);
             (window.localCalls ??= []).push(data);
@@ -97,7 +101,7 @@ with sync_playwright() as pw:
     page.expose_function("bundledTags", lambda: Path("web/autocomplete.txt").read_text())
     page.evaluate("""() => {
         window.prefs = {};
-        app.ui = {settings: {addSetting(s){window.setting=s; prefs[s.id]=s.defaultValue},
+        app.ui = {settings: {addSetting(s){(window.allSettings??={})[s.id]=s;window.setting=s; prefs[s.id]=s.defaultValue},
             setSettingValue(id,value){prefs[id]=value},getSettingValue(id){return prefs[id]}}};
         window.fetch = async (url, options) => {
             window.lastFetch = [String(url), options.credentials];
@@ -954,6 +958,23 @@ with sync_playwright() as pw:
         api.addEventListener = events.addEventListener.bind(events);
         api.apiURL = path => path;
         ext.setup();
+        const savedFetch = api.fetchApi;
+        api.fetchApi = async (url,opts) => {
+            if (url !== "/promptenvy/setting") return savedFetch(url,opts);
+            window.settingRequest = JSON.parse(opts.body);
+            return {ok:true};
+        };
+        const id = "PromptEnvy.LoRAs.DisplayLoaded";
+        const log = ext.getCustomWidgets().PROMPTENVY_LOG_LORAS({
+            addWidget:()=>({options:{}})
+        }, "display_loras").widget;
+        for (const enabled of [true,false]) {
+            prefs[id] = enabled;
+            allSettings[id].onChange(enabled);
+            if (settingRequest.key !== "DisplayLoaded" || settingRequest.enabled !== enabled ||
+                log.serializeValue() !== enabled) throw Error("LoRA setting not forwarded");
+        }
+        api.fetchApi = savedFetch;
     }""")
     page.evaluate("inspectSeeds()")
     inspector = page.locator(".pe-inspector")
@@ -1356,7 +1377,8 @@ with sync_playwright() as pw:
         node.inputs = [{name:"seed",link:12}];
         window.probeSeed = 71;
         window.hooks = 0;
-        node.getInputNode = () => ({widgets:[{afterQueued(){hooks++}}]});
+        window.externalWidget = {name:"seed",value:1};
+        node.getInputNode = () => ({widgets:[externalWidget,{afterQueued(){hooks++}}]});
         app.graphToPrompt = async () => ({output:{
             1:{inputs:{seed:["2",0]}},2:{class_type:"DemoSeed",inputs:{seed:probeSeed}},
             3:{class_type:"SaveImage",inputs:{}}}});
@@ -1383,6 +1405,7 @@ with sync_playwright() as pw:
     click("reroll")
     page.get_by_text("possibly randomized", exact=False).wait_for()
     assert page.evaluate("hooks") == 3
+    assert page.evaluate("externalWidget.value") == 72
     assert page.get_by_label("positive preview").input_value() == "connected"
     click("close")
     page.wait_for_selector("dialog", state="detached")

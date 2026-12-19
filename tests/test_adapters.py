@@ -59,7 +59,8 @@ class AdapterTests(TestCase):
         with patch("builtins.print") as log:
             loaded = self.unpack(second, unique_id="4")
             log.assert_not_called()
-            self.unpack(second, display_loras=True)
+            logged = self.unpack(second, unique_id="4", display_loras=True)
+            self.assertEqual(logged["ui"]["promptenvy_load_log"], [call.args[0] for call in log.call_args_list])
             self.assertEqual([call.args[0] for call in log.call_args_list],
                              ["EnvyPrompt loaded: a.pt:1.0", "EnvyPrompt loaded: b.pt:0.3"])
         self.assertEqual(loaded["ui"]["promptenvy_applied"], ["a.pt", "b.pt"])

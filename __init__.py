@@ -224,6 +224,26 @@ else:
     loras.register_paths(folder_paths)
     PromptServer.instance.add_on_prompt_handler(prepare)
 
+    @PromptServer.instance.routes.post("/promptenvy/setting")
+    async def setting_state(request):
+        labels = {
+            "DisplayLoaded": "Display LoRAs loaded", "ForcePopulate": "Force LoRA populate",
+            "RememberSize": "Remember window size", "RememberPlacement": "Remember window placement",
+            "Watch": "Watch wildcard files", "RemoveUnderscores": "Auto remove underscores",
+            "Record": "Record executed prompts", "Locked": "Locked", "Broadcast": "Broadcast",
+        }
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        data = await request.json()
+        if not isinstance(data, dict) or not isinstance(data.get("key"), str) or data["key"] not in labels or type(data.get("enabled")) is not bool:
+            raise web.HTTPBadRequest()
+        key, enabled = data["key"], data["enabled"]
+        if key == "DisplayLoaded":
+            loras.set_display(data.get("client_id"), enabled)
+        if not data.get("silent"):
+            print(f"EnvyPrompt {labels[key]}: {'ACTIVATED' if enabled else 'DEACTIVATED'}", flush=True)
+        return web.json_response({"enabled": enabled})
+
     @PromptServer.instance.routes.get("/promptenvy/lora-thumbnail")
     async def lora_thumbnail(request):
         from .lora_browser import thumbnail

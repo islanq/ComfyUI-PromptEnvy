@@ -978,6 +978,15 @@ const placementSetting = "PromptEnvy.Windows.RememberPlacement";
 const logSetting = "PromptEnvy.LoRAs.DisplayLoaded";
 const forceSetting = "PromptEnvy.LoRAs.ForcePopulate";
 
+function announceSetting(id, name, enabled, silent = false) {
+    if (typeof enabled !== "boolean") return;
+    if (!silent) console.info("EnvyPrompt " + name + ": " + (enabled ? "ACTIVATED" : "DEACTIVATED"));
+    api.fetchApi("/promptenvy/setting", {method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({key:id.split(".").at(-1), enabled, silent, client_id:api.clientId})})
+        .then(response => { if (!response.ok) throw Error("Restart ComfyUI to enable console updates."); })
+        .catch(error => console.warn("PromptEnvy setting", error));
+}
+
 function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememberPanels = true) {
     const panels = rememberPanels ? Array.from(dialog.querySelectorAll("details")) : [];
     const expand = dialog.querySelector("[data-action=expand]");
@@ -1786,6 +1795,14 @@ function setupPromptMenu(node) {
         const field = widget(node, key);
         if (!field) continue;
         field.label = label;
+        if (key === "locked" || key === "broadcast") {
+            const previous = field.callback;
+            field.callback = function(enabled, ...args) {
+                const result = previous?.call(this, enabled, ...args);
+                announceSetting(label, label, enabled);
+                return result;
+            };
+        }
         field.tooltip = tooltip;
         if (field.options) field.options.tooltip = tooltip;
     }
@@ -1858,10 +1875,25 @@ app.registerExtension({
             [sizeSetting, "Remember window size", true, "Restore the size of PromptEnvy windows when reopened."],
             [placementSetting, "Remember window placement", true, "Restore window positions when reopened."],
             [logSetting, "Display LoRAs loaded", false, "Print the LoRA path and model weight in the ComfyUI server console when a loader applies it."],
-        ]) settings.addSetting({id, name, type:"boolean", defaultValue, tooltip});
+        ]) settings.addSetting({id, name, type:"boolean", defaultValue, tooltip,
+            onChange:enabled => announceSetting(id, name, enabled)});
+        let synced;
+        const syncLogging = () => {
+            if (!api.clientId || api.clientId === synced) return;
+            synced = api.clientId;
+            announceSetting(logSetting, "Display LoRAs loaded", settings.getSettingValue(logSetting) === true, true);
+        };
+        syncLogging();
+        api.addEventListener("status", syncLogging);
+        api.addEventListener("reconnected", () => { synced = undefined; syncLogging(); });
+        api.addEventListener("executed", ({detail}) => {
+            if (settings.getSettingValue(logSetting) === true)
+                for (const message of detail.output?.promptenvy_load_log || []) console.info(message);
+        });
         settings.addSetting({id:forceSetting, name:"Force LoRA populate", type:"boolean", defaultValue:false,
             tooltip:"Switch on to rebuild the local LoRA catalog now. Resets when finished.",
             async onChange(enabled) {
+                announceSetting(forceSetting, "Force LoRA populate", enabled);
                 if (!enabled) return;
                 try { await populateLoras(api, true); }
                 catch (error) { alert(error.message); }
@@ -1871,6 +1903,7 @@ app.registerExtension({
         setupCommunity(app.ui.settings);
         const onChange = () => queueMicrotask(() => document.dispatchEvent(new Event("promptenvy-encoder")));
         app.ui.settings.addSetting({
+            onChange:enabled => announceSetting(watchId, "Watch wildcard files", enabled),
             id: watchId, name: "Watch wildcard files", type: "boolean", defaultValue: false,
             tooltip: "Check shared lists every three seconds while the editor is visible. Reopen the editor after changing this setting.",
         });
@@ -1894,6 +1927,7 @@ app.registerExtension({
             tooltip: "Maximum number of tag or wildcard suggestions.",
         });
         app.ui.settings.addSetting({
+            onChange:enabled => announceSetting(spacesId, "Auto remove underscores", enabled),
             id: spacesId, name: "Auto remove underscores", type: "boolean", defaultValue: false,
             tooltip: "Replace underscores with spaces in suggestions and inserted tags. Wildcards stay intact.",
         });
@@ -1909,7 +1943,7 @@ app.registerExtension({
                 tooltip: "Folder relative to your ComfyUI user directory. Switching does not move files. Reload after changing.",
             });
         }
-        setupHistory(app, api, warn);
+        setupHistory(app, api, warn, announceSetting);
         setupInspector(api);
         setupWords(app.ui.settings);
         let timer;

@@ -1,9 +1,33 @@
 """ComfyUI LoRA discovery, stack extraction and application."""
+from collections import OrderedDict
 import logging
 import math
 import os
 from pathlib import Path, PureWindowsPath
 import re
+
+# Fallback for workflows whose frontend omits the hidden loader widget.
+_display_by_client = OrderedDict()
+
+
+def set_display(client, enabled):
+    if isinstance(client, str) and 0 < len(client) <= 128 and type(enabled) is bool:
+        _display_by_client[client] = enabled
+        _display_by_client.move_to_end(client)
+        if len(_display_by_client) > 512:
+            _display_by_client.popitem(last=False)
+
+
+def apply_display(data):
+    client = data.get("client_id")
+    if not isinstance(client, str) or client not in _display_by_client:
+        return
+    for node in data.get("prompt", {}).values():
+        if isinstance(node, dict) and node.get("class_type") in ("PromptEnvyApplyLoRAs", "EnvyAdaptationLoader"):
+            fields = node.get("inputs")
+            if isinstance(fields, dict) and type(fields.get("display_loras")) is not bool:
+                fields["display_loras"] = _display_by_client[client]
+
 
 NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
 TAG = re.compile(rf"<lora(?P<off>-off)?:(?P<name>[^:<>\r\n]+):(?P<weight>{NUMBER})(?::(?P<clip>{NUMBER}))?>", re.I)
@@ -107,13 +131,16 @@ class ApplyLoRAs:
         entries = resolve_stack(lora_stack, folder_paths.get_filename_list("loras"))
         loader = LoraLoader()
         applied = []
+        messages = []
         for name, strength, clip_strength in entries:
             if not strength and (clip is None or not clip_strength):
                 continue
             applied.append(name)
             model, clip = loader.load_lora(model, clip, name, strength, clip_strength if clip is not None else 0)
             if display_loras is True:
-                print(f"EnvyPrompt loaded: {name}:{strength}")
+                message = f"EnvyPrompt loaded: {name!s}:{strength}".replace("\n", " ").replace("\r", " ")
+                print(message, flush=True)
+                messages.append(message)
         if unique_id is not None:
-            return {"ui": {"promptenvy_applied": applied}, "result": (model, clip)}
+            return {"ui": {"promptenvy_applied": applied, "promptenvy_load_log": messages}, "result": (model, clip)}
         return model, clip

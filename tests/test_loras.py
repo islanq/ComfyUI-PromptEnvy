@@ -25,6 +25,20 @@ class LoRATests(TestCase):
         self.assertEqual(locked[3:], output[3:])
         self.assertEqual(loras.extract(" untouched, ,  ", ""), ([], " untouched, ,  ", ""))
 
+    def test_logging_fallback_is_client_specific(self):
+        loras.set_display("viewer", True)
+        for kind in ("PromptEnvyApplyLoRAs", "EnvyAdaptationLoader"):
+            fields = {}
+            data = {"prompt":{"1":{"class_type":kind, "inputs":fields}}}
+            package.prepare(dict(data, client_id="other"))
+            self.assertNotIn("display_loras", fields)
+            package.prepare(dict(data, client_id="viewer"))
+            self.assertIs(fields["display_loras"], True)
+            fields["display_loras"] = False
+            package.prepare(dict(data, client_id="viewer"))
+            self.assertIs(fields["display_loras"], False)
+        loras.set_display("viewer", False)
+
     def test_loader(self):
         node = package.NODE_CLASS_MAPPINGS["PromptEnvyApplyLoRAs"]()
         self.assertEqual(node.apply_stack("model", [], "clip"), ("model", "clip"))
