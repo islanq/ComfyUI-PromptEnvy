@@ -48,7 +48,7 @@ def bind_seeds(prompt):
     if not sources:
         return
     for node in prompt.values():
-        if not isinstance(node, dict) or node.get("class_type") not in ("PromptEnvy", "EnvyousClient"):
+        if not isinstance(node, dict) or node.get("class_type") not in ("PromptEnvy", "EnvyousClient", "EnvySeedRepeater"):
             continue
         fields = node.get("inputs", {})
         client = node["class_type"] == "EnvyousClient"
@@ -58,9 +58,36 @@ def bind_seeds(prompt):
             if len(value) == 2 and value[1] == 0 and str(value[0]) in sources:
                 fields[key] = sources[str(value[0])]
         else:
-            selected = fields.get("seed_source", "")
+            selected = fields.get("source" if node["class_type"] == "EnvySeedRepeater" else "seed_source", "")
             if selected == "local":
                 continue
             fields[key] = sources.get(str(selected), next(iter(sources.values())))
         if client:
             fields["seed_mode"] = "fixed"
+
+
+def adjusted(seed, mode, offset):
+    if type(seed) is not int or not 0 <= seed <= MAX or type(offset) is not int or not 0 <= offset <= MAX:
+        raise ValueError("Seed and offset must be nonnegative safe integers")
+    return (seed + {"Fixed": 0, "Offset +": offset, "Offset -": -offset}[mode]) % (MAX + 1)
+
+
+class EnvySeedRepeater:
+    CATEGORY = "PromptEnvy"
+    FUNCTION = "repeat"
+    RETURN_TYPES = ("INT",)
+    RETURN_NAMES = ("seed",)
+    DESCRIPTION = "Follow an EnvySeed broadcast. Fixed repeats the received value. Offsets wrap at 2⁵³."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "seed": ("INT", {"default": 0, "min": 0, "max": MAX, "control_after_generate": False}),
+            "source": ("ENVY_REPEATER_SOURCE",),
+            "mode": (["Fixed", "Offset +", "Offset -"],),
+            "offset": ("INT", {"default": 1, "min": 0, "max": MAX}),
+        }}
+
+    def repeat(self, seed, source, mode, offset):
+        value = adjusted(seed, mode, offset)
+        return {"ui": {"envy_received": [seed]}, "result": (value,)}

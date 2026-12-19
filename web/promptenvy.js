@@ -1,5 +1,5 @@
 import { envyLog, envyWarn } from "./console.js";
-import { layoutSeeds, needsSeedJob, seedSource, seedSelector, setupSeedNode, watchSeeds, externalSeed, broadcastValue, seedEditor, queuePreview } from "./seeds.js";
+import { repeaterSelector, setupRepeater, layoutSeeds, needsSeedJob, seedSource, seedSelector, setupSeedNode, watchSeeds, externalSeed, broadcastValue, seedEditor, queuePreview } from "./seeds.js";
 import { openLocalAI } from "./local_ai.js";
 import { openCommunity, setupCommunity } from "./community.js";
 import { inputTags, modelContext, explainSuggestion, blendSuggestions, familyCheck } from "./recommendations.js";
@@ -1831,6 +1831,8 @@ app.registerExtension({
     getCustomWidgets() {
         return {
             PROMPTENVY_SEED_SOURCE: seedSelector,
+            ENVY_REPEATER_SOURCE: repeaterSelector,
+            ENVY_INFO_PASSES: (node, name) => editorValue(node, name, () => "[]"),
             PROMPTENVY_LOG_LORAS: (node, name) => editorValue(node, name,
                 () => app.ui.settings.getSettingValue(logSetting) === true),
             PROMPTENVY_HISTORY_COUNT(node, name) {
@@ -1959,6 +1961,7 @@ app.registerExtension({
         configure(app.ui.settings.getSettingValue(id), warn);
     },
     nodeCreated(node) {
+        if (node.comfyClass === "EnvySeedRepeater") return setupRepeater(node);
         if (node.comfyClass === "EnvySeed") return setupSeedNode(node);
         if (node.comfyClass === "EnvyousClient") return layoutSeeds(node);
         if (node.comfyClass === "PromptEnvyCondition") return attachCondition(node);

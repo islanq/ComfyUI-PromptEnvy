@@ -3,7 +3,8 @@ import hashlib
 import json
 import uuid
 
-from .seeds import EnvySeed
+from .seeds import EnvySeed, EnvySeedRepeater
+from .generation_info import EnvyInfo
 from .wildcard_readers import wildcard_files, wildcard_signature
 from .engine import WILDCARDS, resolve
 from . import recipes, loras, conditions, adapters
@@ -18,8 +19,8 @@ from .director import EnvyousClient, prepare, preview_clients, resolve_variables
 class PromptEnvy:
     CATEGORY = "PromptEnvy"
     FUNCTION = "generate"
-    RETURN_TYPES = ("STRING", "STRING", "STRING", "LORA_STACK", "STRING", "STRING", adapters.TYPE)
-    RETURN_NAMES = ("positive", "negative", "metadata", "lora_stack", "positive_clean", "negative_clean", "adapter")
+    RETURN_TYPES = ("STRING", "STRING", "STRING", "LORA_STACK", "STRING", "STRING", adapters.TYPE, "ENVY_INFO")
+    RETURN_NAMES = ("positive", "negative", "metadata", "lora_stack", "positive_clean", "negative_clean", "adapter", "info")
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -98,8 +99,11 @@ class PromptEnvy:
             "positive": pos, "negative": neg,
         }, ensure_ascii=False)
         stack, positive_clean, negative_clean = loras.extract(pos, neg)
-        result = (pos, neg, metadata, stack, positive_clean, negative_clean,
-                  adapters.bind(adapter, stack, positive_clean, negative_clean))
+        plan = adapters.bind(adapter, stack, positive_clean, negative_clean)
+        info = metadata
+        if plan is not None and adapter.stack:
+            info = json.dumps({**json.loads(metadata), "adapter_loras": plan.stack}, ensure_ascii=False)
+        result = (pos, neg, metadata, stack, positive_clean, negative_clean, plan, info)
         if unique_id is not None:
             return {"ui": {"promptenvy": [metadata], "promptenvy_picks": [picks], "promptenvy_run": [uuid.uuid4().hex]}, "result": result}
         return result
@@ -123,12 +127,14 @@ class SeedPreview(PromptEnvy):
         return {"ui": {"envy_preview": [metadata]}, "result": ()}
 
 
-NODE_CLASS_MAPPINGS = {"EnvySeed": EnvySeed, "PromptEnvySeedPreview": SeedPreview,
+NODE_CLASS_MAPPINGS = {"EnvySeedRepeater": EnvySeedRepeater, "EnvyInfo": EnvyInfo,
+                       "EnvySeed": EnvySeed, "PromptEnvySeedPreview": SeedPreview,
                        "EnvyousClient": EnvyousClient, "PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput,
                        "EnvyLoadAdapter": adapters.EnvyLoadAdapter,
                        "EnvyAdaptationLoader": adapters.EnvyAdaptationLoader,
                        "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
-NODE_DISPLAY_NAME_MAPPINGS = {"EnvySeed": "EnvySeed", "PromptEnvySeedPreview": "PromptEnvy Preview (internal)",
+NODE_DISPLAY_NAME_MAPPINGS = {"EnvySeedRepeater": "EnvySeed Repeater", "EnvyInfo": "EnvyInfo",
+                              "EnvySeed": "EnvySeed", "PromptEnvySeedPreview": "PromptEnvy Preview (internal)",
                               "EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",
                               "EnvyLoadAdapter": "EnvyLoad Adapter",
                               "EnvyAdaptationLoader": "EnvyAdaptation - Loader",

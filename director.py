@@ -8,6 +8,7 @@ from pathlib import PureWindowsPath
 from .engine import LIMIT, VARIABLE, resolve
 from .loras import extract, apply_display
 from . import adapters
+from .generation_info import bind_info
 from .seeds import MAX, bind_seeds
 
 CLIENT = "EnvyousClient"
@@ -275,6 +276,7 @@ def prepare(data):
             # A broken unused branch should not prevent another output from running.
             result = dict(error=str(exc))
         fields["snapshot"] = json.dumps(result, ensure_ascii=False)
+    bind_info(prompt)
     return data
 
 

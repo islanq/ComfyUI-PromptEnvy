@@ -205,6 +205,7 @@ function refreshNode(node) {
 function refreshSeeds(graph) {
     for (const node of graph?._nodes || []) {
         if (seedControls.has(node)) refreshNode(node);
+        if (repeaters.has(node)) refreshRepeater(node);
     }
 }
 
@@ -314,7 +315,7 @@ function previewTarget(receiver) {
         seen.add(source);
         source = source.getInputNode?.(0);
     }
-    if (!source || source.comfyClass === "EnvySeed") return;
+    if (!source || ["EnvySeed", "EnvySeedRepeater"].includes(source.comfyClass)) return;
     const field = source.widgets?.find(w => /^(seed|noise_seed|seed_value|seed number)$/i.test(w.name))
         ?? (/seed|primitive|^int$/i.test(source.comfyClass || source.type) ? seedWidget(source, "value") : null);
     if (!field || !Number.isSafeInteger(field.value) || field.disabled ||
@@ -376,6 +377,10 @@ export async function queuePreview(app, api, node, draft, clients = []) {
         const entry = output[id];
         if (!entry || String(id) === String(node.id)) throw Error("Invalid or circular preview connection.");
         prompt[id] = entry;
+        if (entry.class_type === "EnvySeedRepeater" && !Array.isArray(entry.inputs.seed)) {
+            const source = entry.inputs.source;
+            if (output[source]?.class_type === "EnvySeed") include([source, 0]);
+        }
         Object.values(entry.inputs).forEach(include);
     }
     for (const p of node.inputs || []) {
@@ -426,4 +431,82 @@ export async function queuePreview(app, api, node, draft, clients = []) {
     if (source) rememberSeed(source, result.seed);
     else syncPreviewTarget(node, targets.get(node), result.seed);
     return result;
+}
+
+const repeaters = new WeakMap();
+
+export function repeaterSelector(node, name) {
+    const combo = node.addWidget("combo", name, "Local", label => choose(node, label), {values:["Local"]});
+    combo.label = "Source";
+    combo.tooltip = "Follow an EnvySeed or select Local to enter a seed. A wire takes priority.";
+    combo.serializeValue = () => String(seedSource(node)?.id ?? "local");
+    return {widget:combo};
+}
+
+export function setupRepeater(node) {
+    const seed = seedWidget(node,"seed");
+    const mode = seedWidget(node,"mode");
+    const offset = seedWidget(node,"offset");
+    const combo = seedWidget(node,"source");
+    const adjusted = node.addWidget("number", "Adjusted seed", 0, null,
+        {min:0, max:Number.MAX_SAFE_INTEGER, precision:0, serialize:false});
+    adjusted.serialize = false;
+    adjusted.disabled = true;
+    seed.label = "Seed";
+    mode.label = "Mode";
+    offset.label = "Offset value";
+    const state = {seed, mode, offset, combo, adjusted, local:seed.value};
+    repeaters.set(node,state);
+    for (const field of [seed, mode, offset]) {
+        const original = field.callback;
+        field.callback = function(...args) {
+            original?.apply(this,args);
+            refreshRepeater(node);
+        };
+    }
+    const previous = node.onExecuted;
+    node.onExecuted = function(message, ...args) {
+        const value = message.envy_received?.[0];
+        if (Number.isSafeInteger(value)) {
+            const source = seedSource(node);
+            if (source) rememberSeed(source,value);
+            state.received = value;
+            refreshRepeater(node);
+        }
+        previous?.call(this,message,...args);
+    };
+    refreshRepeater(node);
+}
+
+function refreshRepeater(node) {
+    const state = repeaters.get(node);
+    const {seed, mode, offset, combo, adjusted} = state;
+    const source = seedSource(node);
+    const wired = linkedSlot(node) >= 0;
+    const labels = ["Local", ...sources(node).map(sourceLabel)];
+    const label = source ? sourceLabel(source) : "Local";
+    const raw = seedWidget(source,"seed")?.value;
+    if (!state.following) state.local = seed.value;
+    const received = source ? (raw === -1 ? lastSeeds.get(source) : raw) : wired ? state.received : state.local;
+    const fixed = mode.value === "Fixed";
+    const key = JSON.stringify([labels,label,wired,received,mode.value,offset.value]);
+    if (state.key === key && combo.value === label && seed.value === (received ?? 0)) return;
+    state.key = key;
+    state.following = !!source || wired;
+    combo.options.values = labels;
+    combo.value = label;
+    combo.hidden = wired;
+    seed.disabled = state.following;
+    seed.label = received == null ? "Seed (pending)" : "Seed";
+    seed.value = received ?? 0;
+    offset.hidden = adjusted.hidden = fixed;
+    offset.options.hidden = adjusted.options.hidden = fixed;
+    adjusted.label = received == null ? "Adjusted seed (pending)" : "Adjusted seed";
+    const delta = mode.value === "Offset +" ? offset.value : -offset.value;
+    adjusted.value = received == null ? 0 : Number(BigInt.asUintN(53, BigInt(received) + BigInt(delta)));
+    if (!fixed && node.computeSize && node.size) {
+        const h = node.computeSize()[1];
+        if (node.size[1] < h) node.setSize([node.size[0],h]);
+    }
+    node.setDirtyCanvas?.(true,true);
 }

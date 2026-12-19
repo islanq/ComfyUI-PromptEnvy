@@ -228,3 +228,9 @@ These two recipe ideas are on hold and excluded from active progress.
 - [x] Preload LoRA metadata, retain complete results across refreshes and offer a forced rebuild.
 - [x] Separate window size and placement preferences, both enabled by default.
 - [x] Optionally log applied LoRAs and model weights in both downstream loaders.
+
+### Seed repeaters and generation info
+
+- [x] EnvySeed Repeater with synchronized sources, pass-through and signed offsets.
+- [x] EnvyInfo with prompt, LoRA, seed, sampler, model and dimension outputs plus JSON for multiple passes.
+- [ ] Confirm the new nodes in a live ComfyUI workflow with multiple samplers.

@@ -25,6 +25,21 @@ Hover over a control for a usage tip. **Seed source** selects Local or a shared 
 
 Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Seed & Cache Inspector** to compare queued jobs. Open **Resolve & Preview → Manage recipes** to edit recipes and bundles. For shared variables, turn on **Director broadcast** inside **Resolve & Preview** and expand **Variables**.
 
+### EnvyInfo
+
+Connect PromptEnvy’s **info** output to **EnvyInfo**. Existing sockets retain their positions. Connect **all_info** to a text display to inspect the full JSON.
+
+| Outputs | Contents |
+| --- | --- |
+| prompt, negative, positive_clean, negative_clean | Resolved prompts and versions with LoRA tags removed |
+| loras, lora_stack | Active tags as text and a reusable stack, including inherited adapter weights |
+| seed, sampler_seed | Prompt expansion seed and separately identified sampling seed |
+| scheduler, sampler, steps, cfg, denoise | Sampling settings |
+| resolution, width, height, batch_size | Dimensions and batch size from the connected latent source when known |
+| model, all_info | Model filename and JSON with templates, picks, variables, LoRA weights and configured passes |
+
+EnvyInfo reads the queued graph without running extra samplers. Individual sockets use the nearest downstream sampling pass, with ties ordered by node ID. **all_info** lists the other passes under **passes**. These are configured settings. A conditional branch may never execute. Dynamic values produced only at runtime may be unavailable. Missing numeric settings return `-1` and missing text returns an empty string. Check these before wiring them into other nodes.
+
 ### Optional model and conditioning adapters
 
 Connect **EnvyLoad Adapter** to the optional **adapter** input on PromptEnvy. Connect PromptEnvy’s **adapter** output to **EnvyAdaptation - Loader**. This route can replace separate Apply LoRAs and CLIP Text Encode nodes.
@@ -82,6 +97,18 @@ Editing a broadcast from a receiver changes the source immediately for everyone,
 **Resolve** and **Reroll** request a fresh evaluation of connected inputs. The editor shows **External Seed** and compares successive results. A repeated value suggests a fixed source. A changed value could also come from a counter. The source controls whether its value advances. Standard seed controls advance before the preview is submitted. Resolve and Reroll copy the returned seed back to supported writable seed widgets on the connected node, including through simple reroutes. The rgthree Seed node keeps its random (`-1`), increment (`-2`) or decrement (`-3`) mode. Its last-seed display shows the draw used by the preview. If an earlier version left a fixed number in the node, select **Randomize Each Time** once to resume random draws. Read-only outputs and edits made while waiting are left alone.
 
 A connected preview submits a separate ComfyUI queue job for the required upstream inputs, including external seeds of fetched clients. It leaves out downstream generation and saving. Expensive upstream nodes can still run, and the preview appears in ComfyUI history.
+
+#### EnvySeed Repeater
+
+Select an EnvySeed under **Source** and connect the repeater’s **seed** output to a sampler or another integer input. Each repeater follows the same draw as its selected source, including random draws. A direct wire takes priority. Choose **Local** to enter an independent seed.
+
+| Mode | Source seed 42 and offset 5 |
+| --- | --- |
+| Fixed | 42 |
+| Offset + | 47 |
+| Offset - | 37 |
+
+**Fixed** passes through the received seed unchanged. The two offset modes reveal **Offset value** and a read-only **Adjusted seed**. Arithmetic wraps modulo 2⁵³. The display shows pending until the first random draw is known.
 
 #### Shared variables
 

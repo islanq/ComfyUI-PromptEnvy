@@ -42,7 +42,7 @@ class AdapterTests(TestCase):
             fields = prompt[key]["inputs"]
             fields["adapter"] = sources[fields["adapter"][0]]
         primary = package.PromptEnvy().generate("sky, <lora:a:0.5>", "blur, <lora-off:b:1>",
-                                                6, False, False, adapter=self.base)[-1]
+                                                6, False, False, adapter=self.base)[6]
         self.assertEqual(self.unpack(primary), ("main/a.pt:0.5", "clip/a.pt:0.5", ("clip/a.pt:0.5", "sky")))
         self.assertEqual(self.unpack(primary, "negative")[2], ("clip/a.pt:0.5", "blur"))
         self.assertEqual(self.unpack(emit(prompt["1"])[-1]),
@@ -53,9 +53,9 @@ class AdapterTests(TestCase):
 
     def test_chaining_and_model_only(self):
         generate = package.PromptEnvy().generate
-        first = generate("old, <lora:a:1>", "", 0, False, True, adapter=self.base)[-1]
+        first = generate("old, <lora:a:1>", "", 0, False, True, adapter=self.base)[6]
         chain, = self.source("second", adapter=first)
-        second = generate("new", "<lora:b:0.3>", 0, False, True, adapter=chain)[-1]
+        second = generate("new", "<lora:b:0.3>", 0, False, True, adapter=chain)[6]
         with patch("promptenvy.loras.announce") as log:
             loaded = self.unpack(second, unique_id="4")
             log.assert_not_called()
@@ -67,7 +67,7 @@ class AdapterTests(TestCase):
         self.assertEqual(loaded["result"][0], "second/a.pt:1.0/b.pt:0.3")
         self.assertEqual(loaded["result"][2], ("clip/a.pt:1.0/b.pt:0.3", "new"))
         self.assertEqual(self.unpack(first, "negative")[2], ("clip/a.pt:1.0", ""))
-        model_only = generate("<lora:a:1>", "", 0, False, False, adapter=self.source("raw")[0])[-1]
+        model_only = generate("<lora:a:1>", "", 0, False, False, adapter=self.source("raw")[0])[6]
         self.assertEqual(self.unpack(model_only), ("raw/a.pt:1.0", None, None))
         with self.assertRaisesRegex(ValueError, "EnvyLoad Adapter"):
             self.unpack(None)
