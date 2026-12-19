@@ -159,6 +159,9 @@ def run(data):
         raise ValueError("Select a local provider.")
     provider = data["provider"]
     action = data.get("action")
+    if provider == "comfy" and action == "status":
+        from .comfy_ai import status
+        return status()
     if provider == "native" and action in ("status", "eject"):
         from .native_ai import status, eject
         return status() if action == "status" else eject(data.get("job"))
