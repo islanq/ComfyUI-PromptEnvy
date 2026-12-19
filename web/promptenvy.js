@@ -1,3 +1,4 @@
+import { wildcardMatches, wildcardAt } from "./wildcard_search.js";
 import { mainMenu } from "./main_menu.js";
 import { envyLog, envyWarn } from "./console.js";
 import { repeaterSelector, setupRepeater, layoutSeeds, needsSeedJob, seedSource, seedSelector, setupSeedNode, watchSeeds, externalSeed, broadcastValue, seedEditor, queuePreview } from "./seeds.js";
@@ -702,12 +703,12 @@ function predict(node, side, text, end, manual, field) {
 
 const connectedFields = new WeakSet();
 
-function autocomplete(field, node, side, beforeWording) {
+function autocomplete(field, node, side, beforeWording, wildcardOnly = false) {
     const wordingOnly = !!beforeWording;
     if (!(field instanceof HTMLTextAreaElement) || connectedFields.has(field)) return;
     connectedFields.add(field);
     const trigger = field.closest("label")?.querySelector(".pe-lora-add");
-    const suggestLora = wordingOnly ? () => false : loraSearch(field, api, suggestionLimit, trigger, enableDragging);
+    const suggestLora = wordingOnly || wildcardOnly ? () => false : loraSearch(field, api, suggestionLimit, trigger, enableDragging);
     const menu = document.createElement("div");
     menu.className = "pe-suggestions";
     menu.style.cssText = "position:fixed;z-index:2147483647;background:var(--comfy-menu-bg,#222);" +
@@ -753,10 +754,10 @@ function autocomplete(field, node, side, beforeWording) {
         const end = field.selectionEnd;
         if (field.selectionStart !== end || field.disabled || field.readOnly) return;
         if (suggestLora()) return;
-        const before = field.value.slice(0, end).replace(/__[\p{L}\p{N}_./-]+?__/gu, " ");
-        const prefix = before.match(/__([\p{L}\p{N}_./-]*)$/u);
+        const prefix = !wordingOnly && wildcardAt(field.value, end);
         ordinary = !prefix;
-        const hits = phraseMatches(field.value, side).filter(m => m.start < end && end <= m.end);
+        if (wildcardOnly && ordinary) return;
+        const hits = prefix ? [] : phraseMatches(field.value, side).filter(m => m.start < end && end <= m.end);
         const prediction = hits.length ? {start:hits[0].start, stop:hits[0].end, terms:hits.slice(0,suggestionLimit()).map(m=>m.target)} :
             ordinary && !wordingOnly && predict(node, side, field.value, end, manual, field);
         if (wordingOnly && !hits.length) return;
@@ -766,8 +767,7 @@ function autocomplete(field, node, side, beforeWording) {
             if (choices === undefined && !loading) load();
             menu.textContent = loading ? "Loading wildcards…" : "Wildcard list unavailable. Restart ComfyUI and refresh.";
         } else {
-            const query = prefix?.[1].toLowerCase();
-            const matches = prediction?.terms ?? choices.filter(name => name.toLowerCase().includes(query)).slice(0, suggestionLimit());
+            const matches = prediction?.terms ?? wildcardMatches(choices, prefix.query, suggestionLimit());
             if (!matches.length) menu.textContent = choices.length ? "No matching wildcards" : "No wildcard files found";
             for (const name of matches) {
                 const option = document.createElement("button");
@@ -779,15 +779,14 @@ function autocomplete(field, node, side, beforeWording) {
                 option.onpointerdown = event => event.preventDefault();
                 function accept(comma) {
                     if (hits.length) beforeWording?.();
-                    const suffix = ordinary ? null : field.value.slice(end).match(/^[\p{L}\p{N}_./-]*?__/u);
-                    let stop = prediction?.stop ?? end + (suffix?.[0].length ?? 0);
+                    let stop = prediction?.stop ?? prefix?.stop ?? end;
                     let insertion = option.textContent;
-                    if (comma && !hits.length) {
+                    if (comma && !hits.length && !wildcardOnly) {
                         const separator = field.value.slice(stop).match(/^[ \t]*(?:,[ \t]*)?/)[0];
                         stop += separator.length;
                         insertion += field.value[stop] === "\n" ? "," : ", ";
                     }
-                    field.setRangeText(insertion, prediction?.start ?? end - prefix[0].length, stop, "end");
+                    field.setRangeText(insertion, prediction?.start ?? prefix.start, stop, "end");
                     close();
                     accepting = true;
                     try {
@@ -1189,7 +1188,9 @@ async function browseLists(editor, seed) {
     const panel = document.createElement("dialog");
     panel.className = "pe-editor pe-lists pe-wildcards";
     panel.innerHTML = `<header><strong>Wildcard lists</strong><button>Close</button></header>
+        <input type="search" aria-label="Search wildcards" placeholder="Search wildcards · at d brigh">
         <select aria-label="Wildcard list"></select>
+        <select aria-label="Wildcard matches" size="3" hidden></select>
         <textarea aria-label="List contents" spellcheck="false" placeholder="One option per line"></textarea>
         <p role="status"></p><footer><button>Test draft</button><button>Save shared list</button><button hidden>Reload from disk</button></footer>`;
     editor.append(panel);
@@ -1200,6 +1201,39 @@ async function browseLists(editor, seed) {
     const status = panel.querySelector("p");
     const [close, test, save, reload] = panel.querySelectorAll("button");
     let revision, name, suffix, dirty = false, conflict = false, pending = true;
+    autocomplete(text, null, null, null, true);
+    const search = panel.querySelector("input");
+    const results = panel.querySelector('[aria-label="Wildcard matches"]');
+    function filterLists() {
+        const query = search.value.trim();
+        results.hidden = !query;
+        select.hidden = !!query;
+        if (!query) return;
+        const matches = wildcardMatches(Array.from(select.options, item => item.value), query);
+        results.replaceChildren(new Option(matches.length ? matches.length + " matches · Enter opens first" : "No matching wildcards", ""));
+        for (const match of matches) results.add(new Option(match, match));
+        results.disabled = !matches.length || pending;
+    }
+    search.oninput = filterLists;
+    function openMatch(value) {
+        if (!value || pending) return;
+        search.value = "";
+        filterLists();
+        if (value !== name) {
+            select.value = value;
+            select.onchange();
+        }
+    }
+    results.onchange = () => openMatch(results.value);
+    search.onkeydown = event => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            if (!results.hidden) openMatch(results.options[1]?.value);
+        } else if (event.key === "ArrowDown" && !results.hidden && !results.disabled) {
+            event.preventDefault();
+            results.focus();
+        }
+    };
     const discard = () => !dirty || confirm("Discard unsaved list edits?");
     close.onclick = () => { if (discard()) panel.close(); };
     panel.oncancel = event => { if (!discard()) event.preventDefault(); };
@@ -1208,7 +1242,8 @@ async function browseLists(editor, seed) {
     text.oninput = () => { dirty = true; };
     function busy(value) {
         pending = value;
-        select.disabled = reload.disabled = value;
+        search.disabled = select.disabled = reload.disabled = value;
+        results.disabled = value || results.length < 2;
         text.disabled = test.disabled = value || !revision;
         save.disabled = value || !revision || conflict || text.readOnly;
     }
@@ -1263,6 +1298,7 @@ async function browseLists(editor, seed) {
         if (options.length !== select.length || options.some((item,i) => item !== select.options[i].value)) {
             select.replaceChildren(...options.map(item => new Option(item, item)));
             if (options.includes(name)) select.value = name;
+            filterLists();
         }
         if (dirty && (removed || diskRevision !== revision)) {
             conflict = true;
@@ -1474,7 +1510,7 @@ function openEditor(node) {
     .pe-community > div:last-child {min-height:180px;flex:1}
     dialog.pe-lists[open] {width:min(520px,90vw);height:min(480px,85dvh)}
     .pe-lists textarea {flex:1;min-height:120px}
-    .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
+    .pe-wildcards input, .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
     </style>
     <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast" title="Link clients by Director name and show shared variables and LoRA mappings.">Director broadcast</button><span></span><button data-action="import-image">Import image</button><button data-action="dictionary">Dictionary</button><button data-action="transfer">Transfer</button><button data-action="memory">Memory</button><button data-action="pairs">Pairs</button><button data-action="library" title="Save and insert snippets or reusable macros.">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><div class="pe-client-status" aria-live="polite" hidden></div>
