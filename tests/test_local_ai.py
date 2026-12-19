@@ -111,7 +111,7 @@ class LocalAITests(TestCase):
     def test_selection_rewrite(self):
         data = dict(provider="ollama", action="rewrite", model="one", side="positive",
                     mode="Custom", instructions="Make it crisp", prompt="fog @@PE0@@",
-                    before="forest, ", after=", sunset")
+                    include_context=True, before="forest, ", after=", sunset")
         with patch.object(local_ai, "_request", side_effect=[
             {"data":[{"id":"one"}]}, {"choices":[{"message":{"content":"mist @@PE0@@"}}]}
         ]) as call:
@@ -318,3 +318,14 @@ def llama_supports_gpu_offload(): return False
         self.assertEqual(first, request(123))
         with self.assertRaises(local_ai.IncompleteReply):
             local_ai._split_reply(dict(message=dict(content="<think>unfinished")))
+
+    def test_rewrite_omits_unselected_text_by_default(self):
+        selected = "a cute puppy, running down a street"
+        with patch.object(local_ai, "_request", side_effect=[
+            {"data":[{"id":"one"}]}, {"choices":[{"message":{"content":"a puppy sprinting down a street"}}]}
+        ]) as call:
+            local_ai.run(dict(provider="ollama", action="rewrite", model="one", mode="Rewrite",
+                              side="positive", prompt=selected, before="portrait, ", after=", with golden fur."))
+            messages = call.call_args.args[2]["messages"]
+            self.assertEqual(json.loads(messages[1]["content"]), dict(selection=selected, instructions=""))
+            self.assertNotIn("golden fur", str(messages))

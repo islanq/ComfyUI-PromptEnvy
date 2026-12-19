@@ -400,7 +400,7 @@ Choose **Rewrite**, **Expand**, **Condense**, **Alternatives** or **Custom**. Cu
 
 Review the original and suggested text with full-prompt replacement token estimates. **Replace** changes the selection, **Append** inserts a comma and the suggestion immediately after it, and **Regenerate** retries. Cancel leaves the prompt alone. Use Ctrl+Z for native text undo in Chromium. Preview changes also support the editor’s Undo button.
 
-Selecting text alone sends nothing to the model. A rewrite sends the selection and up to 240 characters on either side to the chosen provider on the ComfyUI host. Check server forwarding before using private text. Include entire LoRA tags, wildcards, variables and weighted groups when highlighting. PromptEnvy masks these expressions in the selection and rejects missing or reordered placeholders. Append is hidden for protected selections to avoid duplicating them.
+Selecting text alone sends nothing to the model. Rewrites send only the selected prompt text by default. Enable **Include surrounding text** in Zen to send up to 240 characters on either side for context. The option resets when you leave Zen. Check server forwarding before using private text. Include entire LoRA tags, wildcards, variables and weighted groups when highlighting. PromptEnvy masks these expressions in the selection and rejects missing or reordered placeholders. Append is hidden for protected selections to avoid duplicating them.
 
 #### Zen - 🤖 Local AI Enhancement
 

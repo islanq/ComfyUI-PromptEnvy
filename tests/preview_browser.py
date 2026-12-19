@@ -769,7 +769,7 @@ with sync_playwright() as pw:
     toolbar = page.locator(".pe-rewrite:visible")
     toolbar.get_by_text("Rewrite", exact=True).click()
     toolbar.get_by_text("Replace", exact=True).wait_for()
-    assert page.evaluate("localCalls.at(-1).prompt === 'portrait' && localCalls.at(-1).before === 'two '")
+    assert page.evaluate("localCalls.at(-1).prompt === 'portrait' && !('before' in localCalls.at(-1)) && !('after' in localCalls.at(-1))")
     toolbar.get_by_text("Regenerate").click()
     toolbar.get_by_text("Replace", exact=True).click()
     assert template.input_value() == "two one portrait"
@@ -808,11 +808,14 @@ with sync_playwright() as pw:
     search = toolbar.get_by_label("Search rewrite model", exact=True)
     search.fill("ne o")
     search.press("Enter")
+    zen.get_by_label("Include surrounding text").check()
     zen.get_by_label("Runs", exact=True).fill("2")
     zen.get_by_label("AI seed").fill("123")
     zen.get_by_text("Generate", exact=True).click()
     page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2")
     assert page.evaluate("localCalls.slice(-2).map(c=>c.sampling.seed).join() === '123,124'")
+    assert page.evaluate("localCalls.at(-1).include_context && localCalls.at(-1).after === ', one portrait portrait'")
+    zen.get_by_label("Include surrounding text").uncheck()
     zen.get_by_text("scene 124", exact=True).hover()
     final = zen.get_by_label("Final result")
     assert final.input_value() == "scene 124"
