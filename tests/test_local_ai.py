@@ -190,3 +190,15 @@ class Llama:
                 native_ai.infer(Path(tmp, "Qwen.gguf"), {}, {})
             self.assertIn("Traceback", log.getvalue())
             self.assertEqual(native_ai.status()["phase"], "Idle")
+
+    def test_windows_illegal_instruction(self):
+        from pathlib import Path
+        from promptenvy import native_ai
+        for code in (-1073741795, 0xc000001d):
+            self.assertTrue(native_ai._illegal_instruction(code))
+            error = OSError("Windows Error")
+            error.winerror = code
+            message = native_ai._failure("Loading GGUF", Path("Qwen.gguf"), error)
+            self.assertIn("Illegal CPU instruction", message)
+            self.assertIn("LM Studio", message)
+        self.assertFalse(native_ai._illegal_instruction(0xc0000005))

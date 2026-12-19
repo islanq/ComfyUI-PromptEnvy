@@ -844,3 +844,13 @@ PromptEnvy replaces ComfyUI's stock text boxes with an intelligent prompt worksp
 - Undo/redo across resolve steps
 - Presets per model or project
 - "Dry run" mode that shows what each cleanup step changed
+
+### Windows GGUF startup diagnostics
+
+If Windows reports an illegal instruction (0xc000001d) during llama_backend_init, test the backend independently of any model. From the ComfyUI_windows_portable root in PowerShell, run
+
+~~~powershell
+.\python_embeded\python.exe .\ComfyUI\custom_nodes\ComfyUI-PromptEnvy\native_ai.py --check-gguf
+~~~
+
+This prints CPU, Python and backend information and attempts initialization without opening a GGUF. If it fails, check CPU instruction compatibility of the installed llama-cpp-python build and its native libraries. GPU layer settings take effect later. As an alternative, load the GGUF in LM Studio, start its local server on port 1234, and select LM Studio in the rewrite model picker.
