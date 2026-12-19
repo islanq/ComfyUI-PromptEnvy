@@ -1,10 +1,20 @@
 """Experimental direct invocation of ComfyUI's text generation node."""
 import inspect
 import threading
+import time
 
 _lock = threading.Lock()
 _cached_key = None
 _cached_clip = None
+_activity = None
+
+
+def status():
+    activity = _activity
+    if activity is None:
+        return dict(phase="Idle")
+    model, phase, started = activity
+    return dict(model=model, phase=phase, seconds=round(time.monotonic() - started, 1))
 
 SAMPLING = {
     "max_length": (512, 1, 32768),
@@ -55,7 +65,7 @@ def sampling(data):
 
 
 def infer(data, messages, options):
-    global _cached_key, _cached_clip
+    global _cached_key, _cached_clip, _activity
     from nodes import CLIPLoader
     from server import PromptServer
     catalog = discover()
@@ -65,6 +75,8 @@ def infer(data, messages, options):
         raise ValueError("Choose an installed text encoder and encoder type.")
     if not _lock.acquire(blocking=False):
         raise ValueError("ComfyUI text generation is already running.")
+    started = time.monotonic()
+    _activity = (model, "Preparing", started)
     try:
         server = PromptServer.instance
         if server.prompt_queue.get_tasks_remaining():
@@ -73,6 +85,7 @@ def infer(data, messages, options):
         if key != _cached_key or _cached_clip is None:
             _cached_clip = None
             _cached_key = None
+            _activity = (model, "Loading", started)
             _cached_clip = CLIPLoader().load_clip(model, type=encoder)[0]
             _cached_key = key
         node = _node()
@@ -95,6 +108,7 @@ def infer(data, messages, options):
             if mtp not in MTP:
                 raise ValueError("Invalid speculative decoding mode.")
             kwargs["mtp"] = mtp
+        _activity = (model, "Generating", started)
         output = node.execute(**{k:v for k,v in kwargs.items() if k in parameters})
         args = getattr(output, "args", output)
         text = args[0]
@@ -105,4 +119,5 @@ def infer(data, messages, options):
     except RuntimeError as exc:
         raise ValueError(f"ComfyUI text generation failed: {exc}") from exc
     finally:
+        _activity = None
         _lock.release()
