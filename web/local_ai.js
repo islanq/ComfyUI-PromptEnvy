@@ -265,6 +265,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen.innerHTML = `
             <div class="pe-zen-caption"><strong>Selected text</strong><small></small></div>
             <textarea readonly aria-label="Selected text"></textarea>
+            <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-context>
+                Include surrounding text (up to 240 characters per side)</label>
             <div class="pe-zen-caption"><strong>Final result</strong><small aria-live="polite"></small></div>
             <textarea readonly aria-label="Final result" placeholder="Choose a template or describe your edit, then generate."></textarea>
             <div hidden><b>Choices</b> · Hover to preview, click to select<div class="pe-zen-options"></div></div>
@@ -551,9 +553,12 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const independent = !!params && mode === "Alternatives";
         request({provider, model, context, layers, thinking, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
             instructions:mode === "Custom" ? instructions.value : "",
-            prompt:mask.prompt, before:before.slice(-240), after:after.slice(0,240)}, (data, signal, seed) => {
+            prompt:mask.prompt, ...(zen?.querySelector("[data-context]").checked ?
+                {include_context:true, before:before.slice(-240), after:after.slice(0,240)} : {})}, (data, signal, seed) => {
             const lines = mode === "Alternatives" && !independent ? data.text.split(/\r?\n/).filter(s => s.trim()).slice(0,3) : [data.text];
             const choices = lines.map(line => mask.restore(line.trim()));
+            if ((before.trim() || after.trim()) && choices.some(value => value.trim() === original.trim()))
+                throw Error("The model repeated the full prompt. Try again with surrounding text off.");
             function apply(value, append) {
                 if (signal.aborted || field.value !== original || field.disabled || field.readOnly) {
                     status.textContent = "Prompt changed. Select the text again.";

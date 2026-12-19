@@ -126,12 +126,15 @@ def run(data):
                 value = data.get(key, "")
                 if not isinstance(value, str) or len(value) > 300:
                     raise ValueError("Invalid selection context.")
-                payload[key] = value
+                if data.get("include_context") is True:
+                    payload[key] = value[-240:] if key == "before" else value[:240]
             instruction = (
-                f"Edit only the selection in a {side} image prompt. Before and after are context only. "
+                f"Edit only the selection in a {side} image prompt. "
                 f"{modes[mode]} Copy every @@PE0@@ style placeholder exactly once in order per replacement. "
                 "Return only replacement text, without commentary, surrounding context or new prompt syntax."
             )
+            if "before" in payload:
+                instruction += " Use before and after for context only. Never copy them into the answer."
         sampling = _sampling(data, provider)
         if (action == "rewrite" and data.get("sampling", {}).get("variation") is True
                 and "seed" in sampling and sampling["temperature"] > 0):
