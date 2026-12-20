@@ -108,7 +108,13 @@ def validate_context(value):
                     or ".." in folder.replace(chr(92), "/").split("/")
                     or chr(0) in folder + name):
                 raise ValueError("Invalid output image path")
-            result[key].append({"filename": name, "subfolder": folder})
+            image = {"filename": name, "subfolder": folder}
+            if item.get("type") == "temp":
+                image["type"] = "temp"
+            digest = item.get("archive")
+            if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
+                image["archive"] = digest
+            result[key].append(image)
     return result
 
 
@@ -252,6 +258,9 @@ def history(path, method, data):
             if not row:
                 return {"updated": False}
             payload = json.loads(row["payload"])
+            if any(image.get("type") == "temp" for image in context["images"]):
+                from .image_archive import archive_history
+                archive_history(db, context["images"])
             # Cached main outputs can share a run ID while a client branch changes.
             previous = payload.get("context", {}).get("snapshot")
             snapshot = context.get("snapshot")
