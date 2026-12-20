@@ -1598,9 +1598,31 @@ function openEditor(node) {
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
     <button data-action="save">Save templates</button><button data-action="fetch" hidden>Fetch clients</button>
     <button data-action="restore">Restore templates</button>
+    <span hidden data-triggers><label style="display:inline-flex">Trigger ID <select style="max-width:14em"></select></label>
+    <button type="button" data-action="execute" title="Queue this branch using current workflow values. Unsaved editor changes stay in the editor.">Execute</button></span>
     <button data-action="lock">Lock preview</button></footer>`;
     const button = name => dialog.querySelector('[data-action="' + name + '"]');
     const status = dialog.querySelector("p");
+    const triggerGroup = dialog.querySelector("[data-triggers]");
+    const triggerId = triggerGroup.querySelector("select");
+    const execute = button("execute");
+    for (const id of window.EnvyTrigger.ids()) triggerId.add(new Option(id, id));
+    triggerGroup.hidden = !triggerId.options.length;
+    let submitting = false;
+    execute.onclick = async () => {
+        if (submitting || !triggerId.value) return;
+        const id = triggerId.value;
+        submitting = execute.disabled = true;
+        try {
+            const result = await window.EnvyTrigger.run(id);
+            status.textContent = result === false ? "Could not queue " + id : "Queued trigger " + id;
+        } catch (error) {
+            status.textContent = error.message || String(error);
+        } finally {
+            submitting = false;
+            execute.disabled = busy;
+        }
+    };
     const original = node.properties.promptEnvyOriginal;
     const source = (widget(node, "locked").value && original) ? { ...original } : Object.fromEntries(
         [...names, "seed", "cleanup", "locked"].map(key => [key, widget(node, key)?.value])
@@ -1738,6 +1760,7 @@ function openEditor(node) {
         }
         refreshWording();
         for (const el of dialog.querySelectorAll("footer button")) el.disabled = busy;
+        execute.disabled = busy || submitting;
         button("cleanup").disabled = busy;
         button("resolve").disabled = button("reroll").disabled = busy;
         button("lock").disabled = busy || !valid;
