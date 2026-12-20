@@ -250,7 +250,33 @@ function installQueueDraws(app, api, onQueued) {
                 draws.push({node, seed});
             }
         }
+        const targets = args[0]?.partialExecutionTargets;
+        const dependencies = targets?.length ? new Set() : null;
+        function include(id) {
+            id = String(id);
+            if (dependencies.has(id)) return;
+            dependencies.add(id);
+            for (const value of Object.values(output?.[id]?.inputs ?? {})) {
+                if (Array.isArray(value) && value.length === 2) include(value[0]);
+            }
+        }
+        if (dependencies) targets.forEach(include);
+        const steps = (graph?._nodes ?? []).flatMap(node => {
+            if (dependencies && !dependencies.has(String(node.id))) return [];
+            const inputs = output?.[node.id]?.inputs;
+            if (!repeaters.has(node) || !["Increment", "Decrement"].includes(inputs?.mode)
+                || !Number.isSafeInteger(inputs.seed)) return [];
+            return [{node, ...inputs}];
+        });
         const result = await queue.call(this, number, job, ...args);
+        if (result?.prompt_id) for (const step of steps) {
+            const {node} = step;
+            const state = repeaters.get(node);
+            if (state.mode.value !== step.mode || state.seed.value !== step.seed) continue;
+            const delta = BigInt(step.offset) * (step.mode === "Increment" ? 1n : -1n);
+            state.seed.value = Number(BigInt.asUintN(53, BigInt(step.seed) + delta));
+            refreshRepeater(node);
+        }
         if (result?.prompt_id) onQueued?.(result.prompt_id, graph, output);
         if (result?.prompt_id && draws.length) {
             for (const {node, seed} of draws) {
@@ -529,12 +555,25 @@ export function setupRepeater(node) {
     seed.label = "Seed";
     mode.label = "Mode";
     offset.label = "Offset value";
-    const state = {seed, mode, offset, combo, adjusted, local:seed.value};
+    const actions = ["🎲 Random each time", "⏸ New fixed Random", "♻️ Use Last Seed"].map((label, index) =>
+        node.addWidget("button", label, null, () => {
+            if (index === 2 && !Number.isSafeInteger(state.last)) return;
+            seed.value = index === 0 ? -1 : index === 1 ? randomSeed() : state.last;
+            refreshRepeater(node);
+        }, {serialize:false}));
+    const state = {seed, mode, offset, combo, adjusted, actions, local:seed.value};
+    mode.serializeValue = () => !seedSource(node) && linkedSlot(node) < 0 ? "Fixed" : mode.value;
+    seed.options.min = -1;
     repeaters.set(node,state);
     for (const field of [seed, mode, offset]) {
         const original = field.callback;
         field.callback = function(...args) {
             original?.apply(this,args);
+            if (field === mode && ["Increment", "Decrement"].includes(mode.value)) offset.value = 1;
+            if (field === mode && ["Increment", "Decrement", "Locked"].includes(mode.value)) {
+                seed.value = Math.max(0, state.result ?? seed.value);
+            }
+            state.key = null;
             refreshRepeater(node);
         };
     }
@@ -545,6 +584,8 @@ export function setupRepeater(node) {
             const source = seedSource(node);
             // A receiver can report its local placeholder or an older queue.
             state.received = value;
+            state.last = value;
+            state.executed = message.envy_adjusted?.[0];
             state.source = source;
             state.draw = lastSeeds.get(source);
             state.raw = seedWidget(source, "seed")?.value;
@@ -567,35 +608,49 @@ function refreshRepeater(node) {
     if (!state.following) state.local = seed.value;
     // Execution can reach the repeater even when the source notification was missed.
     const draw = lastSeeds.get(source);
-    if (source !== state.source || draw !== state.draw || raw !== state.raw) state.received = undefined;
+    if (source !== state.source || draw !== state.draw || raw !== state.raw) {
+        state.received = state.executed = undefined;
+        Object.assign(state, {source, draw, raw});
+    }
     const received = source ? (raw === -1 ? (state.received ?? draw) : raw) : wired ? state.received : state.local;
-    const fixed = mode.value === "Fixed";
-    const key = JSON.stringify([labels,label,wired,received,mode.value,offset.value]);
-    const delta = fixed ? 0 : mode.value === "Offset +" ? offset.value : -offset.value;
-    const result = received == null ? 0 : Number(BigInt.asUintN(53, BigInt(received) + BigInt(delta)));
-    // ComfyUI's NumberWidget hides its display value when disabled. Keep the
-    // numeric inputs intact and put read-only values in the visible label.
-    const following = !!source || wired;
-    const seedLabel = !following ? "Seed" : received == null ? "Seed (pending)" : "Seed · " + received;
-    const adjustedLabel = received == null ? "Adjusted seed (pending)" : "Adjusted · " + result;
-    if (state.key === key && combo.value === label && seed.value === (received ?? 0) &&
-        seed.label === seedLabel && adjusted.label === adjustedLabel && seed.disabled === following &&
-        adjusted.value === result && adjusted.hidden === fixed) return;
+    const local = !source && !wired;
+    const stepping = ["Increment", "Decrement"].includes(mode.value);
+    const independent = !wired && (local || stepping || mode.value === "Locked");
+    if (local && state.following) seed.value = state.local;
+    if (mode.options.values) {
+        mode.options.values = wired ? ["Fixed", "Offset -", "Offset +", "Derived"]
+            : [...(mode.value === "Fixed" ? ["Fixed"] : []), "Offset -", "Offset +", "Derived", "Increment", "Decrement", "Locked"];
+    }
+    const following = !independent;
+    const offsetMode = ["Offset +", "Offset -"].includes(mode.value);
+    const derived = mode.value === "Derived";
+    const delta = mode.value === "Offset +" ? offset.value : -offset.value;
+    const result = derived && !local ? state.executed : received == null ? undefined
+        : Number(BigInt.asUintN(53, BigInt(received) + BigInt(offsetMode ? delta : 0)));
+    state.result = result;
+    const key = JSON.stringify([labels, label, wired, received, seed.value, mode.value, offset.value, result, state.last]);
+    if (state.key === key) return;
     state.key = key;
     state.following = following;
     combo.options.values = labels;
     combo.value = label;
-    combo.hidden = wired;
-    seed.disabled = state.following;
-    seed.label = seedLabel;
-    seed.value = received ?? 0;
-    offset.hidden = adjusted.hidden = fixed;
-    offset.options.hidden = adjusted.options.hidden = fixed;
-    adjusted.label = adjustedLabel;
-    adjusted.value = result;
-    if (!fixed && node.computeSize && node.size) {
-        const h = node.computeSize()[1];
-        if (node.size[1] < h) node.setSize([node.size[0],h]);
+    function hide(field, hidden) {
+        field.hidden = hidden;
+        field.options.hidden = hidden;
     }
-    node.setDirtyCanvas?.(true,true);
+    hide(combo, wired);
+    hide(mode, local);
+    hide(offset, local || !(offsetMode || stepping));
+    hide(adjusted, local || !(offsetMode || derived));
+    state.actions.forEach(action => hide(action, !local));
+    state.actions[2].disabled = !Number.isSafeInteger(state.last);
+    offset.label = stepping ? mode.value + " Amount" : "Offset value";
+    seed.disabled = following;
+    seed.label = following ? (received == null ? "Seed (pending)" : "Seed · " + received) : seed.value === -1 ? "Seed · Random" : "Seed";
+    if (following) seed.value = received ?? 0;
+    adjusted.label = result == null ? "Adjusted seed (pending)" : "Adjusted · " + result;
+    adjusted.value = result ?? 0;
+    const height = node.computeSize?.()[1];
+    if (height > node.size?.[1]) node.setSize([node.size[0], height]);
+    node.setDirtyCanvas?.(true, true);
 }
