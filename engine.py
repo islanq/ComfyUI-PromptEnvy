@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 from .wildcard_readers import read_list
+from .microscript import CALL, Script
 
 WILDCARDS = Path(__file__).parent / "wildcards"
 DISABLED_LORA = re.compile(r"<lora-off:[^:<>\r\n]+:[+-]?(?:\d+(?:\.\d*)?|\.\d+)>", re.I)
@@ -87,6 +88,7 @@ def clean(text):
 
 def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=None, picks=None):
     rng = random.Random(seed)
+    script = Script(rng)
     lists = dict(overrides or {})
     remaining = 1024
 
@@ -131,6 +133,9 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
             else:
                 options, start = group(text, start)
                 if len(options) < 2:
+                    if options and CALL.match(options[0].lstrip()):
+                        emit(script.evaluate(options[0]))
+                        continue
                     emit(text[match.start():start])
                     continue
                 previous = "".join(parts) if options[0].startswith("if ") else ""
