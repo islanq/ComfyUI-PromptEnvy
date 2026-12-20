@@ -1524,6 +1524,7 @@ function openEditor(node) {
         margin-right:9px;border-radius:50%;background:#45c78c}
     .pe-editor main {display:flex;flex-direction:column;flex:1;gap:10px;overflow:auto;min-height:130px}
     .pe-editor details {border:1px solid #8885;border-radius:10px;padding:10px 14px;box-sizing:border-box}
+    .pe-editor details[hidden] {display:none!important}
     .pe-editor details[open] {flex:1;min-height:168px;display:flex;flex-direction:column}
     .pe-editor details::details-content {flex:1;min-height:0}
     .pe-editor summary {font-weight:600;cursor:pointer;line-height:22px}
@@ -1648,6 +1649,7 @@ function openEditor(node) {
         const row = document.createElement("section");
         const panel = document.createElement("details");
         panel.innerHTML = `<summary>${key === "positive" ? "Positive" : "Negative"} prompt</summary>`;
+        panel.hidden = key === "negative" && widget(node, "negative")?.hidden === true && !source.negative?.trim();
         panel.append(row);
         const meter = '<output title="Standard CLIP-L · 75 text tokens plus start and end per chunk"></output>';
         row.innerHTML = `<label><span>Template${meter}</span><textarea aria-label="${key} template"></textarea></label>
@@ -1758,6 +1760,8 @@ function openEditor(node) {
             templates[key].disabled = busy;
             fields[key].disabled = busy || !valid;
         }
+        templates.negative.closest("details").hidden = widget(node, "negative")?.hidden === true
+            && !templates.negative.value.trim() && !(valid && fields.negative.value.trim());
         refreshWording();
         for (const el of dialog.querySelectorAll("footer button")) el.disabled = busy;
         execute.disabled = busy || submitting;
