@@ -16,3 +16,8 @@ assert.equal(complete(call+"krea2, sk bl").options[0].value,"blue sky");
 assert.equal(complete(call+'krea2, "red, blue", 13').options[0].value,"blue eyes");
 assert.equal(complete(call+"krea2, blue sky, sk").options.length,0);
 for (const text of ["rand.","{{input", "{red|blue","{round(2)} sky"]) assert.equal(scriptContext(text,text.length),undefined);
+assert.equal(scriptContext("  # {rand.", 10), undefined);
+catalog.functions.push({name:"rand.int", params:["low","high"]}, {name:"user.dice", params:["sides"]});
+assert.equal(complete("{rand.i").options[0].value,"rand.int(");
+assert.equal(complete("{user.").options[0].label,"user.dice(sides)");
+assert.match(complete("{user.dice(").hint,/sides$/);

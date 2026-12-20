@@ -1,8 +1,11 @@
 """Small expression grammar. Only server-registered functions are callable."""
 import inspect
 import json
+import logging
 import math
 import re
+
+from . import user_functions
 
 CALL = re.compile(r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*\(")
 ARG = re.compile(r'[^,(){}"|]+')
@@ -28,6 +31,21 @@ def uniform(rng, low, high):
     return rng.uniform(low, high)
 
 
+def integer(rng, low, high):
+    if type(low) is not int or type(high) is not int:
+        raise ValueError("rand.int requires integer bounds")
+    if number(low) > number(high):
+        raise ValueError("rand.int minimum exceeds maximum")
+    return rng.randint(low, high)
+
+
+def concat(rng, *values):
+    parts = [str(value) for value in values]
+    if sum(map(len, parts)) > 65536:
+        raise ValueError("Combined text exceeds prompt limit")
+    return "".join(parts)
+
+
 def rounded(rng, value, digits=2):
     if type(digits) is not int or not 0 <= digits <= 15:
         raise ValueError("round precision must be 0–15")
@@ -40,8 +58,16 @@ def civitai(rng, family, *tags):
 
 
 register("rand.float", uniform)
+register("rand.int", integer)
+register("text.concat", concat)
 register("round", rounded)
 register("api.civitai.getRandomPrompt", civitai)
+
+
+try:
+    user_functions.load(FUNCTIONS)
+except (OSError, SyntaxError, ValueError, TypeError, RecursionError) as exc:
+    logging.error("[EnvyPrompt] Cannot load user/functions.txt: %s", exc)
 
 
 def parse(text, depth=0):
@@ -78,7 +104,7 @@ def parse(text, depth=0):
     if not rest.startswith(")"):
         raise ValueError(f"Expected closing parenthesis for {name}")
     try:
-        inspect.signature(FUNCTIONS[name]).bind(None, *args)
+        user_functions.signature_of(FUNCTIONS[name]).bind(None, *args)
     except TypeError as exc:
         raise ValueError(f"Invalid arguments for {name}: {exc}") from exc
     return (name, args), rest[1:]
@@ -98,7 +124,11 @@ class Script:
             raise ValueError("Unexpected text after script call")
         return str(self.run(tree))
 
-    def run(self, node):
+    def run(self, node, bindings=None, depth=0):
+        if depth > 32:
+            raise ValueError("Combined function nesting exceeds 32 levels")
+        if isinstance(node, user_functions.Reference):
+            return bindings[node.name]
         if not isinstance(node, tuple):
             return node
         name, args = node
@@ -106,7 +136,11 @@ class Script:
         self.remote += name.startswith("api.")
         if self.calls > 128 or self.remote > 4:
             raise ValueError("Script limit exceeded (128 calls, 4 API calls per prompt)")
-        return FUNCTIONS[name](self.rng, *(self.run(arg) for arg in args))
+        function = FUNCTIONS[name]
+        values = [self.run(arg, bindings, depth + 1) for arg in args]
+        if isinstance(function, user_functions.Definition):
+            return self.run(function.body, dict(zip(function.params, values)), depth + 1)
+        return function(self.rng, *values)
 
 
 def suggestions():
@@ -114,7 +148,7 @@ def suggestions():
     functions = []
     for name, func in FUNCTIONS.items():
         params = []
-        for param in list(inspect.signature(func).parameters.values())[1:]:
+        for param in list(user_functions.signature_of(func).parameters.values())[1:]:
             label = ("..." if param.kind == param.VAR_POSITIONAL else "") + param.name
             if param.default is not param.empty:
                 label += "=2" if name == "round" and param.name == "digits" else " (optional)"

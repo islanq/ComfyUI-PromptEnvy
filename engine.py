@@ -14,6 +14,10 @@ VARIABLE = re.compile(r"\{\{([A-Za-z_]\w*)\}\}")
 LIMIT = 65536
 
 
+def without_comments(text):
+    return re.sub(r"(?m)^[ \t]*#[^\n]*(?:\n|$)", "", text) if "#" in text else text
+
+
 def group(text, start):
     """Split only top-level alternatives, leaving nested options unevaluated."""
     depth = 1
@@ -106,6 +110,7 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
         nonlocal remaining
         if len(text) > LIMIT or len(stack) > 32:
             raise ValueError("Prompt size or nesting limit exceeded")
+        text = without_comments(text)
         if DISABLED_LORA.search(text):
             # Drop one adjoining separator without normalizing the rest of the prompt.
             text = re.sub(DISABLED_LORA.pattern + r"[ \t]*,[ \t]*", "", text, flags=re.I)
@@ -156,6 +161,6 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
 
     if budget < 0:
         raise ValueError("Template too long")
-    expand(VARIABLE.sub(substitute, template))
+    expand(VARIABLE.sub(substitute, without_comments(template)))
     text = "".join(parts)
     return clean(text) if cleanup else text
