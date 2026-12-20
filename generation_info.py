@@ -108,10 +108,12 @@ class EnvyInfo:
     DESCRIPTION = "Unpack resolved prompts and the nearest linked sampler. Full JSON includes all configured passes. Unknown numbers return -1."
     RETURN_NAMES = ("prompt", "negative", "loras", "seed", "scheduler", "sampler", "steps",
                     "resolution", "denoise", "cfg", "width", "height", "batch_size", "sampler_seed",
-                    "model", "positive_clean", "negative_clean", "lora_stack", "all_info")
+                    "model", "positive_clean", "negative_clean", "lora_stack", "all_info",
+                    "source_url", "source_resolution", "source_tags", "source_loras", "api_sources")
     RETURN_TYPES = ("STRING", "STRING", "STRING", "INT", "STRING", "STRING", "INT",
                     "STRING", "FLOAT", "FLOAT", "INT", "INT", "INT", "INT",
-                    "STRING", "STRING", "STRING", "LORA_STACK", "STRING")
+                    "STRING", "STRING", "STRING", "LORA_STACK", "STRING",
+                    "STRING", "STRING", "STRING", "STRING", "STRING")
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -136,7 +138,15 @@ class EnvyInfo:
         width, height = integer("width"), integer("height")
         resolution = f"{width}x{height}" if min(width, height) > 0 else ""
         data.update(passes=records, loras=stack, positive_clean=clean, negative_clean=clean_neg)
+        sources = data.get("api_sources", [])
+        image = sources[0]["image"] if sources else {}
+        size = f"{image['width']}x{image['height']}" if image.get("width") and image.get("height") else ""
+        meta = image.get("meta") or {}
+        resources = meta.get("civitaiResources") or meta.get("resources") or image.get("resources") or []
+        loras = [r for r in resources if isinstance(r, dict) and str(r.get("type")).lower() in ("lora", "locon", "lycoris")]
         return (pos, neg, tags, data["seed"], str(first.get("scheduler", "")), str(first.get("sampler", "")),
                 integer("steps"), resolution, number("denoise"), number("cfg"), width, height,
                 integer("batch_size"), integer("sampler_seed"), str(first.get("ckpt_name") or first.get("unet_name") or ""),
-                clean, clean_neg, stack, json.dumps(data, ensure_ascii=False))
+                clean, clean_neg, stack, json.dumps(data, ensure_ascii=False),
+                str(image.get("url") or ""), size, json.dumps(image.get("tags") or [], ensure_ascii=False),
+                json.dumps(loras, ensure_ascii=False), json.dumps(sources, ensure_ascii=False))

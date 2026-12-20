@@ -1,3 +1,4 @@
+import json
 import random
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -136,3 +137,49 @@ class Scripts(TestCase):
                 expected = text.replace("{a|b}", letter).replace("{rand.int(1,9)}", digit)
                 self.assertEqual(resolve(text, 8, {}, order=order), expected)
             self.assertEqual(resolve('{text.concat(sky)} {if sky?yes|no}', 4, {}, order=order), "sky yes")
+
+    @patch.object(api.community, "_get")
+    def test_civitai_chain_info(self, get):
+        lora = {"type":"lora", "modelVersionId":12, "weight":0.65}
+        item = dict(id=111, url="https://example.org/image.jpg", width=640, height=480,
+                    type="image", baseModel="Krea 2", browsingLevel=1,
+                    tags=[{"id":8447}, {"id":111763}], stats={"likes":10},
+                    meta={"prompt":"blue sky", "civitaiResources":[lora]})
+        get.return_value = {"items":[dict(item, browsingLevel=2), item]}
+        text = '{api.civitai.max_results(150).sort(Newest).some_other_param("x&y").getRandomPrompt(krea2, sky)}'
+        negative = '{api.civitai.family(krea2).tags(sky).param(period, Week).fetchUrl()}'
+        for _ in range(2):
+            result = package.PromptEnvy().generate(text, negative, 13, False, False)
+            reader = package.EnvyInfo()
+            fields = dict(zip(reader.RETURN_NAMES, reader.read(result[7]), strict=True))
+            self.assertEqual(result[:2], ("blue sky", "blue sky"))
+            self.assertEqual(fields["source_url"], item["url"])
+            self.assertEqual(fields["source_resolution"], "640x480")
+            self.assertEqual(json.loads(fields["source_loras"]), [lora])
+            self.assertEqual(json.loads(fields["source_tags"]), item["tags"])
+            self.assertEqual(fields["loras"], "")
+            sources = json.loads(fields["api_sources"])
+            self.assertEqual([s["side"] for s in sources], ["positive","negative"])
+            self.assertEqual(sources[0]["image"], item)
+            self.assertEqual(json.loads(fields["all_info"])["api_sources"],sources)
+        self.assertEqual(get.call_count, 2)
+        a,b = [parse_qs(urlsplit(call.args[0]).query) for call in get.call_args_list]
+        self.assertEqual((a["limit"],a["sort"],a["some_other_param"]), (["150"],["Newest"],["x&y"]))
+        self.assertEqual((b["limit"],b["period"]), (["200"],["Week"]))
+
+    @patch.object(api.community, "_get")
+    def test_civitai_scope(self, get):
+        for invalid in ("limit(201)", "max_results(0)", "browsingLevel(31)", "param(api_key, nope)",
+                        "url(other)", "getRandomPrompt(krea2).sort(Newest)"):
+            with self.assertRaises(ValueError):
+                resolve("{api.civitai." + invalid + "}", 1, {})
+        default = "{api.civitai.max_results(150)}"
+        self.assertEqual(resolve(default, 1, {}), "")
+        get.assert_not_called()
+        get.return_value = {"items":[dict(type="image", baseModel="Krea 2", browsingLevel=1,
+                                         meta={"prompt":"sky"})]}
+        call = "{api.civitai.getRandomPrompt(krea2)}"
+        self.assertEqual(resolve(default + call, 1, {}), "sky")
+        self.assertEqual(resolve(call, 1, {}), "sky")
+        self.assertEqual([parse_qs(urlsplit(c.args[0]).query)["limit"] for c in get.call_args_list],
+                         [["150"],["200"]])

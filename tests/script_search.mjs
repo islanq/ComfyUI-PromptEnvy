@@ -24,3 +24,7 @@ assert.match(complete("{user.dice(").hint,/sides$/);
 assert.equal(complete("${color=red} ${co").options[0].value, "color}");
 catalog.functions.push({name:"local.textGen",params:["instructions","text","model"]});
 assert.match(complete('{local.textGen("edit", ${color}, ').hint,/model$/);
+catalog.functions.push({name:"api.civitai.max_results", params:["limit"]});
+const chain = "{api.civitai.max_results(150).sort(Newest).";
+assert.equal(complete(chain+"get").options[0].value,"getRandomPrompt(");
+assert.equal(complete(chain+"getRandomPrompt(krea2, sk bl").options[0].value,"blue sky");

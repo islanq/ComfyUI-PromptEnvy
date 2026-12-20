@@ -93,9 +93,9 @@ def clean(text):
     return ", ".join(dict.fromkeys(split_tags(text)))
 
 
-def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=None, picks=None, order=None):
+def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=None, picks=None, order=None, sources=None):
     rng = random.Random(seed)
-    script = Script(rng)
+    script = Script(rng, sources)
     python = native_snippets.Session()
     lists = dict(overrides or {})
     remaining = 1024

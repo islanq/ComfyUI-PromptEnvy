@@ -62,16 +62,17 @@ def tag_ids(tags):
     return tuple(sorted(ids))
 
 
-def pool(families, ids):
+def pool(families, ids, options):
     token, rating, profile = script_settings.settings()
     if len(token) > 512 or any(not 33 <= ord(c) <= 126 for c in token):
         raise ValueError("Invalid Civitai API key in PromptEnvy settings")
     maximum = community.RATINGS.get(rating, 1)
     query = dict(baseModels=",".join(families), type="image", limit=200, sort="Most Collected",
                  browsingLevel=2 * maximum - 1, withMeta="true", withTags="true")
+    query.update(options)
     if ids:
         query["tags"] = ",".join(map(str, ids))
-    endpoint = "images?" + urlencode(query)
+    endpoint = "images?" + urlencode(sorted(query.items()))
     cache_key = (endpoint, profile, hashlib.sha256(token.encode()).digest())
     with community._busy:
         expiry, prompts = _cache.get(cache_key, (0, ()))
@@ -83,7 +84,7 @@ def pool(families, ids):
         if not isinstance(items, list) or len(items) > 200:
             raise ValueError("Invalid Civitai image response")
         unique = {}
-        for item in items:
+        for item in items[:query["limit"]]:
             if (not isinstance(item, dict) or item.get("type") != "image"
                     or item.get("baseModel") not in families or type(item.get("browsingLevel")) is not int
                     or item["browsingLevel"] not in community.RATINGS.values() or item["browsingLevel"] > maximum):
@@ -94,19 +95,61 @@ def pool(families, ids):
             meta = item.get("meta")
             text = meta.get("prompt") if isinstance(meta, dict) else None
             if isinstance(text, str) and 0 < len(text.strip()) <= 16384:
-                unique[text.strip()] = None
-        prompts = tuple(unique)
+                unique.setdefault(text.strip(), item)
+        prompts = tuple(unique.items())
         if len(_cache) >= 16:
             del _cache[next(iter(_cache))]
         _cache[cache_key] = time.monotonic() + (900 if prompts else 60), prompts
         return prompts
 
 
-def random_prompt(rng, family, *tags):
+# Query parameters only. Routing, credentials, rating and local validation
+# remain under provider control even for undocumented query keys.
+PROTECTED = {"basemodels", "type", "browsinglevel", "withmeta", "withtags", "nsfw",
+             "rating", "nsfwlevel", "apikey", "key", "token", "accesstoken", "authorization",
+             "url", "endpoint", "headers", "cookie", "password", "secret", "authtoken"}
+
+
+def option(options, method, args):
+    if method == "param":
+        if len(args) != 2 or not isinstance(args[0], str):
+            raise ValueError("Use param(name, value)")
+        method, args = args[0], args[1:]
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", method):
+        raise ValueError("Invalid Civitai parameter name")
+    normalized = method.lower().replace("_", "")
+    if normalized in PROTECTED:
+        raise ValueError(f"Civitai parameter {method} is managed by PromptEnvy")
+    if method == "tags":
+        options[method] = tag_ids(args)
+        return
+    if len(args) != 1 or len(str(args[0])) > 256 or not str(args[0]).strip():
+        raise ValueError(f"Provide one value for {method} (up to 256 characters)")
+    value = args[0]
+    if normalized in ("maxresults", "limit"):
+        if type(value) is not int or not 1 <= value <= 200:
+            raise ValueError("Civitai limit must be an integer from 1 to 200")
+        method = "limit"
+    options[method] = value
+    if len(options) > 24:
+        raise ValueError("Too many Civitai parameters")
+
+
+def random_prompt(rng, family=None, *tags, options=None, sources=None):
+    options = dict(options or {})
+    default_family = options.pop("family", None)
+    family = family or default_family
     families = FAMILIES.get(key(family).replace(" ", ""))
     if not families:
         raise ValueError("Unknown Civitai family. Available: " + ", ".join(FAMILIES))
-    prompts = pool(families, tag_ids(tags))
+    ids = tag_ids((*options.pop("tags", ()), *tags))
+    prompts = pool(families, ids, options)
     if not prompts:
         raise ValueError("No public prompts matching all Civitai tags within the selected rating. Try fewer tags.")
-    return rng.choice(prompts)
+    text, item = rng.choice(prompts)
+    if sources is not None:
+        sources.append({"provider": "civitai", "image": item})
+    return text
+
+
+ACTIONS = {"getRandomPrompt": random_prompt, "fetchUrl": random_prompt}

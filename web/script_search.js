@@ -10,7 +10,7 @@ export function scriptContext(text, end) {
     const start = text.lastIndexOf("{", end - 1);
     if (start < 0 || text[start - 1] === "{" || end - start > 2049) return;
     const stack = [];
-    let from = start + 1, quoted = false;
+    let from = start + 1, quoted = false, chained = false;
     for (let i = from; i < end; i++) {
         const c = text[i];
         if (quoted && c === "\\") { i++; continue; }
@@ -18,7 +18,8 @@ export function scriptContext(text, end) {
         if (quoted) continue;
         if ("}|".includes(c)) return;
         if (c === "(") {
-            const name = text.slice(from, i).trim();
+            const name = (chained ? "api.civitai." : "") + text.slice(from, i).trim();
+            chained = false;
             if (!/^[\w.]+$/.test(name)) return;
             stack.push({name, begin:from, args: []});
             from = i + 1;
@@ -29,13 +30,19 @@ export function scriptContext(text, end) {
         } else if (c === ")") {
             if (!stack.length) return;
             const prev = stack.pop();
+            if (prev.name.startsWith("api.civitai.") && text[i+1] === "." && i+1 < end) {
+                chained = true;
+                from = i + 2;
+                i++;
+                continue;
+            }
             from = prev.begin;
             if (!stack.length) return;
         }
     }
     const query = text.slice(from, end).trimStart();
-    if (!stack.length && !/^[a-zA-Z_]\w*(?:\.\w*)*$/.test(query)) return;
-    return {call:stack.at(-1), query, start:end - query.length, end};
+    if (!chained && !stack.length && !/^[a-zA-Z_]\w*(?:\.\w*)*$/.test(query)) return;
+    return {call:stack.at(-1), query, start:end - query.length, end, chained};
 }
 
 export function scriptOptions(ctx, catalog, limit) {
@@ -46,6 +53,12 @@ export function scriptOptions(ctx, catalog, limit) {
         return options.length ? {hint:"Local variables", options} : null;
     }
     const functions = catalog.functions;
+    if (ctx.chained) {
+        const options = functions.filter(f => f.name.toLowerCase().startsWith("api.civitai." + query.toLowerCase()))
+            .slice(0,limit).map(f => ({label:f.name.split(".").at(-1) + "(" + f.params.join(", ") + ")",
+                value:f.name.split(".").at(-1) + "(", next:true}));
+        return {hint:"Civitai options", options};
+    }
     const fn = functions.find(f => f.name === call?.name);
     if (call && !fn) return;
     const index = call?.args.length;
@@ -56,13 +69,14 @@ export function scriptOptions(ctx, catalog, limit) {
     const hint = fn ? signature(fn) + " · " + active : "Functions";
     const lower = query.trim().toLowerCase();
     if (fn?.name === "python.eval") return {hint, options};
-    if (fn?.name === "api.civitai.getRandomPrompt") {
-        if (!index) {
+    if (["api.civitai.getRandomPrompt", "api.civitai.fetchUrl", "api.civitai.family", "api.civitai.tags"].includes(fn?.name)) {
+        const tagsOnly = fn.name === "api.civitai.tags";
+        if (!index && !tagsOnly) {
             for (const family of catalog.families)
-                if (family.includes(lower)) add(family, family + ", ", true);
+                if (family.includes(lower)) add(family, family + (fn.name === "api.civitai.family" ? ")" : ", "), true);
         } else {
             const terms = lower.replace(/^"|"$/g, "").split(/[\s_]+/);
-            const used = new Set(call.args.slice(1).map(t => t.toLowerCase().replaceAll("_", " ").replace(/^"|"$/g, "")));
+            const used = new Set(call.args.slice(tagsOnly ? 0 : 1).map(t => t.toLowerCase().replaceAll("_", " ").replace(/^"|"$/g, "")));
             for (const [name,id] of Object.entries(catalog.tags)) {
                 if (used.has(name) || used.has(String(id))) continue;
                 if (!terms.every(term => name.includes(term) || String(id).includes(term))) continue;
