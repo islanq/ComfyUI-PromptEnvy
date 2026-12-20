@@ -124,6 +124,32 @@ class PromptEnvy:
         return result
 
 
+class EnvyTrigger:
+    CATEGORY = "PromptEnvy"
+    RETURN_TYPES = ()
+    FUNCTION = "consume"
+    DESCRIPTION = "Connect any output and queue only its upstream branch. Blank IDs use the node number."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"source": ("*", {"forceInput": True}),
+                             "trigger_id": ("STRING", {"default": ""})}}
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, input_types):
+        return True  # Accept any connected socket type.
+
+    def consume(self, source, trigger_id):
+        return ()
+
+
+class EnvyTriggerOutput(EnvyTrigger):
+    # Only the explicitly submitted branch gets an execution target.
+    CATEGORY = "_promptenvy"
+    OUTPUT_NODE = True
+    DEPRECATED = True
+
+
 class SeedPreview(PromptEnvy):
     """Transient output for a preview queue containing only prompt dependencies."""
     CATEGORY = "_promptenvy"
@@ -142,7 +168,8 @@ class SeedPreview(PromptEnvy):
         return {"ui": {"envy_preview": [metadata]}, "result": ()}
 
 
-NODE_CLASS_MAPPINGS = {"EnvyLoadImageURL": EnvyLoadImageURL,
+NODE_CLASS_MAPPINGS = {"EnvyTrigger": EnvyTrigger, "EnvyTriggerOutput": EnvyTriggerOutput,
+                       "EnvyLoadImageURL": EnvyLoadImageURL,
                        "EnvySeedRepeater": EnvySeedRepeater, "EnvyInfo": EnvyInfo,
                        "EnvySeed": EnvySeed, "PromptEnvySeedPreview": SeedPreview,
                        "EnvyousClient": EnvyousClient, "PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput,

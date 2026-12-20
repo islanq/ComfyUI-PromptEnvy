@@ -1,3 +1,4 @@
+import { triggers } from "./trigger.js";
 import { savedAt } from "./save_notice.js";
 import { openApiDebug } from "./api_debug.js";
 import { watchTextGenOutputs } from "./textgen_outputs.js";
@@ -2092,6 +2093,7 @@ app.registerExtension({
         };
     },
     setup() {
+        window.EnvyTrigger = triggers(app, api);
         watchSeeds(app, api, watchTextGenOutputs(app, api));
         const settings = app.ui.settings;
         for (const [id, name, defaultValue, tooltip] of [
@@ -2199,6 +2201,7 @@ app.registerExtension({
         configure(app.ui.settings.getSettingValue(id), warn);
     },
     nodeCreated(node) {
+        if (node.comfyClass === "EnvyTrigger") return triggers(app, api).attach(node);
         if (node.comfyClass === "EnvyInfo") {
             node.addWidget("button", "API debug", null, () => openApiDebug(api, enableDragging), {serialize:false});
             return;

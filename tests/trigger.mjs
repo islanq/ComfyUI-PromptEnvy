@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import {triggers} from "../web/trigger.js";
+const graph = {_nodes:[]};
+const node = {graph, comfyClass:"EnvyTrigger", id:3, widgets:[{name:"trigger_id",value:"detail"}]};
+graph._nodes.push(node);
+const output = {
+    1:{class_type:"Input", inputs:{}},
+    2:{class_type:"Process", inputs:{data:["1",0]}},
+    3:{class_type:"EnvyTrigger", inputs:{source:["2",0],trigger_id:"detail"}},
+    4:{class_type:"SaveImage", inputs:{images:["2",0]}},
+};
+const api = triggers({graph,graphToPrompt:async()=>({output})},{queuePrompt:(_,job)=>job.output});
+assert.deepEqual(api.ids(),["detail"]);
+const branch = await api.run("detail");
+assert.deepEqual(Object.keys(branch),["1","2","3"]);
+assert.equal(branch[3].class_type,"EnvyTriggerOutput");
+assert.equal(output[3].class_type,"EnvyTrigger");
+graph._nodes.push({...node,id:5});
+await assert.rejects(api.run("detail"),/Expected one/);
+graph._nodes.pop();
+delete output[3].inputs.source;
+await assert.rejects(api.run("detail"),/Connect/);

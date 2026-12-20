@@ -1122,3 +1122,7 @@ For a compatible NVIDIA GPU and CUDA 12.4 driver, run this from the portable roo
 ~~~
 
 Only a successful initialization and GPU capability check enables the new directory in `user/gguf_gpu_backend.txt`. This check does not load model weights. Use --check-gpu to repeat the check. In the rewrite toolbar choose Model and select Full GPU or Partial GPU. Verify GPU memory use with nvidia-smi during a rewrite. Select CPU to use your original CPU backend. Each setup run creates a fresh folder, including failed attempts.
+
+### EnvyTrigger
+
+Connect any output to **source** on a root workflow EnvyTrigger. Click **Queue branch** to run its upstream dependencies with normal ComfyUI caching. Ordinary queues leave the trigger passive. Set a unique **trigger_id** or leave it blank to use the node number. Browser scripts can list IDs with `window.EnvyTrigger.ids()` and queue one with `await window.EnvyTrigger.run("detail")`.
