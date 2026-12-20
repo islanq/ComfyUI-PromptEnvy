@@ -20,3 +20,14 @@ await assert.rejects(api.run("detail"),/Expected one/);
 graph._nodes.pop();
 delete output[3].inputs.source;
 await assert.rejects(api.run("detail"),/Connect/);
+
+const preview = {comfyClass:"PreviewImage", id:7};
+node.inputs = [{name:"source"}];
+node.getInputNode = () => preview;
+const native = triggers({graph, queuePrompt:(...args)=>args}, {});
+assert.deepEqual(await native.run("detail"), [0,1,["7"]]);
+node.getInputLink = () => ({origin_slot:2});
+node.getInputNode = () => ({
+    getOutputNodes: port => port === 2 ? [node, preview, {comfyClass:"SaveImage",id:8}] : []
+});
+assert.deepEqual(await native.run("detail"), [0,1,["7"]]);
