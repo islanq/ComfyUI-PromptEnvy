@@ -567,6 +567,16 @@ Counting sends the four fields to your ComfyUI server after a typing pause. Coun
 
 ### Micro-scripts
 
+Choose **Settings → PromptEnvy → Scripts → Resolution order**. **As written** (default) preserves the existing left-to-right order. **Local text first** gives choices and wildcards priority over independent functions at the same nesting level. **Functions first** reverses that priority. Changing the order can change which operation uses each seeded draw. Conditional choices still see earlier output, and unselected branches stay inactive.
+
+```text
+{api.civitai.getRandomPrompt(krea2, man, {close-up|wide shot})}
+```
+
+All three modes resolve a choice or wildcard used as a complete argument before calling its function. In this example Civitai receives the tag for man and exactly one shot tag. A wildcard such as `__shot__` also works. A comma inside its selected value stays part of one argument. Function results remain literal.
+
+In Resolve / Preview, parentheses share a color by nesting depth. Put the caret next to a parenthesis to highlight its partner. A red wavy underline marks an unmatched parenthesis.
+
 Use these in a template, Director variable, client or wildcard list. **Resolve** previews the result. **Lock preview** keeps the exact text for later generations.
 
 ```text

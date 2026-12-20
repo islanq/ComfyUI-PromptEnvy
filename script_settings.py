@@ -11,7 +11,11 @@ _lock = Lock()
 
 
 def settings():
-    return _current.get() or ("", "PG", "")
+    return _current.get()[:3] if _current.get() else ("", "PG", "")
+
+
+def resolution_order():
+    return _current.get()[3] if _current.get() else "As written"
 
 
 def middleware(manager):
@@ -29,6 +33,8 @@ def middleware(manager):
         key = saved.get("PromptEnvy.Community.CivitaiKey") or ""
         rating = saved.get("PromptEnvy.Community.MaximumRating", "PG")
         value = (key.strip() if isinstance(key, str) else "", rating if isinstance(rating, str) else "PG", profile)
+        order = saved.get("PromptEnvy.Scripts.ResolutionOrder")
+        value += (order if order in ("Local text first", "Functions first") else "As written",)
         marker = _current.set(value)
         try:
             return await handler(request)
@@ -56,8 +62,8 @@ def bind_queue(data):
             continue
         if scope is None:
             with _lock:
-                scope = next((k for k, v in _profiles.items() if v == settings()), None) or secrets.token_hex(16)
-                _profiles[scope] = settings()
+                scope = next((k for k, v in _profiles.items() if v == _current.get()), None) or secrets.token_hex(16)
+                _profiles[scope] = _current.get()
                 _profiles.move_to_end(scope)
                 if len(_profiles) > 256:
                     _profiles.popitem(last=False)

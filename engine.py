@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from .wildcard_readers import read_list
-from . import native_snippets
+from . import native_snippets, script_settings
 from .microscript import CALL, Script
 
 WILDCARDS = Path(__file__).parent / "wildcards"
@@ -93,67 +93,123 @@ def clean(text):
     return ", ".join(dict.fromkeys(split_tags(text)))
 
 
-def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=None, picks=None):
+def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=None, picks=None, order=None):
     rng = random.Random(seed)
     script = Script(rng)
     python = native_snippets.Session()
     lists = dict(overrides or {})
     remaining = 1024
 
-    parts = []
-    length = 0
+    order = order or script_settings.resolution_order()
+    budget_left = LIMIT
 
-    def emit(value):
-        nonlocal length
-        length += len(value)
-        if length > LIMIT:
-            raise ValueError("Expanded prompt too long")
-        parts.append(value)
-
-    def expand(text, stack=()):
+    def tokens(text):
         nonlocal remaining
-        if len(text) > LIMIT or len(stack) > 32:
-            raise ValueError("Prompt size or nesting limit exceeded")
-        text = without_comments(text)
-        if DISABLED_LORA.search(text):
-            # Drop one adjoining separator without normalizing the rest of the prompt.
-            text = re.sub(DISABLED_LORA.pattern + r"[ \t]*,[ \t]*", "", text, flags=re.I)
-            text = re.sub(r",[ \t]*" + DISABLED_LORA.pattern, "", text, flags=re.I)
-            text = DISABLED_LORA.sub("", text)
         start = 0
         while match := EXPANSION.search(text, start):
             remaining -= 1
             if remaining < 0:
                 raise ValueError("Too many prompt expansions")
-            emit(text[start:match.start()])
+            yield "literal", text[start:match.start()]
             start = match.end()
             if match[0].startswith(("```", "{python.eval(")):
-                emit(python.render(match[0]))
-                continue
-            if match[0].startswith("<"):
-                emit(match[0])
-                continue
-            name = match[1]
-            if name:
-                if name in stack:
-                    raise ValueError(f"Circular wildcard: {name}")
-                if name not in lists:
-                    lists[name] = read_list(root.resolve(), name)
-                selected = choose(lists[name], rng)
-                if picks is not None and len(picks) < 32 and max(len(name), len(selected)) <= 128:
-                    picks.append([name, selected])
+                yield "python", match[0]
+            elif match[0].startswith("<"):
+                yield "literal", match[0]
+            elif match[1]:
+                yield "wildcard", match[1]
             else:
                 options, start = group(text, start)
-                if len(options) < 2:
-                    if options and CALL.match(options[0].lstrip()):
-                        emit(script.evaluate(options[0]))
-                        continue
-                    emit(text[match.start():start])
-                    continue
-                previous = "".join(parts) if options[0].startswith("if ") else ""
-                selected = select(options, rng, previous)
-            expand(selected, stack + (name,))
-        emit(text[start:])
+                if len(options) > 1:
+                    yield "choice", options
+                elif options and CALL.match(options[0].lstrip()):
+                    yield "function", options[0]
+                else:
+                    yield "literal", text[match.start():start]
+        yield "literal", text[start:]
+
+    def expand(text, stack=(), previous=lambda: ""):
+        nonlocal budget_left
+        if len(text) > LIMIT or len(stack) > 32:
+            raise ValueError("Prompt size or nesting limit exceeded")
+        text = without_comments(text)
+        if DISABLED_LORA.search(text):
+            text = re.sub(DISABLED_LORA.pattern + r"[ \t]*,[ \t]*", "", text, flags=re.I)
+            text = re.sub(r",[ \t]*" + DISABLED_LORA.pattern, "", text, flags=re.I)
+            text = DISABLED_LORA.sub("", text)
+        pending = []
+
+        def argument(rest):
+            # Resolve one whole argument as data. A comma or parenthesis in a
+            # wildcard value must never create another argument or script.
+            if rest.startswith("{"):
+                options, stop = group(rest, 1)
+                if not options:
+                    raise ValueError("Unclosed choice in function argument")
+            else:
+                match = TOKEN.match(rest)
+                if not match:
+                    raise ValueError("Invalid wildcard argument")
+                stop = match.end()
+            value = expand(rest[:stop], stack + (None,))
+            if re.fullmatch(r"[+-]?\d{1,16}", value):
+                value = int(value)
+            elif re.fullmatch(r"[+-]?(?:\d+\.\d*|\.\d+)", value):
+                value = float(value)
+            return value, rest[stop:]
+
+        def put(index, value):
+            nonlocal budget_left
+            budget_left -= len(value)
+            if budget_left < 0:
+                raise ValueError("Expanded prompt too long")
+            parts[index] = value
+
+        def execute(index, kind, body):
+            put(index, python.render(body) if kind == "python" else str(script.run(body)))
+
+        def flush():
+            for job in pending:
+                execute(*job)
+            pending.clear()
+
+        def prefix():
+            # Conditional choices need the actual output to their left.
+            flush()
+            return previous() + "".join(parts[:i])
+
+        items = list(tokens(text))
+        parts = [""] * len(items)
+        if order == "Functions first":
+            for i, (kind, value) in enumerate(items):
+                if kind in ("function", "python"):
+                    execute(i, kind, script.prepare(value, argument) if kind == "function" else value)
+        for i, (kind, value) in enumerate(items):
+            if kind == "literal":
+                put(i, value)
+            elif kind in ("function", "python"):
+                if order != "Functions first":
+                    job = (i, kind, script.prepare(value, argument) if kind == "function" else value)
+                    if order == "Local text first":
+                        pending.append(job)
+                    else:
+                        execute(*job)
+            else:
+                if kind == "wildcard":
+                    if value in stack:
+                        raise ValueError(f"Circular wildcard: {value}")
+                    if value not in lists:
+                        lists[value] = read_list(root.resolve(), value)
+                    selected = choose(lists[value], rng)
+                    if picks is not None and len(picks) < 32 and max(len(value), len(selected)) <= 128:
+                        picks.append([value, selected])
+                    name = value
+                else:
+                    selected = select(value, rng, prefix() if value[0].startswith("if ") else "")
+                    name = None
+                parts[i] = expand(selected, stack + (name,), prefix)
+        flush()
+        return "".join(parts)
 
     # Bound substitutions before allocating a potentially large joined string.
     budget = LIMIT - len(template)
@@ -168,6 +224,5 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
 
     if budget < 0:
         raise ValueError("Template too long")
-    expand(VARIABLE.sub(substitute, without_comments(template)))
-    text = "".join(parts)
+    text = expand(VARIABLE.sub(substitute, without_comments(template)))
     return clean(text) if cleanup else text
