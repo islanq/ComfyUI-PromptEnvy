@@ -56,7 +56,8 @@ def _load_llama(gpu=False, candidate=None):
     return llama_cpp
 
 
-def discover(folders):
+def discover(folders, projectors=None):
+    projectors = {} if projectors is None else projectors
     roots = [Path(folders.models_dir)]
     for key in sorted(folders.folder_names_and_paths):
         if key not in ("custom_nodes", "configs"):
@@ -85,7 +86,7 @@ def discover(folders):
             dirs[:] = [d for d in dirs if not (base/d).is_symlink() and
                        not getattr(os.path, "isjunction", os.path.islink)(base/d)]
             candidates = [base/f for f in files if f.lower().endswith(".gguf") and
-                          not re.search(r"mmproj|-(?!00001)\d{5}-of-\d{5}\.gguf$", f, re.I)]
+                          not re.search(r"-(?!00001)\d{5}-of-\d{5}\.gguf$", f, re.I)]
             if ("config.json" in files and {"tokenizer.json", "tokenizer.model", "vocab.txt", "vocab.json"} & set(files)
                     and {"model.safetensors", "model.safetensors.index.json"} & set(files)):
                 candidates.append(base)
@@ -97,6 +98,9 @@ def discover(folders):
                 role = "Embedding" if re.search(r"embed|bge|miniLM|e5-|nomic|gte-", label, re.I) else (
                     "Chat" if re.search(r"chat|instruct|it[-.]", label, re.I) else "Unknown")
                 key = hashlib.sha256(os.fsencode(path)).hexdigest()
+                if gguf and "mmproj" in path.name.lower():
+                    projectors[key] = path
+                    continue
                 paths[key] = path
                 entries[key] = dict(label=f"{role} · {label} · {root}", role=role,
                                     backend="llama_cpp" if gguf else "transformers")
@@ -109,7 +113,23 @@ def discover(folders):
     except ValueError as exc:
         reports.append(str(exc))
     return dict(models=sorted(entries, key=lambda k: entries[k]["label"].lower()),
-                entries=entries, roots=reports, missing=missing), paths
+                entries=entries, projectors={k:str(v) for k,v in projectors.items()}, roots=reports, missing=missing), paths
+
+
+VISION_HANDLERS = {
+    "mtmd": "MTMDChatHandler", "qwen25": "Qwen25VLChatHandler",
+    "llava15": "Llava15ChatHandler", "llava16": "Llava16ChatHandler",
+}
+
+
+def _vision_handler(vision, layers):
+    from llama_cpp import llama_chat_format as formats
+    name = VISION_HANDLERS[vision["handler"]]
+    handler = getattr(formats, name, None)
+    if handler is None:
+        raise ValueError(f"Installed llama-cpp-python lacks {name}. Choose a supported model and handler or a compatible vision build.")
+    options = {"use_gpu": bool(layers)} if name == "MTMDChatHandler" else {}
+    return handler(clip_model_path=vision["projector"], verbose=False, **options)
 
 
 def _gguf(path, body, context, layers):
@@ -118,9 +138,18 @@ def _gguf(path, body, context, layers):
     if layers and not llama_cpp.llama_supports_gpu_offload():
         raise ValueError("GPU offload unavailable. Check the GPU backend and driver or set GPU layers to 0.")
     embedding = "input" in body
+    extra = {}
+    if vision := body.get("vision"):
+        _stage("Loading vision projector")
+        extra["chat_handler"] = _vision_handler(vision, layers)
+        messages = list(body["messages"])
+        parts = [{"type":"image_url", "image_url":{"url":url}} for url in vision["urls"]]
+        parts.append({"type":"text", "text":messages[-1]["content"]})
+        messages[-1] = dict(role="user", content=parts)
+        body = dict(body, messages=messages)
     _stage("Loading GGUF")
     with closing(llama_cpp.Llama(model_path=str(path), n_ctx=context, n_gpu_layers=layers,
-                         embedding=embedding, seed=body.get("seed", 0xffffffff), verbose=False)) as model:
+                         embedding=embedding, seed=body.get("seed", 0xffffffff), verbose=False, **extra)) as model:
         _phase(body)
         if embedding:
             result = model.create_embedding(input=body["input"])
@@ -360,6 +389,9 @@ def _check_gguf(gpu=False, candidate=None):
     try:
         supported = llama_cpp.llama_supports_gpu_offload()
         print("Backend initialized. GPU offload supported:", supported)
+        formats = getattr(llama_cpp, "llama_chat_format", None)
+        available = [name for name in VISION_HANDLERS.values() if hasattr(formats, name)]
+        print("Vision handler classes:", ", ".join(available) or "none detected")
         if gpu and not supported:
             raise SystemExit("No GPU offload detected. Check your NVIDIA driver.")
     finally:

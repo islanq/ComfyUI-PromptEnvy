@@ -445,6 +445,17 @@ Click **Generate** or press Ctrl+Enter in the instructions box. **Alternatives**
 
 **Replace** and **Append** use the selected result. **Cancel** leaves the prompt untouched. Use **Model** to change the provider or GPU layers.
 
+### Zen reference images
+
+1. Place a vision-capable GGUF and its matching **mmproj** GGUF together in a dedicated directory such as `ComfyUI/models/LLM/Qwen2.5-VL/`. Keep `mmproj` in the projector filename. Text-only models cannot interpret images.
+2. Click **Vision** next to a prompt field, including an empty field, or open **Reference images** inside Zen. Choose **PromptEnvy Local AI → Model → ComfyUI folders** and select the language model.
+3. Add up to four PNG, JPEG, WebP or GIF references by file, drop, clipboard or direct public image URL. The ComfyUI server downloads URLs. Auto picks a projector only when exactly one is beside the model. Otherwise use **Rescan projectors** and choose the matching file.
+4. Choose **Describe image**, **Extract style**, **Extract subject**, **Merge references**, **Reverse prompt**, **Compare prompt** or custom instructions. Generate, review and choose **Replace** to insert at the cursor or replace the selection.
+
+Auto uses Qwen2.5-VL for matching filenames and the generic MTMD handler otherwise. Select LLaVA 1.5 or 1.6 explicitly. Run the existing `native_ai.py --check-gpu` or `--check-gguf` diagnostic to list handler classes. Model architecture, projector and chat template support depend on the installed llama-cpp-python build. Version 0.3.19 lacks the generic MTMD handler. No automatic backend upgrades are performed.
+
+Images are converted to JPEG and sent to the ComfyUI host for local inference. Zen keeps attachments in memory until you leave Zen. Debug shows dimensions, handler and projector. Lower **Max edge** or use fewer images if context or VRAM runs out. Zen requests at least 4,096 context tokens per attached image.
+
 ### Native model status and Force eject
 
 The rewrite toolbar and Local AI panel show the active native model, elapsed seconds, CPU or requested GPU layers, and progress through loading, generating or embedding, and unloading. Open **Model** in the toolbar to choose CPU, Partial GPU with a layer count, or Full GPU. Use Full GPU with a GPU-enabled llama-cpp-python build and enough free VRAM.

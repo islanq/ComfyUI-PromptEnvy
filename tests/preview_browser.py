@@ -136,7 +136,7 @@ with sync_playwright() as pw:
         "import.meta.url", '"https://local.test/web/dictionary.js"')
     editor = Path("web/seeds.js").read_text().replace("export ", "") + "\n" + Path("web/local_ai.js").read_text().replace("export ", "") + "\n" + Path("web/community.js").read_text().replace("export ", "") + "\n" + Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     editor = Path("web/console.js").read_text().replace("export ", "") + "\n" + editor
-    for module in ("main_menu", "wildcard_search", "script_search", "textgen_outputs"):
+    for module in ("main_menu", "wildcard_search", "script_search", "textgen_outputs", "vision"):
         editor = Path(f"web/{module}.js").read_text().replace("export ", "") + "\n" + editor
     cache_js = Path("web/lora_cache.js").read_text().replace("export ", "")
     editor = "const {populateCatalog, watchCatalog, editCatalog} = (()=>{\n" + cache_js + "\nreturn {populateCatalog, watchCatalog, editCatalog};})();\n" + editor
@@ -915,6 +915,22 @@ with sync_playwright() as pw:
     assert zen.get_by_text("Model notes 2").is_visible()
     zen.get_by_text("Replace", exact=True).click()
     assert template.input_value() == "noon, one portrait portrait"
+    template.fill("")
+    page.evaluate("""localStorage.setItem("PromptEnvy.Rewrite.model", JSON.stringify({
+        provider:"native",model:"a", label:"Chat · chat.gguf"}))""")
+    template.locator("xpath=ancestor::label[1]").get_by_text("Vision", exact=True).click()
+    assert zen.get_by_label("Rewrite template").input_value() == "Describe image"
+    import base64
+    png = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
+    zen.locator("input[type=file]").set_input_files([
+        dict(name="test.png", mimeType="image/png", buffer=base64.b64decode(png))] * 2)
+    zen.get_by_text("Remove 2").click(timeout=3000)
+    zen.get_by_label("Runs", exact=True).fill("1")
+    zen.get_by_text("Generate", exact=True).click()
+    page.wait_for_function("localCalls.at(-1).images?.length === 1", timeout=3000)
+    assert page.evaluate("localCalls.at(-1).prompt === '' && localCalls.at(-1).images[0].startsWith('/9j/')")
+    zen.get_by_text("Replace", exact=True).click()
+    assert template.input_value().startswith("scene ")
     template.fill("portrait, <lora:lighting")
     matches = page.locator(".pe-lora-search .pe-suggestions button")
     matches.first.wait_for()

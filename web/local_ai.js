@@ -1,3 +1,4 @@
+import { referencePanel, visionTemplates } from "./vision.js";
 import { savedAt } from "./save_notice.js";
 // Keep only the current batch in the open editor. Never log prompt text.
 function modelDebug(anchor, editorLayout) {
@@ -30,11 +31,12 @@ function modelDebug(anchor, editorLayout) {
     anchor.closest(".pe-rewrite, .pe-ai").append(view);
     const batch = [];
     button.onclick = () => {
-        text.textContent = batch.map(({provider,model,seed,messages,inputs,template}, i) => {
+        text.textContent = batch.map(({provider,model,seed,messages,inputs,template,images,handler,projector}, i) => {
             const sections = template === false
                 ? ["Combined prompt (template off)", messages.map(m => m.content).join("\n\n")]
                 : messages?.map(m => m.role.toUpperCase() + "\n" + m.content) ?? inputs;
             return ["Run " + (i+1) + " · " + provider + " · " + model + (seed == null ? "" : " · Seed " + seed),
+                ...(images ? [handler + " · " + projector, images.map((size,i) => "Image " + (i+1) + " · " + size.join("×")).join("\n")] : []),
                 ...sections].join("\n\n");
         }).join("\n\n────────────────────\n\n") || "Run a generation or rank tags to inspect the model input here.";
         view.style.cssText = defaults;
@@ -502,6 +504,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             Cinematic:"Describe the framing, lighting and atmosphere in cinematic language. Keep the subject and action.",
             "Prompt tags":"Convert the selection to concise comma-separated visual tags.",
             "Natural language":"Turn the selection into a fluent visual description without adding new subjects.",
+            ...visionTemplates,
             Custom:"",
         };
         for (const name of Object.keys(templates)) picker.add(new Option(name, name));
@@ -524,6 +527,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             picker.value = "Custom";
             generateButton.textContent = "Generate";
         };
+        zen.references = referencePanel(zen, engineRow, api, picker, active.start === active.end);
         zen.refreshPresets = () => {
             const previous = picker.value;
             populateSaved();
@@ -673,11 +677,11 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     };
     cancel.onclick = close;
     dialog.addEventListener("close", close);
-    function select(field, side, preview) {
+    function select(field, side, preview, allowEmpty = false) {
         if (document.activeElement !== field || field.readOnly || field.disabled || !dialog.open) return;
         const original = field.value;
         const raw = original.slice(field.selectionStart, field.selectionEnd);
-        if (!raw.trim()) return close();
+        if (!raw.trim() && !allowEmpty) return close();
         const start = field.selectionStart + raw.length - raw.trimStart().length;
         const end = start + raw.trim().length;
         if (active?.field === field && active.start === start && active.end === end) return;
@@ -694,6 +698,20 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     }
     for (const [side, template] of Object.entries(templates)) {
         for (const field of [template, fields[side]]) {
+            const launch = document.createElement("button");
+            launch.type = "button";
+            launch.className = "pe-check";
+            launch.textContent = "Vision";
+            launch.title = "Open Zen at the cursor or with the selected text";
+            launch.onclick = e => {
+                e.preventDefault();
+                field.focus();
+                select(field, side, field !== template, true);
+                if (active && !zen) zenButton.click();
+                const refs = zen?.querySelector("details:has([data-strip])");
+                if (refs) refs.open = true;
+            };
+            field.closest("label")?.querySelector("output")?.before(launch);
             const show = () => select(field, side, field !== template);
             field.addEventListener("select", show);
             field.addEventListener("pointerup", show);
@@ -872,11 +890,14 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         active.mode = mode;
         custom.hidden = !!zen || mode !== "Custom";
         const {provider, model, context, layers} = config;
+        let references;
+        try { references = zen?.references(config) || {}; }
+        catch (error) { status.textContent = error.message; return; }
         const params = zen?.sampling();
         if (zen && !params) return;
         const {runs = 1, thinking = false, ...sampling} = params || {};
         const independent = !!params && mode === "Alternatives";
-        request({provider, model, context, layers, encoder_type:config.encoder_type, use_default_template:config.use_default_template, mtp:config.mtp, thinking, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
+        request({...references, provider, model, context:references.images ? Math.max(context || 0, 4096 * references.images.length) : context, layers, encoder_type:config.encoder_type, use_default_template:config.use_default_template, mtp:config.mtp, thinking, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
             instructions:mode === "Custom" ? instructions.value : "",
             prompt:mask.prompt, ...(zen?.querySelector("[data-context]").checked ?
                 {include_context:true, before:before.slice(-240), after:after.slice(0,240)} : {})}, (data, signal, seed) => {
@@ -893,7 +914,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 if (preview) checkpoint();
                 field.focus();
                 field.setSelectionRange(append ? end : start, end);
-                const insert = append ? ", " + value : value;
+                const insert = append && end > 0 ? ", " + value : value;
                 // Keep the browser's native undo transaction when available.
                 if (!document.execCommand?.("insertText", false, insert)) {
                     field.setRangeText(insert, append ? end : start, end, "end");
