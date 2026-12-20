@@ -64,7 +64,7 @@ def sampling(data):
     return result
 
 
-def infer(data, messages, options):
+def infer(data, messages, options, *, queued=False):
     global _cached_key, _cached_clip, _activity
     from nodes import CLIPLoader
     from server import PromptServer
@@ -79,7 +79,7 @@ def infer(data, messages, options):
     _activity = (model, "Preparing", started)
     try:
         server = PromptServer.instance
-        if server.prompt_queue.get_tasks_remaining():
+        if not queued and server.prompt_queue.get_tasks_remaining():
             raise ValueError("Wait until the ComfyUI workflow queue is idle.")
         key = (model, encoder)
         if key != _cached_key or _cached_clip is None:

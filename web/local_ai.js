@@ -199,7 +199,7 @@ export function protectRewrite(text, start, end) {
     return {prompt, restore, protected:parts.length > 0};
 }
 
-export function attachRewrite(dialog, templates, fields, api, checkpoint, count, editorLayout) {
+export function attachRewrite(dialog, templates, fields, api, checkpoint, count, editorLayout, scriptSettings) {
     const panel = document.createElement("div");
     panel.className = "pe-rewrite";
     panel.popover = "auto";
@@ -286,6 +286,28 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             '<label data-comfy-type>Encoder type <select aria-label="Encoder type"></select></label>';
         zen.prepend(engineRow);
         const [engine, nativeModel, encoderType] = engineRow.querySelectorAll("select");
+        const use = document.createElement("button");
+        use.type = "button";
+        use.textContent = "Use for scripts";
+        use.title = "Save the selected TextGen or GGUF model as your default for local script calls";
+        use.onclick = async () => {
+            const comfy = engine.value === "comfy";
+            const config = comfy ? zen.comfyConfig() : readRewrite("model");
+            if (!config?.model || (!comfy && (config.provider !== "native" || !/\.gguf\b/i.test(config.label)))) {
+                status.textContent = "Select a ComfyUI text encoder or a GGUF chat model first.";
+                return;
+            }
+            const defaults = comfy ? {TextModel:config.model, EncoderType:config.encoder_type} :
+                {GGUFModel:config.model, GGUFLayers:config.layers ?? 0};
+            use.disabled = true;
+            try {
+                for (const [key, value] of Object.entries(defaults))
+                    await scriptSettings.setSettingValue("PromptEnvy.Scripts." + key, value);
+                status.textContent = "Saved default for " + (comfy ? "local.textGen" : "local.ggufGen");
+            } catch (error) { status.textContent = error.message; }
+            finally { use.disabled = false; }
+        };
+        engineRow.append(use);
         zen.engine = engine;
         engine.value = readRewrite("engine") === "comfy" ? "comfy" : "local";
         zenControls(panel, zen);

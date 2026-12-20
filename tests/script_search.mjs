@@ -21,3 +21,6 @@ catalog.functions.push({name:"rand.int", params:["low","high"]}, {name:"user.dic
 assert.equal(complete("{rand.i").options[0].value,"rand.int(");
 assert.equal(complete("{user.").options[0].label,"user.dice(sides)");
 assert.match(complete("{user.dice(").hint,/sides$/);
+assert.equal(complete("${color=red} ${co").options[0].value, "color}");
+catalog.functions.push({name:"local.textGen",params:["instructions","text","model"]});
+assert.match(complete('{local.textGen("edit", ${color}, ').hint,/model$/);

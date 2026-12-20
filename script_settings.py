@@ -1,4 +1,4 @@
-"""Carry request-specific Civitai settings to Comfy's separate execution thread."""
+"""Carry request-specific script settings to Comfy's separate execution thread."""
 from collections import OrderedDict
 from contextvars import ContextVar
 from functools import wraps
@@ -6,8 +6,17 @@ import secrets
 from threading import Lock
 
 _current = ContextVar("promptenvy_civitai", default=None)
+_worker = ContextVar("promptenvy_worker", default=False)
 _profiles = OrderedDict()
 _lock = Lock()
+
+
+def in_worker():
+    return _worker.get()
+
+
+def models():
+    return _current.get()[4] if _current.get() else ("", "", "", 0)
 
 
 def settings():
@@ -35,6 +44,10 @@ def middleware(manager):
         value = (key.strip() if isinstance(key, str) else "", rating if isinstance(rating, str) else "PG", profile)
         order = saved.get("PromptEnvy.Scripts.ResolutionOrder")
         value += (order if order in ("Local text first", "Functions first") else "As written",)
+        defaults = tuple(str(saved.get("PromptEnvy.Scripts." + k) or "").strip()
+                         for k in ("TextModel", "EncoderType", "GGUFModel"))
+        layers = saved.get("PromptEnvy.Scripts.GGUFLayers", 0)
+        value += ((*defaults, layers),)
         marker = _current.set(value)
         try:
             return await handler(request)
@@ -80,8 +93,10 @@ def scoped(function):
         if value is None:
             raise ValueError("Civitai settings expired. Queue the workflow again.")
         marker = _current.set(value)
+        worker = _worker.set(True)
         try:
             return function(*args, **kwargs)
         finally:
+            _worker.reset(worker)
             _current.reset(marker)
     return execute

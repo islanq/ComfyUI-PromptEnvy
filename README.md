@@ -565,7 +565,38 @@ For Gemma 2 and UMT5, PromptEnvy looks for a matching local safetensors filename
 
 Counting sends the four fields to your ComfyUI server after a typing pause. Counts exclude special tokens, padding, chat templates, image inputs and custom embedding expansion. Custom vocabularies and workflow-specific processing can change the final encoder length.
 
+### Local variables and conditions
+
+A declaration is silent. It samples its right-hand side once per prompt resolution. Put declarations before their uses. Positive, negative and client templates have separate scopes. For values shared across nodes use Director variables.
+
+```text
+${value={apples|pears|peaches}}
+I like ${value}, because ${value} is my favorite thing.
+My best friend's favorite thing is also ${value}.
+${if value==pears?A green pear|__lighting__}
+```
+
+Use `${light=__lighting__}` to draw a wildcard once. Comparisons use exact, case-sensitive text. Only the chosen branch runs. Duplicate definitions, self-references and unknown variables raise an error. Type `${` for suggestions from earlier declarations. For function arguments use `${value}` directly or inside a double-quoted string.
+
 ### Micro-scripts
+
+#### Generate text locally
+
+Select a ComfyUI TextGen encoder or a local GGUF chat model in Zen and click **Use for scripts**. Each backend keeps its own default under **Settings → PromptEnvy → Scripts**. Alternatively pass the installed model name as argument three. With no selection, a single eligible model is picked automatically. GGUF defaults to CPU. Set GPU layers to -1 for full offload.
+
+```text
+${subject={a fox|a hare}}
+${scene={local.textGen("Write one cinematic sentence", "${subject} crossing a frozen lake")}}
+${scene}
+```
+
+```text
+{local.ggufGen("Add soft morning light", "a cabin, snow", "chat.gguf", 42, 256, 0.8)}
+```
+
+Both functions take `instructions, text, model, seed, max_length, temperature, top_k, top_p` in that order. Only the first two are required. Use `""` for the saved model and `-1` to draw a seed from the prompt. Remaining defaults are 512 tokens, 0.7, 40 and 0.95. TextGen accepts an optional final encoder type. GGUF accepts GPU layers and context size (default 2048) after top_p. Quote arguments containing commas. The final answer is inserted literally. Reuse a variable to avoid running the model again. Up to four local calls can run per prompt. Resolving imported templates may load installed models and consume GPU memory.
+
+#### Resolution order
 
 Choose **Settings → PromptEnvy → Scripts → Resolution order**. **As written** (default) preserves the existing left-to-right order. **Local text first** gives choices and wildcards priority over independent functions at the same nesting level. **Functions first** reverses that priority. Changing the order can change which operation uses each seeded draw. Conditional choices still see earlier output, and unselected branches stay inactive.
 

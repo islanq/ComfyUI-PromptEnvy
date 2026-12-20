@@ -5,7 +5,7 @@ import logging
 import math
 import re
 
-from . import user_functions
+from . import user_functions, script_local
 
 CALL = re.compile(r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*\(")
 ARG = re.compile(r'[^,(){}"|]+')
@@ -57,6 +57,8 @@ def civitai(rng, family, *tags):
     return random_prompt(rng, family, *tags)
 
 
+register("local.textGen", script_local.text_gen)
+register("local.ggufGen", script_local.gguf_gen)
 register("rand.float", uniform)
 register("rand.int", integer)
 register("text.concat", concat)
@@ -74,12 +76,14 @@ def parse(text, depth=0, local=None):
     if depth > 12:
         raise ValueError("Script nesting exceeds 12 levels")
     text = text.lstrip()
-    if local and (text.startswith("{") or text.startswith("__")):
+    if local and text.startswith(("{", "__", "${")):
         return local(text)
     call = CALL.match(text)
     if not call:
         if text.startswith('"'):
             value, end = json.JSONDecoder().raw_decode(text)
+            if local:
+                value = re.sub(r"\$\{[A-Za-z_]\w*\}", lambda m: local(m[0], quoted=True), value)
             return value, text[end:]
         token = ARG.match(text)
         if not token or not token[0].strip():
@@ -117,6 +121,7 @@ class Script:
         self.rng = rng
         self.calls = 0
         self.remote = 0
+        self.generations = 0
 
     def prepare(self, expression, local=None):
         if len(expression) > 2048:
@@ -138,6 +143,9 @@ class Script:
             return node
         name, args = node
         self.calls += 1
+        self.generations += name in ("local.textGen", "local.ggufGen")
+        if self.generations > 4:
+            raise ValueError("At most four local generations per prompt")
         self.remote += name.startswith("api.")
         if self.calls > 128 or self.remote > 4:
             raise ValueError("Script limit exceeded (128 calls, 4 API calls per prompt)")
