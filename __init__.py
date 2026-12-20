@@ -139,8 +139,16 @@ class EnvyTrigger:
     def VALIDATE_INPUTS(cls, input_types):
         return True  # Accept any connected socket type.
 
-    def consume(self, source, trigger_id):
+    def consume(self, source, trigger_id=""):
         return ()
+
+
+class EnvyGo(EnvyTrigger):
+    DESCRIPTION = "Connect an output and press GO to queue its branch."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"source": ("*", {"forceInput": True})}}
 
 
 class EnvyTriggerOutput(EnvyTrigger):
@@ -168,7 +176,7 @@ class SeedPreview(PromptEnvy):
         return {"ui": {"envy_preview": [metadata]}, "result": ()}
 
 
-NODE_CLASS_MAPPINGS = {"EnvyTrigger": EnvyTrigger, "EnvyTriggerOutput": EnvyTriggerOutput,
+NODE_CLASS_MAPPINGS = {"EnvyGo": EnvyGo, "EnvyTrigger": EnvyTrigger, "EnvyTriggerOutput": EnvyTriggerOutput,
                        "EnvyLoadImageURL": EnvyLoadImageURL,
                        "EnvySeedRepeater": EnvySeedRepeater, "EnvyInfo": EnvyInfo,
                        "EnvySeed": EnvySeed, "PromptEnvySeedPreview": SeedPreview,
@@ -176,7 +184,7 @@ NODE_CLASS_MAPPINGS = {"EnvyTrigger": EnvyTrigger, "EnvyTriggerOutput": EnvyTrig
                        "EnvyLoadAdapter": adapters.EnvyLoadAdapter,
                        "EnvyAdaptationLoader": adapters.EnvyAdaptationLoader,
                        "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
-NODE_DISPLAY_NAME_MAPPINGS = {"EnvyLoadImageURL": "Envy Load Image URL",
+NODE_DISPLAY_NAME_MAPPINGS = {"EnvyGo": "Envy GO", "EnvyLoadImageURL": "Envy Load Image URL",
                               "EnvySeedRepeater": "EnvySeed Repeater", "EnvyInfo": "EnvyInfo",
                               "EnvySeed": "EnvySeed", "PromptEnvySeedPreview": "PromptEnvy Preview (internal)",
                               "EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",

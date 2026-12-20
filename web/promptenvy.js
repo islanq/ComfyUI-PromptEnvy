@@ -2224,7 +2224,7 @@ app.registerExtension({
         configure(app.ui.settings.getSettingValue(id), warn);
     },
     nodeCreated(node) {
-        if (node.comfyClass === "EnvyTrigger") return triggers(app, api).attach(node);
+        if (["EnvyTrigger", "EnvyGo"].includes(node.comfyClass)) return triggers(app, api).attach(node);
         if (node.comfyClass === "EnvyInfo") {
             node.addWidget("button", "API debug", null, () => openApiDebug(api, enableDragging), {serialize:false});
             return;
