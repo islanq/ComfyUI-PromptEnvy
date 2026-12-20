@@ -134,7 +134,7 @@ class CLIPType:
 
 class Encoder:
     def tokenize(self, prompt, image=None, images=None, **kwargs):
-        refs = images or [image]
+        refs = images or ([image] if image is not None else [])
         assert all(tuple(x.shape) == (1, 512, 1024, 3) and x.max() <= 1 for x in refs)
         self.n = len(refs)
         return {"qwen": [[({"type":"image", "data":x},1) for x in refs]]}
@@ -145,12 +145,12 @@ class Encoder:
     def decode(self, tokens):
         return f"worker {os.getpid()} images {self.n}"
 
-def load_clip(ckpt_paths, clip_type, disable_dynamic=False):
+def load_clip(ckpt_paths, clip_type, embedding_directory, disable_dynamic=False):
     assert disable_dynamic and clip_type == "krea2"
     assert ckpt_paths[0].endswith("qwen3vl_4b_bf16.safetensors")
     return Encoder()
 """)
-            folders = SimpleNamespace(__file__=str(root/"folder_paths.py"),
+            folders = SimpleNamespace(__file__=str(root/"folder_paths.py"), get_folder_paths=lambda key: [],
                                       get_full_path_or_raise=lambda kind, name: str(model))
             queue = Mock()
             queue.get_tasks_remaining.return_value = 0
@@ -160,7 +160,7 @@ def load_clip(ckpt_paths, clip_type, disable_dynamic=False):
                         action="rewrite", mode="Custom", instructions="Describe", side="positive")
             with patch.dict("sys.modules", folder_paths=folders, server=server), \
                  patch.object(comfy_ai, "discover", return_value=catalog), \
-                 patch.object(comfy_ai, "infer", side_effect=AssertionError("in-process call")):
+                 patch.object(comfy_ai, "_generate", side_effect=AssertionError("in-process call")):
                 for n in (1, 2):
                     debug = {}
                     result = local_ai.run(dict(data, images=self.images[:n]), debug=debug)
@@ -168,9 +168,24 @@ def load_clip(ckpt_paths, clip_type, disable_dynamic=False):
                     self.assertTrue(result["text"].endswith(f"images {n}"))
                     self.assertEqual(debug["images"], [[1024,512]]*n)
                     self.assertEqual(native_ai.status()["phase"], "Idle")
+                debug = {}
+                text = local_ai.run(dict(data, prompt="sky", use_default_template=False), debug=debug)["text"]
+                self.assertNotEqual(int(text.split()[1]), os.getpid())
+                self.assertTrue(text.endswith("images 0"))
+                self.assertEqual(debug["backend"], "Isolated TextGen")
+                self.assertEqual(native_ai.status()["phase"], "Idle")
                 queue.get_tasks_remaining.return_value = 1
                 with self.assertRaisesRegex(ValueError, "queue"):
                     local_ai.run(dict(data, images=self.images))
+                with self.assertRaisesRegex(ValueError, "queue"):
+                    local_ai.run(dict(data, prompt="cloud"))
+                from promptenvy import script_local, script_settings
+                import random
+                with patch.object(script_settings, "in_worker", return_value=True):
+                    result = script_local.text_gen(random.Random(1), "Describe", "sky", model.name, encoder_type="krea2")
+                    self.assertNotEqual(int(result.split()[1]), os.getpid())
+                    self.assertTrue(result.endswith("images 0"))
+                queue.get_tasks_remaining.return_value = 0
                 with self.assertRaisesRegex(ValueError, "default template"):
                     local_ai.run(dict(data, images=self.images, use_default_template=False))
 

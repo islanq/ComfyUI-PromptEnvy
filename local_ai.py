@@ -164,11 +164,11 @@ def run(data, *, debug=None):
     if "images" in data and (provider not in ("native", "comfy") or action != "rewrite"):
         raise ValueError("Reference images require a local GGUF or ComfyUI vision encoder.")
     if provider == "comfy" and action in ("status", "eject"):
-        from . import comfy_ai, native_ai
+        from . import native_ai
         if action == "eject":
             return native_ai.eject(data.get("job"), comfy=True)
         worker = native_ai.status()
-        return worker if worker.get("device") == "Isolated TextGen" else comfy_ai.status()
+        return worker if worker.get("device") == "Isolated TextGen" else dict(phase="Idle")
     if provider == "native" and action in ("status", "eject"):
         from .native_ai import status, eject
         return status() if action == "status" else eject(data.get("job"))
@@ -251,12 +251,9 @@ def run(data, *, debug=None):
             if debug is not None:
                 debug.update(provider=provider, model=model, seed=options.get("seed"),
                              messages=messages, template=data.get("use_default_template", True) is True)
-            if "images" in data:
-                if data.get("encoder_type") not in catalog["encoder_types"]:
-                    raise ValueError("Choose an installed encoder type.")
-                text, reasoning = comfy_ai.isolated_vision(data, messages, options, debug)
-            else:
-                text, reasoning = comfy_ai.infer(data, messages, options)
+            if data.get("encoder_type") not in catalog["encoder_types"]:
+                raise ValueError("Choose an installed encoder type.")
+            text, reasoning = comfy_ai.infer(data, messages, options, debug=debug)
             _validate_reply(data, text)
             return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2), tokens=None)
         sampling = _sampling(data, provider)

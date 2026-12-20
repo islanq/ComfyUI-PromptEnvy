@@ -451,7 +451,9 @@ Click **Generate** or press Ctrl+Enter in the instructions box. **Alternatives**
 
 Click **Vision** and choose **ComfyUI Text Generation**. Select a vision-capable encoder such as `qwen3vl_4b_bf16.safetensors` with **krea2** on a recent ComfyUI build. Keep **Use default template** enabled. Attach one to four images, select **Describe image** or supply instructions, and click **Generate**. No GGUF projector is needed.
 
-With references attached, each run loads the selected encoder in a disposable Python process. Zen refuses to generate if the tokenizer omits image tokens. Debug shows the image dimensions and encoder type. **Force eject** terminates the worker. Start with an idle queue and sufficient free VRAM. The worker shares physical GPU memory with ComfyUI and exits after each request. Text-only TextGen and script calls still use the existing in-process path.
+Every ComfyUI TextGen request, including text-only Zen and `{local.textGen(...)}`, loads the encoder in a fresh Python process. This adds startup time and requires enough free VRAM alongside ComfyUI. The worker exits after each request. A failed request never retries inside the server. **Force eject** stops the worker. Zen requires an idle workflow queue. Scripts can run within their own queued workflow.
+
+With references attached, Zen refuses to generate if the tokenizer omits image tokens. Debug shows the image dimensions and encoder type.
 
 #### GGUF
 

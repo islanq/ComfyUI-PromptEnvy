@@ -1,20 +1,5 @@
-"""Direct text generation with ComfyUI CLIP encoders."""
-from concurrent.futures import ThreadPoolExecutor
+"""ComfyUI text generation in a fresh Python worker per call."""
 import inspect
-import logging
-import threading
-import time
-
-_lock = threading.Lock()
-_activity = None
-
-
-def status():
-    activity = _activity
-    if activity is None:
-        return dict(phase="Idle")
-    model, phase, started = activity
-    return dict(model=model, phase=phase, seconds=round(time.monotonic() - started, 1))
 
 SAMPLING = {
     "max_length": (512, 1, 32768),
@@ -64,115 +49,34 @@ def sampling(data):
     return result
 
 
-def _load_encoder(model, encoder, queued):
-    from nodes import CLIPLoader
-    if queued:
-        # Use a conventional patcher for private script encoders. Selecting it
-        # at load time avoids building a second encoder via CLIP.clone().
-        import comfy.sd
-        loader = comfy.sd.load_clip
-        if "disable_dynamic" in inspect.signature(loader).parameters:
-            import folder_paths
-            path = folder_paths.get_full_path_or_raise("text_encoders", model)
-            return loader(ckpt_paths=[path], embedding_directory=folder_paths.get_folder_paths("embeddings"),
-                          clip_type=getattr(comfy.sd.CLIPType, encoder.upper(), comfy.sd.CLIPType.STABLE_DIFFUSION),
-                          disable_dynamic=True)
-    return CLIPLoader().load_clip(model, type=encoder)[0]
-
-
-def _release_generation_state(clip):
-    """Discard temporary generation state. ComfyUI owns model eviction."""
-    patcher = getattr(clip, "patcher", None)
-    if patcher is None:
-        return
-    from comfy import model_management as mm
-
-    # Inline calls have no separate executor cleanup boundary. Zen calls
-    # outside the queue have no executor at all. Never drain the global list.
-    for state in tuple(getattr(mm, "EPHEMERAL_MODELS", ())):
-        if getattr(state, "owner", None) is patcher:
-            state.release()  # Comfy's later release is a no-op.
-
-
-def infer(data, messages, options, *, queued=False):
-    if not queued:
-        import torch
-        with torch.inference_mode():
-            return _infer(data, messages, options, queued=False)
-
-    # Keep native generation off the long-lived Comfy execution thread.
-    # Join before returning so the sampler never races this encoder.
-    def generate():
-        import torch
-        with torch.inference_mode():
-            return _infer(data, messages, options, queued=True)
-
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="EnvyTextGen") as worker:
-        return worker.submit(generate).result()
-
-
-def _infer(data, messages, options, *, queued):
-    global _activity
-    from server import PromptServer
-    catalog = discover()
-    model = data.get("model")
-    encoder = data.get("encoder_type")
-    if model not in catalog["models"] or encoder not in catalog["encoder_types"]:
-        raise ValueError("Choose an installed text encoder and encoder type.")
-    if not _lock.acquire(blocking=False):
-        raise ValueError("ComfyUI text generation is already running.")
-    clip = None
-    started = time.monotonic()
-    _activity = (model, "Preparing", started)
-    try:
-        server = PromptServer.instance
-        if not queued and server.prompt_queue.get_tasks_remaining():
-            raise ValueError("Wait until the ComfyUI workflow queue is idle.")
-        _activity = (model, "Loading", started)
-        clip = _load_encoder(model, encoder, queued)
-        _activity = (model, "Generating", started)
-        return _generate(clip, data, messages, options)
-    except RuntimeError as exc:
-        raise ValueError(f"ComfyUI text generation failed: {exc}") from exc
-    finally:
-        try:
-            if clip is not None:
-                _activity = (model, "Releasing", started)
-                _release_generation_state(clip)
-        except Exception:
-            logging.exception("[EnvyPrompt] Could not release temporary TextGen state")
-        finally:
-            _activity = None
-            _lock.release()
-
-def isolated_vision(data, messages, options, debug):
-    """Only pass server-resolved paths and validated settings into the disposable worker."""
+def infer(data, messages, options, *, queued=False, debug=None):
+    """Run text and vision outside the server's Python and CUDA contexts."""
     from pathlib import Path
     import folder_paths
     from server import PromptServer
     from .native_ai import _launch
-    from .vision import prepare_images
 
-    if data.get("use_default_template", True) is not True:
-        raise ValueError("Enable Use default template to insert reference image tokens.")
-    if not _lock.acquire(blocking=False):
-        raise ValueError("ComfyUI text generation is already running.")
-    try:
-        if PromptServer.instance.prompt_queue.get_tasks_remaining():
-            raise ValueError("Wait until the ComfyUI workflow queue is idle.")
-        path = Path(folder_paths.get_full_path_or_raise("text_encoders", data["model"]))
+    # Queued script calls are themselves the active workflow.
+    if not queued and PromptServer.instance.prompt_queue.get_tasks_remaining():
+        raise ValueError("Wait until the ComfyUI workflow queue is idle.")
+    path = Path(folder_paths.get_full_path_or_raise("text_encoders", data["model"]))
+    template = data.get("use_default_template", True) is True
+    urls, sizes = [], []
+    if "images" in data:
+        from .vision import prepare_images
+        if not template:
+            raise ValueError("Enable Use default template to insert reference image tokens.")
         if path.suffix.lower() not in (".safetensors", ".sft"):
             raise ValueError("Select a vision-capable safetensors encoder.")
         urls, sizes = prepare_images(data)
-        if debug is not None:
-            debug.update(images=sizes, backend="Isolated TextGen", handler=data["encoder_type"])
-        body = dict(comfy_root=str(Path(folder_paths.__file__).resolve().parent),
-                    encoder_type=data["encoder_type"], messages=messages, options=options,
-                    images=urls, thinking=data.get("thinking") is True, mtp=data.get("mtp", "auto"))
-        result = _launch(path, body, None, None)
-        return result["text"], result["reasoning"]
-    finally:
-        _lock.release()
+    if debug is not None:
+        debug.update(images=sizes, backend="Isolated TextGen", handler=data["encoder_type"])
+    body = dict(comfy_root=str(Path(folder_paths.__file__).resolve().parent),
+                encoder_type=data["encoder_type"], messages=messages, options=options,
+                images=urls, thinking=data.get("thinking") is True, mtp=data.get("mtp", "auto"),
+                use_default_template=template, embeddings=list(map(str, folder_paths.get_folder_paths("embeddings"))))
+    result = _launch(path, body, None, None)
+    return result["text"], result["reasoning"]
 
 
 def _generate(clip, data, messages, options, *, images=None):

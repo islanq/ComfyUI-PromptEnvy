@@ -216,7 +216,7 @@ def _gguf(path, body, context, layers):
         return result
 
 
-def _comfy_vision(path, body):
+def _comfy_textgen(path, body):
     """Run only in a fresh interpreter, without starting ComfyUI or importing custom nodes."""
     _stage("Importing ComfyUI")
     import base64
@@ -235,10 +235,10 @@ def _comfy_vision(path, body):
     for url in body["images"]:
         with Image.open(BytesIO(base64.b64decode(url.split(",", 1)[1]))) as image:
             images.append(torch.from_numpy(np.array(image.convert("RGB"))).float().div_(255).unsqueeze(0))
-    _stage("Loading vision encoder")
+    _stage("Loading vision encoder" if images else "Loading text encoder")
     with torch.inference_mode():
         extra = {"disable_dynamic": True} if "disable_dynamic" in inspect.signature(comfy.sd.load_clip).parameters else {}
-        clip = comfy.sd.load_clip(ckpt_paths=[str(path)], clip_type=encoder, **extra)
+        clip = comfy.sd.load_clip(ckpt_paths=[str(path)], clip_type=encoder, embedding_directory=body["embeddings"], **extra)
         _stage("Generating")
         text, reasoning = _generate(clip, body, body["messages"], body["options"], images=images)
         return dict(text=text, reasoning=reasoning)
@@ -537,7 +537,7 @@ if __name__ == "__main__":
         if os.name == "nt" and not path.is_dir():
             dll_handles = _windows_dll_paths()
         if "comfy_root" in body:
-            result = _comfy_vision(path, body)
+            result = _comfy_textgen(path, body)
         else:
             result = _hf(path, body, context) if path.is_dir() else _gguf(path, body, context, layers)
         _send(result=result)

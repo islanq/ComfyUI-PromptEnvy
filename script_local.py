@@ -40,6 +40,8 @@ def text_gen(rng, instructions, text, model="", seed=-1, max_length=512, tempera
     model = _model(model or default, {m: m for m in catalog["models"]}, "TextGen model")
     types = catalog["encoder_types"]
     encoder = encoder_type or encoder or ("krea2" if "krea2" in types else types[0])
+    if encoder not in types:
+        raise ValueError("Choose an installed encoder type.")
     result, _ = comfy_ai.infer(dict(model=model, encoder_type=encoder), messages, options,
                                queued=script_settings.in_worker())
     return result
