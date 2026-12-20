@@ -276,6 +276,7 @@ else:
             "DisplayLoaded": "Display LoRAs loaded", "ForcePopulate": "Force LoRA populate",
             "RememberSize": "Remember window size", "RememberPlacement": "Remember window placement",
             "Watch": "Watch wildcard files", "RemoveUnderscores": "Auto remove underscores",
+            "MonitorCache": "Start seed and cache monitoring automatically",
             "Record": "Record executed prompts", "Locked": "Locked", "Broadcast": "Broadcast",
         }
         if request.content_type != "application/json":
