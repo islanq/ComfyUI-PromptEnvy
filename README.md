@@ -447,6 +447,14 @@ Click **Generate** or press Ctrl+Enter in the instructions box. **Alternatives**
 
 ### Zen reference images
 
+#### ComfyUI Text Generation with safetensors
+
+Click **Vision** and choose **ComfyUI Text Generation**. Select a vision-capable encoder such as `qwen3vl_4b_bf16.safetensors` with **krea2** on a recent ComfyUI build. Keep **Use default template** enabled. Attach one to four images, select **Describe image** or supply instructions, and click **Generate**. No GGUF projector is needed.
+
+With references attached, each run loads the selected encoder in a disposable Python process. Zen refuses to generate if the tokenizer omits image tokens. Debug shows the image dimensions and encoder type. **Force eject** terminates the worker. Start with an idle queue and sufficient free VRAM. The worker shares physical GPU memory with ComfyUI and exits after each request. Text-only TextGen and script calls still use the existing in-process path.
+
+#### GGUF
+
 1. Place a vision-capable GGUF and its matching **mmproj** GGUF together in a dedicated directory such as `ComfyUI/models/LLM/Qwen2.5-VL/`. Keep `mmproj` in the projector filename. Text-only models cannot interpret images.
 2. Click **Vision** next to a prompt field, including an empty field, or open **Reference images** inside Zen. Choose **PromptEnvy Local AI → Model → ComfyUI folders** and select the language model.
 3. Add up to four PNG, JPEG, WebP or GIF references by file, drop, clipboard or direct public image URL. The ComfyUI server downloads URLs. Auto picks a projector only when exactly one is beside the model. Otherwise use **Rescan projectors** and choose the matching file.
@@ -477,7 +485,7 @@ To inventory existing safetensors without loading weights, run the following fro
 & $py "$node\vision.py" .\ComfyUI\models\text_encoders
 ~~~
 
-The report counts common vision tensor names per file and flags missing nearby configuration files. Shards may contain only part of a model. This diagnostic does not enable safetensors inference in Zen Vision.
+The report counts common vision tensor names per file and flags missing nearby configuration files. Shards may contain only part of a model. Use the ComfyUI Text Generation engine to try supported vision encoders.
 
 ### Native model status and Force eject
 

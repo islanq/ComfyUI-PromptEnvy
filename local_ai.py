@@ -161,11 +161,14 @@ def run(data, *, debug=None):
     provider = data["provider"]
     action = data.get("action")
     vision = None
-    if "images" in data and (provider != "native" or action != "rewrite"):
-        raise ValueError("Reference images require a local GGUF model.")
-    if provider == "comfy" and action == "status":
-        from .comfy_ai import status
-        return status()
+    if "images" in data and (provider not in ("native", "comfy") or action != "rewrite"):
+        raise ValueError("Reference images require a local GGUF or ComfyUI vision encoder.")
+    if provider == "comfy" and action in ("status", "eject"):
+        from . import comfy_ai, native_ai
+        if action == "eject":
+            return native_ai.eject(data.get("job"), comfy=True)
+        worker = native_ai.status()
+        return worker if worker.get("device") == "Isolated TextGen" else comfy_ai.status()
     if provider == "native" and action in ("status", "eject"):
         from .native_ai import status, eject
         return status() if action == "status" else eject(data.get("job"))
@@ -214,8 +217,9 @@ def run(data, *, debug=None):
         if model not in models:
             raise ValueError("Model unavailable. Discover models again.")
         if "images" in data:
-            from .vision import prepare
-            vision = prepare(data, paths[model], projectors)
+            if provider == "native":
+                from .vision import prepare
+                vision = prepare(data, paths[model], projectors)
             if prompt == "":
                 prompt = "Create an image prompt from the attached reference images."
                 data = dict(data, prompt=prompt)
@@ -247,7 +251,12 @@ def run(data, *, debug=None):
             if debug is not None:
                 debug.update(provider=provider, model=model, seed=options.get("seed"),
                              messages=messages, template=data.get("use_default_template", True) is True)
-            text, reasoning = comfy_ai.infer(data, messages, options)
+            if "images" in data:
+                if data.get("encoder_type") not in catalog["encoder_types"]:
+                    raise ValueError("Choose an installed encoder type.")
+                text, reasoning = comfy_ai.isolated_vision(data, messages, options, debug)
+            else:
+                text, reasoning = comfy_ai.infer(data, messages, options)
             _validate_reply(data, text)
             return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2), tokens=None)
         sampling = _sampling(data, provider)

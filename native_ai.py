@@ -216,6 +216,34 @@ def _gguf(path, body, context, layers):
         return result
 
 
+def _comfy_vision(path, body):
+    """Run only in a fresh interpreter, without starting ComfyUI or importing custom nodes."""
+    _stage("Importing ComfyUI")
+    import base64
+    from io import BytesIO
+    from comfy_ai import _generate
+    sys.path.insert(0, body["comfy_root"])
+    import numpy as np
+    from PIL import Image
+    import torch
+    import comfy.sd
+
+    encoder = getattr(comfy.sd.CLIPType, body["encoder_type"].upper(), None)
+    if encoder is None:
+        raise ValueError("Unknown ComfyUI encoder type.")
+    images = []
+    for url in body["images"]:
+        with Image.open(BytesIO(base64.b64decode(url.split(",", 1)[1]))) as image:
+            images.append(torch.from_numpy(np.array(image.convert("RGB"))).float().div_(255).unsqueeze(0))
+    _stage("Loading vision encoder")
+    with torch.inference_mode():
+        extra = {"disable_dynamic": True} if "disable_dynamic" in inspect.signature(comfy.sd.load_clip).parameters else {}
+        clip = comfy.sd.load_clip(ckpt_paths=[str(path)], clip_type=encoder, **extra)
+        _stage("Generating")
+        text, reasoning = _generate(clip, body, body["messages"], body["options"], images=images)
+        return dict(text=text, reasoning=reasoning)
+
+
 def _hf(path, body, context):
     _stage("Importing Transformers")
     import torch
@@ -286,9 +314,9 @@ def status():
                     device=_active["device"], seconds=int(time.monotonic() - _active["start"]))
 
 
-def eject(job):
+def eject(job, *, comfy=False):
     with _lock:
-        if not _active or job != _active["job"]:
+        if not _active or job != _active["job"] or (comfy and _active["device"] != "Isolated TextGen"):
             raise ValueError("That native request has already ended.")
         process = _active["process"]
         if process.poll() is None:
@@ -306,7 +334,7 @@ def _launch(path, body, context, layers):
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         _active = job = dict(job=uuid.uuid4().hex, model=path.name, phase="Loading",
-            device="CPU" if path.is_dir() or not layers else f"GPU layers {layers}",
+            device="Isolated TextGen" if "comfy_root" in body else "CPU" if path.is_dir() or not layers else f"GPU layers {layers}",
             start=time.monotonic(), process=process)
     # A detached Windows worker cannot rely on inherited console handles.
     # Drain stderr concurrently so verbose native libraries cannot block inference.
@@ -508,7 +536,10 @@ if __name__ == "__main__":
     try:
         if os.name == "nt" and not path.is_dir():
             dll_handles = _windows_dll_paths()
-        result = _hf(path, body, context) if path.is_dir() else _gguf(path, body, context, layers)
+        if "comfy_root" in body:
+            result = _comfy_vision(path, body)
+        else:
+            result = _hf(path, body, context) if path.is_dir() else _gguf(path, body, context, layers)
         _send(result=result)
     except Exception as exc:
         _send(error=_failure(_current_stage, path, exc))

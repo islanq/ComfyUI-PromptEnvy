@@ -117,3 +117,67 @@ class VisionTests(TestCase):
             file.write_bytes((2**40).to_bytes(8, "little"))
             with self.assertRaises(ValueError):
                 vision.inspect_weights(file)
+
+    def test_isolated_comfy_reference_worker(self):
+        import os
+        from promptenvy import comfy_ai
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            model = root / "qwen3vl_4b_bf16.safetensors"
+            model.touch()
+            (root/"comfy").mkdir()
+            (root/"comfy"/"__init__.py").touch()
+            (root/"comfy"/"sd.py").write_text("""
+import os
+class CLIPType:
+    KREA2 = "krea2"
+
+class Encoder:
+    def tokenize(self, prompt, image=None, images=None, **kwargs):
+        refs = images or [image]
+        assert all(tuple(x.shape) == (1, 512, 1024, 3) and x.max() <= 1 for x in refs)
+        self.n = len(refs)
+        return {"qwen": [[({"type":"image", "data":x},1) for x in refs]]}
+
+    def generate(self, tokens, **kwargs):
+        return [42]
+
+    def decode(self, tokens):
+        return f"worker {os.getpid()} images {self.n}"
+
+def load_clip(ckpt_paths, clip_type, disable_dynamic=False):
+    assert disable_dynamic and clip_type == "krea2"
+    assert ckpt_paths[0].endswith("qwen3vl_4b_bf16.safetensors")
+    return Encoder()
+""")
+            folders = SimpleNamespace(__file__=str(root/"folder_paths.py"),
+                                      get_full_path_or_raise=lambda kind, name: str(model))
+            queue = Mock()
+            queue.get_tasks_remaining.return_value = 0
+            server = SimpleNamespace(PromptServer=SimpleNamespace(instance=SimpleNamespace(prompt_queue=queue)))
+            catalog = dict(models=[model.name], encoder_types=["krea2"])
+            data = dict(provider="comfy", model=model.name, encoder_type="krea2", prompt="",
+                        action="rewrite", mode="Custom", instructions="Describe", side="positive")
+            with patch.dict("sys.modules", folder_paths=folders, server=server), \
+                 patch.object(comfy_ai, "discover", return_value=catalog), \
+                 patch.object(comfy_ai, "infer", side_effect=AssertionError("in-process call")):
+                for n in (1, 2):
+                    debug = {}
+                    result = local_ai.run(dict(data, images=self.images[:n]), debug=debug)
+                    self.assertNotEqual(int(result["text"].split()[1]), os.getpid())
+                    self.assertTrue(result["text"].endswith(f"images {n}"))
+                    self.assertEqual(debug["images"], [[1024,512]]*n)
+                    self.assertEqual(native_ai.status()["phase"], "Idle")
+                queue.get_tasks_remaining.return_value = 1
+                with self.assertRaisesRegex(ValueError, "queue"):
+                    local_ai.run(dict(data, images=self.images))
+                with self.assertRaisesRegex(ValueError, "default template"):
+                    local_ai.run(dict(data, images=self.images, use_default_template=False))
+
+    def test_text_only_encoder_cannot_ignore_images(self):
+        from promptenvy import comfy_ai
+        clip = Mock()
+        clip.tokenize.return_value = {"text": [[(123, 1)]]}
+        with self.assertRaisesRegex(ValueError, "did not tokenize"):
+            comfy_ai._generate(clip, {}, [{"content":"system"}, {"content":"prompt"}], {}, images=[object()])
+        clip.generate.assert_not_called()

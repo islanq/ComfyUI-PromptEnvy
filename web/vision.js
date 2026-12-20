@@ -33,7 +33,7 @@ export function referencePanel(zen, row, api, picker, empty) {
     let busy = false;
     const summary = box.querySelector("summary");
     function render() {
-        summary.textContent = "Reference images · GGUF · " + images.length + "/4";
+        summary.textContent = "Reference images · " + (comfy() ? "Isolated TextGen" : "GGUF") + " · " + images.length + "/4";
         strip.replaceChildren();
         images.forEach((src, i) => {
             const card = document.createElement("button"), img = new Image();
@@ -44,9 +44,20 @@ export function referencePanel(zen, row, api, picker, empty) {
             strip.append(card);
         });
     }
-    const help = "Drop or paste up to four images. Use a vision GGUF with its matching mmproj.";
-    note.textContent = help;
-    render();
+    const engine = row.querySelector("[data-engine]");
+    const comfy = () => engine.value === "comfy";
+    let help;
+    function sync() {
+        for (const control of [projector.parentElement, handler.parentElement, backend.parentElement, scan])
+            control.hidden = comfy();
+        help = comfy() ? "Vision safetensors · runs in a separate process. Keep the workflow idle and allow free VRAM."
+            : "Drop or paste up to four images. Use a vision GGUF with its matching mmproj.";
+        note.textContent = help;
+        render();
+        if (!comfy() && box.open && projector.options.length === 1) scan.click();
+    }
+    engine.addEventListener("change", sync);
+    sync();
     projector.add(new Option("Auto · one beside model", ""));
     scan.onclick = async () => {
         scan.disabled = true;
@@ -59,11 +70,12 @@ export function referencePanel(zen, row, api, picker, empty) {
             const options = Object.entries(data.projectors || {});
             projector.replaceChildren(new Option("Auto · one beside model",""), ...options.map(([key,path]) => new Option(path,key)));
             if (data.projectors?.[previous]) projector.value = previous;
+            if (comfy()) return;
             note.textContent = options.length ? help : "No mmproj GGUF found. Add one beside your model and rescan.";
         } catch (error) { note.textContent = error.message; }
         finally { scan.disabled = false; }
     };
-    box.ontoggle = () => { if (box.open && projector.options.length === 1) scan.click(); };
+    box.ontoggle = () => { if (!comfy() && box.open && projector.options.length === 1) scan.click(); };
     async function attach(files, remote = false) {
         if (busy) return;
         box.open = true;
@@ -119,6 +131,8 @@ export function referencePanel(zen, row, api, picker, empty) {
             if (empty || Object.hasOwn(visionTemplates, picker.value)) throw Error("Add a reference image first.");
             return {};
         }
+        if (config.provider === "comfy")
+            return {images:images.map(src => src.split(",")[1]), image_edge:Number(edge.value)};
         if (config.provider !== "native") throw Error("Choose PromptEnvy Local AI → ComfyUI folders and a vision GGUF, or remove the references.");
         return {images:images.map(src => src.split(",")[1]), image_edge:Number(edge.value),
             projector:projector.value, vision_handler:handler.value, vision_backend:backend.value};
