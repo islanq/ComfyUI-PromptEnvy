@@ -1728,7 +1728,7 @@ function openEditor(node) {
     button("dictionary").onclick = () => editWords(app.ui.settings, enableDragging, formatTag);
     button("lists").onclick = () => browseLists(dialog, seed);
     watchWildcards(dialog, status);
-    attachImageImport(dialog, button("import-image"), templates, enableDragging);
+    attachImageImport(dialog, button("import-image"), templates, enableDragging, api);
     const connected = node.inputs?.some(input => input.link != null && input.name !== "adapter");
     const connectedHint = "Resolve or Reroll queues the connected prompt inputs only.";
     const count = liveCounts(dialog);

@@ -1,3 +1,5 @@
+import {savedAt} from "./save_notice.js";
+
 // Read only metadata. Never pass the dropped workflow to the graph loader.
 const metadataLimit = 4 * 1024 * 1024;
 const ascii = bytes => new TextDecoder("latin1").decode(bytes);
@@ -182,7 +184,7 @@ function imageChoices(fields) {
     return choices;
 }
 
-export function attachImageImport(editor, button, templates, drag) {
+export function attachImageImport(editor, button, templates, drag, api) {
     let side = "positive";
     for (const [key, field] of Object.entries(templates)) field.addEventListener("focus", () => { side = key; });
     button.onclick = () => open();
@@ -207,20 +209,20 @@ export function attachImageImport(editor, button, templates, drag) {
           .pe-image-import img {max-height:180px;max-width:100%;margin:auto}
           .pe-image-import img:not([hidden]) {display:block;margin-bottom:8px}
           .pe-image-import textarea {width:100%;box-sizing:border-box;min-height:90px}
-          .pe-image-import details textarea {height:260px;font:13px monospace;white-space:pre}
+          .pe-image-import [data-workflow] textarea {height:260px;font:13px monospace;white-space:pre}
           .pe-image-import summary {cursor:pointer;padding:9px}
           .pe-image-import nav {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
           .pe-image-import [hidden] {display:none!important}
         </style>
-        <header><strong>Import image prompts</strong><button>Cancel</button></header>
+        <header><strong>Import image prompts</strong><button>Gallery</button><button>Close</button></header>
         <div class="drop"><img hidden alt="Selected image"><button>Choose image</button>
         <input hidden type="file" accept="image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp"> or drop a PNG, JPEG or WebP here</div>
-        <p role="status">Image metadata is read locally. Workflows are never executed.</p>
+        <p role="status">Imported images are cataloged in your ComfyUI profile.</p>
         <select aria-label="Prompt source" hidden></select>
-        <label><input type="checkbox" disabled> Positive template</label><textarea aria-label="Imported positive" readonly></textarea>
-        <label><input type="checkbox" disabled> Negative template</label><textarea aria-label="Imported negative" readonly></textarea>
+        <details open><summary>Positive template</summary><label><input type="checkbox" disabled> Apply positive</label><textarea aria-label="Imported positive" readonly></textarea></details>
+        <details open><summary>Negative template</summary><label><input type="checkbox" disabled> Apply negative</label><textarea aria-label="Imported negative" readonly></textarea></details>
         <footer><button disabled>Apply to templates</button></footer>
-        <details hidden><summary>Embedded workflow · JSON</summary>
+        <details data-workflow hidden><summary>Embedded workflow · JSON</summary>
           <textarea readonly aria-label="Embedded workflow JSON" spellcheck="false"></textarea>
           <nav>Target <select aria-label="Target template"><option value="positive">Positive</option><option value="negative">Negative</option></select>
           <small>Select text in the JSON above.</small></nav>
@@ -232,12 +234,14 @@ export function attachImageImport(editor, button, templates, drag) {
         const status = panel.querySelector("p"), select = panel.querySelector("select");
         const apply = panel.querySelector("footer button");
         const checks = [...panel.querySelectorAll("[type=checkbox]")], areas = panel.querySelectorAll("textarea");
-        const details = panel.querySelector("details"), json = areas[2], target = details.querySelector("select");
+        const details = panel.querySelector("[data-workflow]"), json = areas[2], target = details.querySelector("select");
         const keys = ["positive", "negative"];
         target.value = side;
         let url, revision = 0;
         panel.onclose = () => { revision++; if (url) URL.revokeObjectURL(url); panel.remove(); };
-        panel.querySelector("button").onclick = () => panel.close();
+        const [gallery, close] = panel.querySelectorAll("header button");
+        close.onclick = () => panel.close();
+        gallery.onclick = () => openImportGallery(panel, api, drag);
         panel.querySelector(".drop button").onclick = () => { picker.value = ""; picker.click(); };
         picker.onchange = () => read(picker.files[0]);
         acceptDrop(panel, read);
@@ -294,6 +298,10 @@ export function attachImageImport(editor, button, templates, drag) {
                     details.hidden = false;
                 }
                 const choices = imageChoices(fields);
+                const upload = new FormData();
+                upload.append("image", file);
+                upload.append("metadata", JSON.stringify({fields:Object.fromEntries(fields), documents, choices}));
+                void archive(upload, current);
                 if (!choices.length) {
                     status.textContent = details.hidden ? "No supported prompt metadata found. Try the original image." :
                         "No recognized prompts. Expand Embedded workflow to select text.";
@@ -318,6 +326,77 @@ export function attachImageImport(editor, button, templates, drag) {
                 if (current === revision) status.textContent = error instanceof RangeError ? "Incomplete image metadata." : error.message;
             }
         }
+        async function archive(upload, current) {
+            try {
+                const response = await api.fetchApi("/promptenvy/image-archive", {method:"POST", body:upload});
+                const result = await response.json();
+                if (!response.ok) throw Error(result.error || "Image archive unavailable.");
+                if (current === revision) savedAt(response);
+            } catch (error) {
+                if (current === revision) status.textContent += " Archive save failed. " + error.message;
+            }
+        }
         if (file) read(file);
     }
+}
+
+function openImportGallery(parent, api, drag) {
+    const panel = document.createElement("dialog");
+    panel.className = "pe-editor pe-lists pe-image-import";
+    panel.innerHTML = `<header><strong>Imported images</strong><button>Close</button></header>
+        <form><input type="search" maxlength="256" aria-label="Search imported images" placeholder="Filename, hash, or metadata">
+        <button>Search</button></form><p role="status"></p>
+        <section style="display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px"></section>
+        <nav><button>Previous</button><button>Next</button></nav>`;
+    parent.append(panel);
+    const [close, , previous, next] = panel.querySelectorAll("button");
+    const form = panel.querySelector("form"), search = form.querySelector("input");
+    const status = panel.querySelector("p"), grid = panel.querySelector("section");
+    let page = 0, revision = 0, query = "";
+    close.onclick = () => panel.close();
+    panel.onclose = () => { revision++; panel.remove(); };
+    form.onsubmit = event => {
+        event.preventDefault();
+        query = search.value.trim();
+        page = 0;
+        void load();
+    };
+    previous.onclick = () => { page--; void load(); };
+    next.onclick = () => { page++; void load(); };
+    async function load() {
+        const current = ++revision;
+        previous.disabled = next.disabled = true;
+        status.textContent = "Loading images…";
+        try {
+            const response = await api.fetchApi("/promptenvy/image-archive?" + new URLSearchParams({q:query,page}));
+            const data = await response.json();
+            if (current !== revision) return;
+            if (!response.ok) throw Error(data.error || "Could not load images.");
+            grid.replaceChildren();
+            for (const item of data.items) {
+                const link = document.createElement("a"), image = new Image();
+                link.href = api.apiURL("/promptenvy/image-archive?" + new URLSearchParams({digest:item.digest}));
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                image.src = link.href;
+                image.alt = item.name;
+                image.loading = "lazy";
+                link.title = item.width + " × " + item.height + " · " + item.created + " · " + item.digest;
+                link.style.overflowWrap = "anywhere";
+                link.append(image, item.name);
+                grid.append(link);
+            }
+            status.textContent = data.items.length ? "Page " + (page + 1) : "No matching imported images.";
+            previous.disabled = !page;
+            next.disabled = !data.more;
+        } catch (error) {
+            if (current === revision) {
+                status.textContent = error.message;
+                previous.disabled = !page;
+            }
+        }
+    }
+    panel.showModal();
+    drag(panel);
+    void load();
 }

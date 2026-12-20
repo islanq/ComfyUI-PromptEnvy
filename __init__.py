@@ -545,6 +545,48 @@ else:
         except (OSError, sqlite3.Error):
             return web.json_response({"error": "Memory unavailable"}, status=500)
 
+    @PromptServer.instance.routes.get("/promptenvy/image-archive")
+    @PromptServer.instance.routes.post("/promptenvy/image-archive")
+    async def prompt_image_archive(request):
+        from .image_archive import list_imports, read_preview, save_import
+
+        try:
+            manager = PromptServer.instance.user_manager
+            kind = "history" if request.method == "GET" and request.query.get("history") == "1" else "imports"
+            path = database(manager, request, kind)
+            if request.method == "GET":
+                if "digest" in request.query:
+                    image = await asyncio.to_thread(read_preview, path, request.query["digest"])
+                    if image is None:
+                        raise web.HTTPNotFound()
+                    return web.Response(body=image, content_type="image/webp", headers={"Cache-Control": "private"})
+                page = max(0, min(100000, int(request.query.get("page", "0"))))
+                result = await asyncio.to_thread(list_imports, path, request.query.get("q", "")[:256], page)
+            else:
+                reader = await request.multipart()
+                part = await reader.next()
+                if part is None or part.name != "image":
+                    raise ValueError("Image upload missing.")
+                raw = bytearray()
+                while chunk := await part.read_chunk():
+                    raw.extend(chunk)
+                    if len(raw) > 64 * 1024 * 1024:
+                        raise ValueError("Choose an image under 64 MiB.")
+                metadata = await reader.next()
+                content = bytearray()
+                if metadata is not None and metadata.name == "metadata":
+                    while chunk := await metadata.read_chunk():
+                        content.extend(chunk)
+                        if len(content) > 16 * 1024 * 1024:
+                            raise ValueError("Image metadata exceeds 16 MiB.")
+                result = await asyncio.to_thread(save_import, path, raw, part.filename or "Image",
+                                                 json.loads(content) if content else {})
+            return storage_response(result, path)
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except (OSError, sqlite3.Error):
+            return web.json_response({"error": "Image archive storage unavailable"}, status=500)
+
     @PromptServer.instance.routes.get("/promptenvy/history")
     @PromptServer.instance.routes.post("/promptenvy/history")
     @PromptServer.instance.routes.patch("/promptenvy/history")

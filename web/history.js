@@ -100,6 +100,11 @@ export function learned(app, side, used, add, upstream = new Set(), context = {}
 
 const pendingWrites = new Map();
 
+function historyImageUrl(api, {filename, subfolder, type, archive}) {
+    if (archive) return api.apiURL("/promptenvy/image-archive?" + new URLSearchParams({history:"1", digest:archive}));
+    return api.apiURL("/view?" + new URLSearchParams({filename, subfolder, type:type || "output"}));
+}
+
 function runContext(graph, outputs, source) {
     const parents = new Map(), children = new Map();
     for (const [id, node] of Object.entries(graph)) {
@@ -121,8 +126,8 @@ function runContext(graph, outputs, source) {
     const images = [];
     for (const id of downstream) {
         for (const image of outputs[id]?.images || []) {
-            if (image?.type === "output" && typeof image.filename === "string" && images.length < 64)
-                images.push({filename:image.filename, subfolder:image.subfolder || ""});
+            if (["output", "temp"].includes(image?.type) && typeof image.filename === "string" && images.length < 64)
+                images.push({filename:image.filename, subfolder:image.subfolder || "", type:image.type});
         }
     }
     const models = new Set(), loras = new Set(), clips = new Set();
@@ -464,9 +469,8 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             let index = positions.get(entry.id) || 0;
             function show(i) {
                 index = (i + images.length) % images.length;
-                const {filename, subfolder} = images[index];
-                const query = new URLSearchParams({filename, subfolder, type:"output"});
-                link.href = api.apiURL("/view?" + query);
+                const {filename} = images[index];
+                link.href = historyImageUrl(api, images[index]);
                 link.title = "Open original · " + filename;
                 const img = new Image();
                 img.alt = filename;
@@ -818,7 +822,7 @@ function openDashboard(api, enableDragging, app, entry) {
         const cards = add(showcase, "div", "", "pe-showcase");
         for (const item of gallery) {
             const card = add(cards, "a");
-            card.href = api.apiURL("/view?" + new URLSearchParams({...item.image, type:"output"}));
+            card.href = historyImageUrl(api, item.image);
             card.target = "_blank";
             card.rel = "noopener noreferrer";
             card.title = item.date + " · Seed " + item.seed + " · " + item.image.filename;
