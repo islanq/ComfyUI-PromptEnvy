@@ -1,4 +1,5 @@
 """Experimental direct invocation of ComfyUI's text generation node."""
+from concurrent.futures import ThreadPoolExecutor
 import inspect
 import logging
 import threading
@@ -81,6 +82,21 @@ def _release_encoder(clip):
 
 
 def infer(data, messages, options, *, queued=False):
+    if not queued:
+        return _infer(data, messages, options, queued=False)
+
+    # Keep native generation off the long-lived Comfy execution thread.
+    # Join before returning so the sampler never races this encoder.
+    def generate():
+        import torch
+        with torch.inference_mode():
+            return _infer(data, messages, options, queued=True)
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="EnvyTextGen") as worker:
+        return worker.submit(generate).result()
+
+
+def _infer(data, messages, options, *, queued):
     global _activity
     from nodes import CLIPLoader
     from server import PromptServer
