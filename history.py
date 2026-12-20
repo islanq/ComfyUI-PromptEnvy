@@ -169,6 +169,9 @@ def preference(db, data):
 def history(path, method, data):
     if not isinstance(data, dict):
         raise ValueError("Invalid history request")
+    if method == "POST" and data.get("action") in ("lora_duplicates", "lora_duplicates_status"):
+        from .lora_catalog import duplicate_scan
+        return duplicate_scan(start=data["action"] == "lora_duplicates")
     with closing(sqlite3.connect(path)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
@@ -188,12 +191,6 @@ def history(path, method, data):
         if method == "POST" and data.get("action") == "lora_collection":
             from .lora_browser import collection
             return collection(db, data)
-        if method == "POST" and data.get("action") == "lora_duplicates":
-            import folder_paths
-            from .lora_catalog import fingerprints
-            groups = fingerprints(folder_paths, scan=True)
-            return {"duplicates": [names for names in groups.values() if len(names) > 1],
-                    "indexed": sum(map(len, groups.values()))}
         if method == "POST" and data.get("action") == "lora_lookup":
             import folder_paths
             from .lora_lookup import lookup
