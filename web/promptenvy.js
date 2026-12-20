@@ -449,10 +449,15 @@ function enableDragging(dialog) {
 }
 
 function highlight(field, layer) {
-    const pattern = /(^\s*#.*)|(<lora(?:-off)?:[^>\n]+>)|(__[\w./-]+?__|\{\{\w+\}\})|(\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\)))/gim;
+    const pattern = /(^\s*#.*)|(<lora(?:-off)?:[^>\n]+>)|(__[\w./-]+?__|\{\{\w+\}\})|(\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\)))|("(?:\\.|[^"\\\n])*"|\\[()])|([()])/gim;
     const labels = ["Comment (skipped during resolution)", "LoRA tag", "Wildcard or input", "Weight"];
     const fragment = document.createDocumentFragment();
     let offset = 0;
+    const pairs = [];
+    const caret = document.activeElement === field && field.selectionStart === field.selectionEnd
+        ? field.selectionStart : -1;
+    const active = field.value[caret - 1] === ")" ? caret - 1 :
+        field.value[caret] === "(" ? caret : field.value[caret - 1] === "(" ? caret - 1 : caret;
     const phrases = phraseMatches(field.value, field.dataset.wordingSide);
     function plain(end) {
         for (const item of phrases) {
@@ -468,11 +473,23 @@ function highlight(field, layer) {
         fragment.append(field.value.slice(offset,end));
     }
     for (const match of field.value.matchAll(pattern)) {
+        if (match[5]) continue;
         plain(match.index);
         const token = document.createElement("span");
         const kind = match.slice(1).findIndex(part => part !== undefined);
-        token.title = labels[kind];
+        token.title = labels[kind] ?? "Unmatched parenthesis";
         token.className = "pe-token-" + kind;
+        if (match[6]) {
+            if (match[0] === "(") pairs.push({token, index:match.index});
+            else if (pairs.length) {
+                const opening = pairs.pop();
+                for (const mark of [opening.token, token]) {
+                    mark.className = "pe-pair pe-depth-" + (pairs.length % 3);
+                    mark.title = "Matching parentheses";
+                    if (active === opening.index || active === match.index) mark.classList.add("pe-pair-active");
+                }
+            }
+        }
         token.textContent = match[0];
         fragment.append(token);
         offset = match.index + match[0].length;
@@ -1034,6 +1051,11 @@ function editTools(field, node, side) {
     const hint = field.title;
     if (side) autocomplete(field, node, side);
     field.addEventListener("input", () => highlight(field, layer));
+    for (const event of ["selectionchange", "focus", "blur"]) {
+        field.addEventListener(event, () => {
+            if (/[()]/.test(field.value)) highlight(field, layer);
+        });
+    }
     field.onscroll = () => { layer.scrollTop = field.scrollTop; };
     field.onmousemove = event => {
         const token = Array.from(layer.children).find(span =>
@@ -1451,6 +1473,11 @@ function openEditor(node) {
     .pe-editor .pe-wording-review > button:not(:first-child):not([data-vocab]) {width:100%;text-align:left;margin-top:8px;white-space:normal;overflow-wrap:anywhere}
     .pe-editor .pe-word-actions button {padding:3px 8px;margin:4px 6px 0 0;font-size:12px}
     .pe-editor .pe-wording-review small {display:block;opacity:.8;margin-top:4px}
+    .pe-editor .pe-depth-0 {color:#f5c859}
+    .pe-editor .pe-depth-1 {color:#62dbea}
+    .pe-editor .pe-depth-2 {color:#d3a1ff}
+    .pe-editor .pe-pair-active {color:#121417;background:#ffe277;border-radius:2px}
+    .pe-editor .pe-token-5 {color:#ff7777;text-decoration:underline wavy}
     .pe-editor .pe-token-0 {opacity:.68}
     .pe-editor .pe-token-1 {color:color-mix(in srgb,currentColor 35%,#c865fa)}
     .pe-editor .pe-token-2 {color:color-mix(in srgb,currentColor 30%,#19c886)}
@@ -2077,6 +2104,11 @@ app.registerExtension({
             }});
         setTimeout(() => populateLoras(api).catch(error => envyWarn("LoRA index", error)), 1000);
         setupCommunity(app.ui.settings);
+        app.ui.settings.addSetting({
+            id: "PromptEnvy.Scripts.ResolutionOrder", name: "Resolution order", type: "combo",
+            options: ["As written", "Local text first", "Functions first"], defaultValue: "As written",
+            tooltip: "Choose which operations draw from the seed first. Choices and wildcards used as arguments always resolve before their function.",
+        });
         const onChange = () => queueMicrotask(() => document.dispatchEvent(new Event("promptenvy-encoder")));
         app.ui.settings.addSetting({
             onChange:enabled => toggleChanged(watchId, "Watch wildcard files", enabled),

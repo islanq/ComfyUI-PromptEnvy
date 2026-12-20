@@ -70,10 +70,12 @@ except (OSError, SyntaxError, ValueError, TypeError, RecursionError) as exc:
     logging.error("[EnvyPrompt] Cannot load user/functions.txt: %s", exc)
 
 
-def parse(text, depth=0):
+def parse(text, depth=0, local=None):
     if depth > 12:
         raise ValueError("Script nesting exceeds 12 levels")
     text = text.lstrip()
+    if local and (text.startswith("{") or text.startswith("__")):
+        return local(text)
     call = CALL.match(text)
     if not call:
         if text.startswith('"'):
@@ -95,7 +97,7 @@ def parse(text, depth=0):
     args = []
     if not rest.startswith(")"):
         while True:
-            arg, rest = parse(rest, depth + 1)
+            arg, rest = parse(rest, depth + 1, local)
             args.append(arg)
             rest = rest.lstrip()
             if not rest.startswith(","):
@@ -116,13 +118,16 @@ class Script:
         self.calls = 0
         self.remote = 0
 
-    def evaluate(self, expression):
+    def prepare(self, expression, local=None):
         if len(expression) > 2048:
             raise ValueError("Script exceeds 2048 characters")
-        tree, rest = parse(expression)
+        tree, rest = parse(expression, local=local)
         if rest.strip():
             raise ValueError("Unexpected text after script call")
-        return str(self.run(tree))
+        return tree
+
+    def evaluate(self, expression):
+        return str(self.run(self.prepare(expression)))
 
     def run(self, node, bindings=None, depth=0):
         if depth > 32:

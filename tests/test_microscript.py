@@ -105,3 +105,34 @@ class Scripts(TestCase):
                 with self.assertRaises((ValueError, TypeError)):
                     user_functions.load(microscript.FUNCTIONS, path)
                 self.assertNotIn("user.ok", microscript.FUNCTIONS)
+
+    @patch.object(api.community, "_get")
+    def test_local_script_arguments(self, get):
+        text = "{api.civitai.getRandomPrompt(krea2, man, {close-up|wide shot})}"
+        get.return_value = {"items": [dict(baseModel="Krea 2", browsingLevel=1, type="image",
+            tags=[{"id": n} for n in (1788, 5232, 162276)], meta={"prompt": "matched"})]}
+        for seed, shot in [(1, 1788), (2, 162276)]:
+            self.assertEqual(resolve(text, seed, {}, order="Local text first"), "matched")
+            query = parse_qs(urlsplit(get.call_args.args[0]).query)
+            self.assertEqual(query["tags"], [",".join(map(str, sorted([5232, shot])))])
+        self.assertEqual(get.call_count, 2)
+        for order in ("Local text first", "Functions first", "As written"):
+            self.assertEqual(resolve("{text.concat(__scene__, {a|a})}", 7, {}, order=order,
+                                     overrides={"scene": ["blue, sky"]}), "blue, skya")
+            self.assertEqual(resolve("{round(rand.float({2|2},2))}", 7, {}, order=order), "2.0")
+            self.assertEqual(resolve("{1::ok|0::" + text + "}", 7, {}, order=order), "ok")
+        self.assertEqual(get.call_count, 2)
+
+    def test_resolution_priority(self):
+        for order in ("Local text first", "Functions first", "As written"):
+            for text in ("{rand.int(1,9)} {a|b}", "{a|b} {rand.int(1,9)}"):
+                rng = random.Random(8)
+                local = order == "Local text first" or (order == "As written" and text.startswith("{a"))
+                if local:
+                    letter = rng.choices("ab")[0]
+                digit = str(rng.randint(1, 9))
+                if not local:
+                    letter = rng.choices("ab")[0]
+                expected = text.replace("{a|b}", letter).replace("{rand.int(1,9)}", digit)
+                self.assertEqual(resolve(text, 8, {}, order=order), expected)
+            self.assertEqual(resolve('{text.concat(sky)} {if sky?yes|no}', 4, {}, order=order), "sky yes")

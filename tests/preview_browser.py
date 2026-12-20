@@ -638,6 +638,11 @@ with sync_playwright() as pw:
     page.get_by_text("Unknown or unsafe",exact=False).wait_for()
     assert page.locator('[data-action=lock]').is_disabled()
     template = page.locator("textarea").first
+    template.fill("{round(rand.float(2,4))}")
+    template.evaluate("f => f.setSelectionRange(18,18)")
+    page.wait_for_function("document.querySelectorAll('.pe-pair-active.pe-depth-1').length === 2")
+    template.evaluate("f => f.setSelectionRange(7,7)")
+    page.wait_for_function("document.querySelectorAll('.pe-pair-active.pe-depth-0').length === 2")
     template.fill("cat __lighting__ " * 80)
     assert template.evaluate("""field => {
         const layer = field.previousElementSibling;

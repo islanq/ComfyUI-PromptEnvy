@@ -16,6 +16,7 @@ class ScriptSettings(IsolatedAsyncioTestCase):
     async def test_preview_and_worker(self):
         profiles = {
             "one": {"PromptEnvy.Community.CivitaiKey": "test-secret",
+                    "PromptEnvy.Scripts.ResolutionOrder": "Local text first",
                     "PromptEnvy.Community.MaximumRating": "R"},
             "two": {},
         }
@@ -40,6 +41,7 @@ class ScriptSettings(IsolatedAsyncioTestCase):
         app.router.add_post("/api/promptenvy/resolve", preview)
         app.router.add_post("/api/prompt", queue)
         def get(endpoint, token):
+            self.assertEqual(prefs.resolution_order(), "Local text first" if token else "As written")
             mask = parse_qs(urlsplit(endpoint).query)["browsingLevel"][0]
             self.assertEqual(mask, "7" if token == "test-secret" else "1")
             level = 4 if token else 1
@@ -58,10 +60,11 @@ class ScriptSettings(IsolatedAsyncioTestCase):
                     self.assertEqual(job["prompt"]["1"]["inputs"]["script_scope"],
                                      job["prompt"]["2"]["inputs"]["script_scope"])
                     jobs.append((job["prompt"]["1"]["inputs"], expected))
+                provider._cache.clear()
                 for inputs, expected in reversed(jobs):
                     self.assertNotEqual(inputs["script_scope"], "forged")
                     output = await asyncio.to_thread(package.PromptEnvy().generate, **inputs)
                     self.assertEqual(output[0], expected)
                     self.assertNotIn("test-secret", output[2])
-                self.assertEqual(fetch.call_count, 2)
+                self.assertEqual(fetch.call_count, 4)
                 self.assertEqual(prefs.settings(), ("", "PG", ""))
