@@ -2,9 +2,11 @@
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 import hashlib
+import logging
 from pathlib import Path
 import re
 import sqlite3
+from threading import Lock, Thread
 from contextlib import closing
 
 from .user_files import ROOT
@@ -90,6 +92,38 @@ def fingerprints(folders, *, scan=False):
             except OSError:
                 continue
     return groups
+
+
+_scan_lock = Lock()
+_scan_state = {"state": "idle"}
+
+
+def duplicate_scan(*, start=False):
+    """Start or join the machine-wide scan, or read its latest result."""
+    global _scan_state
+    with _scan_lock:
+        if start and _scan_state["state"] != "running":
+            _scan_state = {"state": "running"}
+            try:
+                Thread(target=_scan_duplicates, name="PromptEnvy LoRA scan", daemon=True).start()
+            except RuntimeError:
+                _scan_state = {"state": "failed", "error": "Could not start the LoRA scan."}
+        return _scan_state
+
+
+def _scan_duplicates():
+    global _scan_state
+    try:
+        import folder_paths
+
+        groups = fingerprints(folder_paths, scan=True)
+        result = {"state": "complete", "indexed": sum(map(len, groups.values())),
+                  "duplicates": [paths for paths in groups.values() if len(paths) > 1]}
+    except Exception:
+        logging.exception("[EnvyPrompt] LoRA duplicate scan failed")
+        result = {"state": "failed", "error": "Could not index LoRAs. See the ComfyUI server log."}
+    with _scan_lock:
+        _scan_state = result
 
 
 def reconcile(text, item, folders):

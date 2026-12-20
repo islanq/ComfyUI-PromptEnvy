@@ -317,3 +317,38 @@ class LoRACatalogTests(TestCase):
                                  "sky <lora:KR2/light_KR2_v1.safetensors:0.9>")
                 model.write_bytes(b"changed")
                 self.assertFalse(lora_catalog.fingerprints(folders))
+
+    def test_duplicate_scan_returns_while_hashing_and_joins_existing_scan(self):
+        from threading import Event
+        from promptenvy import lora_catalog
+
+        started, release, finished = Event(), Event(), Event()
+
+        def fingerprints(*args, **kwargs):
+            started.set()
+            release.wait(2)
+            return {"digest": ["one.safetensors", "two.safetensors"]}
+
+        run = lora_catalog._scan_duplicates
+
+        def worker():
+            try:
+                run()
+            finally:
+                finished.set()
+
+        with patch.dict(sys.modules, {"folder_paths": SimpleNamespace()}), \
+                patch.object(lora_catalog, "_scan_state", {"state": "idle"}), \
+                patch.object(lora_catalog, "_scan_duplicates", worker), \
+                patch.object(lora_catalog, "fingerprints", side_effect=fingerprints) as scan:
+            try:
+                self.assertEqual(lora_catalog.duplicate_scan(start=True)["state"], "running")
+                self.assertTrue(started.wait(2))
+                self.assertEqual(lora_catalog.duplicate_scan()["state"], "running")
+                self.assertEqual(lora_catalog.duplicate_scan(start=True)["state"], "running")
+            finally:
+                release.set()
+                self.assertTrue(finished.wait(2))
+            scan.assert_called_once()
+            self.assertEqual(lora_catalog.duplicate_scan()["duplicates"],
+                             [["one.safetensors", "two.safetensors"]])
