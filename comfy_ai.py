@@ -30,12 +30,18 @@ MTP = ["auto", "off", "dflash8", "dflash16", "dflash auto", "2", "3", "4", "5",
        "tree2s1", "tree2s2", "tree3s1", "tree4s1m8"]
 
 
-def discover():
+def discover(*, refresh=False):
     import folder_paths
     from nodes import CLIPLoader
     from comfy.sd import CLIP
     if not callable(getattr(CLIP, "generate", None)):
         raise ValueError("This ComfyUI version lacks CLIP text generation.")
+    if refresh:
+        # Comfy can serve a temporary list during node discovery as well as its normal cache.
+        helper = getattr(folder_paths, "cache_helper", None)
+        for cache in (getattr(folder_paths, "filename_list_cache", None), getattr(helper, "cache", None)):
+            if isinstance(cache, dict):
+                cache.pop("text_encoders", None)
     parameters = inspect.signature(CLIP.generate).parameters
     return dict(models=folder_paths.get_filename_list("text_encoders"),
                 encoder_types=list(CLIPLoader.INPUT_TYPES()["required"]["type"][0]),

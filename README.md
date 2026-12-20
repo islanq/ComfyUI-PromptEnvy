@@ -435,6 +435,8 @@ Resize Zen from the lower-right corner. Zen follows **Remember window size** and
 
 Highlight a phrase in Resolve & Preview and choose **Zen**. The larger, resizable workspace keeps the original selection above the final result. You can also switch between **Zen** and **Compact** after generating to review the same suggestions.
 
+Use **Model → Discover** to rescan local model folders or request a fresh model list from the selected server. For **ComfyUI Text Generation**, click **Discover** beside the encoder controls to refresh the text encoder cache. The current selection stays active if it is still available.
+
 Choose a template such as **Cinematic**, **Prompt tags** or **Natural language**, or type your own instructions. **Save preset** stores instructions in your ComfyUI profile under `PromptEnvy/ai_presets.json` by default. Instructions support multiple lines without a PromptEnvy character cap. Model context and server request limits still apply.
 
 **Debug** shows the latest batch of model inputs, including system instructions, protected placeholders and any surrounding text you enabled. It shows messages before backend chat formatting and tokenization. The debug view stays in memory for this editor session.

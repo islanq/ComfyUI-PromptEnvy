@@ -364,36 +364,51 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen.engine = engine;
         engine.value = readRewrite("engine") === "comfy" ? "comfy" : "local";
         zenControls(panel, zen);
-        async function syncEngine() {
+        const rescan = document.createElement("button");
+        rescan.textContent = "Discover";
+        rescan.title = "Rescan ComfyUI text encoder folders";
+        rescan.onclick = () => { if (!active.pending) syncEngine(true); };
+        engineRow.insertBefore(rescan, use);
+        let scan = 0;
+        async function syncEngine(refresh = false) {
+            const revision = ++scan;
             const workspace = zen;
             const comfy = engine.value === "comfy";
             for (const el of [nativeModel, encoderType]) el.parentElement.style.display = comfy ? "inline-flex" : "none";
+            rescan.hidden = !comfy;
             setup.hidden = comfy;
             setup.style.display = comfy ? "none" : "";
             if (comfy) settings.hidden = true;
             zen.syncProvider();
             refreshMonitor();
             if (!comfy) return;
-            nativeModel.disabled = encoderType.disabled = true;
+            rescan.disabled = nativeModel.disabled = encoderType.disabled = true;
+            if (refresh) status.textContent = "Scanning text encoders…";
             try {
                 const response = await api.fetchApi("/promptenvy/local-ai", {
                     method:"POST", headers:{"Content-Type":"application/json"},
-                    body:JSON.stringify({provider:"comfy",action:"models"})
+                    cache:"no-store", body:JSON.stringify({provider:"comfy",action:"models",refresh})
                 });
                 const catalog = await response.json();
-                if (zen !== workspace || engine.value !== "comfy") return;
+                if (revision !== scan || zen !== workspace || engine.value !== "comfy") return;
                 if (!response.ok) throw Error(catalog.error || "Native discovery failed.");
                 zen.comfyCatalog = catalog;
                 const config = readRewrite("comfyModel") || {};
                 nativeModel.replaceChildren(new Option("Choose a text encoder",""), ...catalog.models.map(v => new Option(v,v)));
                 encoderType.replaceChildren(...catalog.encoder_types.map(v => new Option(v,v)));
-                nativeModel.value = config.model || "";
+                nativeModel.value = catalog.models.includes(config.model) ? config.model : "";
+                if (refresh && config.model && !nativeModel.value) saveRewrite("comfyModel", {...config, model:""});
+                if (refresh) status.textContent = catalog.models.length + " text encoders found.";
                 encoderType.value = catalog.encoder_types.includes(config.encoder_type) ? config.encoder_type :
                     (catalog.encoder_types.includes("krea2") ? "krea2" : catalog.encoder_types[0]);
                 nativeModel.disabled = encoderType.disabled = false;
                 zen.syncProvider();
                 refreshMonitor();
-            } catch (error) { if (zen === workspace) status.textContent = error.message; }
+            } catch (error) {
+                if (revision === scan && zen === workspace) status.textContent = error.message;
+            } finally {
+                if (revision === scan) rescan.disabled = false;
+            }
         }
         nativeModel.onchange = encoderType.onchange = () => {
             saveRewrite("comfyModel", {provider:"comfy", model:nativeModel.value, encoder_type:encoderType.value});
@@ -749,13 +764,16 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     loadPresets();
     async function request(body, use, runs = 1) {
         controller?.abort();
-        if (body.action === "rewrite") debug.reset();
+        const scanning = body.action === "models";
+        if (!scanning) debug.reset();
         const current = controller = new AbortController();
         active.pending = true;
-        active.review = null;
+        if (!scanning) {
+            active.review = null;
+            results.replaceChildren();
+        }
         zen?.render();
-        status.textContent = "Waiting for local AI…";
-        results.replaceChildren();
+        status.textContent = scanning ? "Scanning models…" : "Waiting for local AI…";
         position();
         try {
             const failures = [];
@@ -765,7 +783,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 if (runs > 1) status.textContent = "Generating " + (i+1) + " of " + runs + "…";
                 const response = await api.fetchApi("/promptenvy/local-ai", {
                     method:"POST", headers:{"Content-Type":"application/json"},
-                    body:JSON.stringify({...payload, debug:true}), signal:current.signal,
+                    cache:"no-store", body:JSON.stringify({...payload, debug:true}), signal:current.signal,
                 });
                 const data = await response.json();
                 if (current.signal.aborted) return;
@@ -778,8 +796,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                     failures.push("Run " + (i+1) + " · " + error.message);
                 }
             }
-            status.textContent = failures.join(" ");
-            if (!failures.length && active.review && new Set(active.review.choices).size < active.review.choices.length)
+            if (!scanning || failures.length) status.textContent = failures.join(" ");
+            if (!scanning && !failures.length && active.review && new Set(active.review.choices).size < active.review.choices.length)
                 status.textContent = "Repeated wording detected. Check Sample and try a higher temperature.";
         } catch (error) {
             if (!current.signal.aborted) status.textContent = error.message;
@@ -812,11 +830,16 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         device.reset(readRewrite("model")?.layers ?? 0);
         clearSearch();
         model.replaceChildren(new Option("Choose a chat model", ""));
-        request({action:"models", provider:provider.value}, data => {
+        request({action:"models", provider:provider.value, refresh:true}, data => {
             for (const id of data.models) model.add(new Option(data.entries?.[id]?.label || id, id));
             const saved = readRewrite("model");
             if (saved?.provider === provider.value && data.models.includes(saved.model)) model.value = saved.model;
-            status.textContent = data.models.length ? "Choose a model, then a rewrite action." : "No models found.";
+            else if (saved?.provider === provider.value) {
+                saveRewrite("model", null);
+                setup.title = "Choose a model";
+                refreshMonitor();
+            }
+            status.textContent = data.models.length ? data.models.length + " models found. Choose a model." : "No models found.";
         });
     };
     model.onchange = () => {

@@ -62,7 +62,7 @@ def _request(provider, endpoint, body=None):
     conn = HTTPConnection("127.0.0.1", port, timeout=120 if body else 5)
     try:
         conn.request("POST" if body else "GET", "/v1/" + endpoint,
-                     json.dumps(body) if body else None, {"Content-Type": "application/json"})
+                     json.dumps(body) if body else None, {"Content-Type": "application/json", "Cache-Control": "no-cache"})
         response = conn.getresponse()
         if response.status != 200:
             raise ValueError(f"Local server returned HTTP {response.status}. Check the model and endpoint.")
@@ -169,7 +169,7 @@ def run(data, *, debug=None):
     try:
         if provider == "comfy":
             from . import comfy_ai
-            catalog = comfy_ai.discover()
+            catalog = comfy_ai.discover(refresh=action == "models" and data.get("refresh") is True)
             if action == "models":
                 return catalog
             if action == "rank":

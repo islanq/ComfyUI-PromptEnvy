@@ -48,6 +48,8 @@ with sync_playwright() as pw:
                 return {ok:true,json:()=>({phase:"Idle"})};
             }
             (window.localCalls ??= []).push(data);
+            if (data.action === "models" && data.provider === "comfy")
+                return {ok:true,json:()=>({models:[data.refresh ? "new.safetensors" : "old.safetensors"],encoder_types:["krea2"]})};
             if (data.independent) {
                 const i = data.sampling.seed - 321;
                 if (i === 1) return {ok:false, json:()=>({retryable:true,error:"Incomplete response"})};
@@ -852,6 +854,16 @@ with sync_playwright() as pw:
     assert popup.bounding_box() == preset_box
     popup.get_by_role("button", name="Update preset").click()
     page.wait_for_function("window.updatedPreset?.name === 'Lighting'")
+    toolbar.get_by_role("button", name="Model", exact=True).click()
+    toolbar.get_by_role("button", name="Discover", exact=True).click()
+    assert page.evaluate("localCalls.at(-1).refresh")
+    zen.locator("[data-engine]").select_option("comfy")
+    encoder = zen.get_by_label("Native text encoder")
+    encoder.select_option("old.safetensors")
+    zen.get_by_role("button", name="Discover", exact=True).click()
+    encoder.locator("option[value='new.safetensors']").wait_for(state="attached", timeout=3000)
+    assert encoder.input_value() == "" and "old.safetensors" not in encoder.inner_text()
+    zen.locator("[data-engine]").select_option("local")
     toolbar.get_by_role("button", name="Model", exact=True).click()
     search = toolbar.get_by_label("Search rewrite model", exact=True)
     search.fill("ne o")
