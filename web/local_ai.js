@@ -340,6 +340,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             '<label data-comfy-type>Encoder type <select aria-label="Encoder type"></select></label>';
         zen.prepend(engineRow);
         const [engine, nativeModel, encoderType] = engineRow.querySelectorAll("select");
+        const resetEncoderSearch = modelSearch(nativeModel);
+        nativeModel.parentElement.style.flexDirection = "column";
+        nativeModel.previousElementSibling.placeholder = "Search encoders · qwen 4b";
         const use = document.createElement("button");
         use.type = "button";
         use.textContent = "Use for scripts";
@@ -396,6 +399,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 if (!response.ok) throw Error(catalog.error || "Native discovery failed.");
                 zen.comfyCatalog = catalog;
                 const config = readRewrite("comfyModel") || {};
+                resetEncoderSearch();
                 nativeModel.replaceChildren(new Option("Choose a text encoder",""), ...catalog.models.map(v => new Option(v,v)));
                 encoderType.replaceChildren(...catalog.encoder_types.map(v => new Option(v,v)));
                 nativeModel.value = catalog.models.includes(config.model) ? config.model : "";
@@ -523,6 +527,26 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         picker.value = editingCustom ? "Custom" : active.mode || "Rewrite";
         picker.onchange();
         if (picker.value === "Custom") command.value = instructions.value;
+        const initial = readRewrite("defaultInstruction");
+        if (!editingCustom && active.start !== active.end && initial?.text) {
+            picker.value = templates[initial.mode] === initial.text ? initial.mode : "Custom";
+            command.value = initial.text;
+        }
+        const makeDefault = document.createElement("button");
+        makeDefault.type = "button";
+        makeDefault.textContent = "Set as default";
+        makeDefault.title = "Use these instructions for future text selections in Zen on this browser.";
+        makeDefault.onclick = () => {
+            if (!command.value.trim()) return command.focus();
+            const key = "PromptEnvy.Rewrite.defaultInstruction";
+            try {
+                localStorage.setItem(key, JSON.stringify({mode: picker.value, text: command.value}));
+                status.textContent = "Default instruction saved in browser local storage · " + key;
+            } catch {
+                status.textContent = "Could not save default instruction. Check browser storage.";
+            }
+        };
+        picker.after(makeDefault);
         command.oninput = () => {
             picker.value = "Custom";
             generateButton.textContent = "Generate";
