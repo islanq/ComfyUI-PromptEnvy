@@ -74,8 +74,8 @@ def _load_encoder(model, encoder, queued):
     return CLIPLoader().load_clip(model, type=encoder)[0]
 
 
-def _release_encoder(clip):
-    """Release only resources belonging to our private CLIPLoader result."""
+def _release_generation_state(clip):
+    """Discard temporary generation state. ComfyUI owns model eviction."""
     patcher = getattr(clip, "patcher", None)
     if patcher is None:
         return
@@ -86,9 +86,6 @@ def _release_encoder(clip):
     for state in tuple(getattr(mm, "EPHEMERAL_MODELS", ())):
         if getattr(state, "owner", None) is patcher:
             state.release()  # Comfy's later release is a no-op.
-    unload = getattr(mm, "unload_model_and_clones", None)
-    if unload is not None:
-        unload(patcher, unload_additional_models=False)
 
 
 def infer(data, messages, options, *, queued=False):
@@ -135,9 +132,9 @@ def _infer(data, messages, options, *, queued):
         try:
             if clip is not None:
                 _activity = (model, "Releasing", started)
-                _release_encoder(clip)
+                _release_generation_state(clip)
         except Exception:
-            logging.exception("[EnvyPrompt] Could not release the private TextGen encoder")
+            logging.exception("[EnvyPrompt] Could not release temporary TextGen state")
         finally:
             _activity = None
             _lock.release()
