@@ -1,3 +1,4 @@
+import { imageURL } from "./textgen_outputs.js";
 // Diagnostics are local to this tab. Never modify queue inputs or cache keys.
 const runs = [];
 let recording = false, activeId, redraw = () => {};
@@ -182,6 +183,8 @@ export function setupInspector(api, settings, toggleChanged) {
                 if (job.outputs) {
                     for (const [id, row] of run.nodes) {
                         const count = job.outputs[id]?.images?.length;
+                        const file = job.outputs[id]?.images?.[0];
+                        if (file?.filename && row.type === "PreviewImage") row.url = imageURL(api, file);
                         if (count || row.type === "PreviewImage") row.saved = count ?? 0;
                     }
                 }
@@ -280,6 +283,14 @@ export function openInspector(enableDragging) {
                 run.previews.has(row.id) ? "Preview frames " + run.previews.get(row.id) : "",
                 run.restored.has(row.id) ? "Display refreshed" : "",
                 row.saved == null ? "" : "History images " + row.saved].filter(Boolean).join(" · ");
+            if (row.url) {
+                const link = document.createElement("a");
+                link.href = row.url;
+                link.target = "_blank";
+                link.rel = "noopener";
+                link.textContent = "Open image";
+                observed.append(" · ", link);
+            }
             const diff = tr.insertCell();
             if (edits.length || row.error) diff.className = "changed";
             diff.textContent = row.error || edits.join(", ") || (prior ? "Unchanged" : "No baseline");
