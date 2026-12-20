@@ -26,9 +26,10 @@ class TextGenLifecycle(TestCase):
                 raise RuntimeError("generation failed")
             return ("sunset", "notes", states[-1])
 
-        modules = {"nodes": SimpleNamespace(CLIPLoader=lambda: loader),
+        sd = SimpleNamespace(load_clip=lambda: None)
+        modules = {"comfy.sd": sd, "nodes": SimpleNamespace(CLIPLoader=lambda: loader),
                    "server": SimpleNamespace(PromptServer=SimpleNamespace(instance=object())),
-                   "comfy": SimpleNamespace(model_management=manager)}
+                   "comfy": SimpleNamespace(model_management=manager, sd=sd)}
         catalog = dict(models=["demo"], encoder_types=["krea2"])
         args = (dict(model="demo", encoder_type="krea2"), [{"content":"write"}, {"content":"sky"}],
                 comfy_ai.sampling({}))
@@ -63,3 +64,19 @@ class TextGenLifecycle(TestCase):
                 self.assertIsNot(parent, threads[-1])
                 self.assertFalse(threads[-1].is_alive())
                 self.assertFalse(hasattr(local, "state"))
+
+    def test_only_private_queue_encoder_disables_dynamic_loading(self):
+        def load_clip(ckpt_paths, embedding_directory, clip_type, disable_dynamic=False):
+            return ckpt_paths, embedding_directory, clip_type, disable_dynamic
+
+        sd = SimpleNamespace(load_clip=load_clip, CLIPType=SimpleNamespace(KREA2=42, STABLE_DIFFUSION=0))
+        paths = SimpleNamespace(get_full_path_or_raise=lambda folder, name: folder + "/" + name,
+                                get_folder_paths=lambda folder: [folder])
+        standard = Mock()
+        standard.load_clip.return_value = ("standard",)
+        with patch.dict(sys.modules, {"comfy": SimpleNamespace(sd=sd), "comfy.sd": sd,
+                                      "folder_paths": paths, "nodes": SimpleNamespace(CLIPLoader=lambda: standard)}):
+            self.assertEqual(comfy_ai._load_encoder("demo", "krea2", True),
+                             (["text_encoders/demo"], ["embeddings"], 42, True))
+            self.assertEqual(comfy_ai._load_encoder("demo", "krea2", False), "standard")
+            standard.load_clip.assert_called_once_with("demo", type="krea2")
