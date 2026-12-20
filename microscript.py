@@ -145,6 +145,7 @@ class Script:
 
 def suggestions():
     from .script_civitai import FAMILIES, tag_names
+    from .native_snippets import APPROVED
     functions = []
     for name, func in FUNCTIONS.items():
         params = []
@@ -154,4 +155,6 @@ def suggestions():
                 label += "=2" if name == "round" and param.name == "digits" else " (optional)"
             params.append(label)
         functions.append(dict(name=name, params=params))
+    if APPROVED:
+        functions.append(dict(name="python.eval", params=["approved expression"]))
     return dict(functions=functions, families=list(FAMILIES), tags=tag_names())

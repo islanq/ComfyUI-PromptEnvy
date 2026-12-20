@@ -44,6 +44,7 @@ export function scriptOptions(ctx, catalog, limit) {
     const active = fn?.params[index] ?? (fn?.params.at(-1)?.startsWith("...") ? fn.params.at(-1) : "close with )");
     const hint = fn ? signature(fn) + " · " + active : "Functions";
     const lower = query.trim().toLowerCase();
+    if (fn?.name === "python.eval") return {hint, options};
     if (fn?.name === "api.civitai.getRandomPrompt") {
         if (!index) {
             for (const family of catalog.families)
