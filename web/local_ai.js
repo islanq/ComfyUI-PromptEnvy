@@ -31,12 +31,12 @@ function modelDebug(anchor, editorLayout) {
     anchor.closest(".pe-rewrite, .pe-ai").append(view);
     const batch = [];
     button.onclick = () => {
-        text.textContent = batch.map(({provider,model,seed,messages,inputs,template,images,handler,projector}, i) => {
+        text.textContent = batch.map(({provider,model,seed,messages,inputs,template,images,handler,projector,backend,version}, i) => {
             const sections = template === false
                 ? ["Combined prompt (template off)", messages.map(m => m.content).join("\n\n")]
                 : messages?.map(m => m.role.toUpperCase() + "\n" + m.content) ?? inputs;
             return ["Run " + (i+1) + " · " + provider + " · " + model + (seed == null ? "" : " · Seed " + seed),
-                ...(images ? [handler + " · " + projector, images.map((size,i) => "Image " + (i+1) + " · " + size.join("×")).join("\n")] : []),
+                ...(images ? [[backend,version,handler,projector].filter(Boolean).join(" · "), images.map((size,i) => "Image " + (i+1) + " · " + size.join("×")).join("\n")] : []),
                 ...sections].join("\n\n");
         }).join("\n\n────────────────────\n\n") || "Run a generation or rank tags to inspect the model input here.";
         view.style.cssText = defaults;

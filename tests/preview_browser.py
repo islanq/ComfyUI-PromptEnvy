@@ -925,9 +925,12 @@ with sync_playwright() as pw:
     zen.locator("input[type=file]").set_input_files([
         dict(name="test.png", mimeType="image/png", buffer=base64.b64decode(png))] * 2)
     zen.get_by_text("Remove 2").click(timeout=3000)
+    zen.get_by_label("Vision handler").select_option("qwen3")
+    zen.get_by_label("Vision backend").select_option("jamepeng")
     zen.get_by_label("Runs", exact=True).fill("1")
     zen.get_by_text("Generate", exact=True).click()
     page.wait_for_function("localCalls.at(-1).images?.length === 1", timeout=3000)
+    assert page.evaluate("localCalls.at(-1).vision_handler === 'qwen3' && localCalls.at(-1).vision_backend === 'jamepeng'")
     assert page.evaluate("localCalls.at(-1).prompt === '' && localCalls.at(-1).images[0].startsWith('/9j/')")
     zen.get_by_text("Replace", exact=True).click()
     assert template.input_value().startswith("scene ")

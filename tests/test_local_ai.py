@@ -267,6 +267,15 @@ def llama_supports_gpu_offload(): return False
             config.write_text(str(backend), encoding="utf-8-sig")
             command = [sys.executable, str(script), "--check-gguf"]
             self.assertIn("llama-cpp-python isolated", subprocess.check_output(command, text=True))
+            setup = [sys.executable, str(script), "--set-vision-backend", str(backend)]
+            vision_config = root / "user" / "gguf_vision_backend.txt"
+            self.assertNotEqual(subprocess.run(setup, capture_output=True).returncode, 0)
+            self.assertFalse(vision_config.exists())
+            (package_dir / "llama_chat_format.py").write_text("class Qwen3VLChatHandler: pass")
+            self.assertIn("Qwen3VLChatHandler", subprocess.check_output(setup, text=True))
+            self.assertEqual(vision_config.read_text(), str(backend.resolve()))
+            self.assertNotEqual(subprocess.run(setup + ["--gpu"], capture_output=True).returncode, 0)
+            self.assertEqual(config.read_text(encoding="utf-8-sig"), str(backend))
             config.write_text("relative")
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
