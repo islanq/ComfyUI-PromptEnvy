@@ -38,6 +38,12 @@ Hover over a control for a usage tip. **Seed source** selects Local or a shared 
 
 Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Seed & Cache Inspector** to compare queued jobs. Open **Resolve & Preview → Manage recipes** to edit recipes and bundles. For shared variables, turn on **Director broadcast** inside **Resolve & Preview** and expand **Variables**.
 
+### Envy Load Image URL
+
+Paste a direct public HTTP or HTTPS image link into **url** or connect **EnvyInfo → source_url**. Connect **image** to **Preview Image**. The **mask** output marks transparent areas in white.
+
+Enable **save_original** to keep the original file in `input/PromptEnvy/`. Identical downloads share one file. Supports PNG, JPEG, WebP and GIF up to 32 MiB and 32 megapixels. Animated images use the first frame. Avoid private links or tokens because workflows can store URLs.
+
 ### EnvyInfo
 
 Connect PromptEnvy’s **info** output to **EnvyInfo**. Existing sockets retain their positions. Connect **all_info** to a text display to inspect the full JSON.

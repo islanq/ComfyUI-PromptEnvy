@@ -8,6 +8,7 @@ import time
 
 from .seeds import EnvySeed, EnvySeedRepeater
 from .generation_info import EnvyInfo
+from .image_url import EnvyLoadImageURL
 from .wildcard_readers import wildcard_files, wildcard_signature, wildcard_roots
 from .engine import WILDCARDS, resolve
 from . import recipes, loras, conditions, adapters
@@ -141,13 +142,15 @@ class SeedPreview(PromptEnvy):
         return {"ui": {"envy_preview": [metadata]}, "result": ()}
 
 
-NODE_CLASS_MAPPINGS = {"EnvySeedRepeater": EnvySeedRepeater, "EnvyInfo": EnvyInfo,
+NODE_CLASS_MAPPINGS = {"EnvyLoadImageURL": EnvyLoadImageURL,
+                       "EnvySeedRepeater": EnvySeedRepeater, "EnvyInfo": EnvyInfo,
                        "EnvySeed": EnvySeed, "PromptEnvySeedPreview": SeedPreview,
                        "EnvyousClient": EnvyousClient, "PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput,
                        "EnvyLoadAdapter": adapters.EnvyLoadAdapter,
                        "EnvyAdaptationLoader": adapters.EnvyAdaptationLoader,
                        "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
-NODE_DISPLAY_NAME_MAPPINGS = {"EnvySeedRepeater": "EnvySeed Repeater", "EnvyInfo": "EnvyInfo",
+NODE_DISPLAY_NAME_MAPPINGS = {"EnvyLoadImageURL": "Envy Load Image URL",
+                              "EnvySeedRepeater": "EnvySeed Repeater", "EnvyInfo": "EnvyInfo",
                               "EnvySeed": "EnvySeed", "PromptEnvySeedPreview": "PromptEnvy Preview (internal)",
                               "EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",
                               "EnvyLoadAdapter": "EnvyLoad Adapter",
