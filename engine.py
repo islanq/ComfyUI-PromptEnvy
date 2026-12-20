@@ -5,11 +5,14 @@ import re
 from pathlib import Path
 
 from .wildcard_readers import read_list
+from . import native_snippets
 from .microscript import CALL, Script
 
 WILDCARDS = Path(__file__).parent / "wildcards"
 DISABLED_LORA = re.compile(r"<lora-off:[^:<>\r\n]+:[+-]?(?:\d+(?:\.\d*)?|\.\d+)>", re.I)
 TOKEN = re.compile(r"(?i:<lora:[^<>{}\r\n]+\.(?:safetensors|ckpt|pt|bin|pth):[+-]?[\d.]+>)|__([\w./-]+?)__|\{")
+EXPANSION = re.compile(native_snippets.PATTERN + "|" + TOKEN.pattern)
+GROUP_TOKEN = re.compile(native_snippets.PATTERN + r"|[{}|]")
 VARIABLE = re.compile(r"\{\{([A-Za-z_]\w*)\}\}")
 LIMIT = 65536
 
@@ -22,8 +25,8 @@ def group(text, start):
     """Split only top-level alternatives, leaving nested options unevaluated."""
     depth = 1
     options = []
-    for i in range(start, len(text)):
-        char = text[i]
+    for token in GROUP_TOKEN.finditer(text, start):
+        i, char = token.start(), token[0]
         if char == "{":
             depth += 1
             if depth > 32:
@@ -93,6 +96,7 @@ def clean(text):
 def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=None, picks=None):
     rng = random.Random(seed)
     script = Script(rng)
+    python = native_snippets.Session()
     lists = dict(overrides or {})
     remaining = 1024
 
@@ -117,12 +121,15 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
             text = re.sub(r",[ \t]*" + DISABLED_LORA.pattern, "", text, flags=re.I)
             text = DISABLED_LORA.sub("", text)
         start = 0
-        while match := TOKEN.search(text, start):
+        while match := EXPANSION.search(text, start):
             remaining -= 1
             if remaining < 0:
                 raise ValueError("Too many prompt expansions")
             emit(text[start:match.start()])
             start = match.end()
+            if match[0].startswith(("```", "{python.eval(")):
+                emit(python.render(match[0]))
+                continue
             if match[0].startswith("<"):
                 emit(match[0])
                 continue

@@ -604,6 +604,24 @@ Try `{user.scene(fog, the forest)}` for “fog in the forest” or `{user.dice(6
 
 The file uses a subset of Python syntax. Each definition takes plain positional parameters and one return expression with numbers, quoted strings, parameters, registered functions or earlier helpers such as `user.dice(6)`. Use `text.concat(...)` to join values. Imports, loops, assignments and arbitrary Python execution are unavailable. If a definition is invalid, the server logs an error and skips the whole document. Built-in functions stay available. These definitions are shared by all users of this installation.
 
+#### Dangerous Python mode for local testing
+
+Disabled by default. Only enable this on a trusted local installation. **Every user and imported workflow can trigger any approved snippet.** The separate Python process runs with the server account’s permissions and has access to files, environment variables and the network. It is not a security sandbox. Only approve code you have reviewed and would be comfortable running repeatedly. Avoid secrets, side effects and untrusted inputs.
+
+Copy [user/dangerous_python.example.txt](user/dangerous_python.example.txt) to `user/dangerous_python.txt`. Each line containing just `# %%` starts one approved snippet. Restart ComfyUI after changing the file and refresh the browser. Rename the file and restart to disable. The local file supplies the code. Workflow text must match a listed snippet after trimming and dedenting. No approval list is sent to the browser.
+
+With the example file installed, `{python.eval(2 + 3)}` returns `5`. A triple-backtick block can contain multiple statements, with an optional python or py language label.
+
+~~~~text
+```python
+import math
+radius = 3
+round(math.pi * radius ** 2, 2)
+```
+~~~~
+
+The block returns `28.27`. Use a final expression or assign `result`. Printed output is discarded. Each selected snippet runs in a fresh Python process with isolated startup and site packages disabled. Each prompt allows four runs, three seconds each. Exceptions, timeouts and unapproved snippets produce empty text and a console message. Try `{python.eval(1 / 0)}` with the example file to test error handling. When disabled, the syntax stays literal. Locked previews skip execution.
+
 #### Extending the function registry
 
 Trusted server code can register a callable during module initialization. The first argument receives the seeded random generator. For example, add the following inside a PromptEnvy module and use `{text.upper("blue sky")}` to produce `BLUE SKY`.
