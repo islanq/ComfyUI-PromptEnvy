@@ -67,6 +67,22 @@ class LocalAITests(TestCase):
             with self.assertRaises(ValueError):
                 local_ai._unit(values)
 
+    def test_force_encoder_discovery(self):
+        from types import SimpleNamespace
+        cache = {"text_encoders": ["old"], "loras": ["keep"]}
+        temporary = cache.copy()
+        folders = SimpleNamespace(filename_list_cache=cache, cache_helper=SimpleNamespace(cache=temporary),
+            get_filename_list=lambda key: temporary.get(key, cache.get(key, ["new"])))
+        loader = SimpleNamespace(INPUT_TYPES=lambda: {"required":{"type":(["krea2"],)}})
+        modules = {"folder_paths": folders, "nodes": SimpleNamespace(CLIPLoader=loader),
+                   "comfy.sd": SimpleNamespace(CLIP=SimpleNamespace(generate=lambda: None))}
+        with patch.dict("sys.modules", modules):
+            request = dict(provider="comfy", action="models")
+            self.assertEqual(local_ai.run(request)["models"], ["old"])
+            self.assertEqual(local_ai.run(dict(request, refresh=True))["models"], ["new"])
+            self.assertEqual(cache, {"loras":["keep"]})
+            self.assertEqual(temporary, cache)
+
     def test_native_discovery(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory
@@ -107,6 +123,11 @@ class LocalAITests(TestCase):
                     with self.assertRaises(ValueError):
                         local_ai.run(dict(args, context=-1))
                     load.assert_called_once()
+                (sub / "chat.gguf").unlink()
+                (sub / "replacement.gguf").touch()
+                refreshed = local_ai.run(dict(provider="native", action="models", refresh=True))
+                self.assertNotIn(chat, refreshed["models"])
+                self.assertTrue(any("replacement.gguf" in e["label"] for e in refreshed["entries"].values()))
 
     def test_long_instructions_and_debug(self):
         from pathlib import Path
