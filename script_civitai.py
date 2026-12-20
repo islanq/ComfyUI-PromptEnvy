@@ -212,7 +212,15 @@ def random_prompt(rng, family=None, *tags, options=None, sources=None, action="g
         _record(dict(debug, status="No matching prompts"))
         raise ValueError("No public prompts matching all Civitai tags within the selected rating. Try fewer tags.")
     text, item, cursor = rng.choice(prompts)
-    _record(dict(debug, status="Selected", selected=item))
+    skipped = []
+    try:
+        import folder_paths
+    except ImportError:
+        pass
+    else:
+        from .lora_catalog import reconcile
+        text, skipped = reconcile(text, item, folder_paths)
+    _record(dict(debug, status="Selected", selected=item, unresolvedLoRAs=skipped))
     if sources is not None:
         sources.append({"provider": "civitai", "endpoint": SPEC["path"], "image": item, "nextCursor": cursor})
     return text

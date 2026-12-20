@@ -72,6 +72,28 @@ export function browseLoras(field, api, getIndex, enableDragging) {
     const [filter, stacks] = dialog.querySelectorAll("select");
     const status = dialog.querySelector("[role=status]");
     const grid = dialog.querySelector("main");
+    const duplicates = document.createElement("button");
+    duplicates.textContent = "Find duplicates";
+    reload.after(duplicates);
+    const duplicateResults = document.createElement("pre");
+    duplicateResults.hidden = true;
+    duplicateResults.style.cssText = "max-height:12em;overflow:auto;white-space:pre-wrap";
+    status.after(duplicateResults);
+    duplicates.onclick = async () => {
+        duplicates.disabled = true;
+        duplicateResults.hidden = true;
+        status.textContent = "Fingerprinting LoRAs. The first scan may take a while.";
+        try {
+            const result = await post({action:"lora_duplicates"});
+            status.textContent = result.duplicates.length + " duplicate groups across " + result.indexed + " indexed LoRAs.";
+            duplicateResults.textContent = result.duplicates.map(group => group.join("\n")).join("\n\n");
+            duplicateResults.hidden = !result.duplicates.length;
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            duplicates.disabled = false;
+        }
+    };
     const counter = dialog.querySelector("footer span");
     const title = dialog.querySelector("strong");
     const abort = new AbortController();
@@ -83,7 +105,7 @@ export function browseLoras(field, api, getIndex, enableDragging) {
     }
     async function post(data) {
         const response = await api.fetchApi("/promptenvy/history", {method:"POST",
-            headers:{"Content-Type":"application/json"}, body:JSON.stringify(data), signal:AbortSignal.any([abort.signal, AbortSignal.timeout(data.action === "lora_lookup" ? 90000 : 30000)])});
+            headers:{"Content-Type":"application/json"}, body:JSON.stringify(data), signal:data.action === "lora_duplicates" ? abort.signal : AbortSignal.any([abort.signal, AbortSignal.timeout(data.action === "lora_lookup" ? 90000 : 30000)])});
         const value = await response.json();
         if (!response.ok) throw new Error(value.error || "Could not load LoRA data");
         if (data.action === "lora_lookup" || ["save", "favorite"].includes(data.operation)) savedAt(response);

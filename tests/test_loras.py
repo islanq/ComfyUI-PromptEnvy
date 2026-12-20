@@ -284,3 +284,36 @@ class LoRATests(TestCase):
         for target in ("http://blobs-b2.civitai.com/file", "https://blobs-b2.civitai.com.evil.example/",
                        "https://127.0.0.1/", "https://image.civitai.com@evil.example/"):
             self.assertIsNone(redirect(image, target))
+
+
+class LoRACatalogTests(TestCase):
+    def test_local_filename_and_ambiguity(self):
+        names = ["Krea2/lighting.safetensors"]
+        self.assertEqual(loras.resolve_stack([("lighting", .7, .5)], names),
+                         [(names[0], .7, .5)])
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            loras.resolve_stack([("lighting", 1, 1)], names + ["SDXL/lighting.safetensors"])
+
+    def test_scan_and_reconcile(self):
+        from promptenvy import lora_catalog
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            names = ["KR2/light_KR2_v1.safetensors", "copy.safetensors"]
+            model = root / "model"
+            model.write_bytes(b"model content")
+            folders = SimpleNamespace(get_filename_list=lambda _: names,
+                                      get_full_path=lambda *_: str(model))
+            with patch.object(lora_catalog, "ROOT", root):
+                self.assertFalse(lora_catalog.fingerprints(folders))
+                groups = lora_catalog.fingerprints(folders, scan=True)
+                digest, copies = next(iter(groups.items()))
+                self.assertEqual(copies, names)
+                item = {"meta":{"civitaiResources":[{"type":"lora", "hash":digest, "weight":.9}]}}
+                prompt, skipped = lora_catalog.reconcile("sky <lora:their/Light_Krea2_v1:0.4>", item, folders)
+                self.assertEqual(prompt, "sky <lora:KR2/light_KR2_v1.safetensors:0.4>")
+                self.assertFalse(skipped)
+                self.assertEqual(lora_catalog.reconcile("sky", item, folders)[0],
+                                 "sky <lora:KR2/light_KR2_v1.safetensors:0.9>")
+                model.write_bytes(b"changed")
+                self.assertFalse(lora_catalog.fingerprints(folders))

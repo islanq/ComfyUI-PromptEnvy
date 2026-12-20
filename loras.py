@@ -96,7 +96,9 @@ def extract(positive, negative):
 
 
 def resolve_stack(stack, files):
-    names = {name.replace("\\", "/"): name for name in files}
+    from .lora_catalog import match_name
+
+    files = tuple(files)
     result = []
     for name, model, clip in stack:
         if not isinstance(name, str) or not name or PureWindowsPath(name).anchor or ".." in PureWindowsPath(name).parts:
@@ -105,13 +107,10 @@ def resolve_stack(stack, files):
             raise ValueError(f"Invalid LoRA strength for {name}")
         if not model and not clip:
             continue
-        key = name.replace("\\", "/")
-        if key not in names:
-            matches = [path for path in names if path.rsplit(".", 1)[0] == key]
-            if len(matches) != 1:
-                raise ValueError(f"Missing or ambiguous LoRA '{name}'. Choose the full path with + LoRA.")
-            key = matches[0]
-        result.append((names[key], model, clip))
+        resolved = match_name(name, files)
+        if resolved is None:
+            raise ValueError(f"Missing or ambiguous LoRA '{name}'. Choose the full path with + LoRA.")
+        result.append((resolved, model, clip))
     return result
 
 
