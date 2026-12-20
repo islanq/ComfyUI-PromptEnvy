@@ -8,7 +8,7 @@ export function watchTextGenOutputs(app, api) {
         current = null;
         if (!detail?.prompt_id || !graph?._nodes?.some(n => n.comfyClass === "PromptEnvy" &&
             usesTextGen((n.widgets ?? []).map(w => w.value)))) return;
-        current = {id:detail.prompt_id, graph, seen:new Set(), nodes:new Map(
+        current = {id:detail.prompt_id, graph, workflowId:detail.workflow_id, seen:new Set(), nodes:new Map(
             graph._nodes.map(n => [String(n.id), n]))};
     });
     api.addEventListener("executed", ({detail}) => {
@@ -29,6 +29,8 @@ export function watchTextGenOutputs(app, api) {
             if (current !== run || run.graph !== (app.rootGraph ?? app.graph)) return;
             const prompt = job?.prompt?.[2];
             if (!prompt || !job.outputs) continue;
+            const workflowId = job.prompt[3]?.extra_pnginfo?.workflow?.id ?? run.workflowId;
+            if (workflowId && run.graph.id && workflowId !== run.graph.id) return;
             const affected = new Set(Object.keys(prompt).filter(id => prompt[id].class_type === "PromptEnvy" &&
                 usesTextGen(Object.values(prompt[id].inputs))));
             if (!affected.size) return;
@@ -45,12 +47,24 @@ export function watchTextGenOutputs(app, api) {
             for (const id of affected) for (const child of children.get(id) ?? []) affected.add(child);
             for (const [id, output] of Object.entries(job.outputs)) {
                 const node = run.nodes.get(id);
-                if (!node || !affected.has(id) || run.seen.has(id) || node.comfyClass !== prompt[id]?.class_type ||
+                if (!node || !affected.has(id) || node.comfyClass !== prompt[id]?.class_type ||
                     run.graph.getNodeById(node.id) !== node) continue;
                 if (!output?.images?.length && !output?.text?.length) continue;
-                api.dispatchEvent(new CustomEvent("executed", {detail:{
+                if (!run.seen.has(id)) api.dispatchEvent(new CustomEvent("executed", {detail:{
                     prompt_id:run.id, node:id, display_node:id, output, envyRecovered:true
                 }}));
+                // Comfy can deliver the event but skip committing it to the canvas.
+                // Only repair a matching workflow's display, never replay an executed node twice.
+                if (!workflowId || workflowId !== run.graph.id || !app.nodeOutputs) continue;
+                const field = output.images?.length ? "images" : "text";
+                const displayed = app.nodeOutputs[id]?.[field];
+                if (JSON.stringify(displayed) === JSON.stringify(output[field])) continue;
+                app.nodeOutputs[id] = output;
+                if (field === "text") node.onExecuted?.(output);
+                node.setDirtyCanvas?.(true, true);
+                api.dispatchEvent(new CustomEvent("promptenvy-display-restored", {
+                    detail:{prompt_id:run.id, node:id}
+                }));
             }
             return;
         }

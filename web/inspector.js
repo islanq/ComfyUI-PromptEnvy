@@ -128,7 +128,7 @@ export function setupInspector(api, settings, toggleChanged) {
     api.addEventListener("execution_start", ({detail}) => {
         if (!recording || !detail?.prompt_id) return;
         activeId = detail.prompt_id;
-        runs.unshift({id:activeId, time:new Date().toLocaleTimeString(), cached:new Set(), started:new Set(), delivered:new Map(), state:"Running"});
+        runs.unshift({id:activeId, time:new Date().toLocaleTimeString(), cached:new Set(), started:new Set(), delivered:new Map(), previews:new Map(), restored:new Set(), state:"Running"});
         runs.length = Math.min(12, runs.length);
         redraw();
     });
@@ -141,6 +141,18 @@ export function setupInspector(api, settings, toggleChanged) {
         const run = runs.find(r => r.id === (detail?.prompt_id ?? activeId));
         const id = typeof detail === "object" ? detail?.node : detail;
         if (run && id != null) run.started.add(String(id));
+    });
+    api.addEventListener("b_preview_with_metadata", ({detail}) => {
+        const run = runs.find(r => r.id === detail?.jobId);
+        if (!run || detail.displayNodeId == null) return;
+        const id = String(detail.displayNodeId);
+        run.previews.set(id, (run.previews.get(id) ?? 0) + 1);
+    });
+    api.addEventListener("promptenvy-display-restored", ({detail}) => {
+        const run = runs.find(r => r.id === detail.prompt_id);
+        if (!run) return;
+        run.restored.add(String(detail.node));
+        redraw();
     });
     api.addEventListener("executed", ({detail}) => {
         const run = runs.find(r => r.id === detail?.prompt_id);
@@ -265,6 +277,8 @@ export function openInspector(enableDragging) {
             const observed = tr.insertCell();
             observed.dataset.state = state;
             observed.textContent = [state, run.delivered.get(row.id),
+                run.previews.has(row.id) ? "Preview frames " + run.previews.get(row.id) : "",
+                run.restored.has(row.id) ? "Display refreshed" : "",
                 row.saved == null ? "" : "History images " + row.saved].filter(Boolean).join(" · ");
             const diff = tr.insertCell();
             if (edits.length || row.error) diff.className = "changed";

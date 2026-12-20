@@ -18,7 +18,8 @@ const image = {images:[{filename:"final.png"}]};
 const outputs = {1:image,3:{text:["new prompt"]},6:image};
 api.fetchApi = async () => Response.json({job:{prompt:[0,"job",prompt],outputs}});
 setupInspector(api);
-watchTextGenOutputs({graph}, api);
+const app = {graph};
+watchTextGenOutputs(app, api);
 const recovered = [];
 api.addEventListener("executed", e=>{ if(e.detail.envyRecovered) recovered.push(e.detail.node); });
 const emit = (name, data={}) => api.dispatchEvent(new CustomEvent(name,{detail:{prompt_id:"job",...data}}));
@@ -37,3 +38,25 @@ emit("execution_success");
 emit("execution_start",{prompt_id:"next"});
 await wait();
 assert.equal(recovered.length,3);
+
+// Live delivery alone doesn't guarantee the active canvas accepted the output.
+graph.id = "studio";
+app.nodeOutputs = {1:{images:[{filename:"previous.png"}]}};
+let text;
+graph.getNodeById("3").onExecuted = output => { text = output.text[0]; };
+async function delivered(workflow_id) {
+    emit("execution_start",{workflow_id});
+    for (const node of ["1","3"]) emit("executed",{node,output:outputs[node]});
+    emit("execution_success");
+    await wait();
+}
+await delivered("other");
+assert.equal(app.nodeOutputs[1].images[0].filename,"previous.png");
+await delivered("studio");
+assert.deepEqual(app.nodeOutputs[1], image);
+assert.equal(text,"new prompt");
+assert.equal(recovered.length,3);
+assert.equal(app.nodeOutputs[6],undefined);
+text = "unchanged";
+await delivered("studio");
+assert.equal(text,"unchanged");
