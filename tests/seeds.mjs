@@ -173,27 +173,38 @@ setupRepeater(repeater);
 const adjusted = repeater.widgets.at(-1);
 assert.equal(select.serializeValue(),"9");
 assert.equal(base.value,Number.MAX_SAFE_INTEGER);
+assert.equal(base.label,"Seed · 9007199254740991");
+assert.ok(base.disabled);
 assert.ok(amount.hidden && adjusted.hidden);
 operation.value = "Offset +";
 operation.callback();
 assert.equal(adjusted.value,4);
+assert.equal(adjusted.label,"Adjusted · 4");
+assert.ok(adjusted.disabled);
 assert.ok(!amount.hidden && !adjusted.hidden);
 select.callback(select.options.values[2]);
 assert.equal(select.serializeValue(),"12");
+assert.equal(base.label,"Seed (pending)");
+assert.equal(adjusted.label,"Adjusted seed (pending)");
 repeater.onExecuted({envy_received:[50]});
 assert.equal(base.value,50);
 assert.equal(adjusted.value,55);
+assert.equal(base.label,"Seed · 50");
+assert.equal(adjusted.label,"Adjusted · 55");
 operation.value = "Offset -";
 operation.callback();
 assert.equal(adjusted.value,45);
 select.callback(select.options.values[1]);
 shared.widgets[1].value = -1;
 repeater.onExecuted({envy_received:[0]});
+assert.equal(base.label,"Seed · 0");
+assert.equal(adjusted.label,"Adjusted · 9007199254740987");
 assert.ok(reuse.disabled);
 select.callback("Local");
 assert.equal(base.value,21);
 assert.equal(adjusted.value,16);
 assert.equal(base.disabled,false);
+assert.equal(base.label,"Seed");
 
 // A wireless broadcast must not depend on execution or history callbacks.
 const {watchSeeds} = await import("../web/seeds.js");
@@ -235,6 +246,11 @@ assert.equal(adjusted.value,695);
 amount.value = 9;
 amount.callback();
 assert.equal(adjusted.value,691);
+base.label = "Seed";
+adjusted.label = "Adjusted seed";
+amount.callback();
+assert.equal(base.label,"Seed · 700");
+assert.equal(adjusted.label,"Adjusted · 691");
 
 // A normal queue draws even when the serialized value was clamped to zero
 // or the wireless source was pruned. Reusing the workflow must draw again.

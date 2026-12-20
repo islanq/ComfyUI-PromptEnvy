@@ -573,19 +573,25 @@ function refreshRepeater(node) {
     const key = JSON.stringify([labels,label,wired,received,mode.value,offset.value]);
     const delta = fixed ? 0 : mode.value === "Offset +" ? offset.value : -offset.value;
     const result = received == null ? 0 : Number(BigInt.asUintN(53, BigInt(received) + BigInt(delta)));
+    // ComfyUI's NumberWidget hides its display value when disabled. Keep the
+    // numeric inputs intact and put read-only values in the visible label.
+    const following = !!source || wired;
+    const seedLabel = !following ? "Seed" : received == null ? "Seed (pending)" : "Seed · " + received;
+    const adjustedLabel = received == null ? "Adjusted seed (pending)" : "Adjusted · " + result;
     if (state.key === key && combo.value === label && seed.value === (received ?? 0) &&
+        seed.label === seedLabel && adjusted.label === adjustedLabel && seed.disabled === following &&
         adjusted.value === result && adjusted.hidden === fixed) return;
     state.key = key;
-    state.following = !!source || wired;
+    state.following = following;
     combo.options.values = labels;
     combo.value = label;
     combo.hidden = wired;
     seed.disabled = state.following;
-    seed.label = received == null ? "Seed (pending)" : "Seed";
+    seed.label = seedLabel;
     seed.value = received ?? 0;
     offset.hidden = adjusted.hidden = fixed;
     offset.options.hidden = adjusted.options.hidden = fixed;
-    adjusted.label = received == null ? "Adjusted seed (pending)" : "Adjusted seed";
+    adjusted.label = adjustedLabel;
     adjusted.value = result;
     if (!fixed && node.computeSize && node.size) {
         const h = node.computeSize()[1];
