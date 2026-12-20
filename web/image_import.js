@@ -210,7 +210,10 @@ export function attachImageImport(editor, button, templates, drag, api) {
           .pe-image-import img:not([hidden]) {display:block;margin-bottom:8px}
           .pe-image-import textarea {width:100%;box-sizing:border-box;min-height:90px}
           .pe-image-import [data-workflow] textarea {height:260px;font:13px monospace;white-space:pre}
-          .pe-image-import summary {cursor:pointer;padding:9px}
+          dialog.pe-image-import > details {display:block;flex:none;min-height:0}
+          dialog.pe-image-import > details:not([open]) > :not(summary) {display:none!important}
+          dialog.pe-image-import > details > summary {display:list-item;cursor:pointer;padding:9px}
+          dialog.pe-image-import > details > summary:focus-visible {outline:2px solid currentColor}
           .pe-image-import nav {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
           .pe-image-import [hidden] {display:none!important}
         </style>
