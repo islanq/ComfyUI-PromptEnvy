@@ -1,6 +1,6 @@
 export function triggerBranch(output, id) {
     const target = output[id];
-    if (target?.class_type !== "EnvyTrigger" || !Array.isArray(target.inputs.source))
+    if (!["EnvyTrigger", "EnvyGo"].includes(target?.class_type) || !Array.isArray(target.inputs.source))
         throw Error("Connect an enabled node output to EnvyTrigger first.");
     const branch = Object.create(null);
     function include(key) {
@@ -51,13 +51,36 @@ export function triggers(app, api) {
             return queue(matches[0]);
         },
         attach(node) {
-            node.addWidget("button", "Queue branch", null, async () => {
+            const go = node.comfyClass === "EnvyGo";
+            let submitting = false;
+            let button;
+            const execute = async () => {
+                if (submitting) return;
+                submitting = true;
+                if (button) button.disabled = true;
                 try { await queue(node); }
                 catch (error) {
-                    app.extensionManager.toast.add({severity:"error", summary:"EnvyTrigger",
+                    app.extensionManager.toast.add({severity:"error", summary:go ? "Envy GO" : "EnvyTrigger",
                         detail:error.message || String(error), life:5000});
+                } finally {
+                    submitting = false;
+                    if (button) button.disabled = false;
                 }
-            }, {serialize:false});
+            };
+            if (!go || !node.addDOMWidget) {
+                node.addWidget("button", go ? "GO" : "Queue branch", null, execute, {serialize:false});
+                return;
+            }
+            button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "GO";
+            button.title = "Queue the connected branch";
+            button.style.cssText = "width:100%;height:100%;box-sizing:border-box;border:2px solid #86efac;border-radius:12px;background:linear-gradient(#39da77,#18984a);color:#072b16;font:900 32px system-ui;letter-spacing:.08em;cursor:pointer";
+            button.onclick = execute;
+            node.addDOMWidget("GO", "button", button, {
+                serialize:false, getMinHeight:() => 64, getMaxHeight:() => 64,
+            });
+            node.setSize(node.computeSize());
         },
     };
 }
