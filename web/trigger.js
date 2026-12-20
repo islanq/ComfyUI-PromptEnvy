@@ -25,6 +25,21 @@ export function triggers(app, api) {
     const identity = n => String(n.widgets.find(w => w.name === "trigger_id")?.value ?? "").trim() || String(n.id);
     async function queue(node) {
         if (node.graph !== graph()) throw Error("Place EnvyTrigger in the root workflow.");
+        // Let ComfyUI associate the partial run and its UI events with the real output.
+        const slot = node.inputs?.findIndex(input => input.name === "source") ?? -1;
+        const source = slot < 0 ? null : node.getInputNode(slot);
+        if (source && typeof app.queuePrompt === "function") {
+            const isPreview = n => (n.comfyClass ?? n.type) === "PreviewImage";
+            const direct = isPreview(source) || source.constructor.nodeData?.output_node || source.nodeData?.output_node;
+            const port = node.getInputLink?.(slot)?.origin_slot;
+            // Some Preview Image nodes have no socket to connect after them.
+            // Only include previews sharing the exact socket, never sibling saves.
+            const targets = direct ? [source] : Number.isInteger(port)
+                ? (source.getOutputNodes?.(port) ?? []).filter(isPreview) : [];
+            const ids = targets.filter(n => !n.mode).map(n => String(n.id));
+            if (ids.length) return app.queuePrompt(0, 1, ids);
+            if (direct) throw Error("Enable the connected output node first.");
+        }
         const {workflow, output} = await app.graphToPrompt();
         return api.queuePrompt(0, {workflow, output:triggerBranch(output, node.id)});
     }
