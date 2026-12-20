@@ -417,7 +417,7 @@ LoRA counts use matching images, including those without prompts. The ten most f
 
 In **Resolve & Preview**, highlight words in a positive or negative template or editable preview. Choose **Model** to discover and select a local chat model. Choosing a chat model in the Local AI playground also sets this browser’s default. For fast repeated edits, try a non-thinking 4B chat model kept loaded in Ollama or LM Studio.
 
-Choose **Rewrite**, **Expand**, **Condense**, **Alternatives** or **Custom**. Custom instructions can be saved in this browser. Ctrl+Shift+R requests Rewrite while text is selected if the browser passes the shortcut through. Use the toolbar if your browser reserves it for reload.
+Choose **Rewrite**, **Expand**, **Condense**, **Alternatives** or **Custom**. Custom instructions can be saved in your ComfyUI user profile. Ctrl+Shift+R requests Rewrite while text is selected if the browser passes the shortcut through. Use the toolbar if your browser reserves it for reload.
 
 Review the original and suggested text with full-prompt replacement token estimates. **Replace** changes the selection, **Append** inserts a comma and the suggestion immediately after it, and **Regenerate** retries. Cancel leaves the prompt alone. Use Ctrl+Z for native text undo in Chromium. Preview changes also support the editor’s Undo button.
 
@@ -435,7 +435,11 @@ Resize Zen from the lower-right corner. Zen follows **Remember window size** and
 
 Highlight a phrase in Resolve & Preview and choose **Zen**. The larger, resizable workspace keeps the original selection above the final result. You can also switch between **Zen** and **Compact** after generating to review the same suggestions.
 
-Choose a template such as **Cinematic**, **Prompt tags** or **Natural language**, or type your own instructions. **Save preset** adds them to the browser’s saved instructions. Click **Generate** or press Ctrl+Enter in the instructions box. **Alternatives** requests at least three versions. Hover over a choice to preview it and click to keep it selected. Moving away from the choices restores the selected result.
+Choose a template such as **Cinematic**, **Prompt tags** or **Natural language**, or type your own instructions. **Save preset** stores instructions in your ComfyUI profile under `PromptEnvy/ai_presets.json` by default. Instructions support multiple lines without a PromptEnvy character cap. Model context and server request limits still apply.
+
+**Debug** shows the latest batch of model inputs, including system instructions, protected placeholders and any surrounding text you enabled. It shows messages before backend chat formatting and tokenization. The debug view stays in memory for this editor session.
+
+Click **Generate** or press Ctrl+Enter in the instructions box. **Alternatives** requests at least three versions. Hover over a choice to preview it and click to keep it selected. Moving away from the choices restores the selected result.
 
 **Replace** and **Append** use the selected result. **Cancel** leaves the prompt untouched. Use **Model** to change the provider or GPU layers.
 

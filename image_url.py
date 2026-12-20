@@ -102,4 +102,5 @@ class EnvyLoadImageURL:
                     stream.write(data)
             except FileExistsError:
                 pass
+            print(f"[EnvyPrompt] Original image · {path}")
         return pixels[None, :, :, :3].contiguous(), (1 - pixels[None, :, :, 3])

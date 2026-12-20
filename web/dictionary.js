@@ -1,3 +1,4 @@
+import { savedAt } from "./save_notice.js";
 const bundled = new URL("./autocomplete.txt", import.meta.url);
 const limit = 8 * 1024 * 1024;
 let active = new Map();
@@ -180,6 +181,7 @@ export async function editWords(settings, enableDragging, format) {
             if (settings.setSettingValueAsync) await settings.setSettingValueAsync(personalId, value);
             else await settings.setSettingValue(personalId, value);
             updateWords(value);
+            savedAt("Saved in the active ComfyUI profile · comfy.settings.json · " + personalId);
             dialog.close();
         } catch {
             status.textContent = "Could not save the dictionary. Your changes are still here.";

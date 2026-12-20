@@ -56,4 +56,4 @@ def edit_list(data, root=WILDCARDS):
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
-        return {"revision": hashlib.sha256(path.suffix.encode() + encoded).hexdigest()}
+        return {"location": str(path), "revision": hashlib.sha256(path.suffix.encode() + encoded).hexdigest()}

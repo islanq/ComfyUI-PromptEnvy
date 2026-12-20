@@ -3,8 +3,8 @@ from . import script_settings
 
 
 def _request(rng, instructions, text, seed, max_length, temperature, top_k, top_p):
-    if not isinstance(instructions, str) or not instructions.strip() or len(instructions) > 2048:
-        raise ValueError("Provide generation instructions of up to 2048 characters")
+    if not isinstance(instructions, str) or not instructions.strip():
+        raise ValueError("Provide generation instructions")
     text = str(text)
     if not text.strip() or len(text) > 8192:
         raise ValueError("Provide input text of up to 8192 characters")

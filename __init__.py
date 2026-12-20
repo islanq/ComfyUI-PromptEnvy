@@ -393,6 +393,14 @@ else:
         return web.json_response(result)
 
     from .history import history
+    from urllib.parse import quote
+
+    def storage_response(result, *locations):
+        headers = {"Cache-Control": "no-store"}
+        if locations:
+            headers["X-PromptEnvy-Location"] = quote("\n".join(map(str, locations)))
+        return web.json_response(result, headers=headers)
+
     import sqlite3
 
     @PromptServer.instance.routes.post("/promptenvy/ai-presets")
@@ -403,7 +411,7 @@ else:
         try:
             path = database(PromptServer.instance.user_manager, request, "ai_presets").with_suffix(".json")
             result = await asyncio.to_thread(manage_presets, path, await request.json())
-            return web.json_response(result, headers={"Cache-Control": "no-store"})
+            return storage_response(result, path)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         except OSError:
@@ -414,13 +422,20 @@ else:
         from .local_ai import IncompleteReply, run
         if request.content_type != "application/json":
             raise web.HTTPUnsupportedMediaType()
+        debug = None
+        status = 200
         try:
-            result = await asyncio.to_thread(run, await request.json())
-            return web.json_response(result, headers={"Cache-Control": "no-store"})
+            data = await request.json()
+            if isinstance(data, dict) and data.get("debug") is True:
+                debug = {}
+            result = await asyncio.to_thread(run, data, debug=debug)
         except IncompleteReply as exc:
-            return web.json_response({"error": str(exc), "retryable": True}, status=422)
+            result, status = {"error": str(exc), "retryable": True}, 422
         except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+            result, status = {"error": str(exc)}, 400
+        if debug:
+            result = {**result, "debug": debug}
+        return web.json_response(result, status=status, headers={"Cache-Control": "no-store"})
 
     @PromptServer.instance.routes.get("/promptenvy/community")
     @PromptServer.instance.routes.post("/promptenvy/community")
@@ -434,7 +449,7 @@ else:
                     raise web.HTTPUnsupportedMediaType()
                 path = database(PromptServer.instance.user_manager, request, "community")
                 result = await asyncio.to_thread(collect, path, folder_paths, await request.json())
-            return web.json_response(result, headers={"Cache-Control": "no-store"})
+            return storage_response(result, path) if request.method == "POST" else storage_response(result)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         except (OSError, sqlite3.Error):
@@ -459,7 +474,7 @@ else:
                 result = await asyncio.to_thread(export_data, paths, data["templates"])
             else:
                 raise ValueError("Unknown transfer operation")
-            return web.json_response(result, headers={"Cache-Control": "no-store"})
+            return storage_response(result, *paths.values(), WILDCARDS)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         except (KeyError, TypeError, AttributeError, RecursionError, OverflowError):
@@ -475,7 +490,7 @@ else:
         try:
             path = database(PromptServer.instance.user_manager, request, "memory")
             result = await asyncio.to_thread(memory, path, await request.json())
-            return web.json_response(result, headers={"Cache-Control": "no-store"})
+            return storage_response(result, path)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         except (OSError, sqlite3.Error):
@@ -496,7 +511,7 @@ else:
                     raise web.HTTPUnsupportedMediaType()
                 data = await request.json()
             result = await asyncio.to_thread(history, path, request.method, data)
-            return web.json_response(result, headers={"Cache-Control": "no-store"})
+            return storage_response(result, path)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         except (OSError, sqlite3.Error):
@@ -535,7 +550,7 @@ else:
             manager = PromptServer.instance.user_manager
             path = database(manager, request, "snippets")
             result = await asyncio.to_thread(library, path, await request.json())
-            return web.json_response(result, headers={"Cache-Control": "no-store"})
+            return storage_response(result, path)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         except (OSError, sqlite3.Error):

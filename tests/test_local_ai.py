@@ -108,6 +108,24 @@ class LocalAITests(TestCase):
                         local_ai.run(dict(args, context=-1))
                     load.assert_called_once()
 
+    def test_long_instructions_and_debug(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        instructions = "Keep line breaks.\n" * 300 + "End."
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "ai_presets.json"
+            local_ai.manage_presets(path, dict(action="save", name="Long", instructions=instructions))
+            saved = local_ai.manage_presets(path, dict(action="list"))["presets"][0]
+            self.assertEqual(saved["instructions"], instructions)
+        debug = {}
+        with patch.object(local_ai, "_request", side_effect=[
+            {"data":[{"id":"one"}]}, {"choices":[{"message":{"content":"mist"}}]}
+        ]) as call:
+            local_ai.run(dict(provider="ollama", action="rewrite", model="one", side="positive",
+                              mode="Custom", instructions=instructions, prompt="fog"), debug=debug)
+            self.assertEqual(debug["messages"], call.call_args.args[2]["messages"])
+            self.assertIn(instructions, debug["messages"][1]["content"])
+
     def test_selection_rewrite(self):
         data = dict(provider="ollama", action="rewrite", model="one", side="positive",
                     mode="Custom", instructions="Make it crisp", prompt="fog @@PE0@@",

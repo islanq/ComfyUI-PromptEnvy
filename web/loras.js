@@ -1,3 +1,4 @@
+import { savedAt, downloadFile } from "./save_notice.js";
 import { populateCatalog, editCatalog } from "./lora_cache.js";
 import { familyCheck } from "./recommendations.js";
 import { browseLoras } from "./lora_browser.js";
@@ -68,7 +69,7 @@ function folderPanel(api, refresh) {
         const link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], {type:"text/plain"}));
         link.download = "lora_paths.txt";
-        link.click();
+        downloadFile(link);
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
         message.textContent = " If the file already exists, append the new lines to it.";
     };
@@ -228,6 +229,7 @@ async function readLora(api, name, {words, hints} = {}) {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "LoRA information unavailable");
+    if (words) savedAt(response);
     if (words) editCatalog(api, name, {words:result.words ?? words});
     return result;
 }

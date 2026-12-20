@@ -1,3 +1,4 @@
+import { savedAt, downloadFile } from "./save_notice.js";
 import { recipeEntries } from "./recipes.js";
 
 const recipeStore = "PromptEnvy.recipes.v1";
@@ -87,6 +88,7 @@ export function openTransfer(api, settings, templates, drag) {
         if (response.status === 413) throw Error("Bundle exceeds the ComfyUI upload limit.");
         const result = await response.json();
         if (!response.ok) throw Error(result.error || "Transfer failed.");
+        if (data.action === "restore") savedAt(response);
         return result;
     }
     async function run(fn) {
@@ -107,7 +109,7 @@ export function openTransfer(api, settings, templates, drag) {
             const link = document.createElement("a");
             link.href = URL.createObjectURL(blob);
             link.download = "PromptEnvy-" + action + "-" + new Date().toISOString().slice(0,10) + ".json";
-            link.click();
+            downloadFile(link);
             setTimeout(() => URL.revokeObjectURL(link.href), 30000);
             status.textContent = "Exported " + data.snippets.length + " snippets and " + Object.keys(data.files).length + " wildcard files.";
         });
@@ -151,7 +153,7 @@ export function openTransfer(api, settings, templates, drag) {
             }
         }
         apply.disabled = true;
-        status.textContent = (merge ? "Backup merged. Reopen the editor to refresh saved recipes." : "Draft imported. Resolve or save templates.") +
+        status.textContent = (merge ? "Backup merged. Pairs and recipes use browser storage. Reopen the editor to refresh recipes." : "Draft imported. Resolve or save templates.") +
             " Created " + result.created + " wildcard files.";
         if (result.skipped.length) preview.value = "Kept local versions\n" + result.skipped.join("\n");
     });

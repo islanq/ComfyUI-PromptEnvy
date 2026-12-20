@@ -1,3 +1,34 @@
+import { savedAt } from "./save_notice.js";
+// Keep only the current batch in the open editor. Never log prompt text.
+function modelDebug(anchor) {
+    const button = document.createElement("button");
+    button.textContent = "Debug";
+    button.title = "Inspect the last model input before backend tokenization";
+    const view = document.createElement("div");
+    view.popover = "auto";
+    view.style.cssText = "width:min(740px,90vw);max-height:75vh;overflow:auto;padding:16px;background:#17191b;color:#eee;border:1px solid #666;border-radius:10px";
+    const close = document.createElement("button");
+    close.textContent = "Close debug";
+    close.onclick = () => view.hidePopover();
+    const text = document.createElement("pre");
+    text.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;user-select:text";
+    view.append(close, text);
+    anchor.before(button);
+    anchor.parentElement.append(view);
+    const batch = [];
+    button.onclick = () => {
+        text.textContent = batch.map(({provider,model,seed,messages,inputs,template}, i) => {
+            const sections = template === false
+                ? ["Combined prompt (template off)", messages.map(m => m.content).join("\n\n")]
+                : messages?.map(m => m.role.toUpperCase() + "\n" + m.content) ?? inputs;
+            return ["Run " + (i+1) + " · " + provider + " · " + model + (seed == null ? "" : " · Seed " + seed),
+                ...sections].join("\n\n");
+        }).join("\n\n────────────────────\n\n") || "Run a generation or rank tags to inspect the model input here.";
+        view.showPopover();
+    };
+    return {reset() { batch.length = 0; }, add(data) { if (data.debug) batch.push(data.debug); }};
+}
+
 export function openLocalAI(api, field, side, results, drag, apply) {
     const panel = document.createElement("dialog");
     panel.className = "pe-editor pe-lists pe-ai";
@@ -24,6 +55,7 @@ export function openLocalAI(api, field, side, results, drag, apply) {
         <p role="status"></p><section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px"></section>`;
     const [provider, embed, chat, compare] = panel.querySelectorAll("select");
     const [done, discover, rank, expand] = panel.querySelectorAll("button");
+    const debug = modelDebug(done);
     const [prompt, candidates] = panel.querySelectorAll("textarea");
     const status = panel.querySelector("[role=status]");
     const evidence = panel.querySelector("small");
@@ -74,14 +106,16 @@ export function openLocalAI(api, field, side, results, drag, apply) {
     async function call(action, payload = {}) {
         const response = await api.fetchApi("/promptenvy/local-ai", {
             method:"POST", headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({provider:provider.value, action, ...payload,
+            body:JSON.stringify({provider:provider.value, action, debug:true, ...payload,
                 ...(native.hidden ? {} : {context:Number(context.value), layers:device.value()})}),
         });
         const result = await response.json();
+        debug.add(result);
         if (!response.ok) throw Error(result.error || "Local request failed.");
         return result;
     }
     async function run(task) {
+        debug.reset();
         const controls = [discover, rank, expand, provider, embed, chat, compare, prompt, candidates, context, layers, device.select];
         controls.forEach(el => el.disabled = true);
         status.textContent = "Waiting for the local server…";
@@ -211,15 +245,16 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         '<option value="ollama">Ollama</option><option value="lmstudio">LM Studio</option>' +
         '<option value="llamacpp">llama.cpp</option></select><button>Discover</button>' +
         '<select style="max-width:100%" aria-label="Rewrite model"></select></div>' +
-        '<div hidden><input style="width:95%" maxlength="500" placeholder="Describe the edit">' +
+        '<div hidden><textarea style="width:95%" placeholder="Describe the edit"></textarea>' +
         '<select style="max-width:48%" aria-label="Saved instructions"></select><button>Save</button><button>Remove</button><button>Run</button></div>' +
         '<small role="status"></small><div data-rewrites></div>';
     dialog.append(panel);
     const [settings, custom] = panel.querySelectorAll("div");
     const [provider, model, presets] = panel.querySelectorAll("select");
-    const instructions = panel.querySelector("input");
+    const instructions = custom.querySelector("textarea");
     const status = panel.querySelector("small"), results = panel.querySelector("[data-rewrites]");
     const [rewrite, expand, condense, alternatives, edit, setup, cancel, discover, save, remove, run] = panel.querySelectorAll("button");
+    const debug = modelDebug(cancel);
     let active, controller;
     const refreshMonitor = nativeMonitor(panel, api, status, () => { if (active) position(); });
     function position() {
@@ -275,7 +310,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             <div hidden><b>Choices</b> · Hover to preview, click to select<div class="pe-zen-options"></div></div>
             <div class="pe-zen-caption"><strong>Instructions</strong>
             <select aria-label="Rewrite template"></select></div>
-            <textarea aria-label="Custom instructions" maxlength="500" placeholder="Describe your changes…"></textarea>
+            <textarea aria-label="Custom instructions" placeholder="Describe your changes…"></textarea>
             <div class="pe-zen-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><button data-generate>Generate</button>
             <button disabled>Append</button><button disabled>Replace</button><span style="flex:1 1 auto"></span><button>Save preset</button></div>`;
         panel.append(zen);
@@ -304,6 +339,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 for (const [key, value] of Object.entries(defaults))
                     await scriptSettings.setSettingValue("PromptEnvy.Scripts." + key, value);
                 status.textContent = "Saved default for " + (comfy ? "local.textGen" : "local.ggufGen");
+                savedAt("Saved in the active ComfyUI profile · comfy.settings.json · PromptEnvy.Scripts");
             } catch (error) { status.textContent = error.message; }
             finally { use.disabled = false; }
         };
@@ -599,6 +635,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         if (active?.field === field && active.start === start && active.end === end) return;
         controller?.abort();
         leaveZen();
+        debug.reset();
         active = {field, side, preview, original, start, end};
         settings.hidden = custom.hidden = true;
         status.textContent = "";
@@ -635,6 +672,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         });
         const data = await response.json();
         if (!response.ok) throw Error(data.error || "Preset request failed.");
+        if (action === "save" || action === "update") savedAt(response);
         savedPresets = data.presets;
         listPresets();
     }
@@ -678,6 +716,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     loadPresets();
     async function request(body, use, runs = 1) {
         controller?.abort();
+        if (body.action === "rewrite") debug.reset();
         const current = controller = new AbortController();
         active.pending = true;
         active.review = null;
@@ -693,10 +732,11 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 if (runs > 1) status.textContent = "Generating " + (i+1) + " of " + runs + "…";
                 const response = await api.fetchApi("/promptenvy/local-ai", {
                     method:"POST", headers:{"Content-Type":"application/json"},
-                    body:JSON.stringify(payload), signal:current.signal,
+                    body:JSON.stringify({...payload, debug:true}), signal:current.signal,
                 });
                 const data = await response.json();
                 if (current.signal.aborted) return;
+                debug.add(data);
                 if (!response.ok && !data.retryable) throw Error(data.error || "Local request failed.");
                 try {
                     if (!response.ok) throw Error(data.error);

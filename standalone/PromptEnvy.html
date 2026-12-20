@@ -432,6 +432,7 @@ get("save").onclick = () => {
     link.href = URL.createObjectURL(new Blob([text], {type:"text/plain;charset=utf-8"}));
     link.download = (filename || "image").replace(/\.[^.]+$/, "") + "-prompts.txt";
     link.click();
+    message.textContent = "Check your browser’s downloads for " + link.download;
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 };
 </script>

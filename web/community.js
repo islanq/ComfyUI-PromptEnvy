@@ -1,3 +1,4 @@
+import { savedAt } from "./save_notice.js";
 const civitaiKeyId = "PromptEnvy.Community.CivitaiKey";
 const ratingId = "PromptEnvy.Community.MaximumRating";
 const ratings = ["PG", "PG-13", "R", "X", "XXX"];
@@ -68,6 +69,7 @@ export function openCommunity(api, context, drag, settings, activate) {
         try {
             if (settings.setSettingValueAsync) await settings.setSettingValueAsync(ratingId, rating.value);
             else await settings.setSettingValue(ratingId, rating.value);
+            savedAt("Saved in the active ComfyUI profile · comfy.settings.json · " + ratingId);
         } catch {
             status.textContent = "Rating changed for this panel only. Could not save preference.";
         }
@@ -83,6 +85,7 @@ export function openCommunity(api, context, drag, settings, activate) {
             });
             const data = await response.json();
             if (!response.ok) throw Error(data.error || "Community lookup failed.");
+            if (!data.cached || action === "train") savedAt(response);
             page = data;
             const model = data.model;
             status.textContent = [model.name, model.version, model.base, "Version " + model.id].filter(Boolean).join(" · ");

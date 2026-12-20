@@ -1,9 +1,11 @@
+import { savedAt, downloadFile } from "./save_notice.js";
 async function snippets(api, data = {action: "list"}) {
     const response = await api.fetchApi("/promptenvy/snippets", {
         method: "POST", signal: AbortSignal.timeout(15000), headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Library unavailable");
+    if (["save", "import"].includes(data.action)) savedAt(response);
     return result;
 }
 
@@ -145,7 +147,7 @@ export function openLibrary(api, enableDragging, insert, initial = "positive") {
         const link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([JSON.stringify(items, null, 2)], {type: "application/json"}));
         link.download = "promptenvy-snippets.json";
-        link.click();
+        downloadFile(link);
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     };
     for (const button of [copy, append, macro]) button.onclick = () => {
@@ -232,7 +234,7 @@ export function openPairs(enableDragging, templates) {
             if (!result) return;
             localStorage.setItem(key, JSON.stringify(items));
             render(items, result.selected);
-            status.textContent = result.message;
+            status.textContent = result.message + " Stored in this browser’s local storage · promptenvy.pairs.v1.";
         } catch (error) { status.textContent = error.message; }
     }
     save.onclick = () => update(items => {
@@ -275,7 +277,7 @@ export function openPairs(enableDragging, templates) {
             const link = document.createElement("a");
             link.href = URL.createObjectURL(new Blob([JSON.stringify(read())], {type:"application/json"}));
             link.download = "promptenvy-pairs.json";
-            link.click();
+            downloadFile(link);
             setTimeout(() => URL.revokeObjectURL(link.href), 1000);
         } catch (error) { status.textContent = error.message; }
     };

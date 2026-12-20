@@ -12,7 +12,6 @@ PORTS = {"ollama": 11434, "lmstudio": 1234, "llamacpp": 8080}
 LIMIT = 16 * 1024 * 1024
 
 MAX_PROMPT_LENGTH = 8192
-MAX_INSTRUCTION_LENGTH = 500
 MAX_CONTEXT_LENGTH = 240
 THINKING_TOKEN_BUDGET = 1536
 
@@ -99,9 +98,9 @@ def _build_messages(data, sampling):
     sections = []
     if action == "rewrite":
         custom = data.get("instructions", "")
-        if mode not in AI_INSTRUCTIONS or not isinstance(custom, str) or len(custom) > MAX_INSTRUCTION_LENGTH or (
+        if mode not in AI_INSTRUCTIONS or not isinstance(custom, str) or (
                 mode == "Custom" and not custom.strip()):
-            raise ValueError("Choose a rewrite mode and enter up to 500 custom characters.")
+            raise ValueError("Choose a rewrite mode and enter instructions for Custom mode.")
         instruction = AI_INDEPENDENT_ALTERNATIVE if (
             mode == "Alternatives" and data.get("independent") is True) else AI_INSTRUCTIONS[mode]
         parts.extend([AI_CONSTRAINTS["selection"], instruction])
@@ -154,7 +153,7 @@ def _validate_reply(data, text):
             raise IncompleteReply("The model repeated the original text without meaningful changes.")
 
 
-def run(data):
+def run(data, *, debug=None):
     if not isinstance(data, dict) or data.get("provider") not in (*PORTS, "native", "comfy"):
         raise ValueError("Select a local provider.")
     provider = data["provider"]
@@ -190,6 +189,9 @@ def run(data):
                 return dict(models=models)
 
         def complete(endpoint, body):
+            if debug is not None:
+                debug.update(provider=provider, model=body["model"], seed=body.get("seed"),
+                             messages=body.get("messages"), inputs=body.get("input"))
             if provider == "native":
                 if "messages" in body:
                     body["enable_thinking"] = data.get("thinking") is True
@@ -225,6 +227,9 @@ def run(data):
         if provider == "comfy":
             options = comfy_ai.sampling(data)
             messages = _build_messages(data, {**options, "temperature": options["temperature"] if options["do_sample"] else 0})
+            if debug is not None:
+                debug.update(provider=provider, model=model, seed=options.get("seed"),
+                             messages=messages, template=data.get("use_default_template", True) is True)
             text, reasoning = comfy_ai.infer(data, messages, options)
             _validate_reply(data, text)
             return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2), tokens=None)
@@ -320,8 +325,8 @@ def manage_presets(path, data):
     def validate(name, instructions):
         if not isinstance(name, str) or not name.strip() or len(name) > 100:
             raise ValueError("Enter a preset name of up to 100 characters.")
-        if not isinstance(instructions, str) or not instructions.strip() or len(instructions) > MAX_INSTRUCTION_LENGTH:
-            raise ValueError("Enter up to 500 instruction characters.")
+        if not isinstance(instructions, str) or not instructions.strip():
+            raise ValueError("Enter instructions.")
         return dict(name=name.strip(), instructions=instructions.strip())
 
     with _preset_lock:
@@ -335,7 +340,7 @@ def manage_presets(path, data):
                 raise ValueError("Invalid legacy presets.")
             if not store.get("legacy_migrated"):
                 for value in legacy:
-                    if not isinstance(value, str) or not value.strip() or len(value) > MAX_INSTRUCTION_LENGTH:
+                    if not isinstance(value, str) or not value.strip():
                         continue
                     if any(p["instructions"] == value.strip() for p in presets):
                         continue
