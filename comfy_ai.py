@@ -1,4 +1,4 @@
-"""Experimental direct invocation of ComfyUI's text generation node."""
+"""Direct text generation with ComfyUI CLIP encoders."""
 from concurrent.futures import ThreadPoolExecutor
 import inspect
 import logging
@@ -30,23 +30,17 @@ MTP = ["auto", "off", "dflash8", "dflash16", "dflash auto", "2", "3", "4", "5",
        "tree2s1", "tree2s2", "tree3s1", "tree4s1m8"]
 
 
-def _node():
-    from comfy_extras import nodes_textgen
-    node = getattr(nodes_textgen, "TextGenerateV2", None) or getattr(nodes_textgen, "TextGenerate", None)
-    if node is None:
-        raise ValueError("This ComfyUI version does not expose a native text generator.")
-    return node
-
-
 def discover():
     import folder_paths
     from nodes import CLIPLoader
-    node = _node()
-    parameters = inspect.signature(node.execute).parameters
+    from comfy.sd import CLIP
+    if not callable(getattr(CLIP, "generate", None)):
+        raise ValueError("This ComfyUI version lacks CLIP text generation.")
+    parameters = inspect.signature(CLIP.generate).parameters
     return dict(models=folder_paths.get_filename_list("text_encoders"),
                 encoder_types=list(CLIPLoader.INPUT_TYPES()["required"]["type"][0]),
                 sampling=SAMPLING, mtp=MTP if "mtp" in parameters else [],
-                supports_template="use_default_template" in parameters)
+                supports_template=True)
 
 
 def sampling(data):
@@ -99,7 +93,9 @@ def _release_encoder(clip):
 
 def infer(data, messages, options, *, queued=False):
     if not queued:
-        return _infer(data, messages, options, queued=False)
+        import torch
+        with torch.inference_mode():
+            return _infer(data, messages, options, queued=False)
 
     # Keep native generation off the long-lived Comfy execution thread.
     # Join before returning so the sampler never races this encoder.
@@ -131,34 +127,8 @@ def _infer(data, messages, options, *, queued):
             raise ValueError("Wait until the ComfyUI workflow queue is idle.")
         _activity = (model, "Loading", started)
         clip = _load_encoder(model, encoder, queued)
-        node = _node()
-        parameters = inspect.signature(node.execute).parameters
-        values = dict(options)
-        maximum = values.pop("max_length")
-        do_sample = values.pop("do_sample")
-        combo = dict(sampling_mode="on" if do_sample else "off", **values)
-        system, prompt = (message["content"] for message in messages)
-        template = data.get("use_default_template", True) is True
-        kwargs = dict(clip=clip, prompt=prompt, max_length=maximum,
-                      sampling_mode=combo, thinking=data.get("thinking") is True,
-                      use_default_template=template)
-        if "system_prompt" in parameters and template:
-            kwargs["system_prompt"] = system
-        else:
-            kwargs["prompt"] = system + "\n\n" + prompt
-        if "mtp" in parameters:
-            mtp = data.get("mtp", "auto")
-            if mtp not in MTP:
-                raise ValueError("Invalid speculative decoding mode.")
-            kwargs["mtp"] = mtp
         _activity = (model, "Generating", started)
-        output = node.execute(**{k:v for k,v in kwargs.items() if k in parameters})
-        args = getattr(output, "args", output)
-        text = args[0]
-        reasoning = args[1] if len(args) > 1 else ""
-        if not isinstance(text, str) or not text.strip():
-            raise ValueError("Native text generator returned no final answer.")
-        return text.strip(), reasoning or ""
+        return _generate(clip, data, messages, options)
     except RuntimeError as exc:
         raise ValueError(f"ComfyUI text generation failed: {exc}") from exc
     finally:
@@ -171,3 +141,41 @@ def _infer(data, messages, options, *, queued):
         finally:
             _activity = None
             _lock.release()
+
+def _generate(clip, data, messages, options):
+    generate = getattr(clip, "generate", None)
+    if not callable(generate):
+        raise ValueError("Select a text encoder that supports generation.")
+    parameters = inspect.signature(generate).parameters
+    accepts_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parameters.values())
+    sampling = {k: v for k, v in options.items() if accepts_kwargs or k in parameters}
+    if "mtp" in parameters:
+        mtp = data.get("mtp", "auto")
+        if mtp not in MTP:
+            raise ValueError("Invalid speculative decoding mode.")
+        sampling["mtp"] = {"auto": True, "off": False}.get(mtp, mtp)
+
+    system, prompt = (message["content"] for message in messages)
+    template = data.get("use_default_template", True) is True
+    if not template:
+        prompt, system = system + "\n\n" + prompt, ""
+    tokens = clip.tokenize(prompt, min_length=1, skip_template=not template,
+                           system_prompt=system, thinking=data.get("thinking") is True)
+    decoded = clip.decode(generate(tokens, **sampling))
+    reasoning, end, text = decoded.partition("</think>")
+    if not end:
+        # Some chat templates open the reasoning block in the input tokens.
+        ids = next(iter(tokens.values()), []) if isinstance(tokens, dict) else tokens
+        tail = []
+        if isinstance(ids, (list, tuple)) and ids:
+            if isinstance(ids[-1], int):
+                tail = ids[-4:]
+            elif isinstance(ids[-1], (list, tuple)):
+                tail = [item[0] for item in ids[-1] if isinstance(item, tuple) and item][-4:]
+        if (decoded.lstrip().startswith("<think>") or prompt.rstrip().endswith("<think>") or
+                (tail and clip.decode(tail).rstrip().endswith("<think>"))):
+            raise ValueError("Generation ended during thinking. Increase max length or disable thinking.")
+        text, reasoning = decoded, ""
+    if not text.strip():
+        raise ValueError("Native text generator returned no final answer.")
+    return text.strip(), reasoning.strip().removeprefix("<think>").strip()
