@@ -10,7 +10,7 @@ export function scriptContext(text, end) {
     const start = text.lastIndexOf("{", end - 1);
     if (start < 0 || text[start - 1] === "{" || end - start > 2049) return;
     const stack = [];
-    let from = start + 1, quoted = false, chained = false;
+    let from = start + 1, quoted = false, chained = "";
     for (let i = from; i < end; i++) {
         const c = text[i];
         if (quoted && c === "\\") { i++; continue; }
@@ -18,8 +18,8 @@ export function scriptContext(text, end) {
         if (quoted) continue;
         if ("}|".includes(c)) return;
         if (c === "(") {
-            const name = (chained ? "api.civitai." : "") + text.slice(from, i).trim();
-            chained = false;
+            const name = chained + text.slice(from, i).trim();
+            chained = "";
             if (!/^[\w.]+$/.test(name)) return;
             stack.push({name, begin:from, args: []});
             from = i + 1;
@@ -30,8 +30,8 @@ export function scriptContext(text, end) {
         } else if (c === ")") {
             if (!stack.length) return;
             const prev = stack.pop();
-            if (prev.name.startsWith("api.civitai.") && text[i+1] === "." && i+1 < end) {
-                chained = true;
+            if (prev.name.startsWith("api.") && text[i+1] === "." && i+1 < end) {
+                chained = prev.name.slice(0, prev.name.lastIndexOf(".") + 1);
                 from = i + 2;
                 i++;
                 continue;
@@ -54,10 +54,12 @@ export function scriptOptions(ctx, catalog, limit) {
     }
     const functions = catalog.functions;
     if (ctx.chained) {
-        const options = functions.filter(f => f.name.toLowerCase().startsWith("api.civitai." + query.toLowerCase()))
+        const options = functions.filter(f => f.name.startsWith(ctx.chained) &&
+            !f.name.slice(ctx.chained.length).includes(".") &&
+            f.name.slice(ctx.chained.length).toLowerCase().startsWith(query.toLowerCase()))
             .slice(0,limit).map(f => ({label:f.name.split(".").at(-1) + "(" + f.params.join(", ") + ")",
                 value:f.name.split(".").at(-1) + "(", next:true}));
-        return {hint:"Civitai options", options};
+        return {hint:ctx.chained.slice(0,-1), options};
     }
     const fn = functions.find(f => f.name === call?.name);
     if (call && !fn) return;
@@ -66,14 +68,32 @@ export function scriptOptions(ctx, catalog, limit) {
     const add = (label, value, next = false) => options.push({label, value, next});
     const signature = f => f.name + "(" + f.params.join(", ") + ")";
     const active = fn?.params[index] ?? (fn?.params.at(-1)?.startsWith("...") ? fn.params.at(-1) : "close with )");
-    const hint = fn ? signature(fn) + " · " + active : "Functions";
+    const hint = fn ? signature(fn) + " · " + active + (fn.hint ? " · " + fn.hint : "") : "Functions";
     const lower = query.trim().toLowerCase();
+    if (!call && lower.startsWith("api.")) {
+        const parent = lower.slice(0, lower.lastIndexOf(".") + 1);
+        const groups = new Set();
+        for (const f of functions) {
+            if (!f.name.toLowerCase().startsWith(lower)) continue;
+            const dot = f.name.indexOf(".", parent.length);
+            if (dot >= 0) groups.add(f.name.slice(0, dot + 1));
+        }
+        for (const group of groups) add(group, group, true);
+        if (groups.size) return {hint:"API endpoints", options:options.slice(0,limit)};
+    }
     if (fn?.name === "python.eval") return {hint, options};
-    if (["api.civitai.getRandomPrompt", "api.civitai.fetchUrl", "api.civitai.family", "api.civitai.tags"].includes(fn?.name)) {
-        const tagsOnly = fn.name === "api.civitai.tags";
+    if (fn?.choices?.length && !index) {
+        for (const choice of fn.choices) {
+            if (choice.toLowerCase().includes(lower.replace(/^"/, ""))) add(choice, choice);
+        }
+        return {hint, options:options.slice(0,limit)};
+    }
+    const suggest = fn?.suggest ?? (fn?.name === "api.civitai.getRandomPrompt" ? "familyTags" : "");
+    if (["familyTags", "family", "tags"].includes(suggest)) {
+        const tagsOnly = suggest === "tags";
         if (!index && !tagsOnly) {
             for (const family of catalog.families)
-                if (family.includes(lower)) add(family, family + (fn.name === "api.civitai.family" ? ")" : ", "), true);
+                if (family.includes(lower)) add(family, family + (suggest === "family" ? ")" : ", "), true);
         } else {
             const terms = lower.replace(/^"|"$/g, "").split(/[\s_]+/);
             const used = new Set(call.args.slice(tagsOnly ? 0 : 1).map(t => t.toLowerCase().replaceAll("_", " ").replace(/^"|"$/g, "")));

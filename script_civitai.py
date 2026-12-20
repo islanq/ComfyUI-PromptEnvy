@@ -7,7 +7,9 @@ import time
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import community, script_settings
+from . import community, script_settings, provider_schema
+
+SPEC = provider_schema.ENDPOINTS["api.civitai.images"]
 
 FAMILIES = {"krea2": ("Krea 2", "Krea 2 Turbo")}
 DEFAULT = Path(__file__).with_name("krea2_tags.csv")
@@ -67,12 +69,13 @@ def pool(families, ids, options):
     if len(token) > 512 or any(not 33 <= ord(c) <= 126 for c in token):
         raise ValueError("Invalid Civitai API key in PromptEnvy settings")
     maximum = community.RATINGS.get(rating, 1)
-    query = dict(baseModels=",".join(families), type="image", limit=200, sort="Most Collected",
-                 browsingLevel=2 * maximum - 1, withMeta="true", withTags="true")
-    query.update(options)
+    query = {k: str(v).lower() if type(v) is bool else v for k,v in options.items()}
+    query["browsingLevel"] = 2 * maximum - 1
+    if families:
+        query["baseModels"] = ",".join(families)
     if ids:
         query["tags"] = ",".join(map(str, ids))
-    endpoint = "images?" + urlencode(sorted(query.items()))
+    endpoint = SPEC["path"] + "?" + urlencode(sorted(query.items()))
     cache_key = (endpoint, profile, hashlib.sha256(token.encode()).digest())
     with community._busy:
         expiry, prompts = _cache.get(cache_key, (0, ()))
@@ -80,13 +83,14 @@ def pool(families, ids, options):
             return prompts
         if community._next_request > time.monotonic() + 1:
             raise ValueError("Civitai rate limit reached. Try again later.")
-        items = community._get(endpoint, token).get("items")
+        payload = community._get(endpoint, token)
+        items = payload.get("items")
         if not isinstance(items, list) or len(items) > 200:
             raise ValueError("Invalid Civitai image response")
         unique = {}
-        for item in items[:query["limit"]]:
+        for item in items[:query["limit"] or None]:
             if (not isinstance(item, dict) or item.get("type") != "image"
-                    or item.get("baseModel") not in families or type(item.get("browsingLevel")) is not int
+                    or (families and item.get("baseModel") not in families) or type(item.get("browsingLevel")) is not int
                     or item["browsingLevel"] not in community.RATINGS.values() or item["browsingLevel"] > maximum):
                 continue
             tags = item.get("tags") or []
@@ -96,7 +100,9 @@ def pool(families, ids, options):
             text = meta.get("prompt") if isinstance(meta, dict) else None
             if isinstance(text, str) and 0 < len(text.strip()) <= 16384:
                 unique.setdefault(text.strip(), item)
-        prompts = tuple(unique.items())
+        metadata = payload.get("metadata")
+        cursor = metadata.get("nextCursor") if isinstance(metadata, dict) else None
+        prompts = tuple((text, item, cursor) for text, item in unique.items())
         if len(_cache) >= 16:
             del _cache[next(iter(_cache))]
         _cache[cache_key] = time.monotonic() + (900 if prompts else 60), prompts
@@ -118,37 +124,56 @@ def option(options, method, args):
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", method):
         raise ValueError("Invalid Civitai parameter name")
     normalized = method.lower().replace("_", "")
-    if normalized in PROTECTED:
+    if normalized in ("limit", "maxresults"):
+        method = "limit" if normalized == "limit" else "max_results"
+    field = SPEC["parameters"].get(method)
+    helper = SPEC["helpers"].get(method, {})
+    if "alias" in helper:
+        method = helper["alias"]
+        field = {**SPEC["parameters"][method], **helper}
+    if (field and field.get("managed")) or (not field and normalized in PROTECTED):
         raise ValueError(f"Civitai parameter {method} is managed by PromptEnvy")
-    if method == "tags":
+    if field and field["type"] == "list":
+        values = tuple(v.strip() for arg in args for v in str(arg).split(","))
+        if not values or len(values) > 16 or any(not v or len(v) > 128 for v in values):
+            raise ValueError(f"Invalid list for {method}")
+        options[method] = values
+        return
+    if field and field["type"] == "tags":
+        if len(args) == 1 and isinstance(args[0], str) and re.fullmatch(r"\d+(?:,\s*\d+)*", args[0]):
+            args = tuple(map(int, args[0].split(",")))
         options[method] = tag_ids(args)
         return
-    if len(args) != 1 or len(str(args[0])) > 256 or not str(args[0]).strip():
-        raise ValueError(f"Provide one value for {method} (up to 256 characters)")
+    if len(args) != 1 or len(str(args[0])) > (2048 if method == "cursor" else 256) or not str(args[0]).strip():
+        raise ValueError(f"Provide one valid value for {method}")
     value = args[0]
-    if normalized in ("maxresults", "limit"):
-        if type(value) is not int or not 1 <= value <= 200:
-            raise ValueError("Civitai limit must be an integer from 1 to 200")
-        method = "limit"
+    if field:
+        value = provider_schema.validate(method, field, value)
+        if method in SPEC["required"] and value != SPEC["required"][method]:
+            raise ValueError(f"Prompt searches require {method}={SPEC['required'][method]}")
     options[method] = value
     if len(options) > 24:
         raise ValueError("Too many Civitai parameters")
 
 
-def random_prompt(rng, family=None, *tags, options=None, sources=None):
-    options = dict(options or {})
+def random_prompt(rng, family=None, *tags, options=None, sources=None, action="getRandomPrompt", legacy=False):
+    options = {**provider_schema.defaults(SPEC, "getRandomPrompt" if legacy else action), **(options or {}), **SPEC["required"]}
     default_family = options.pop("family", None)
     family = family or default_family
-    families = FAMILIES.get(key(family).replace(" ", ""))
-    if not families:
+    families = options.pop("baseModels", ())
+    if family and families:
+        raise ValueError("Choose either family or baseModels")
+    if family:
+        families = FAMILIES.get(key(family).replace(" ", ""))
+    if families is None:
         raise ValueError("Unknown Civitai family. Available: " + ", ".join(FAMILIES))
     ids = tag_ids((*options.pop("tags", ()), *tags))
     prompts = pool(families, ids, options)
     if not prompts:
         raise ValueError("No public prompts matching all Civitai tags within the selected rating. Try fewer tags.")
-    text, item = rng.choice(prompts)
+    text, item, cursor = rng.choice(prompts)
     if sources is not None:
-        sources.append({"provider": "civitai", "image": item})
+        sources.append({"provider": "civitai", "endpoint": SPEC["path"], "image": item, "nextCursor": cursor})
     return text
 
 

@@ -183,3 +183,41 @@ class Scripts(TestCase):
         self.assertEqual(resolve(call, 1, {}), "sky")
         self.assertEqual([parse_qs(urlsplit(c.args[0]).query)["limit"] for c in get.call_args_list],
                          [["150"],["200"]])
+
+    @patch.object(api.community, "_get")
+    def test_endpoint_images(self, get):
+        get.return_value = {"metadata":{"nextCursor":"feed:test+1"}, "items":[
+            dict(type="image", baseModel="Krea 2", browsingLevel=1, tags=[{"id":8447}], meta={"prompt":"sky"})]}
+        def query(expr):
+            sources = []
+            self.assertEqual(resolve(expr, 5, {}, sources=sources), "sky")
+            self.assertEqual(sources[0]["nextCursor"], "feed:test+1")
+            return parse_qs(urlsplit(get.call_args.args[0]).query)
+        prefix = "{api.civitai.images."
+        native = query(prefix + "fetchUrl()}")
+        self.assertEqual((native["limit"], native["sort"], native["period"]),
+                         (["50"], ["Most Reactions"], ["AllTime"]))
+        self.assertNotIn("baseModels", native)
+        self.assertNotIn("page", native)
+        custom = query(prefix + "limit(150)}" + prefix + "page(2).modelId(7).getRandomPrompt(krea2, sky)}")
+        self.assertEqual((custom["modelId"],custom["page"],custom["limit"],custom["sort"]),
+                         (["7"],["2"],["150"],["Most Collected"]))
+        self.assertEqual(custom["tags"],["8447"])
+        cursor = query(prefix + 'cursor("feed:test+1").baseModels("Krea 2").sort(Oldest).fetchUrl()}')
+        self.assertEqual(cursor["cursor"], ["feed:test+1"])
+        self.assertEqual(cursor["baseModels"], ["Krea 2"])
+        self.assertEqual(cursor["limit"], ["50"])
+        for bad in ("limit(201)", "page(0)", "userId(1.5)", "period(Never)", "sort(Bad)",
+                    "param(page, zero)", "withMeta(false)", "browsingLevel(31)", "nsfw(true)"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                resolve(prefix + bad + ".fetchUrl()}", 1, {})
+        self.assertEqual(get.call_count, 3)
+
+    def test_schema_drives_new_fields(self):
+        with patch.dict(api.SPEC["parameters"], {"example": dict(type="integer", min=2, default=3)}):
+            fields = {f["name"]: f for f in microscript.suggestions()["functions"]}
+            self.assertEqual(fields["api.civitai.images.example"]["choices"], ["3"])
+            self.assertNotIn("api.civitai.images.nsfw", fields)
+            self.assertEqual(api.provider_schema.defaults(api.SPEC, "fetchUrl")["example"], 3)
+            with self.assertRaises(ValueError):
+                resolve("{api.civitai.images.example(1)}", 1, {})
