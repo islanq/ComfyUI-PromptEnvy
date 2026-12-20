@@ -64,6 +64,22 @@ def sampling(data):
     return result
 
 
+def _load_encoder(model, encoder, queued):
+    from nodes import CLIPLoader
+    if queued:
+        # Use a conventional patcher for private script encoders. Selecting it
+        # at load time avoids building a second encoder via CLIP.clone().
+        import comfy.sd
+        loader = comfy.sd.load_clip
+        if "disable_dynamic" in inspect.signature(loader).parameters:
+            import folder_paths
+            path = folder_paths.get_full_path_or_raise("text_encoders", model)
+            return loader(ckpt_paths=[path], embedding_directory=folder_paths.get_folder_paths("embeddings"),
+                          clip_type=getattr(comfy.sd.CLIPType, encoder.upper(), comfy.sd.CLIPType.STABLE_DIFFUSION),
+                          disable_dynamic=True)
+    return CLIPLoader().load_clip(model, type=encoder)[0]
+
+
 def _release_encoder(clip):
     """Release only resources belonging to our private CLIPLoader result."""
     patcher = getattr(clip, "patcher", None)
@@ -98,7 +114,6 @@ def infer(data, messages, options, *, queued=False):
 
 def _infer(data, messages, options, *, queued):
     global _activity
-    from nodes import CLIPLoader
     from server import PromptServer
     catalog = discover()
     model = data.get("model")
@@ -115,7 +130,7 @@ def _infer(data, messages, options, *, queued):
         if not queued and server.prompt_queue.get_tasks_remaining():
             raise ValueError("Wait until the ComfyUI workflow queue is idle.")
         _activity = (model, "Loading", started)
-        clip = CLIPLoader().load_clip(model, type=encoder)[0]
+        clip = _load_encoder(model, encoder, queued)
         node = _node()
         parameters = inspect.signature(node.execute).parameters
         values = dict(options)
