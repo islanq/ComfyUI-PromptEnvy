@@ -1,11 +1,10 @@
 """Experimental direct invocation of ComfyUI's text generation node."""
 import inspect
+import logging
 import threading
 import time
 
 _lock = threading.Lock()
-_cached_key = None
-_cached_clip = None
 _activity = None
 
 
@@ -64,8 +63,25 @@ def sampling(data):
     return result
 
 
+def _release_encoder(clip):
+    """Release only resources belonging to our private CLIPLoader result."""
+    patcher = getattr(clip, "patcher", None)
+    if patcher is None:
+        return
+    from comfy import model_management as mm
+
+    # Inline calls have no separate executor cleanup boundary. Zen calls
+    # outside the queue have no executor at all. Never drain the global list.
+    for state in tuple(getattr(mm, "EPHEMERAL_MODELS", ())):
+        if getattr(state, "owner", None) is patcher:
+            state.release()  # Comfy's later release is a no-op.
+    unload = getattr(mm, "unload_model_and_clones", None)
+    if unload is not None:
+        unload(patcher, unload_additional_models=False)
+
+
 def infer(data, messages, options, *, queued=False):
-    global _cached_key, _cached_clip, _activity
+    global _activity
     from nodes import CLIPLoader
     from server import PromptServer
     catalog = discover()
@@ -75,19 +91,15 @@ def infer(data, messages, options, *, queued=False):
         raise ValueError("Choose an installed text encoder and encoder type.")
     if not _lock.acquire(blocking=False):
         raise ValueError("ComfyUI text generation is already running.")
+    clip = None
     started = time.monotonic()
     _activity = (model, "Preparing", started)
     try:
         server = PromptServer.instance
         if not queued and server.prompt_queue.get_tasks_remaining():
             raise ValueError("Wait until the ComfyUI workflow queue is idle.")
-        key = (model, encoder)
-        if key != _cached_key or _cached_clip is None:
-            _cached_clip = None
-            _cached_key = None
-            _activity = (model, "Loading", started)
-            _cached_clip = CLIPLoader().load_clip(model, type=encoder)[0]
-            _cached_key = key
+        _activity = (model, "Loading", started)
+        clip = CLIPLoader().load_clip(model, type=encoder)[0]
         node = _node()
         parameters = inspect.signature(node.execute).parameters
         values = dict(options)
@@ -96,7 +108,7 @@ def infer(data, messages, options, *, queued=False):
         combo = dict(sampling_mode="on" if do_sample else "off", **values)
         system, prompt = (message["content"] for message in messages)
         template = data.get("use_default_template", True) is True
-        kwargs = dict(clip=_cached_clip, prompt=prompt, max_length=maximum,
+        kwargs = dict(clip=clip, prompt=prompt, max_length=maximum,
                       sampling_mode=combo, thinking=data.get("thinking") is True,
                       use_default_template=template)
         if "system_prompt" in parameters and template:
@@ -119,5 +131,12 @@ def infer(data, messages, options, *, queued=False):
     except RuntimeError as exc:
         raise ValueError(f"ComfyUI text generation failed: {exc}") from exc
     finally:
-        _activity = None
-        _lock.release()
+        try:
+            if clip is not None:
+                _activity = (model, "Releasing", started)
+                _release_encoder(clip)
+        except Exception:
+            logging.exception("[EnvyPrompt] Could not release the private TextGen encoder")
+        finally:
+            _activity = None
+            _lock.release()
