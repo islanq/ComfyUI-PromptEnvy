@@ -73,12 +73,32 @@ export function triggers(app, api) {
             }
             button = document.createElement("button");
             button.type = "button";
-            button.textContent = "GO";
+            button.textContent = "GO!";
             button.title = "Queue the connected branch";
-            button.style.cssText = "width:100%;height:100%;box-sizing:border-box;border:2px solid #86efac;border-radius:12px;background:linear-gradient(#39da77,#18984a);color:#072b16;font:900 32px system-ui;letter-spacing:.08em;cursor:pointer";
+            const face = document.createElement("div");
+            face.className = "pe-go-face";
+            face.innerHTML = `<style>
+                .pe-go-face {display:grid;place-items:center;width:100%;height:100%}
+                .pe-go-face button {
+                    width:min(120px, calc(100% - 12px));aspect-ratio:1;box-sizing:border-box;
+                    border:5px solid transparent;border-radius:50%;padding:0;cursor:pointer;
+                    background:
+                        radial-gradient(ellipse at 36% 21%, #c6ff9955, transparent 48%) padding-box,
+                        radial-gradient(circle at 45% 32%, #5d9e25 20%, #3c741a 68%, #18370d 100%) padding-box,
+                        linear-gradient(145deg, #f5f8fa, #647379 48%, #dceaff 76%, #aab7bd) border-box;
+                    box-shadow:inset 0 -7px 10px #10250888, 0 4px 0 #536066, 0 7px 12px #0008;
+                    color:white;font:900 32px system-ui;text-shadow:0 2px 2px #17320c;
+                    transition:transform 100ms, filter 100ms;
+                }
+                .pe-go-face button:hover:not(:disabled) {filter:brightness(1.14)}
+                .pe-go-face button:active:not(:disabled) {transform:translateY(3px)}
+                .pe-go-face button:focus-visible {outline:2px solid white;outline-offset:3px}
+                .pe-go-face button:disabled {opacity:.65;cursor:wait}
+            </style>`;
+            face.append(button);
             button.onclick = execute;
-            node.addDOMWidget("GO", "button", button, {
-                serialize:false, getMinHeight:() => 64, getMaxHeight:() => 64,
+            node.addDOMWidget("GO", "button", face, {
+                serialize:false, getMinHeight:() => 140, getMaxHeight:() => 140,
             });
             node.setSize(node.computeSize());
         },
