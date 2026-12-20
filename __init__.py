@@ -1,6 +1,7 @@
 from .console_output import announce
 import hashlib
 import json
+from . import script_settings
 import uuid
 
 from .seeds import EnvySeed, EnvySeedRepeater
@@ -37,7 +38,7 @@ class PromptEnvy:
                 "cleanup": ("BOOLEAN", {"default": False}),
                 "locked": ("BOOLEAN", {"default": False, "tooltip": "Use the current text literally. Restore templates in Resolve / Preview to recover the original prompts."}),
             },
-            "hidden": {"unique_id": "UNIQUE_ID"},
+            "hidden": {"unique_id": "UNIQUE_ID", "script_scope": "ENVY_SCRIPT_SCOPE"},
             "optional": {
                 "input_1": ("STRING", {"forceInput": True}),
                 "caption": ("STRING", {"forceInput": True}),
@@ -59,6 +60,7 @@ class PromptEnvy:
             return True
         return wildcard_signature(WILDCARDS)
 
+    @script_settings.scoped
     def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False, variables="[]", adapter=None, seed_source=""):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
@@ -219,6 +221,7 @@ def watch_wildcards(version, name, root=WILDCARDS):
 
 
 def prepare_queue(data, send):
+    script_settings.bind_queue(data)
     # Broadcast-only sources may have no executable output dependencies. Forward
     # the exact queue draw even when the executor never calls EnvySeed.emit.
     prompt = data.get("prompt")
@@ -249,6 +252,7 @@ else:
     from . import reboot
     reboot.register(PromptServer.instance.routes)
     migrate()
+    PromptServer.instance.app.middlewares.append(script_settings.middleware(PromptServer.instance.user_manager))
     PromptServer.instance.app.middlewares.append(settings_middleware(PromptServer.instance.user_manager))
     loras.register_paths(folder_paths)
     PromptServer.instance.add_on_prompt_handler(lambda data: prepare_queue(data, PromptServer.instance.send_sync))
@@ -288,6 +292,14 @@ else:
     async def lora_roots(request):
         return web.json_response(await asyncio.to_thread(loras.roots, folder_paths),
                                  headers={"Cache-Control": "no-store"})
+
+    @PromptServer.instance.routes.get("/promptenvy/scripts")
+    async def script_catalog(request):
+        from .microscript import suggestions
+        try:
+            return web.json_response(await asyncio.to_thread(suggestions), headers={"Cache-Control": "no-store"})
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
 
     @PromptServer.instance.routes.get("/promptenvy/wildcards")
     async def list_wildcards(request):

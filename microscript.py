@@ -107,3 +107,17 @@ class Script:
         if self.calls > 128 or self.remote > 4:
             raise ValueError("Script limit exceeded (128 calls, 4 API calls per prompt)")
         return FUNCTIONS[name](self.rng, *(self.run(arg) for arg in args))
+
+
+def suggestions():
+    from .script_civitai import FAMILIES, tag_names
+    functions = []
+    for name, func in FUNCTIONS.items():
+        params = []
+        for param in list(inspect.signature(func).parameters.values())[1:]:
+            label = ("..." if param.kind == param.VAR_POSITIONAL else "") + param.name
+            if param.default is not param.empty:
+                label += "=2" if name == "round" and param.name == "digits" else " (optional)"
+            params.append(label)
+        functions.append(dict(name=name, params=params))
+    return dict(functions=functions, families=list(FAMILIES), tags=tag_names())

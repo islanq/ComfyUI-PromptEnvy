@@ -6,7 +6,7 @@ export function setupCommunity(settings) {
     settings.addSetting({
         id:civitaiKeyId, name:"Civitai API key", type:"text", defaultValue:"",
         attrs:{type:"password", autocomplete:"off", spellcheck:false},
-        tooltip:"Optional read-only key stored in ComfyUI settings and prefilled in Community. Leave blank for panel-only use.",
+        tooltip:"Optional read-only key stored in ComfyUI settings for Community and Civitai micro-scripts. Leave blank for panel-only use.",
     });
     for (const source of ["Overlap", "Learned"]) settings.addSetting({
         id: "PromptEnvy.Community." + source, type:"slider", name:source + " influence",
@@ -15,7 +15,7 @@ export function setupCommunity(settings) {
     });
     settings.addSetting({
         id: ratingId, type: "combo", name: "Maximum Civitai rating", options: ratings, defaultValue: "PG",
-        tooltip: "Community metadata only. Includes all ratings up to the selected level.",
+        tooltip: "Community metadata and Civitai micro-scripts. Includes all ratings up to the selected level.",
     });
 }
 

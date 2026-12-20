@@ -127,7 +127,7 @@ with sync_playwright() as pw:
         "import.meta.url", '"https://local.test/web/dictionary.js"')
     editor = Path("web/seeds.js").read_text().replace("export ", "") + "\n" + Path("web/local_ai.js").read_text().replace("export ", "") + "\n" + Path("web/community.js").read_text().replace("export ", "") + "\n" + Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     editor = Path("web/console.js").read_text().replace("export ", "") + "\n" + editor
-    for module in ("main_menu", "wildcard_search"):
+    for module in ("main_menu", "wildcard_search", "script_search"):
         editor = Path(f"web/{module}.js").read_text().replace("export ", "") + "\n" + editor
     cache_js = Path("web/lora_cache.js").read_text().replace("export ", "")
     editor = "const {populateCatalog, watchCatalog, editCatalog} = (()=>{\n" + cache_js + "\nreturn {populateCatalog, watchCatalog, editCatalog};})();\n" + editor
