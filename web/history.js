@@ -105,7 +105,7 @@ function historyImageUrl(api, {filename, subfolder, type, archive}) {
     return api.apiURL("/view?" + new URLSearchParams({filename, subfolder, type:type || "output"}));
 }
 
-function runContext(graph, outputs, source) {
+export function runContext(graph, outputs, source) {
     const parents = new Map(), children = new Map();
     for (const [id, node] of Object.entries(graph)) {
         const inputs = Object.values(node.inputs || {}).filter(v =>
@@ -121,14 +121,6 @@ function runContext(graph, outputs, source) {
         const seen = new Set(start);
         for (const id of seen) for (const next of edges.get(id) || []) seen.add(next);
         return seen;
-    }
-    const downstream = walk(children, [source]);
-    const images = [];
-    for (const id of downstream) {
-        for (const image of outputs[id]?.images || []) {
-            if (["output", "temp"].includes(image?.type) && typeof image.filename === "string" && images.length < 64)
-                images.push({filename:image.filename, subfolder:image.subfolder || "", type:image.type});
-        }
     }
     const models = new Set(), loras = new Set(), clips = new Set();
     const clipNodes = new Set();
@@ -146,6 +138,27 @@ function runContext(graph, outputs, source) {
             if (node.class_type === "EnvyousClient" && node.inputs?.mode === "Envyous Client" &&
                 String(node.inputs.director ?? "Main").trim() === String(director.director ?? "Main").trim())
                 roots.push(id);
+        }
+    }
+    const downstream = walk(children, roots);
+    const images = [];
+    const inputLoaders = new Set(["LoadImage", "LoadImageMask", "LoadImageOutput", "EnvyLoadImageURL"]);
+    function referenceOnly(id, visiting = new Set()) {
+        const node = graph[id];
+        if (!node || visiting.has(id)) return false;
+        if (inputLoaders.has(node.class_type)) return true;
+        const links = Object.entries(node.inputs || {}).filter(([, value]) =>
+            Array.isArray(value) && value.length === 2 && Object.hasOwn(graph, value[0]));
+        if (links.some(([name]) => /latent|samples/i.test(name))) return false;
+        const images = links.filter(([name]) => /^(?:images?|pixels)(?:_?\d+)?$/i.test(name));
+        const next = new Set([...visiting, id]);
+        return images.length > 0 && images.every(([, [parent]]) => referenceOnly(String(parent), next));
+    }
+    for (const id of downstream) {
+        if (!outputs[id]?.images?.length || referenceOnly(id)) continue;
+        for (const image of outputs[id]?.images || []) {
+            if (["output", "temp"].includes(image?.type) && typeof image.filename === "string" && images.length < 64)
+                images.push({filename:image.filename, subfolder:image.subfolder || "", type:image.type});
         }
     }
     for (const id of walk(children, roots)) followClip(graph[id]?.inputs || {});
