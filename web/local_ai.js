@@ -1,20 +1,33 @@
 import { savedAt } from "./save_notice.js";
 // Keep only the current batch in the open editor. Never log prompt text.
-function modelDebug(anchor) {
+function modelDebug(anchor, editorLayout) {
     const button = document.createElement("button");
     button.textContent = "Debug";
     button.title = "Inspect the last model input before backend tokenization";
     const view = document.createElement("div");
     view.popover = "auto";
-    view.style.cssText = "width:min(740px,90vw);max-height:75vh;overflow:auto;padding:16px;background:#17191b;color:#eee;border:1px solid #666;border-radius:10px";
+    view.className = "pe-model-debug";
+    const defaults = "position:fixed!important;inset:0!important;margin:auto!important;box-sizing:border-box;width:min(740px,90vw);height:min(520px,75dvh);min-width:min(320px,95vw);min-height:min(160px,95dvh);max-width:96vw;max-height:96dvh;resize:both;overflow:auto;padding:0 16px 16px;background:#17191b;color:#eee;border:1px solid #666;border-radius:10px";
+    const grip = document.createElement("div");
+    grip.style.cssText = "position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;cursor:grab;touch-action:none;user-select:none;background:#17191b;padding:12px 0;font-weight:bold";
+    grip.textContent = "Local AI · Debug";
+    const constrain = movableGrip(view, grip);
+    let stopLayout;
+    view.onbeforetoggle = event => {
+        if (event.newState === "closed") {
+            stopLayout?.();
+            window.removeEventListener("resize", constrain);
+        }
+    };
     const close = document.createElement("button");
     close.textContent = "Close debug";
     close.onclick = () => view.hidePopover();
     const text = document.createElement("pre");
     text.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;user-select:text";
-    view.append(close, text);
+    grip.append(close);
+    view.append(grip, text);
     anchor.before(button);
-    anchor.parentElement.append(view);
+    anchor.closest(".pe-rewrite, .pe-ai").append(view);
     const batch = [];
     button.onclick = () => {
         text.textContent = batch.map(({provider,model,seed,messages,inputs,template}, i) => {
@@ -24,12 +37,16 @@ function modelDebug(anchor) {
             return ["Run " + (i+1) + " · " + provider + " · " + model + (seed == null ? "" : " · Seed " + seed),
                 ...sections].join("\n\n");
         }).join("\n\n────────────────────\n\n") || "Run a generation or rank tags to inspect the model input here.";
+        view.style.cssText = defaults;
         view.showPopover();
+        stopLayout = editorLayout(view, "PromptEnvy.modelDebug.layout.v1", false);
+        constrain();
+        window.addEventListener("resize", constrain);
     };
     return {reset() { batch.length = 0; }, add(data) { if (data.debug) batch.push(data.debug); }};
 }
 
-export function openLocalAI(api, field, side, results, drag, apply) {
+export function openLocalAI(api, field, side, results, drag, apply, editorLayout) {
     const panel = document.createElement("dialog");
     panel.className = "pe-editor pe-lists pe-ai";
     panel.style.cssText = "width:min(860px,94vw);height:min(780px,90dvh);overflow:auto";
@@ -55,7 +72,7 @@ export function openLocalAI(api, field, side, results, drag, apply) {
         <p role="status"></p><section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px"></section>`;
     const [provider, embed, chat, compare] = panel.querySelectorAll("select");
     const [done, discover, rank, expand] = panel.querySelectorAll("button");
-    const debug = modelDebug(done);
+    const debug = modelDebug(done, editorLayout);
     const [prompt, candidates] = panel.querySelectorAll("textarea");
     const status = panel.querySelector("[role=status]");
     const evidence = panel.querySelector("small");
@@ -254,7 +271,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     const instructions = custom.querySelector("textarea");
     const status = panel.querySelector("small"), results = panel.querySelector("[data-rewrites]");
     const [rewrite, expand, condense, alternatives, edit, setup, cancel, discover, save, remove, run] = panel.querySelectorAll("button");
-    const debug = modelDebug(cancel);
+    const debug = modelDebug(cancel, editorLayout);
     let active, controller;
     const refreshMonitor = nativeMonitor(panel, api, status, () => { if (active) position(); });
     function position() {
@@ -959,11 +976,7 @@ function gpuPicker(input, initial) {
     return {select, reset, value:() => [0, Number(input.value), -1][select.selectedIndex]};
 }
 
-function zenControls(panel, zen) {
-    const grip = document.createElement("div");
-    grip.className = "pe-zen-grip";
-    grip.textContent = "Zen - 🤖 Local AI Enhancement";
-    panel.prepend(grip);
+function movableGrip(panel, grip) {
     grip.title = "Drag to move · Double-click to center";
     function place(x, y) {
         const box = panel.getBoundingClientRect();
@@ -976,7 +989,7 @@ function zenControls(panel, zen) {
         panel.style.setProperty("inset", top + "px auto auto " + left + "px", "important");
     }
     grip.onpointerdown = e => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || e.target.closest("button")) return;
         e.preventDefault();
         e.stopPropagation();
         const box = panel.getBoundingClientRect();
@@ -989,13 +1002,22 @@ function zenControls(panel, zen) {
         };
         grip.onlostpointercapture = () => { grip.onpointermove = null; };
     };
-    zen.keepVisible = () => {
+    const constrain = () => {
         const box = panel.getBoundingClientRect();
         if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight)
             place(Math.max(0, Math.min(box.left, innerWidth - box.width)),
                   Math.max(0, Math.min(box.top, innerHeight - box.height)));
     };
     grip.ondblclick = () => place((innerWidth-panel.offsetWidth)/2, (innerHeight-panel.offsetHeight)/2);
+    return constrain;
+}
+
+function zenControls(panel, zen) {
+    const grip = document.createElement("div");
+    grip.className = "pe-zen-grip";
+    grip.textContent = "Zen - 🤖 Local AI Enhancement";
+    panel.prepend(grip);
+    zen.keepVisible = movableGrip(panel, grip);
     const options = document.createElement("div");
     options.className = "pe-zen-options-panel";
     options.innerHTML = `<div class="pe-zen-row"></div>

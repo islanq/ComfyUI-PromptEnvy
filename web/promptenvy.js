@@ -629,7 +629,7 @@ function showRecommendations(field, side, node, used, context, upstream) {
         panel.close();
         field.setSelectionRange(0, field.value.length);
         insertSnippet(field, value, false);
-    });
+    }, editorLayout);
     panel.querySelector("header").append(ai);
     const hint = panel.querySelector("p");
     personalControls(panel, node, side, api, reopen);
