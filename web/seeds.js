@@ -219,7 +219,7 @@ function refreshSeeds(graph) {
 }
 
 // Draw only at submission, never when serializing a workflow for saving.
-function installQueueDraws(app, api) {
+function installQueueDraws(app, api, onQueued) {
     const queue = api.queuePrompt;
     if (typeof queue !== "function") return;
     let sequence = 0;
@@ -251,6 +251,7 @@ function installQueueDraws(app, api) {
             }
         }
         const result = await queue.call(this, number, job, ...args);
+        if (result?.prompt_id) onQueued?.(result.prompt_id, graph, output);
         if (result?.prompt_id && draws.length) {
             for (const {node, seed} of draws) {
                 if (order <= (accepted.get(node) ?? 0) || seedWidget(node, "seed")?.value !== -1) continue;
@@ -264,8 +265,8 @@ function installQueueDraws(app, api) {
     };
 }
 
-export function watchSeeds(app, api) {
-    installQueueDraws(app, api);
+export function watchSeeds(app, api, onQueued) {
+    installQueueDraws(app, api, onQueued);
     setInterval(() => refreshSeeds(app.graph), 600);
     api.addEventListener("promptenvy-seeds", ({detail}) => {
         const graph = app.rootGraph ?? app.graph;

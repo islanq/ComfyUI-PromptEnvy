@@ -2074,7 +2074,7 @@ app.registerExtension({
         };
     },
     setup() {
-        watchSeeds(app, api);
+        watchSeeds(app, api, watchTextGenOutputs(app, api));
         const settings = app.ui.settings;
         for (const [id, name, defaultValue, tooltip] of [
             [sizeSetting, "Remember window size", true, "Restore the size of PromptEnvy windows when reopened."],
@@ -2168,7 +2168,6 @@ app.registerExtension({
         for (const key of [monitorSetting, sizeSetting, placementSetting, logSetting, forceSetting, watchId, spacesId, "PromptEnvy.History.Record"]) {
             toggleStates.set(key, settings.getSettingValue(key));
         }
-        watchTextGenOutputs(app, api);
         setupWords(app.ui.settings);
         let timer;
         app.ui.settings.addSetting({

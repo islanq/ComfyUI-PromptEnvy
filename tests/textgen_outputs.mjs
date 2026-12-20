@@ -19,7 +19,7 @@ const outputs = {1:image,3:{text:["new prompt"]},6:image};
 api.fetchApi = async () => Response.json({job:{prompt:[0,"job",prompt],outputs}});
 setupInspector(api);
 const app = {graph};
-watchTextGenOutputs(app, api);
+const submitted = watchTextGenOutputs(app, api);
 const recovered = [];
 api.addEventListener("executed", e=>{ if(e.detail.envyRecovered) recovered.push(e.detail.node); });
 const emit = (name, data={}) => api.dispatchEvent(new CustomEvent(name,{detail:{prompt_id:"job",...data}}));
@@ -60,3 +60,19 @@ assert.equal(app.nodeOutputs[6],undefined);
 text = "unchanged";
 await delivered("studio");
 assert.equal(text,"unchanged");
+
+// Correct output metadata can coexist with an empty canvas.
+globalThis.Image = class {
+    async decode() { this.naturalWidth = 512; }
+};
+api.apiURL = path => "https://example.test" + path;
+submitted("job", graph, prompt);
+emit("execution_start");
+emit("b_preview_with_metadata",{jobId:"job",displayNodeId:"4",blob:new Blob(["frame"])});
+await new Promise(resolve=>setTimeout(resolve,0));
+assert.equal(graph.getNodeById("4").imgs[0].naturalWidth,512);
+emit("executed",{node:"1",output:image});
+emit("execution_success");
+await wait();
+assert.match(graph.getNodeById("1").imgs[0].src,/filename=final.png/);
+assert.equal(graph.getNodeById("6").imgs,undefined);
