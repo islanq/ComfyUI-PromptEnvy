@@ -218,7 +218,54 @@ function refreshSeeds(graph) {
     }
 }
 
+// Draw only at submission, never when serializing a workflow for saving.
+function installQueueDraws(app, api) {
+    const queue = api.queuePrompt;
+    if (typeof queue !== "function") return;
+    let sequence = 0;
+    const accepted = new WeakMap();
+    api.queuePrompt = async function(number, job, ...args) {
+        const graph = app.rootGraph ?? app.graph;
+        const output = job?.output;
+        const draws = [];
+        const order = ++sequence;
+        if (output) {
+            const requested = new Set();
+            for (const entry of Object.values(output)) {
+                if (entry.class_type === "EnvySeedRepeater") requested.add(String(entry.inputs.source));
+                if (["PromptEnvy", "EnvyousClient"].includes(entry.class_type))
+                    requested.add(String(entry.inputs.seed_source));
+            }
+            for (const node of sources({graph})) {
+                if (seedWidget(node, "seed")?.value !== -1 || linkedSlot(node) >= 0) continue;
+                const identity = seedWidget(node, "identity")?.value;
+                const entry = output[node.id];
+                // Partial queues may omit a wireless source with no wired consumers.
+                if (!entry && !requested.has(String(node.id))) continue;
+                if (entry && (entry.class_type !== "EnvySeed" || entry.inputs.identity !== identity ||
+                    ![-1, 0].includes(entry.inputs.seed))) continue;
+                const seed = randomSeed();
+                if (!draws.length) job = {...job, output:{...output}};
+                job.output[node.id] = {...entry, class_type:"EnvySeed", inputs:{...entry?.inputs, identity, seed}};
+                draws.push({node, seed});
+            }
+        }
+        const result = await queue.call(this, number, job, ...args);
+        if (result?.prompt_id && draws.length) {
+            for (const {node, seed} of draws) {
+                if (order <= (accepted.get(node) ?? 0) || seedWidget(node, "seed")?.value !== -1) continue;
+                accepted.set(node, order);
+                liveDraws.set(node, liveDraws.get(node) ?? 0);
+                rememberSeed(node, seed);
+            }
+            refreshSeeds(graph);
+        }
+        return result;
+    };
+}
+
 export function watchSeeds(app, api) {
+    installQueueDraws(app, api);
     setInterval(() => refreshSeeds(app.graph), 600);
     api.addEventListener("promptenvy-seeds", ({detail}) => {
         const graph = app.rootGraph ?? app.graph;
@@ -495,7 +542,7 @@ export function setupRepeater(node) {
         const value = message.envy_received?.[0];
         if (Number.isSafeInteger(value)) {
             const source = seedSource(node);
-            if (source && !liveDraws.has(source)) rememberSeed(source,value);
+            // A receiver can report its local placeholder or an older queue.
             state.received = value;
             state.source = source;
             state.draw = lastSeeds.get(source);

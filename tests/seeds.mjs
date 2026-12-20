@@ -186,6 +186,10 @@ assert.equal(adjusted.value,55);
 operation.value = "Offset -";
 operation.callback();
 assert.equal(adjusted.value,45);
+select.callback(select.options.values[1]);
+shared.widgets[1].value = -1;
+repeater.onExecuted({envy_received:[0]});
+assert.ok(reuse.disabled);
 select.callback("Local");
 assert.equal(base.value,21);
 assert.equal(adjusted.value,16);
@@ -231,3 +235,38 @@ assert.equal(adjusted.value,695);
 amount.value = 9;
 amount.callback();
 assert.equal(adjusted.value,691);
+
+// A normal queue draws even when the serialized value was clamped to zero
+// or the wireless source was pruned. Reusing the workflow must draw again.
+const queuedJobs = [];
+const queueApi = Object.assign(new EventTarget(), {
+    async queuePrompt(number, job) {
+        queuedJobs.push(job);
+        return {prompt_id:String(queuedJobs.length)};
+    }
+});
+globalThis.setInterval = () => {};
+try { watchSeeds({rootGraph:shared.graph}, queueApi); }
+finally { globalThis.setInterval = originalInterval; }
+const job = {workflow:{},output:{
+    9:{class_type:"EnvySeed",inputs:{identity:"Main",seed:0}},
+    10:{class_type:"EnvySeedRepeater",inputs:{source:"9",seed:0}}
+}};
+for (const raw of [0,-1,undefined]) {
+    if (raw === undefined) delete job.output[9];
+    else job.output[9].inputs.seed = raw;
+    await queueApi.queuePrompt(0,job);
+    const draw = queuedJobs.at(-1).output[9].inputs.seed;
+    assert.equal(reuse.label,"♻️ " + draw);
+    assert.equal(shared.widgets[1].value,-1);
+    assert.equal(job.output[9]?.inputs.seed,raw);
+    shared.onExecuted({envy_seed:[0]});
+    assert.equal(reuse.envyDraw,draw);
+}
+assert.equal(new Set(queuedJobs.map(j=>j.output[9].inputs.seed)).size,3);
+reuse.callback();
+assert.equal(shared.widgets[1].value,queuedJobs.at(-1).output[9].inputs.seed);
+shared.widgets[1].value = 0;
+job.output[9] = {class_type:"EnvySeed",inputs:{identity:"Main",seed:0}};
+await queueApi.queuePrompt(0,job);
+assert.equal(queuedJobs.at(-1).output[9].inputs.seed,0);
