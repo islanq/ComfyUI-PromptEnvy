@@ -40,9 +40,13 @@ def prepare(data, model, projectors):
     family = data.get("vision_handler", "auto")
     if family == "auto":
         name = re.sub("[^a-z0-9]", "", model.stem.lower())
-        family = "qwen25" if "qwen25vl" in name else "mtmd"
-    if family not in ("mtmd", "qwen25", "llava15", "llava16"):
+        family = next((key for marker, key in (("qwen35", "qwen35"), ("qwen3vl", "qwen3"),
+                                               ("qwen25vl", "qwen25")) if marker in name), "mtmd")
+    if family not in ("mtmd", "qwen3", "qwen35", "qwen25", "llava15", "llava16"):
         raise ValueError("Unknown vision handler.")
+    backend = data.get("vision_backend", "auto")
+    if backend not in ("auto", "default", "jamepeng"):
+        raise ValueError("Unknown vision backend.")
     urls, sizes = [], []
     for ref in refs:
         if not isinstance(ref, str) or len(ref) > 8_000_000:
@@ -51,4 +55,38 @@ def prepare(data, model, projectors):
         jpeg, size = normalize(raw, data.get("image_edge", 1024))
         urls.append("data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii"))
         sizes.append(size)
-    return dict(projector=str(projectors[key]), handler=family, urls=urls, sizes=sizes)
+    return dict(projector=str(projectors[key]), handler=family, backend=backend, auto=data.get("vision_handler", "auto") == "auto", urls=urls, sizes=sizes)
+
+
+def inspect_weights(path):
+    """Read just the safetensors header. Presence of vision keys is not proof of compatibility."""
+    import json
+    with path.open("rb") as stream:
+        size = int.from_bytes(stream.read(8), "little")
+        if not 2 <= size <= 32 * 1024 * 1024:
+            raise ValueError("invalid or oversized header")
+        header = json.loads(stream.read(size))
+    if not isinstance(header, dict):
+        raise ValueError("invalid tensor map")
+    visual = re.compile(r"(?:^|\.)(?:visual|vision_tower|vision_model|vision_encoder|vision_transformer)(?:\.|$)")
+    count = sum(bool(visual.search(key)) for key in header)
+    missing = [group[0] for group in (("config.json",), ("tokenizer.json", "tokenizer.model"),
+               ("preprocessor_config.json", "processor_config.json", "image_processor_config.json"))
+               if not any((path.parent / name).is_file() for name in group)]
+    return count, missing
+
+
+if __name__ == "__main__":
+    import argparse
+    from pathlib import Path
+    parser = argparse.ArgumentParser(description="Check local safetensors headers for common vision tensor names.")
+    parser.add_argument("path", type=Path)
+    root = parser.parse_args().path
+    if not root.exists():
+        parser.error("File or directory does not exist")
+    for file in root.rglob("*.safetensors") if root.is_dir() else [root]:
+        try:
+            count, missing = inspect_weights(file)
+            print(file, "· vision tensor names:", count, "· missing nearby:", ", ".join(missing) or "none detected")
+        except (OSError, ValueError) as exc:
+            print(file, "·", exc)

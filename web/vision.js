@@ -18,14 +18,16 @@ export function referencePanel(zen, row, api, picker, empty) {
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">
         <label style="min-width:0;flex:1">Projector <select aria-label="Vision projector" style="max-width:100%"></select></label>
         <button type="button">Rescan projectors</button>
-        <label>Handler <select aria-label="Vision handler"><option value="auto">Auto</option><option value="mtmd">MTMD</option>
+        <label>Handler <select aria-label="Vision handler"><option value="auto">Auto</option><option value="qwen3">Qwen3-VL</option><option value="qwen35">Qwen3.5</option><option value="mtmd">MTMD</option>
         <option value="qwen25">Qwen2.5-VL</option><option value="llava15">LLaVA 1.5</option><option value="llava16">LLaVA 1.6</option></select></label>
         <label>Max edge <select aria-label="Vision resolution"><option>512</option><option>768</option><option selected>1024</option><option>1536</option></select></label>
+        <label>Vision backend <select aria-label="Vision backend"><option value="auto">Auto</option>
+        <option value="default">Default GGUF</option><option value="jamepeng">Private · JamePeng</option></select></label>
         </div><div role="status"></div>`;
     row.after(box);
     const [add, load, scan] = box.querySelectorAll("button");
     const [file, url] = box.querySelectorAll("input");
-    const [projector, handler, edge] = box.querySelectorAll("select");
+    const [projector, handler, edge, backend] = box.querySelectorAll("select");
     const strip = box.querySelector("[data-strip]"), note = box.querySelector("[role=status]");
     const images = [];
     let busy = false;
@@ -119,6 +121,6 @@ export function referencePanel(zen, row, api, picker, empty) {
         }
         if (config.provider !== "native") throw Error("Choose PromptEnvy Local AI → ComfyUI folders and a vision GGUF, or remove the references.");
         return {images:images.map(src => src.split(",")[1]), image_edge:Number(edge.value),
-            projector:projector.value, vision_handler:handler.value};
+            projector:projector.value, vision_handler:handler.value, vision_backend:backend.value};
     };
 }

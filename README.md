@@ -452,9 +452,32 @@ Click **Generate** or press Ctrl+Enter in the instructions box. **Alternatives**
 3. Add up to four PNG, JPEG, WebP or GIF references by file, drop, clipboard or direct public image URL. The ComfyUI server downloads URLs. Auto picks a projector only when exactly one is beside the model. Otherwise use **Rescan projectors** and choose the matching file.
 4. Choose **Describe image**, **Extract style**, **Extract subject**, **Merge references**, **Reverse prompt**, **Compare prompt** or custom instructions. Generate, review and choose **Replace** to insert at the cursor or replace the selection.
 
-Auto uses Qwen2.5-VL for matching filenames and the generic MTMD handler otherwise. Select LLaVA 1.5 or 1.6 explicitly. Run the existing `native_ai.py --check-gpu` or `--check-gguf` diagnostic to list handler classes. Model architecture, projector and chat template support depend on the installed llama-cpp-python build. Version 0.3.19 lacks the generic MTMD handler. No automatic backend upgrades are performed.
+Auto recognizes Qwen2.5-VL, Qwen3-VL and Qwen3.5 filenames and tries generic MTMD when a dedicated handler is unavailable. Select a handler manually for renamed models. Select LLaVA 1.5 or 1.6 explicitly. Run the existing `native_ai.py --check-gpu` or `--check-gguf` diagnostic to list handler classes. Model architecture, projector and chat template support depend on the installed llama-cpp-python build. Version 0.3.19 lacks the generic MTMD handler. No automatic backend upgrades are performed.
 
 Images are converted to JPEG and sent to the ComfyUI host for local inference. Zen keeps attachments in memory until you leave Zen. Debug shows dimensions, handler and projector. Lower **Max edge** or use fewer images if context or VRAM runs out. Zen requests at least 4,096 context tokens per attached image.
+
+#### Optional private Qwen vision backend
+
+**Default GGUF** uses your existing CPU or GPU backend. If it already provides the Qwen handler you need, no additional install is necessary. **Private · JamePeng** uses a separate Python package directory. **Auto** uses that directory for Qwen3-VL and Qwen3.5 images when configured. Text-only runs always use your normal backend. Debug shows the actual handler, backend and version after a successful run.
+
+For Windows portable, choose a [JamePeng wheel](https://github.com/JamePeng/llama-cpp-python/releases) compatible with your embedded Python, GPU, CUDA and driver. From the portable root, substitute your downloaded wheel path below and use a fresh target directory. Skip the pip line if you already have the fork in a separate directory and point the setup command there.
+
+~~~powershell
+$py = ".\python_embeded\python.exe"
+$node = ".\ComfyUI\custom_nodes\ComfyUI-PromptEnvy"
+& $py -m pip install --no-deps --target .\envy_vision "C:\Downloads\YOUR_WHEEL.whl"
+& $py "$node\native_ai.py" --set-vision-backend .\envy_vision --gpu
+~~~
+
+The probe checks initialization, Qwen handler availability and GPU offload before writing `user/gguf_vision_backend.txt` in PromptEnvy. Omit `--gpu` for CPU builds. A successful probe does not guarantee compatibility with a particular model or projector. Select **Default GGUF** to bypass the private build. No weights are downloaded.
+
+To inventory existing safetensors without loading weights, run the following from the same PowerShell session.
+
+~~~powershell
+& $py "$node\vision.py" .\ComfyUI\models\text_encoders
+~~~
+
+The report counts common vision tensor names per file and flags missing nearby configuration files. Shards may contain only part of a model. This diagnostic does not enable safetensors inference in Zen Vision.
 
 ### Native model status and Force eject
 

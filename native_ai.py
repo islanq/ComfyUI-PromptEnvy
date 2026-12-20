@@ -7,6 +7,7 @@ import time
 import uuid
 import traceback
 import hashlib
+import inspect
 import importlib.util
 import os
 from pathlib import Path
@@ -116,32 +117,72 @@ def discover(folders, projectors=None):
                 entries=entries, projectors={k:str(v) for k,v in projectors.items()}, roots=reports, missing=missing), paths
 
 
+VISION_CONFIG = Path(__file__).resolve().parent / "user" / "gguf_vision_backend.txt"
+
+
+def _vision_root(vision):
+    choice = vision.get("backend", "auto")
+    if choice == "default" or (choice == "auto" and (
+            vision["handler"] not in ("qwen3", "qwen35") or not VISION_CONFIG.is_file())):
+        return None
+    if not VISION_CONFIG.is_file():
+        raise ValueError("Configure the private vision backend with --set-vision-backend or select Default.")
+    root = Path(VISION_CONFIG.read_text(encoding="utf-8-sig").strip())
+    if not root.is_absolute() or not (root / "llama_cpp" / "__init__.py").is_file():
+        raise ValueError("Invalid gguf_vision_backend.txt. Select Default or reconfigure the private backend.")
+    return root
+
+
 VISION_HANDLERS = {
+    "qwen3": "Qwen3VLChatHandler", "qwen35": "Qwen35ChatHandler",
     "mtmd": "MTMDChatHandler", "qwen25": "Qwen25VLChatHandler",
     "llava15": "Llava15ChatHandler", "llava16": "Llava16ChatHandler",
 }
 
 
-def _vision_handler(vision, layers):
+def _vision_handler(vision, layers, thinking=False):
     from llama_cpp import llama_chat_format as formats
-    name = VISION_HANDLERS[vision["handler"]]
+    family = vision["handler"]
+    name = VISION_HANDLERS[family]
+    if vision.get("auto") and family.startswith("qwen") and not hasattr(formats, name):
+        name = VISION_HANDLERS["mtmd"]
+    if name == "MTMDChatHandler" and hasattr(formats, "GenericMTMDChatHandler"):
+        name = "GenericMTMDChatHandler"
     handler = getattr(formats, name, None)
     if handler is None:
-        raise ValueError(f"Installed llama-cpp-python lacks {name}. Choose a supported model and handler or a compatible vision build.")
-    options = {"use_gpu": bool(layers)} if name == "MTMDChatHandler" else {}
-    return handler(clip_model_path=vision["projector"], verbose=False, **options)
+        raise ValueError(f"Installed llama-cpp-python lacks {name}. Choose a supported handler or configure a compatible vision build.")
+    # Fork releases use either projector keyword, sometimes inherited via **kwargs.
+    params = set()
+    for cls in getattr(handler, "__mro__", ()):
+        if cls is object:
+            break
+        signature = inspect.signature(cls.__init__).parameters
+        params.update(signature)
+        if not any(p.kind == inspect.Parameter.VAR_KEYWORD for p in signature.values()):
+            break
+    options = {"mmproj_path" if "mmproj_path" in params else "clip_model_path": vision["projector"]}
+    if "use_gpu" in params:
+        options["use_gpu"] = bool(layers)
+    if name == "GenericMTMDChatHandler":
+        options["chat_format"] = None
+    for key in ("force_reasoning", "enable_thinking"):
+        if key in params:
+            options[key] = thinking
+    return handler(verbose=False, **options)
 
 
 def _gguf(path, body, context, layers):
     _stage("Importing llama-cpp-python")
-    llama_cpp = _load_llama(bool(layers))
+    vision = body.get("vision")
+    root = _vision_root(vision) if vision else None
+    llama_cpp = _load_llama(bool(layers), root)
     if layers and not llama_cpp.llama_supports_gpu_offload():
         raise ValueError("GPU offload unavailable. Check the GPU backend and driver or set GPU layers to 0.")
     embedding = "input" in body
     extra = {}
-    if vision := body.get("vision"):
+    if vision:
         _stage("Loading vision projector")
-        extra["chat_handler"] = _vision_handler(vision, layers)
+        extra["chat_handler"] = _vision_handler(vision, layers, body.get("enable_thinking", False))
         messages = list(body["messages"])
         parts = [{"type":"image_url", "image_url":{"url":url}} for url in vision["urls"]]
         parts.append({"type":"text", "text":messages[-1]["content"]})
@@ -167,7 +208,12 @@ def _gguf(path, body, context, layers):
             from llama_cpp.llama import LogitsProcessorList, MinTokensLogitsProcessor
             options["logits_processor"] = LogitsProcessorList([
                 MinTokensLogitsProcessor(body["min_length"], model.token_eos())])
-        return model.create_chat_completion(**options)
+        result = model.create_chat_completion(**options)
+        if vision and isinstance(result, dict):
+            result["vision_info"] = dict(handler=type(extra["chat_handler"]).__name__,
+                                         backend="Private" if root else "Default",
+                                         version=str(getattr(llama_cpp, "__version__", "unknown")))
+        return result
 
 
 def _hf(path, body, context):
@@ -372,7 +418,7 @@ def _failure(stage, path, exc):
     return message
 
 
-def _check_gguf(gpu=False, candidate=None):
+def _check_gguf(gpu=False, candidate=None, require_qwen=False):
     """Exercise the same backend startup without opening a model or ComfyUI."""
     import platform
     print("Python", sys.version.split()[0], platform.machine(), flush=True)
@@ -389,9 +435,14 @@ def _check_gguf(gpu=False, candidate=None):
     try:
         supported = llama_cpp.llama_supports_gpu_offload()
         print("Backend initialized. GPU offload supported:", supported)
-        formats = getattr(llama_cpp, "llama_chat_format", None)
+        try:
+            from llama_cpp import llama_chat_format as formats
+        except ImportError:
+            formats = None
         available = [name for name in VISION_HANDLERS.values() if hasattr(formats, name)]
         print("Vision handler classes:", ", ".join(available) or "none detected")
+        if require_qwen and not any(VISION_HANDLERS[k] in available for k in ("qwen3", "qwen35")):
+            raise SystemExit("Vision backend needs Qwen3VLChatHandler or Qwen35ChatHandler.")
         if gpu and not supported:
             raise SystemExit("No GPU offload detected. Check your NVIDIA driver.")
     finally:
@@ -427,6 +478,17 @@ def _setup_cuda():
 if __name__ == "__main__" and len(sys.argv) > 1:
     if sys.argv[1] == "--setup-cuda":
         _setup_cuda()
+    elif sys.argv[1] == "--set-vision-backend":
+        if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] != "--gpu"):
+            raise SystemExit("Usage: --set-vision-backend DIRECTORY [--gpu]")
+        root = Path(sys.argv[2]).resolve()
+        if not (root / "llama_cpp" / "__init__.py").is_file():
+            raise SystemExit("Specify the directory containing llama_cpp.")
+        subprocess.run([sys.executable, __file__, "--probe-vision", str(root), *sys.argv[3:]], check=True)
+        write_config(VISION_CONFIG, str(root).encode())
+        print("Vision backend saved to", VISION_CONFIG)
+    elif sys.argv[1] == "--probe-vision":
+        _check_gguf("--gpu" in sys.argv[3:], Path(sys.argv[2]), require_qwen=True)
     elif sys.argv[1] == "--probe-cuda":
         _check_gguf(True, Path(sys.argv[2]))
     elif sys.argv[1] in ("--check-gguf", "--check-gpu"):

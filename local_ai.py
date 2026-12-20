@@ -262,6 +262,8 @@ def run(data, *, debug=None):
                 data = dict(data, context=max(context, sampling["max_tokens"] + 2048))
         result = complete("chat/completions", dict(model=model, stream=False,
             **sampling, messages=messages))
+        if debug is not None and vision and result.get("vision_info"):
+            debug.update(result["vision_info"])
         text, reasoning = _split_reply(result["choices"][0], thinking=thinking)
         _validate_reply(data, text)
         return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2),

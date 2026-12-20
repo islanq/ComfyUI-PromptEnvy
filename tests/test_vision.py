@@ -61,3 +61,59 @@ class VisionTests(TestCase):
         with patch.dict("sys.modules", llama_cpp=SimpleNamespace(llama_chat_format=SimpleNamespace())):
             with self.assertRaisesRegex(ValueError, "MTMDChatHandler"):
                 native_ai._vision_handler({"handler":"mtmd"}, 0)
+
+    def test_fork_handlers_and_fallback(self):
+        class Base:
+            def __init__(self, mmproj_path, use_gpu, verbose):
+                self.path, self.gpu = mmproj_path, use_gpu
+
+        class Qwen35(Base):
+            def __init__(self, enable_thinking=True, **kwargs):
+                self.thinking = enable_thinking
+                super().__init__(**kwargs)
+
+        class Legacy:
+            def __init__(self, clip_model_path, verbose, force_reasoning=False):
+                self.path, self.thinking = clip_model_path, force_reasoning
+
+        formats = SimpleNamespace(Qwen35ChatHandler=Qwen35, Qwen3VLChatHandler=Legacy, MTMDChatHandler=Base)
+        with patch.dict("sys.modules", llama_cpp=SimpleNamespace(llama_chat_format=formats)):
+            for name, key in [("Qwen3.5-9B", "qwen35"), ("Qwen3-VL-4B", "qwen3")]:
+                info = vision.prepare(dict(images=self.images), Path(name+".gguf"), {"p":Path("mmproj.gguf")})
+                self.assertEqual(info["handler"], key)
+                obj = native_ai._vision_handler(info, -1, key == "qwen3")
+                self.assertEqual(obj.path, "mmproj.gguf")
+                self.assertEqual(obj.thinking, key == "qwen3")
+                if key == "qwen35":
+                    self.assertTrue(obj.gpu)
+            del formats.Qwen3VLChatHandler
+            self.assertIsInstance(native_ai._vision_handler(info, 0), Base)
+            with self.assertRaisesRegex(ValueError, "Qwen3VL"):
+                native_ai._vision_handler(dict(info, auto=False), 0)
+
+    def test_private_backend_scope(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = root/"vision.txt"
+            with patch.object(native_ai, "VISION_CONFIG", config):
+                self.assertIsNone(native_ai._vision_root(dict(handler="qwen3")))
+                (root/"llama_cpp").mkdir()
+                (root/"llama_cpp"/"__init__.py").touch()
+                config.write_text(str(root))
+                self.assertEqual(native_ai._vision_root(dict(handler="qwen35")), root)
+                self.assertIsNone(native_ai._vision_root(dict(handler="qwen3", backend="default")))
+                self.assertIsNone(native_ai._vision_root(dict(handler="qwen25")))
+                with self.assertRaises(ValueError):
+                    vision.prepare(dict(images=self.images, vision_backend=str(root)),
+                                   Path("chat.gguf"), {"p":Path("mmproj.gguf")})
+
+    def test_inspect_weights(self):
+        with TemporaryDirectory() as tmp:
+            file = Path(tmp) / "encoder.safetensors"
+            header = b'{"model.visual.blocks.0.weight":{},"model.layers.0.weight":{}}'
+            file.write_bytes(len(header).to_bytes(8, "little") + header + b"unused")
+            (file.parent / "tokenizer.json").touch()
+            self.assertEqual(vision.inspect_weights(file), (1, ["config.json", "preprocessor_config.json"]))
+            file.write_bytes((2**40).to_bytes(8, "little"))
+            with self.assertRaises(ValueError):
+                vision.inspect_weights(file)
