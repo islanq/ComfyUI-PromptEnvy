@@ -13,8 +13,7 @@ class TextGenLifecycle(TestCase):
         other = SimpleNamespace(owner=object(), release=Mock())
         states = [other]
         manager = SimpleNamespace(EPHEMERAL_MODELS=states,
-            unload_model_and_clones=lambda p, unload_additional_models: events.append(
-                ("unload", p, unload_additional_models)))
+            unload_model_and_clones=Mock())
         loader = Mock()
         clips = [SimpleNamespace(patcher=object()) for _ in range(2)]
         loader.load_clip.side_effect = [(clip,) for clip in clips]
@@ -43,8 +42,8 @@ class TextGenLifecycle(TestCase):
             with self.assertRaisesRegex(ValueError, "generation failed"):
                 comfy_ai.infer(*args, queued=True)
             self.assertEqual(comfy_ai.infer(*args, queued=True), ("sunset", "notes"))
-        self.assertEqual(events, [event for clip in clips for event in (
-            ("release", clip.patcher), ("unload", clip.patcher, False))])
+        self.assertEqual(events, [("release", clip.patcher) for clip in clips])
+        manager.unload_model_and_clones.assert_not_called()
         other.release.assert_not_called()
         self.assertEqual(comfy_ai.status()["phase"], "Idle")
 
