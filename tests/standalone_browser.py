@@ -66,6 +66,31 @@ with TemporaryDirectory() as tmp, sync_playwright() as playwright:
         page.wait_for_selector("#save:enabled")
         assert page.input_value("#negative") == "rain"
         page.click("#clear")
+    # The standalone page also exposes embedded workflow JSON, just like the in-app importer.
+    workflow_info = PngInfo()
+    workflow_info.add_text("workflow", json.dumps({"nodes": [
+        {"id": 1, "type": "KSampler", "widgets_values": ["sunrise over water"]}
+    ]}))
+    image.save(png, pnginfo=workflow_info)
+    page.set_input_files("#file", png)
+    page.get_by_text("No supported prompts recognized", exact=False).wait_for()
+    page.locator("#embedded summary").click()
+    assert "sunrise over water" in page.input_value("#workflow-json")
+    page.evaluate("""() => {
+        const field = document.getElementById("workflow-json");
+        const start = field.value.indexOf("sunrise over water");
+        field.focus();
+        field.setSelectionRange(start, start + "sunrise over water".length);
+        field.dispatchEvent(new Event("select"));
+    }""")
+    page.click("#replace-selection")
+    assert page.input_value("#positive") == "sunrise over water"
+    assert page.is_enabled("#save")
+    page.locator("#target").select_option("negative")
+    page.click("#append-selection")
+    assert page.input_value("#negative") == "sunrise over water"
+    page.click("#clear")
+    assert page.is_hidden("#embedded") and page.is_disabled("#save")
     image.save(png)
     page.set_input_files("#file", png)
     page.get_by_text("No supported prompts", exact=False).wait_for()
