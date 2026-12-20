@@ -3,6 +3,7 @@ import hashlib
 import json
 from . import script_settings
 import uuid
+import re
 import time
 
 from .seeds import EnvySeed, EnvySeedRepeater
@@ -59,6 +60,11 @@ class PromptEnvy:
         # Wildcard files can change independently of the graph.
         if kwargs["locked"]:
             return True
+        # Recompute native TextGen calls and their consumers on each queue.
+        for key in ("positive", "negative", "macros", "variables"):
+            text = kwargs.get(key)
+            if isinstance(text, str) and re.search(r"\blocal\.textGen\s*\(", text):
+                return float("nan")
         return wildcard_signature(WILDCARDS)
 
     @script_settings.scoped
