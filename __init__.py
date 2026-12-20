@@ -71,6 +71,7 @@ class PromptEnvy:
     def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False, variables="[]", adapter=None, seed_source=""):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
+        sources = []
         picks = {"positive": [], "negative": []}
         state = {}
         # Locked prompts bypass expansion, but queued Director values can still drive switches.
@@ -90,8 +91,11 @@ class PromptEnvy:
             definitions = decode(macros)
             pos, pos_vars = merge(expand(positive, definitions), "positive", inputs, direct)
             neg, neg_vars = merge(expand(negative, definitions), "negative", inputs, direct)
-            pos = resolve(pos, seed, pos_vars, cleanup and not recipe, picks=picks["positive"])
-            neg = resolve(neg, seed + 2**53, neg_vars, cleanup and not recipe, picks=picks["negative"])
+            pos = resolve(pos, seed, pos_vars, cleanup and not recipe, picks=picks["positive"], sources=sources)
+            positive_count = len(sources)
+            neg = resolve(neg, seed + 2**53, neg_vars, cleanup and not recipe, picks=picks["negative"], sources=sources)
+            for index, source in enumerate(sources):
+                source["side"] = "positive" if index < positive_count else "negative"
             if broadcast:
                 table = mapping_table(state)
                 pos = map_loras(pos, table, state.get("family", ""))
@@ -109,9 +113,10 @@ class PromptEnvy:
         }, ensure_ascii=False)
         stack, positive_clean, negative_clean = loras.extract(pos, neg)
         plan = adapters.bind(adapter, stack, positive_clean, negative_clean)
-        info = metadata
+        extra = {"api_sources": sources} if sources else {}
         if plan is not None and adapter.stack:
-            info = json.dumps({**json.loads(metadata), "adapter_loras": plan.stack}, ensure_ascii=False)
+            extra["adapter_loras"] = plan.stack
+        info = json.dumps({**json.loads(metadata), **extra}, ensure_ascii=False) if extra else metadata
         result = (pos, neg, metadata, stack, positive_clean, negative_clean, plan, info)
         if unique_id is not None:
             return {"ui": {"promptenvy": [metadata], "promptenvy_picks": [picks], "promptenvy_run": [uuid.uuid4().hex]}, "result": result}

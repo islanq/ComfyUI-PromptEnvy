@@ -10,6 +10,14 @@ from . import user_functions, script_local
 CALL = re.compile(r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*\(")
 ARG = re.compile(r'[^,(){}"|]+')
 FUNCTIONS = {}
+# A provider owns its option validation and terminal methods. Unrecognized
+# methods become query parameters, never Python attribute lookups.
+def _civitai_provider():
+    from . import script_civitai
+    return script_civitai
+
+
+PROVIDERS = {"api.civitai": _civitai_provider}
 
 
 def register(name, function):
@@ -53,8 +61,7 @@ def rounded(rng, value, digits=2):
 
 
 def civitai(rng, family, *tags):
-    from .script_civitai import random_prompt
-    return random_prompt(rng, family, *tags)
+    return _civitai_provider().random_prompt(rng, family, *tags)
 
 
 register("local.textGen", script_local.text_gen)
@@ -95,9 +102,31 @@ def parse(text, depth=0, local=None):
             value = number(float(value))
         return value, text[token.end():]
     name = call[1]
+    namespace, _, method = name.rpartition(".")
+    if namespace in PROVIDERS:
+        methods = []
+        rest = text[call.end():].lstrip()
+        while True:
+            if len(methods) >= 24:
+                raise ValueError(f"{namespace} chain exceeds 24 calls")
+            args, rest = arguments(rest, method, depth, local)
+            methods.append((method, args))
+            following = re.match(r"\s*\.([A-Za-z]\w*)\s*\(", rest)
+            if not following:
+                return (namespace, methods), rest
+            method = following[1]
+            rest = rest[following.end():].lstrip()
     if name not in FUNCTIONS:
         raise ValueError(f"Unknown script function: {name}")
-    rest = text[call.end():].lstrip()
+    args, rest = arguments(text[call.end():].lstrip(), name, depth, local)
+    try:
+        user_functions.signature_of(FUNCTIONS[name]).bind(None, *args)
+    except TypeError as exc:
+        raise ValueError(f"Invalid arguments for {name}: {exc}") from exc
+    return (name, args), rest
+
+
+def arguments(rest, name, depth, local):
     args = []
     if not rest.startswith(")"):
         while True:
@@ -109,15 +138,13 @@ def parse(text, depth=0, local=None):
             rest = rest[1:]
     if not rest.startswith(")"):
         raise ValueError(f"Expected closing parenthesis for {name}")
-    try:
-        user_functions.signature_of(FUNCTIONS[name]).bind(None, *args)
-    except TypeError as exc:
-        raise ValueError(f"Invalid arguments for {name}: {exc}") from exc
-    return (name, args), rest[1:]
+    return args, rest[1:]
 
 
 class Script:
-    def __init__(self, rng):
+    def __init__(self, rng, sources=None):
+        self.sources = sources
+        self.defaults = {}
         self.rng = rng
         self.calls = 0
         self.remote = 0
@@ -146,6 +173,27 @@ class Script:
         self.generations += name in ("local.textGen", "local.ggufGen")
         if self.generations > 4:
             raise ValueError("At most four local generations per prompt")
+        namespace, _, method = name.rpartition(".")
+        if namespace in PROVIDERS:  # registered calls in user-defined functions
+            name, args = namespace, [(method, args)]
+        if name in PROVIDERS:
+            provider = PROVIDERS[name]()
+            options = self.defaults.get(name, {}).copy()
+            for i, (method, params) in enumerate(args):
+                self.calls += int(i > 0)
+                if self.calls > 128:
+                    raise ValueError("Script limit exceeded")
+                values = [self.run(arg, bindings, depth + 1) for arg in params]
+                if method in provider.ACTIONS:
+                    if i != len(args) - 1:
+                        raise ValueError(f"{method} must end the chain")
+                    self.remote += 1
+                    if self.remote > 4:
+                        raise ValueError("Script limit exceeded (4 API calls per prompt)")
+                    return provider.ACTIONS[method](self.rng, *values, options=options, sources=self.sources)
+                provider.option(options, method, values)
+            self.defaults[name] = options
+            return ""
         self.remote += name.startswith("api.")
         if self.calls > 128 or self.remote > 4:
             raise ValueError("Script limit exceeded (128 calls, 4 API calls per prompt)")
@@ -168,6 +216,12 @@ def suggestions():
                 label += "=2" if name == "round" and param.name == "digits" else " (optional)"
             params.append(label)
         functions.append(dict(name=name, params=params))
+    for method, params in {
+        "max_results": ["limit (1–200)"], "family": ["family"], "tags": ["...tags"],
+        "sort": ["order"], "period": ["period"], "param": ["name", "value"],
+        "fetchUrl": ["family (optional)", "...tags"],
+    }.items():
+        functions.append(dict(name="api.civitai." + method, params=params))
     if APPROVED:
         functions.append(dict(name="python.eval", params=["approved expression"]))
     return dict(functions=functions, families=list(FAMILIES), tags=tag_names())

@@ -51,6 +51,8 @@ Connect PromptEnvy’s **info** output to **EnvyInfo**. Existing sockets retain 
 | resolution, width, height, batch_size | Dimensions and batch size from the connected latent source when known |
 | model, all_info | Model filename and JSON with templates, picks, variables, LoRA weights and configured passes |
 
+For live API calls, **source_url**, **source_resolution**, **source_tags** and **source_loras** describe the first selected image. Tags and LoRA resources are JSON arrays. Source LoRAs are informational and are never automatically loaded from these records. **api_sources** lists each selection in positive then negative order, including its provider, prompt side and complete returned image object. The same array appears in **all_info** when available. The API can omit fields. Locked plain text has no source lookup. Review these outputs before sharing because they may contain creator names, URLs and generation metadata.
+
 EnvyInfo reads the queued graph without running extra samplers. Individual sockets use the nearest downstream sampling pass, with ties ordered by node ID. **all_info** lists the other passes under **passes**. These are configured settings. A conditional branch may never execute. Dynamic values produced only at runtime may be unavailable. Missing numeric settings return `-1` and missing text returns an empty string. Check these before wiring them into other nodes.
 
 ### Optional model and conditioning adapters
@@ -625,6 +627,22 @@ Type `{rand.` or `{api.` to see registered functions. Click a match or use ↑/�
 - Resolving a selected API expression sends family names and numeric tag IDs to [Civitai's images endpoint](https://developer.civitai.com/site/reference/images). This includes expressions in imported templates. The server uses the active profile’s saved **Civitai API key** if present and **Maximum Civitai rating** (default PG), including lower ratings. Anonymous requests remain subject to Civitai’s public limits. The key entered only in the Community panel stays there. The surrounding prompt is never sent. Cached results are separated by profile, key fingerprint and rating. Queued jobs keep the settings selected at submission.
 - One request covers **Krea 2** and **Krea 2 Turbo**. PromptEnvy checks up to 200 Most Collected images for the family, rating, every tag and a nonempty prompt. It discards duplicate text and makes one seeded choice. Returned text is inserted without evaluating scripts or wildcards inside it. Review the result before using it downstream.
 - The server caches up to 16 searches for 15 minutes each (one minute for empty searches). Rerolls reuse that pool. Results may change after expiration or a restart. Lock the preview for long-term reproducibility.
+
+#### Chain Civitai image search options
+
+```text
+{api.civitai.max_results(150).sort(Newest).getRandomPrompt(krea2, sky)}
+{api.civitai.family(krea2).tags(outdoors, sky).period(Week).fetchUrl()}
+```
+
+Each example returns one seeded prompt. A chain ending in `getRandomPrompt` or `fetchUrl` applies its options only to that call. Both actions fetch from the fixed Civitai images endpoint. Connect EnvyInfo’s **source_url** for the image URL.
+
+```text
+{api.civitai.max_results(150).sort(Newest)}
+{api.civitai.getRandomPrompt(krea2, sky)}
+```
+
+A chain without a fetch sets defaults for later expressions in that prompt field. It inserts no text and makes no request. Defaults reset for each field and resolution. Use `max_results` or `limit` for 1–200 candidates. For other [images API query parameters](https://developer.civitai.com/site/reference/images), use the exact API spelling, e.g. `.modelVersionId(12345)` or `.param("modelVersionId", 12345)`. Unknown parameters may be ignored or rejected by Civitai. Never put credentials in an expression. Options are URL-encoded and sent to Civitai. Routing, authentication, rating and required metadata options remain managed by PromptEnvy.
 
 #### Define your own functions
 
