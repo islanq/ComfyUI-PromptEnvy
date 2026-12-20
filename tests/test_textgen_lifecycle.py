@@ -19,12 +19,18 @@ class TextGenLifecycle(TestCase):
         clips = [SimpleNamespace(patcher=object()) for _ in range(2)]
         loader.load_clip.side_effect = [(clip,) for clip in clips]
 
-        def execute(clip):
+        def generate(clip, **sampling):
             states.append(SimpleNamespace(owner=clip.patcher,
                 release=lambda: events.append(("release", clip.patcher))))
             if clip is clips[0]:
                 raise RuntimeError("generation failed")
-            return ("sunset", "notes", states[-1])
+            self.assertEqual(sampling, comfy_ai.sampling({}))
+            return [42]
+
+        for clip in clips:
+            clip.tokenize = Mock(return_value=clip)
+            clip.generate = generate
+            clip.decode = Mock(return_value="<think>notes</think>sunset")
 
         sd = SimpleNamespace(load_clip=lambda: None)
         modules = {"comfy.sd": sd, "nodes": SimpleNamespace(CLIPLoader=lambda: loader),
@@ -33,8 +39,7 @@ class TextGenLifecycle(TestCase):
         catalog = dict(models=["demo"], encoder_types=["krea2"])
         args = (dict(model="demo", encoder_type="krea2"), [{"content":"write"}, {"content":"sky"}],
                 comfy_ai.sampling({}))
-        with patch.dict(sys.modules, modules), patch.object(comfy_ai, "discover", return_value=catalog), \
-                patch.object(comfy_ai, "_node", return_value=SimpleNamespace(execute=execute)):
+        with patch.dict(sys.modules, modules), patch.object(comfy_ai, "discover", return_value=catalog):
             with self.assertRaisesRegex(ValueError, "generation failed"):
                 comfy_ai.infer(*args, queued=True)
             self.assertEqual(comfy_ai.infer(*args, queued=True), ("sunset", "notes"))
@@ -80,3 +85,26 @@ class TextGenLifecycle(TestCase):
                              (["text_encoders/demo"], ["embeddings"], 42, True))
             self.assertEqual(comfy_ai._load_encoder("demo", "krea2", False), "standard")
             standard.load_clip.assert_called_once_with("demo", type="krea2")
+
+    def test_zen_direct_sampling(self):
+        def generate(tokens, seed, mtp, do_sample):
+            self.assertEqual((tokens, seed, mtp, do_sample), ([1], 27, False, False))
+            return [2]
+
+        clip = SimpleNamespace(tokenize=Mock(return_value=[1]), generate=generate,
+                               decode=lambda ids: "sky" if ids == [1] else "sunset")
+        server = Mock()
+        server.prompt_queue.get_tasks_remaining.return_value = 0
+        data = dict(model="demo", encoder_type="krea2", mtp="off", use_default_template=False)
+        catalog = dict(models=["demo"], encoder_types=["krea2"])
+        messages = [{"content":"write"}, {"content":"sky"}]
+        options = comfy_ai.sampling({"sampling":{"seed":27, "do_sample":False}})
+        with patch.dict(sys.modules, {"server": SimpleNamespace(PromptServer=SimpleNamespace(instance=server))}), \
+                patch.object(comfy_ai, "discover", return_value=catalog), \
+                patch.object(comfy_ai, "_load_encoder", return_value=clip):
+            self.assertEqual(comfy_ai.infer(data, messages, options), ("sunset", ""))
+            clip.tokenize.assert_called_once_with("write\n\nsky", min_length=1, skip_template=True,
+                                                  system_prompt="", thinking=False)
+            clip.decode = lambda ids: "<think>unfinished"
+            with self.assertRaisesRegex(ValueError, "during thinking"):
+                comfy_ai.infer(data, messages, options)
