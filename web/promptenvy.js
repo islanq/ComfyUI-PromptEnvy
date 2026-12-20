@@ -2016,6 +2016,65 @@ function editorValue(node, name, serializeValue) {
     return {widget:field};
 }
 
+function setupNegativePrompt(node) {
+    const field = widget(node, "negative");
+    if (!field) return;
+
+    function inUse() {
+        return Boolean(String(field.value ?? "").trim()
+            || node.properties?.promptEnvyOriginal?.negative?.trim()
+            || node.inputs?.some(input => input.name === "negative" && input.link != null)
+            || node.outputs?.some(output => ["negative", "negative_clean"].includes(output.name) && output.links?.length));
+    }
+
+    function refresh() {
+        const hidden = !(node.properties?.promptEnvyShowNegative || inUse());
+        if (!!field.hidden === hidden) return;
+        const previousHeight = node.computeSize()[1];
+        field.hidden = hidden;
+        field.options ??= {};
+        field.options.hidden = hidden;
+        const minimum = node.computeSize()[1];
+        node.setSize([node.size[0], Math.max(minimum, node.size[1] + minimum - previousHeight)]);
+        node.setDirtyCanvas?.(true, true);
+    }
+
+    const configure = node.configure;
+    node.configure = function(...args) {
+        const result = configure.apply(this, args);
+        queueMicrotask(refresh);
+        return result;
+    };
+    const connections = node.onConnectionsChange;
+    node.onConnectionsChange = function(...args) {
+        const result = connections?.apply(this, args);
+        queueMicrotask(refresh);
+        return result;
+    };
+    const changed = field.callback;
+    field.callback = function(...args) {
+        const result = changed?.apply(this, args);
+        refresh();
+        return result;
+    };
+    const menu = node.getExtraMenuOptions;
+    node.getExtraMenuOptions = function(canvas, options) {
+        const result = menu?.call(this, canvas, options);
+        options.push({
+            content: field.hidden ? "Show negative prompt" : "Hide negative prompt",
+            disabled: inUse(),
+            callback: () => {
+                node.graph?.beforeChange?.();
+                node.properties.promptEnvyShowNegative = !!field.hidden;
+                refresh();
+                node.graph?.afterChange?.();
+            },
+        });
+        return result;
+    };
+    refresh();
+}
+
 function setupPromptMenu(node) {
     const cleanup = widget(node, "cleanup");
     if (cleanup) hideEditorValue(cleanup);
@@ -2257,5 +2316,6 @@ app.registerExtension({
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
         setupPromptMenu(node);
         layoutSeeds(node);
+        setupNegativePrompt(node);
     },
 });
