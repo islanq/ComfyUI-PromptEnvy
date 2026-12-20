@@ -219,3 +219,15 @@ for (const [stamp,seed] of [[30,333],[20,0],[undefined,0]]) {
     await new Promise(resolve=>setTimeout(resolve,240));
     assert.equal(reuse.label,"♻️ 333");
 }
+
+// Repeater execution is authoritative even after an earlier live draw.
+select.callback(select.options.values[1]);
+repeater.onExecuted({envy_received:[700]});
+assert.equal(base.value,700);
+assert.equal(adjusted.value,695);
+adjusted.value = 0;
+amount.callback();
+assert.equal(adjusted.value,695);
+amount.value = 9;
+amount.callback();
+assert.equal(adjusted.value,691);

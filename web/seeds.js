@@ -497,6 +497,10 @@ export function setupRepeater(node) {
             const source = seedSource(node);
             if (source && !liveDraws.has(source)) rememberSeed(source,value);
             state.received = value;
+            state.source = source;
+            state.draw = lastSeeds.get(source);
+            state.raw = seedWidget(source, "seed")?.value;
+            state.key = null;
             refreshRepeater(node);
         }
         previous?.call(this,message,...args);
@@ -513,10 +517,16 @@ function refreshRepeater(node) {
     const label = source ? sourceLabel(source) : "Local";
     const raw = seedWidget(source,"seed")?.value;
     if (!state.following) state.local = seed.value;
-    const received = source ? (raw === -1 ? lastSeeds.get(source) : raw) : wired ? state.received : state.local;
+    // Execution can reach the repeater even when the source notification was missed.
+    const draw = lastSeeds.get(source);
+    if (source !== state.source || draw !== state.draw || raw !== state.raw) state.received = undefined;
+    const received = source ? (raw === -1 ? (state.received ?? draw) : raw) : wired ? state.received : state.local;
     const fixed = mode.value === "Fixed";
     const key = JSON.stringify([labels,label,wired,received,mode.value,offset.value]);
-    if (state.key === key && combo.value === label && seed.value === (received ?? 0)) return;
+    const delta = fixed ? 0 : mode.value === "Offset +" ? offset.value : -offset.value;
+    const result = received == null ? 0 : Number(BigInt.asUintN(53, BigInt(received) + BigInt(delta)));
+    if (state.key === key && combo.value === label && seed.value === (received ?? 0) &&
+        adjusted.value === result && adjusted.hidden === fixed) return;
     state.key = key;
     state.following = !!source || wired;
     combo.options.values = labels;
@@ -528,8 +538,7 @@ function refreshRepeater(node) {
     offset.hidden = adjusted.hidden = fixed;
     offset.options.hidden = adjusted.options.hidden = fixed;
     adjusted.label = received == null ? "Adjusted seed (pending)" : "Adjusted seed";
-    const delta = mode.value === "Offset +" ? offset.value : -offset.value;
-    adjusted.value = received == null ? 0 : Number(BigInt.asUintN(53, BigInt(received) + BigInt(delta)));
+    adjusted.value = result;
     if (!fixed && node.computeSize && node.size) {
         const h = node.computeSize()[1];
         if (node.size[1] < h) node.setSize([node.size[0],h]);
