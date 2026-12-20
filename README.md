@@ -16,7 +16,7 @@ No extra Python dependencies are required.
 
 1. Add **PromptEnvy** and connect its positive and negative outputs to the text inputs of two CLIP Text Encode nodes. Convert their text widgets to inputs if needed.
 2. Queue the default example, `a {red|blue} bicycle, __lighting__`. Set the seed control to **fixed** to repeat a result with unchanged files and inputs. Change the seed to reroll.
-3. Click **Resolve & Preview** to inspect the positive and negative results before queuing. Edit either result and choose **Lock preview** to use both exactly as shown.
+3. Click **Resolve & Preview** or press **Ctrl+Alt+P** (select a PromptEnvy node first if there are several) to inspect the positive and negative results before queuing. Edit either result and choose **Lock preview** to use both exactly as shown.
 4. The optional metadata output is a JSON string with both templates, results, seed and settings.
 
 ### User files and settings backups

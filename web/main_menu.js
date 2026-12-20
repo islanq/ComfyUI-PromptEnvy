@@ -1,4 +1,4 @@
-export function mainMenu(app, api) {
+export function mainMenu(app, api, openEditor) {
     function notify(detail, severity = "info") {
         if (app.extensionManager?.toast?.add) {
             app.extensionManager.toast.add({severity, summary: "PromptEnvy", detail, life: 5000});
@@ -67,13 +67,25 @@ export function mainMenu(app, api) {
         }
     }
 
+    function preview() {
+        const canvas = app.canvas;
+        const eligible = node => node?.comfyClass === "PromptEnvy";
+        const selected = Object.values(canvas?.selected_nodes ?? {}).filter(eligible);
+        const candidates = selected.length ? selected : ((canvas?.graph ?? app.graph)?._nodes ?? []).filter(eligible);
+        if (candidates.length !== 1) return notify("Select one PromptEnvy node to open Resolve & Preview.");
+        openEditor(candidates[0]);
+    }
+
+    const resolve = "PromptEnvy.ResolvePreview";
     const file = "PromptEnvy.Reboot";
     const edit = "PromptEnvy.RefreshWildcards";
     return {
         commands: [
+            {id: resolve, label: "PromptEnvy · Resolve & Preview", function: preview},
             {id: file, label: "⟳ Reboot ComfyUI", function: reboot},
             {id: edit, label: "Refresh EnvyPrompt Wildcards", function: refresh},
         ],
+        keybindings: [{commandId: resolve, combo: {key: "p", ctrl: true, alt: true}}],
         menuCommands: [
             {path: ["File"], commands: [file]},
             {path: ["Edit"], commands: [edit]},

@@ -1404,6 +1404,7 @@ async function browseLists(editor, seed) {
 }
 
 function openEditor(node) {
+    if (document.querySelector("dialog.pe-editor[open]")) return;
     const dialog = document.createElement("dialog");
     dialog.className = "pe-editor";
     dialog.innerHTML = `
@@ -2046,7 +2047,7 @@ function setupPromptMenu(node) {
 
 app.registerExtension({
     name: "PromptEnvy.Preview",
-    ...mainMenu(app, api),
+    ...mainMenu(app, api, openEditor),
     getCustomWidgets() {
         return {
             PROMPTENVY_SEED_SOURCE: seedSelector,
