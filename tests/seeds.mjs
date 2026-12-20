@@ -208,3 +208,14 @@ shared.onExecuted({envy_seed:[111]});
 reuse.callback();
 assert.equal(shared.widgets[1].value,222);
 assert.ok(reuse.disabled);
+
+// Missed live notifications recover from history without replaying an older fixed zero.
+shared.widgets[1].value = -1;
+for (const [stamp,seed] of [[30,333],[20,0],[undefined,0]]) {
+    events.fetchApi = async () => ({ok:true,json:async()=>({job:{outputs:{},prompt:[0,"job",{
+        9:{class_type:"EnvySeed",envy_draw_time:stamp,inputs:{identity:"Main",seed}}
+    }]}})});
+    events.dispatchEvent(new CustomEvent("execution_success",{detail:{prompt_id:"job"}}));
+    await new Promise(resolve=>setTimeout(resolve,240));
+    assert.equal(reuse.label,"♻️ 333");
+}

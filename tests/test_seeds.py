@@ -42,7 +42,7 @@ class SeedTests(TestCase):
                 package.prepare_queue(dict(prompt=graph, client_id="browser"), send)
                 draw.assert_called_once()
             self.assertEqual(graph["1"]["inputs"]["seed"], value)
-            send.assert_called_once_with("promptenvy-seeds", {"draws":[
+            send.assert_called_once_with("promptenvy-seeds", {"stamp":graph["8"]["envy_draw_time"], "draws":[
                 {"id":"8", "seed":value, "identity":"Main"}]}, "browser")
             send.reset_mock()
         graph["8"]["inputs"]["seed"] = -1

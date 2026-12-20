@@ -3,6 +3,7 @@ import hashlib
 import json
 from . import script_settings
 import uuid
+import time
 
 from .seeds import EnvySeed, EnvySeedRepeater
 from .generation_info import EnvyInfo
@@ -226,15 +227,21 @@ def prepare_queue(data, send):
     # the exact queue draw even when the executor never calls EnvySeed.emit.
     prompt = data.get("prompt")
     client = data.get("client_id")
-    if not isinstance(prompt, dict) or not isinstance(client, str) or not client:
+    if not isinstance(prompt, dict):
         return prepare(data)
     random_ids = [key for key, node in prompt.items() if isinstance(node, dict)
                   and node.get("class_type") == "EnvySeed" and node.get("inputs", {}).get("seed") == -1]
+    stamp = time.time_ns() // 1000
+    for key, node in prompt.items():
+        if isinstance(node, dict) and node.get("class_type") == "EnvySeed":
+            node.pop("envy_draw_time", None)
+    for key in random_ids:
+        prompt[key]["envy_draw_time"] = stamp
     result = prepare(data)
-    if random_ids:
+    if random_ids and isinstance(client, str) and client:
         draws = [{"id": str(key), "seed": prompt[key]["inputs"]["seed"],
                   "identity": prompt[key]["inputs"].get("identity")} for key in random_ids]
-        send("promptenvy-seeds", {"draws": draws}, client)
+        send("promptenvy-seeds", {"draws": draws, "stamp": stamp}, client)
     return result
 
 
