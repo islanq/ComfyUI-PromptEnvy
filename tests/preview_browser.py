@@ -832,6 +832,25 @@ with sync_playwright() as pw:
     toolbar.get_by_text("Debug", exact=True).click()
     trace = toolbar.locator("pre").inner_text()
     assert "Seed 123" in trace and "Seed 124" in trace and "Example system" in trace
+    debug = toolbar.locator(".pe-model-debug")
+    box = debug.bounding_box()
+    assert box["x"] > 0 and box["y"] > 0
+    page.mouse.move(box["x"] + 50, box["y"] + 24)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 100, box["y"] + 52)
+    page.mouse.up()
+    moved = debug.bounding_box()
+    assert moved["x"] > box["x"] + 40 and moved["y"] > box["y"] + 20
+    x, y = moved["x"] + moved["width"] - 5, moved["y"] + moved["height"] - 5
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x - 90, y - 60, steps=5)
+    page.mouse.up()
+    resized = debug.bounding_box()
+    assert resized["width"] < moved["width"] - 70 and resized["height"] < moved["height"] - 40
+    toolbar.get_by_text("Close debug", exact=True).click()
+    toolbar.get_by_text("Debug", exact=True).click()
+    assert debug.bounding_box() == resized
     toolbar.get_by_text("Close debug", exact=True).click()
     zen.get_by_label("Include surrounding text").uncheck()
     zen.get_by_text("scene 124", exact=True).hover()
