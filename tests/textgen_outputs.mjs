@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import {watchTextGenOutputs} from "../web/textgen_outputs.js";
+import {setupInspector} from "../web/inspector.js";
+
+const api = new EventTarget();
+const prompt = {
+    1:{class_type:"PreviewImage",inputs:{images:["2",0]}},
+    2:{class_type:"VAEDecode",inputs:{samples:["4",0]}},
+    3:{class_type:"ShowText",inputs:{text:["5",0]}},
+    4:{class_type:"Sampler",inputs:{positive:["5",1]}},
+    5:{class_type:"PromptEnvy",inputs:{positive:"{local.textGen(a,b)}"}},
+    6:{class_type:"PreviewImage",inputs:{}}
+};
+const graph = {_nodes:Object.entries(prompt).map(([id,n]) => ({id,comfyClass:n.class_type,
+    widgets:Object.values(n.inputs).map(value => ({value}))})),
+    getNodeById(id){return this._nodes.find(n=>n.id===id);}};
+const image = {images:[{filename:"final.png"}]};
+const outputs = {1:image,3:{text:["new prompt"]},6:image};
+api.fetchApi = async () => Response.json({job:{prompt:[0,"job",prompt],outputs}});
+setupInspector(api);
+watchTextGenOutputs({graph}, api);
+const recovered = [];
+api.addEventListener("executed", e=>{ if(e.detail.envyRecovered) recovered.push(e.detail.node); });
+const emit = (name, data={}) => api.dispatchEvent(new CustomEvent(name,{detail:{prompt_id:"job",...data}}));
+const wait = () => new Promise(resolve=>setTimeout(resolve,260));
+emit("execution_start");
+emit("executed",{node:"3",output:outputs[3]});
+emit("execution_success");
+await wait();
+assert.deepEqual(recovered,["1"]);
+emit("execution_start");
+emit("execution_success");
+await wait();
+assert.deepEqual(recovered,["1","1","3"]);
+emit("execution_start");
+emit("execution_success");
+emit("execution_start",{prompt_id:"next"});
+await wait();
+assert.equal(recovered.length,3);

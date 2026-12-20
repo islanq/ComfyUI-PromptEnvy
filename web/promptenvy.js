@@ -1,3 +1,4 @@
+import { watchTextGenOutputs } from "./textgen_outputs.js";
 import { scriptCatalog, scriptContext, scriptOptions } from "./script_search.js";
 import { wildcardMatches, wildcardAt } from "./wildcard_search.js";
 import { mainMenu } from "./main_menu.js";
@@ -2167,6 +2168,7 @@ app.registerExtension({
             toggleStates.set(key, settings.getSettingValue(key));
         }
         setupInspector(api);
+        watchTextGenOutputs(app, api);
         setupWords(app.ui.settings);
         let timer;
         app.ui.settings.addSetting({

@@ -115,7 +115,7 @@ export function setupInspector(api) {
     api.addEventListener("execution_start", ({detail}) => {
         if (!recording || !detail?.prompt_id) return;
         activeId = detail.prompt_id;
-        runs.unshift({id:activeId, time:new Date().toLocaleTimeString(), cached:new Set(), started:new Set(), state:"Running"});
+        runs.unshift({id:activeId, time:new Date().toLocaleTimeString(), cached:new Set(), started:new Set(), delivered:new Map(), state:"Running"});
         runs.length = Math.min(12, runs.length);
         redraw();
     });
@@ -128,6 +128,14 @@ export function setupInspector(api) {
         const run = runs.find(r => r.id === (detail?.prompt_id ?? activeId));
         const id = typeof detail === "object" ? detail?.node : detail;
         if (run && id != null) run.started.add(String(id));
+    });
+    api.addEventListener("executed", ({detail}) => {
+        const run = runs.find(r => r.id === detail?.prompt_id);
+        if (!run) return;
+        const count = detail.output?.images?.length;
+        run.delivered.set(String(detail.node), (detail.envyRecovered ? "Recovered" : "Received") +
+            (count ? " · " + count + " image(s)" : ""));
+        redraw();
     });
     async function finish(detail, state) {
         const run = runs.find(r => r.id === detail?.prompt_id);
@@ -142,9 +150,16 @@ export function setupInspector(api) {
             try {
                 const response = await api.fetchApi("/history/" + encodeURIComponent(run.id));
                 if (!response.ok) continue;
-                const graph = (await response.json())[run.id]?.prompt?.[2];
+                const job = (await response.json())[run.id];
+                const graph = job?.prompt?.[2];
                 if (!graph) continue;
                 run.nodes = summarize(graph);
+                if (job.outputs) {
+                    for (const [id, row] of run.nodes) {
+                        const count = job.outputs[id]?.images?.length;
+                        if (count || row.type === "PreviewImage") row.saved = count ?? 0;
+                    }
+                }
                 redraw();
                 return;
             } catch { /* Queue history can appear after the terminal event. */ }
@@ -191,7 +206,7 @@ export function openInspector(enableDragging) {
         <option>Changed</option><option>Cached</option><option>Started</option><option>Unknown</option></select></nav>
     <div role="status"></div>
     <main><table><thead><tr><th>Node</th><th>Seed</th><th style="width:15%">Observed</th><th style="width:35%">Input changes</th></tr></thead><tbody></tbody></table></main>
-    <small>Cached means ComfyUI reported a cache hit. Started means execution began. Unknown means neither event was observed. Input changes are comparisons, not cache decisions.</small>`;
+    <small>Cached means ComfyUI reported a cache hit. Started means execution began. Received means live output arrived. Recovered means output came from job history. Unknown means neither event was observed. Input changes are comparisons, not cache decisions.</small>`;
     const [toggle, clear, close] = dialog.querySelectorAll("button");
     const [selected, baseline, filter] = dialog.querySelectorAll("select");
     const search = dialog.querySelector("input"), status = dialog.querySelector("[role=status]");
@@ -235,7 +250,9 @@ export function openInspector(enableDragging) {
             tr.insertCell().textContent = label;
             tr.insertCell().textContent = row.seed || "—";
             const observed = tr.insertCell();
-            observed.textContent = observed.dataset.state = state;
+            observed.dataset.state = state;
+            observed.textContent = [state, run.delivered.get(row.id),
+                row.saved == null ? "" : "History images " + row.saved].filter(Boolean).join(" · ");
             const diff = tr.insertCell();
             if (edits.length || row.error) diff.className = "changed";
             diff.textContent = row.error || edits.join(", ") || (prior ? "Unchanged" : "No baseline");
