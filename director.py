@@ -2,6 +2,7 @@
 from collections import defaultdict
 import hashlib
 import json
+from . import script_settings
 import re
 from pathlib import PureWindowsPath
 
@@ -299,7 +300,7 @@ class EnvyousClient:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {
+        return {"hidden": {"script_scope": "ENVY_SCRIPT_SCOPE"}, "required": {
             "name": ("STRING", {"default": "Character"}),
             "mode": (["Envyous Client", "Standalone"],),
             "director": ("STRING", {"default": "Main"}),
@@ -309,6 +310,7 @@ class EnvyousClient:
         }, "optional": ClientInputs({"snapshot": ("STRING", {"forceInput": True}), "family": ("STRING", {"default": ""}),
                         "adapter": (adapters.TYPE,), "seed_source": ("PROMPTENVY_SEED_SOURCE",)})}
 
+    @script_settings.scoped
     def emit(self, name, mode, director, template, seed_mode, seed_value, snapshot=None, family="", adapter=None, seed_source="", master_seed=None, **peer_seeds):
         if not snapshot:
             raise ValueError("Missing Envyous Client snapshot. Queue through ComfyUI's prompt server.")

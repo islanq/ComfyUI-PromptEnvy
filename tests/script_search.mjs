@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import {scriptOptions, scriptContext} from "../web/script_search.js";
+const catalog = {functions:[
+    {name:"rand.float", params:["low","high"]},
+    {name:"round", params:["value","digits=2"]},
+    {name:"api.civitai.getRandomPrompt", params:["family","...tags"]},
+], families:["krea2"], tags:{"blue sky":12,"blue eyes":13,"red, blue":14}};
+const complete = text => scriptOptions(scriptContext(text,text.length),catalog,10);
+assert.equal(complete("forest {rand.").options[0].value,"rand.float(");
+assert.equal(complete("{api.").options[0].value,"api.civitai.getRandomPrompt(");
+assert.match(complete("{round(rand.float(2,").hint,/high$/);
+assert.match(complete("{round(rand.float(2,4),").hint,/digits=2$/);
+const call = "{api.civitai.getRandomPrompt(";
+assert.equal(complete(call).options[0].value,"krea2, ");
+assert.equal(complete(call+"krea2, sk bl").options[0].value,"blue sky");
+assert.equal(complete(call+'krea2, "red, blue", 13').options[0].value,"blue eyes");
+assert.equal(complete(call+"krea2, blue sky, sk").options.length,0);
+for (const text of ["rand.","{{input", "{red|blue","{round(2)} sky"]) assert.equal(scriptContext(text,text.length),undefined);

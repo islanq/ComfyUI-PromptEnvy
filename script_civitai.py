@@ -1,12 +1,13 @@
 """Fixed public Civitai image search. No workflow credentials or arbitrary URLs."""
 import csv
+import hashlib
 from functools import lru_cache
 import re
 import time
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import community
+from . import community, script_settings
 
 FAMILIES = {"krea2": ("Krea 2", "Krea 2 Turbo")}
 DEFAULT = Path(__file__).with_name("krea2_tags.csv")
@@ -37,9 +38,7 @@ def catalog(path, stamp):
         return result
 
 
-def tag_ids(tags):
-    if len(tags) > 16:
-        raise ValueError("Use at most 16 Civitai tags")
+def tag_names():
     names = {}
     try:
         for path in (DEFAULT, CUSTOM):
@@ -47,6 +46,13 @@ def tag_ids(tags):
                 names.update(catalog(path, path.stat().st_mtime_ns))
     except (OSError, csv.Error, UnicodeError) as exc:
         raise ValueError("Cannot read Civitai tag CSV") from exc
+    return names
+
+
+def tag_ids(tags):
+    if len(tags) > 16:
+        raise ValueError("Use at most 16 Civitai tags")
+    names = tag_names()
     ids = set()
     for tag in tags:
         value = tag if type(tag) is int else names.get(key(tag))
@@ -57,24 +63,30 @@ def tag_ids(tags):
 
 
 def pool(families, ids):
+    token, rating, profile = script_settings.settings()
+    if len(token) > 512 or any(not 33 <= ord(c) <= 126 for c in token):
+        raise ValueError("Invalid Civitai API key in PromptEnvy settings")
+    maximum = community.RATINGS.get(rating, 1)
     query = dict(baseModels=",".join(families), type="image", limit=200, sort="Most Collected",
-                 browsingLevel=1, withMeta="true", withTags="true")
+                 browsingLevel=2 * maximum - 1, withMeta="true", withTags="true")
     if ids:
         query["tags"] = ",".join(map(str, ids))
     endpoint = "images?" + urlencode(query)
+    cache_key = (endpoint, profile, hashlib.sha256(token.encode()).digest())
     with community._busy:
-        expiry, prompts = _cache.get(endpoint, (0, ()))
+        expiry, prompts = _cache.get(cache_key, (0, ()))
         if time.monotonic() < expiry:
             return prompts
         if community._next_request > time.monotonic() + 1:
             raise ValueError("Civitai rate limit reached. Try again later.")
-        items = community._get(endpoint).get("items")
+        items = community._get(endpoint, token).get("items")
         if not isinstance(items, list) or len(items) > 200:
             raise ValueError("Invalid Civitai image response")
         unique = {}
         for item in items:
             if (not isinstance(item, dict) or item.get("type") != "image"
-                    or item.get("baseModel") not in families or item.get("browsingLevel") != 1):
+                    or item.get("baseModel") not in families or type(item.get("browsingLevel")) is not int
+                    or item["browsingLevel"] not in community.RATINGS.values() or item["browsingLevel"] > maximum):
                 continue
             tags = item.get("tags") or []
             if not isinstance(tags, list) or not set(ids).issubset(t.get("id") for t in tags if isinstance(t, dict)):
@@ -86,7 +98,7 @@ def pool(families, ids):
         prompts = tuple(unique)
         if len(_cache) >= 16:
             del _cache[next(iter(_cache))]
-        _cache[endpoint] = time.monotonic() + (900 if prompts else 60), prompts
+        _cache[cache_key] = time.monotonic() + (900 if prompts else 60), prompts
         return prompts
 
 
@@ -96,5 +108,5 @@ def random_prompt(rng, family, *tags):
         raise ValueError("Unknown Civitai family. Available: " + ", ".join(FAMILIES))
     prompts = pool(families, tag_ids(tags))
     if not prompts:
-        raise ValueError("No public PG prompts matching all Civitai tags. Try fewer tags.")
+        raise ValueError("No public prompts matching all Civitai tags within the selected rating. Try fewer tags.")
     return rng.choice(prompts)

@@ -1,0 +1,85 @@
+// Scan only the current brace expression, respecting nested calls and quoted tags.
+export function scriptContext(text, end) {
+    const start = text.lastIndexOf("{", end - 1);
+    if (start < 0 || text[start - 1] === "{" || end - start > 2049) return;
+    const stack = [];
+    let from = start + 1, quoted = false;
+    for (let i = from; i < end; i++) {
+        const c = text[i];
+        if (quoted && c === "\\") { i++; continue; }
+        if (c === '"') { quoted = !quoted; continue; }
+        if (quoted) continue;
+        if ("}|".includes(c)) return;
+        if (c === "(") {
+            const name = text.slice(from, i).trim();
+            if (!/^[\w.]+$/.test(name)) return;
+            stack.push({name, begin:from, args: []});
+            from = i + 1;
+        } else if (c === ",") {
+            if (!stack.length) return;
+            stack.at(-1).args.push(text.slice(from, i).trim());
+            from = i + 1;
+        } else if (c === ")") {
+            if (!stack.length) return;
+            const prev = stack.pop();
+            from = prev.begin;
+            if (!stack.length) return;
+        }
+    }
+    const query = text.slice(from, end).trimStart();
+    if (!stack.length && !/^[a-zA-Z_]\w*(?:\.\w*)*$/.test(query)) return;
+    return {call:stack.at(-1), query, start:end - query.length, end};
+}
+
+export function scriptOptions(ctx, catalog, limit) {
+    const {call, query} = ctx;
+    const functions = catalog.functions;
+    const fn = functions.find(f => f.name === call?.name);
+    if (call && !fn) return;
+    const index = call?.args.length;
+    const options = [];
+    const add = (label, value, next = false) => options.push({label, value, next});
+    const signature = f => f.name + "(" + f.params.join(", ") + ")";
+    const active = fn?.params[index] ?? (fn?.params.at(-1)?.startsWith("...") ? fn.params.at(-1) : "close with )");
+    const hint = fn ? signature(fn) + " · " + active : "Functions";
+    const lower = query.trim().toLowerCase();
+    if (fn?.name === "api.civitai.getRandomPrompt") {
+        if (!index) {
+            for (const family of catalog.families)
+                if (family.includes(lower)) add(family, family + ", ", true);
+        } else {
+            const terms = lower.replace(/^"|"$/g, "").split(/[\s_]+/);
+            const used = new Set(call.args.slice(1).map(t => t.toLowerCase().replaceAll("_", " ").replace(/^"|"$/g, "")));
+            for (const [name,id] of Object.entries(catalog.tags)) {
+                if (used.has(name) || used.has(String(id))) continue;
+                if (!terms.every(term => name.includes(term) || String(id).includes(term))) continue;
+                if (/[{}|]/.test(name)) add(name + " · " + id, String(id));
+                else add(name + " · " + id, /^[\p{L}][\p{L}\p{N} -]*$/u.test(name) ? name : JSON.stringify(name));
+                if (options.length >= limit) break;
+            }
+        }
+    } else {
+        const examples = fn?.name === "rand.float" ? [[0, 1, 2], [1, 4, 10]] :
+            fn?.name === "round" ? [[], [2, 0, 1, 3]] : [];
+        for (const n of examples[index] || []) {
+            if (String(n).startsWith(lower)) add(String(n), String(n) + (!index ? ", " : ""), !index);
+        }
+        for (const f of functions) {
+            if (f.name.toLowerCase().startsWith(lower)) add(signature(f), f.name + "(", true);
+        }
+    }
+    if (!call && !options.length) return;
+    return {hint, options:options.slice(0,limit)};
+}
+
+let pendingCatalog, catalogUntil = 0;
+export function scriptCatalog(api) {
+    if (!pendingCatalog || Date.now() > catalogUntil) {
+        catalogUntil = Date.now() + 60000;
+        pendingCatalog = api.fetchApi("/promptenvy/scripts", {cache:"no-store"}).then(response => {
+            if (!response.ok) throw Error("Script catalog unavailable");
+            return response.json();
+        }).catch(error => { pendingCatalog = null; throw error; });
+    }
+    return pendingCatalog;
+}

@@ -1,3 +1,4 @@
+import { scriptCatalog, scriptContext, scriptOptions } from "./script_search.js";
 import { wildcardMatches, wildcardAt } from "./wildcard_search.js";
 import { mainMenu } from "./main_menu.js";
 import { envyLog, envyWarn } from "./console.js";
@@ -716,6 +717,7 @@ function autocomplete(field, node, side, beforeWording, wildcardOnly = false) {
         "max-width:90vw;max-height:35vh;overflow:auto;font:13px monospace";
     let index = 0, choices, loading, ordinary, accepting = false;
     function close() {
+        scriptRequest++;
         menu.remove();
         menu.replaceChildren();
     }
@@ -749,10 +751,50 @@ function autocomplete(field, node, side, beforeWording, wildcardOnly = false) {
             if (!ordinary && menu.isConnected && document.activeElement === field) suggest();
         }
     }
+    let scriptRequest = 0;
+    async function offerScript(ctx) {
+        const request = ++scriptRequest;
+        const text = field.value;
+        let result;
+        try {
+            result = scriptOptions(ctx, await scriptCatalog(api), suggestionLimit());
+        } catch {
+            if (request === scriptRequest) envyWarn("Could not load script suggestions");
+            return;
+        }
+        if (!result || request !== scriptRequest || field.value !== text ||
+            field.selectionEnd !== ctx.end || document.activeElement !== field) return;
+        ordinary = false;
+        menu.append(document.createTextNode(result.hint));
+        for (const {label, value, next} of result.options) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.style.cssText = "display:block;width:100%;text-align:left;padding:6px;border:0;font:inherit;cursor:pointer";
+            button.textContent = label;
+            button.onpointerdown = event => event.preventDefault();
+            button.onclick = button.onEnter = () => {
+                if (field.value !== text) return close();
+                const suffix = text.slice(ctx.end);
+                const insert = value.endsWith(", ") && /^\s*[,)]/.test(suffix) ? value.slice(0,-2) : value;
+                field.setRangeText(insert, ctx.start, ctx.end, "end");
+                close();
+                accepting = true;
+                try { field.dispatchEvent(new Event("input", {bubbles:true})); }
+                finally { accepting = false; }
+                if (next && insert === value) suggest();
+            };
+            menu.append(button);
+        }
+        (field.closest("dialog") || document.body).append(menu);
+        position();
+        if (menu.children.length) select(0);
+    }
     function suggest(manual = false) {
         close();
         const end = field.selectionEnd;
         if (field.selectionStart !== end || field.disabled || field.readOnly) return;
+        const script = !wordingOnly && scriptContext(field.value, end);
+        if (script) return void offerScript(script);
         if (suggestLora()) return;
         const prefix = !wordingOnly && wildcardAt(field.value, end);
         ordinary = !prefix;
@@ -2096,7 +2138,15 @@ app.registerExtension({
     nodeCreated(node) {
         if (node.comfyClass === "EnvySeedRepeater") return setupRepeater(node);
         if (node.comfyClass === "EnvySeed") return setupSeedNode(node);
-        if (node.comfyClass === "EnvyousClient") return layoutSeeds(node);
+        if (node.comfyClass === "EnvyousClient" || node.comfyClass === "PromptEnvySweep") {
+            for (const key of node.comfyClass === "EnvyousClient" ? ["template"] : ["positive", "negative", "values"]) {
+                const w = widget(node, key);
+                const el = w?.inputEl ?? w?.element;
+                autocomplete(el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea"), node, key, null, true);
+            }
+            if (node.comfyClass === "EnvyousClient") layoutSeeds(node);
+            return;
+        }
         if (node.comfyClass === "PromptEnvyCondition") return attachCondition(node);
         if (node.comfyClass !== "PromptEnvy") return;
         for (const key of names) {

@@ -1,5 +1,6 @@
 """List-based prompt comparisons and contact sheets for ComfyUI."""
 import json
+from . import script_settings
 import math
 import textwrap
 
@@ -20,7 +21,7 @@ class Sweep:
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {
+        return {"hidden": {"script_scope": "ENVY_SCRIPT_SCOPE"}, "required": {
             "mode": (["wildcard", "values", "A/B", "variations"],),
             "positive": ("STRING", {**TEXT, "default": "a {red|blue} bicycle, __lighting__"}),
             "negative": ("STRING", TEXT),
@@ -35,6 +36,7 @@ class Sweep:
     def IS_CHANGED(cls, **kwargs):
         return wildcard_signature(WILDCARDS)
 
+    @script_settings.scoped
     def generate(self, mode, positive, negative, prompt_seed, sampler_seed, count, wildcard, values):
         if not 1 <= count <= 32:
             raise ValueError("Choose a count between 1 and 32")
