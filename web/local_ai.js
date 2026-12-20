@@ -539,12 +539,25 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             if (!savedPresets.length) { status.textContent = "No saved presets to update."; return; }
             const value = command.value;
             const popup = document.createElement("dialog");
-            popup.style.cssText = "background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid var(--border-color,#555);border-radius:8px;padding:18px;width:min(420px,85vw)";
-            popup.innerHTML = '<form method="dialog" style="display:grid;gap:12px"><strong>Update preset</strong><label>Choose an existing preset<select aria-label="Preset to update" style="display:block;width:100%;margin-top:6px"></select></label><small>Replace the selected preset with the current instructions.</small><div style="display:flex;justify-content:flex-end;gap:8px"><button value="cancel">Cancel</button><button value="update">Update preset</button></div></form>';
+            popup.className = "pe-update-preset";
+            popup.setAttribute("aria-label", "Update preset");
+            popup.style.cssText = `
+                position:fixed!important;inset:0!important;margin:auto!important;
+                box-sizing:border-box;resize:both!important;overflow:auto;
+                width:min(460px,90vw);height:min(270px,90dvh);
+                min-width:min(300px,95vw);min-height:min(200px,95dvh);
+                max-width:96vw;max-height:96dvh;padding:0 18px 18px;
+                background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);
+                border:1px solid var(--border-color,#555);border-radius:8px`;
+            popup.innerHTML = '<form method="dialog" style="display:grid;grid-template-columns:minmax(0,1fr);gap:12px"><strong>Update preset</strong><label>Choose an existing preset<select aria-label="Preset to update" style="display:block;width:100%;margin-top:6px"></select></label><small>Replace the selected preset with the current instructions.</small><div style="display:flex;justify-content:flex-end;gap:8px"><button value="cancel">Cancel</button><button value="update">Update preset</button></div></form>';
+            const title = popup.querySelector("strong");
+            title.style.cssText = "position:sticky;top:0;padding:16px 0 6px;cursor:grab;touch-action:none;user-select:none;background:var(--comfy-menu-bg,#222)";
+            const constrain = movableGrip(popup, title);
             const target = popup.querySelector("select");
             for (const entry of savedPresets) target.add(new Option(entry.name, entry.name));
             if (savedPresets.some(entry => entry.name === selectedPreset)) target.value = selectedPreset;
             popup.addEventListener("close", async () => {
+                window.removeEventListener("resize", constrain);
                 const confirmed = popup.returnValue === "update", name = target.value;
                 popup.remove();
                 if (!confirmed || !active || active.pending) return;
@@ -556,6 +569,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             }, {once:true});
             panel.append(popup);
             popup.showModal();
+            editorLayout(popup, "PromptEnvy.updatePreset.layout.v1", false);
+            constrain();
+            window.addEventListener("resize", constrain);
         };
         deletePreset.onclick = async () => {
             if (!active.pending) await editPreset("delete", selectedPreset, command.value);

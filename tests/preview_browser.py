@@ -34,6 +34,11 @@ with sync_playwright() as pw:
             window.settingRequest = JSON.parse(opts.body);
             return {ok:true};
         }
+        if(url.endsWith("/promptenvy/ai-presets")) {
+            const data = JSON.parse(opts.body);
+            if (data.action === "update") window.updatedPreset = data;
+            return {ok:true,json:()=>({presets:[{name:"Lighting",instructions:"Use natural lighting"}]})};
+        }
         if(url.endsWith("/promptenvy/local-ai")) {
             const data = JSON.parse(opts.body);
             if (data.action === "status") return {ok:true,json:()=>window.nativeJob || {phase:"Idle"}};
@@ -818,6 +823,35 @@ with sync_playwright() as pw:
     toolbar.get_by_text("Zen", exact=True).click()
     assert toolbar.bounding_box()["width"] == 690 and toolbar.bounding_box()["height"] == 480
     grip.dblclick()
+    def move_and_resize(window):
+        box = window.bounding_box()
+        assert box["x"] > 0 and box["y"] > 0
+        page.mouse.move(box["x"] + 50, box["y"] + 24)
+        page.mouse.down()
+        page.mouse.move(box["x"] + 100, box["y"] + 52)
+        page.mouse.up()
+        moved = window.bounding_box()
+        assert moved["x"] > box["x"] + 40 and moved["y"] > box["y"] + 20
+        x, y = moved["x"] + moved["width"] - 5, moved["y"] + moved["height"] - 5
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x - 90, y - 60, steps=5)
+        page.mouse.up()
+        resized = window.bounding_box()
+        assert resized["width"] < moved["width"] - 70 and resized["height"] < moved["height"] - 40
+        return resized
+
+    update = zen.get_by_role("button", name="Update preset", exact=True)
+    update.click()
+    popup = toolbar.locator(".pe-update-preset")
+    preset_box = move_and_resize(popup)
+    popup.get_by_text("Cancel", exact=True).click()
+    popup.wait_for(state="detached")
+    assert page.evaluate("!window.updatedPreset")
+    update.click()
+    assert popup.bounding_box() == preset_box
+    popup.get_by_role("button", name="Update preset").click()
+    page.wait_for_function("window.updatedPreset?.name === 'Lighting'")
     toolbar.get_by_role("button", name="Model", exact=True).click()
     search = toolbar.get_by_label("Search rewrite model", exact=True)
     search.fill("ne o")
@@ -833,21 +867,7 @@ with sync_playwright() as pw:
     trace = toolbar.locator("pre").inner_text()
     assert "Seed 123" in trace and "Seed 124" in trace and "Example system" in trace
     debug = toolbar.locator(".pe-model-debug")
-    box = debug.bounding_box()
-    assert box["x"] > 0 and box["y"] > 0
-    page.mouse.move(box["x"] + 50, box["y"] + 24)
-    page.mouse.down()
-    page.mouse.move(box["x"] + 100, box["y"] + 52)
-    page.mouse.up()
-    moved = debug.bounding_box()
-    assert moved["x"] > box["x"] + 40 and moved["y"] > box["y"] + 20
-    x, y = moved["x"] + moved["width"] - 5, moved["y"] + moved["height"] - 5
-    page.mouse.move(x, y)
-    page.mouse.down()
-    page.mouse.move(x - 90, y - 60, steps=5)
-    page.mouse.up()
-    resized = debug.bounding_box()
-    assert resized["width"] < moved["width"] - 70 and resized["height"] < moved["height"] - 40
+    resized = move_and_resize(debug)
     toolbar.get_by_text("Close debug", exact=True).click()
     toolbar.get_by_text("Debug", exact=True).click()
     assert debug.bounding_box() == resized
