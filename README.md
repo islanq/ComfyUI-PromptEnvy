@@ -51,7 +51,7 @@ Connect PromptEnvy’s **info** output to **EnvyInfo**. Existing sockets retain 
 | resolution, width, height, batch_size | Dimensions and batch size from the connected latent source when known |
 | model, all_info | Model filename and JSON with templates, picks, variables, LoRA weights and configured passes |
 
-For live API calls, **source_url**, **source_resolution**, **source_tags** and **source_loras** describe the first selected image. Tags and LoRA resources are JSON arrays. Source LoRAs are informational and are never automatically loaded from these records. **api_sources** lists each selection in positive then negative order, including its provider, prompt side and complete returned image object. The same array appears in **all_info** when available. The API can omit fields. Locked plain text has no source lookup. Review these outputs before sharing because they may contain creator names, URLs and generation metadata.
+For live API calls, **source_url**, **source_resolution**, **source_tags** and **source_loras** describe the first selected image. Tags and LoRA resources are JSON arrays. Source LoRAs are informational and are never automatically loaded from these records. **api_sources** lists each selection in positive then negative order, including its provider, prompt side and complete returned image object. The same array appears in **all_info** when available. The API can omit fields. **Lock preview** preserves selected source records in the workflow for matching prompt text. Old locks and manually entered plain text have no source lookup. Review these outputs before sharing because they may contain creator names, URLs and generation metadata.
 
 EnvyInfo reads the queued graph without running extra samplers. Individual sockets use the nearest downstream sampling pass, with ties ordered by node ID. **all_info** lists the other passes under **passes**. These are configured settings. A conditional branch may never execute. Dynamic values produced only at runtime may be unavailable. Missing numeric settings return `-1` and missing text returns an empty string. Check these before wiring them into other nodes.
 
@@ -627,6 +627,12 @@ Type `{rand.` or `{api.` to see registered functions. Click a match or use ↑/�
 - Resolving a selected API expression sends family names and numeric tag IDs to [Civitai's images endpoint](https://developer.civitai.com/site/reference/images). This includes expressions in imported templates. The server uses the active profile’s saved **Civitai API key** if present and **Maximum Civitai rating** (default PG), including lower ratings. Anonymous requests remain subject to Civitai’s public limits. The key entered only in the Community panel stays there. The surrounding prompt is never sent. Cached results are separated by profile, key fingerprint and rating. Queued jobs keep the settings selected at submission.
 - One request covers **Krea 2** and **Krea 2 Turbo**. PromptEnvy checks up to 200 Most Collected images for the family, rating, every tag and a nonempty prompt. It discards duplicate text and makes one seeded choice. Returned text is inserted without evaluating scripts or wildcards inside it. Review the result before using it downstream.
 - The server caches up to 16 searches for 15 minutes each (one minute for empty searches). Rerolls reuse that pool. Results may change after expiration or a restart. Lock the preview for long-term reproducibility.
+
+#### Inspect a Civitai response
+
+Open **API debug** on EnvyInfo or in **Resolve & Preview**. Switch from **Selected image** to **Response within rating** for the returned image records, including records without usable prompt text. Refresh reads local data without repeating the search. Results are separated by profile, API key and rating and expire after 15 minutes or a server restart. The latest lookup may come from another node or tab. It never supplies metadata for an unrelated generation.
+
+For a previously locked prompt, restore the original templates, resolve the API expression again and lock the new preview. Only the selected records are saved with the workflow. Jobs submitted without workflow metadata cannot recover locked source records.
 
 #### Civitai images endpoint
 

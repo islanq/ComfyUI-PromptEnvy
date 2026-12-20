@@ -41,7 +41,7 @@ def middleware(manager):
     async def bind(request, handler):
         path = request.path.removeprefix("/api")
         if request.method != "POST" or path not in (
-            "/prompt", "/promptenvy/resolve", "/promptenvy/director", "/promptenvy/list", "/promptenvy/condition"
+            "/prompt", "/promptenvy/api-debug", "/promptenvy/resolve", "/promptenvy/director", "/promptenvy/list", "/promptenvy/condition"
         ):
             return await handler(request)
         profile = manager.get_request_user_id(request)
