@@ -47,6 +47,15 @@ def prepare(data, model, projectors):
     backend = data.get("vision_backend", "auto")
     if backend not in ("auto", "default", "jamepeng"):
         raise ValueError("Unknown vision backend.")
+    urls, sizes = prepare_images(data)
+    return dict(projector=str(projectors[key]), handler=family, backend=backend,
+                auto=data.get("vision_handler", "auto") == "auto", urls=urls, sizes=sizes)
+
+
+def prepare_images(data):
+    refs = data["images"]
+    if not isinstance(refs, list) or not 1 <= len(refs) <= MAX_IMAGES:
+        raise ValueError("Attach 1–4 reference images.")
     urls, sizes = [], []
     for ref in refs:
         if not isinstance(ref, str) or len(ref) > 8_000_000:
@@ -55,7 +64,7 @@ def prepare(data, model, projectors):
         jpeg, size = normalize(raw, data.get("image_edge", 1024))
         urls.append("data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii"))
         sizes.append(size)
-    return dict(projector=str(projectors[key]), handler=family, backend=backend, auto=data.get("vision_handler", "auto") == "auto", urls=urls, sizes=sizes)
+    return urls, sizes
 
 
 def inspect_weights(path):

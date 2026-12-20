@@ -145,7 +145,37 @@ def _infer(data, messages, options, *, queued):
             _activity = None
             _lock.release()
 
-def _generate(clip, data, messages, options):
+def isolated_vision(data, messages, options, debug):
+    """Only pass server-resolved paths and validated settings into the disposable worker."""
+    from pathlib import Path
+    import folder_paths
+    from server import PromptServer
+    from .native_ai import _launch
+    from .vision import prepare_images
+
+    if data.get("use_default_template", True) is not True:
+        raise ValueError("Enable Use default template to insert reference image tokens.")
+    if not _lock.acquire(blocking=False):
+        raise ValueError("ComfyUI text generation is already running.")
+    try:
+        if PromptServer.instance.prompt_queue.get_tasks_remaining():
+            raise ValueError("Wait until the ComfyUI workflow queue is idle.")
+        path = Path(folder_paths.get_full_path_or_raise("text_encoders", data["model"]))
+        if path.suffix.lower() not in (".safetensors", ".sft"):
+            raise ValueError("Select a vision-capable safetensors encoder.")
+        urls, sizes = prepare_images(data)
+        if debug is not None:
+            debug.update(images=sizes, backend="Isolated TextGen", handler=data["encoder_type"])
+        body = dict(comfy_root=str(Path(folder_paths.__file__).resolve().parent),
+                    encoder_type=data["encoder_type"], messages=messages, options=options,
+                    images=urls, thinking=data.get("thinking") is True, mtp=data.get("mtp", "auto"))
+        result = _launch(path, body, None, None)
+        return result["text"], result["reasoning"]
+    finally:
+        _lock.release()
+
+
+def _generate(clip, data, messages, options, *, images=None):
     generate = getattr(clip, "generate", None)
     if not callable(generate):
         raise ValueError("Select a text encoder that supports generation.")
@@ -162,8 +192,22 @@ def _generate(clip, data, messages, options):
     template = data.get("use_default_template", True) is True
     if not template:
         prompt, system = system + "\n\n" + prompt, ""
-    tokens = clip.tokenize(prompt, min_length=1, skip_template=not template,
+    media = {}
+    if images:
+        media = {"image": images[0]} if len(images) == 1 else {"images": images}
+    tokens = clip.tokenize(prompt, min_length=1, skip_template=not template, **media,
                            system_prompt=system, thinking=data.get("thinking") is True)
+    if images:
+        def count_images(value):
+            if isinstance(value, dict):
+                if value.get("type") == "image":
+                    return 1
+                value = value.values()
+            elif not isinstance(value, (list, tuple)):
+                return 0
+            return sum(count_images(item) for item in value)
+        if count_images(tokens) < len(images):
+            raise ValueError("Encoder did not tokenize all references. Check the encoder type and ComfyUI vision support.")
     decoded = clip.decode(generate(tokens, **sampling))
     reasoning, end, text = decoded.partition("</think>")
     if not end:
@@ -174,7 +218,7 @@ def _generate(clip, data, messages, options):
             if isinstance(ids[-1], int):
                 tail = ids[-4:]
             elif isinstance(ids[-1], (list, tuple)):
-                tail = [item[0] for item in ids[-1] if isinstance(item, tuple) and item][-4:]
+                tail = [item[0] for item in ids[-1] if isinstance(item, tuple) and item and isinstance(item[0], int)][-4:]
         if (decoded.lstrip().startswith("<think>") or prompt.rstrip().endswith("<think>") or
                 (tail and clip.decode(tail).rstrip().endswith("<think>"))):
             raise ValueError("Generation ended during thinking. Increase max length or disable thinking.")

@@ -974,8 +974,7 @@ function nativeMonitor(panel, api, anchor, reposition) {
         clearTimeout(timer);
         if (!visible()) return;
         const comfy = panel.querySelector("[data-engine]")?.value === "comfy";
-        if (comfy) { job = null; eject.hidden = true; eject.style.display = "none"; }
-        else eject.style.display = "";
+
         if (job) {
             eject.disabled = true;
             label.textContent = "Stopping native worker… ";
@@ -999,7 +998,7 @@ function nativeMonitor(panel, api, anchor, reposition) {
             label.replaceChildren((comfy ? "ComfyUI Text Generation: " : "Native AI: ") + name + " · ", phase,
                 comfy ? (data.seconds != null ? " · " + data.seconds + "s" : "") :
                 data.job ? " · " + data.device + " · " + data.seconds + "s " : "");
-            eject.hidden = comfy || !data.job;
+            eject.hidden = !data.job;
             eject.disabled = data.phase === "Ejecting";
             eject.onclick = () => refresh(data.job);
         } catch (error) {
