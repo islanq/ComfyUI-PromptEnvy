@@ -188,6 +188,12 @@ def history(path, method, data):
         if method == "POST" and data.get("action") == "lora_collection":
             from .lora_browser import collection
             return collection(db, data)
+        if method == "POST" and data.get("action") == "lora_duplicates":
+            import folder_paths
+            from .lora_catalog import fingerprints
+            groups = fingerprints(folder_paths, scan=True)
+            return {"duplicates": [names for names in groups.values() if len(names) > 1],
+                    "indexed": sum(map(len, groups.values()))}
         if method == "POST" and data.get("action") == "lora_lookup":
             import folder_paths
             from .lora_lookup import lookup

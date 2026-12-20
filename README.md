@@ -837,6 +837,8 @@ In either template, choose **+ LoRA → Browse LoRAs**. Drag the header or resiz
 
 Cards use the model name in a local Civitai sidecar when available, then the filename with underscores replaced by spaces. Embedded training titles remain searchable. **Details** shows the original path and embedded title.
 
+Use **Find duplicates** in the LoRA browser to group identical files and populate `user/lora_hashes.sqlite3` in the PromptEnvy extension folder. Later scans reuse fingerprints for unchanged files. Local tags can use a unique filename without a folder. Civitai prompt imports reuse indexed SHA-256 hashes and can match remote tag names with different folders, separators or Krea2/KR2 spelling. Ambiguous and unresolved imports appear in API debug. Run the duplicate scan again after adding or replacing LoRAs to make their hashes available to imports.
+
 Choose **Details → Look up** on one card to save a verified match. Browsing and refreshing stay local. The server reads the file to compute SHA-256. It never uploads the model, local path or prompt.
 
 - **civitai.com** and **civitai.red** receive the hash. PromptEnvy checks it against the returned files and saves the published model name and version notes, falling back to the model description. The selected host must support the public by-hash API. API redirects and sign-in are unsupported.
