@@ -111,7 +111,20 @@ function compareNodes(nodes, previous) {
     return changed;
 }
 
-export function setupInspector(api) {
+export const monitorSetting = "PromptEnvy.History.MonitorCache";
+
+export function setupInspector(api, settings, toggleChanged) {
+    if (settings) {
+        const name = "Start seed and cache monitoring automatically";
+        settings.addSetting({id:monitorSetting, name, type:"boolean", defaultValue:false,
+            tooltip:"Track the last 12 jobs in this tab on startup. Start and Stop in the inspector only affect this session.",
+            onChange(enabled) {
+                recording = enabled === true;
+                toggleChanged(monitorSetting, name, recording);
+                redraw();
+            }});
+        recording = settings.getSettingValue(monitorSetting) === true;
+    }
     api.addEventListener("execution_start", ({detail}) => {
         if (!recording || !detail?.prompt_id) return;
         activeId = detail.prompt_id;

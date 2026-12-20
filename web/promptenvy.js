@@ -11,7 +11,7 @@ import { attachCritique } from "./critique.js";
 import { openTransfer } from "./transfer.js";
 import { openMemory, rememberPicks } from "./memory.js";
 import { attachImageImport } from "./image_import.js";
-import { setupInspector, openInspector } from "./inspector.js";
+import { monitorSetting, setupInspector, openInspector } from "./inspector.js";
 import { populateLoras, loraSearch, loraControls, loraIndex } from "./loras.js";
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
@@ -2164,10 +2164,10 @@ app.registerExtension({
             });
         }
         setupHistory(app, api, warn, toggleChanged);
-        for (const key of [sizeSetting, placementSetting, logSetting, forceSetting, watchId, spacesId, "PromptEnvy.History.Record"]) {
+        setupInspector(api, settings, toggleChanged);
+        for (const key of [monitorSetting, sizeSetting, placementSetting, logSetting, forceSetting, watchId, spacesId, "PromptEnvy.History.Record"]) {
             toggleStates.set(key, settings.getSettingValue(key));
         }
-        setupInspector(api);
         watchTextGenOutputs(app, api);
         setupWords(app.ui.settings);
         let timer;
