@@ -1,3 +1,4 @@
+import { savedAt, downloadFile } from "./save_notice.js";
 import { envyWarn } from "./console.js";
 import { rankContext } from "./recommendations.js";
 const recordId = "PromptEnvy.History.Record";
@@ -58,6 +59,9 @@ async function request(api, method, data = {}) {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "History request failed");
+    if (method === "PATCH" || ["import", "personal_train"].includes(data.action) ||
+        (data.action === "wording" && ["save", "import"].includes(data.operation)) ||
+        (data.action === "preference" && data.winner !== undefined)) savedAt(response);
     if (method === "DELETE" || method === "PATCH" || data.action === "import" ||
         (data.action === "preference" && data.winner !== undefined))
         window.dispatchEvent(new Event("promptenvy-history-changed"));
@@ -631,7 +635,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
                 const link = document.createElement("a");
                 link.href = URL.createObjectURL(new Blob([JSON.stringify(result)], {type: "application/json"}));
                 link.download = "promptenvy-history.json";
-                link.click();
+                downloadFile(link);
                 setTimeout(() => URL.revokeObjectURL(link.href), 1000);
             } catch (error) { status.textContent = error.message; }
         };
@@ -1137,7 +1141,7 @@ export function openVocabulary(api, enableDragging, initialSide, changed) {
         const link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([JSON.stringify(rules, null, 2)], {type:"application/json"}));
         link.download = "promptenvy-vocabulary.json";
-        link.click();
+        downloadFile(link);
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     };
     close.onclick = () => dialog.close();

@@ -56,7 +56,9 @@ with sync_playwright() as pw:
             return {ok:true,json:()=>data.action === "models" ? {models:["embed","one","two"]} :
                 data.action === "rank" ? {scores:[0.1,0.8],dimensions:2} :
                 data.mode === "Alternatives" ? {reasoning:data.thinking ? "Model notes" : "",text:["dawn","noon","dusk"].join(String.fromCharCode(10))} :
-                data.sampling ? {text:"scene " + data.sampling.seed} :
+                data.sampling ? {text:"scene " + data.sampling.seed, debug:data.debug && {
+                    provider:data.provider, model:data.model, seed:data.sampling.seed,
+                    messages:[{role:"system",content:"Example system"},{role:"user",content:data.prompt}]}} :
                 {text:data.model+" portrait",seconds:1.2,tokens:2}};
         }
         if(url.endsWith("/promptenvy/community")) {
@@ -67,7 +69,7 @@ with sync_playwright() as pw:
                 maxPages:20,lab:{trained:body.action==="train"?{dimensions:2,neighbors:{fog:[],mist:[],rain:[{tag:"mist",shared:0,cosine:0.88}]}}:null,documents:15,unique:3,terms:[{tag:"rain",count:3,neighbors:[{tag:"fog",shared:2,cosine:0.667}]},{tag:"fog",count:2,neighbors:[]},{tag:"mist",count:2,neighbors:[]}],loras:[{version:83,mean:0.75,images:4,recorded:3}]},matched:40,received:50,prompts:30,weighted:20,more:body.action !== "more"})};
         }
         if(url.endsWith("/promptenvy/transfer")) return {ok:true,json:()=>transferApi(JSON.parse(opts.body))};
-        if(url.endsWith("/promptenvy/memory")) return {ok:true,json:()=>memoryApi(JSON.parse(opts.body))};
+        if(url.endsWith("/promptenvy/memory")) return {ok:true,headers:{get:()=>"My%20Profile/memory.sqlite3"},json:()=>memoryApi(JSON.parse(opts.body))};
         if(url.endsWith("/promptenvy/history")) {
             const data=JSON.parse(opts.body);
             if (data.action === "personal_train") return {ok:true,json:()=>({
@@ -127,13 +129,17 @@ with sync_playwright() as pw:
         "import.meta.url", '"https://local.test/web/dictionary.js"')
     editor = Path("web/seeds.js").read_text().replace("export ", "") + "\n" + Path("web/local_ai.js").read_text().replace("export ", "") + "\n" + Path("web/community.js").read_text().replace("export ", "") + "\n" + Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
     editor = Path("web/console.js").read_text().replace("export ", "") + "\n" + editor
-    for module in ("main_menu", "wildcard_search", "script_search"):
+    for module in ("main_menu", "wildcard_search", "script_search", "textgen_outputs"):
         editor = Path(f"web/{module}.js").read_text().replace("export ", "") + "\n" + editor
     cache_js = Path("web/lora_cache.js").read_text().replace("export ", "")
     editor = "const {populateCatalog, watchCatalog, editCatalog} = (()=>{\n" + cache_js + "\nreturn {populateCatalog, watchCatalog, editCatalog};})();\n" + editor
     recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
     library_js = Path("web/library.js").read_text().replace("export ", "")
     history_js = "\n".join(line for line in Path("web/history.js").read_text().replace("export ", "").splitlines() if not line.startswith("import "))
+    def strip_imports(source):
+        return "\n".join(line for line in source.splitlines() if not line.startswith("import "))
+    dictionary, recipe_js, library_js = map(strip_imports, (dictionary, recipe_js, library_js))
+    dictionary = Path("web/save_notice.js").read_text().replace("export ", "") + "\n" + dictionary
     page.add_script_tag(content=dictionary + "\n{\n" + history_js + "\nwindow.testLearned = learned; window.loadSuggestions = () => refreshLearning(app, api, console.warn);\n" + recipe_js + "\n" + library_js + "\n" + "\n".join(
         line for line in editor.splitlines() if not line.startswith("import ")) + "\n}")
     page.add_style_tag(content="dialog {position:absolute!important; inset:0 auto auto 0!important; margin:0!important}")
@@ -271,6 +277,7 @@ with sync_playwright() as pw:
     mem.locator("input").first.fill("Film")
     mem.get_by_text("Copy to project").click()
     mem.get_by_text("Saved to project.").wait_for()
+    page.get_by_text("Saved to My Profile/memory.sqlite3", exact=True).wait_for()
     mem.get_by_text("Copy to global").click()
     mem.get_by_text("Saved to global.").wait_for()
     mem.get_by_label("Memory scope").select_option("session")
@@ -811,7 +818,7 @@ with sync_playwright() as pw:
     toolbar.get_by_text("Zen", exact=True).click()
     assert toolbar.bounding_box()["width"] == 690 and toolbar.bounding_box()["height"] == 480
     grip.dblclick()
-    toolbar.get_by_text("Model", exact=True).click()
+    toolbar.get_by_role("button", name="Model", exact=True).click()
     search = toolbar.get_by_label("Search rewrite model", exact=True)
     search.fill("ne o")
     search.press("Enter")
@@ -822,6 +829,10 @@ with sync_playwright() as pw:
     page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2")
     assert page.evaluate("localCalls.slice(-2).map(c=>c.sampling.seed).join() === '123,124'")
     assert page.evaluate("localCalls.at(-1).include_context && localCalls.at(-1).after === ', one portrait portrait'")
+    toolbar.get_by_text("Debug", exact=True).click()
+    trace = toolbar.locator("pre").inner_text()
+    assert "Seed 123" in trace and "Seed 124" in trace and "Example system" in trace
+    toolbar.get_by_text("Close debug", exact=True).click()
     zen.get_by_label("Include surrounding text").uncheck()
     zen.get_by_text("scene 124", exact=True).hover()
     final = zen.get_by_label("Final result")

@@ -1,3 +1,4 @@
+import { savedAt } from "./save_notice.js";
 import { envyWarn } from "./console.js";
 async function memoryRequest(api, data) {
     const response = await api.fetchApi("/promptenvy/memory", {
@@ -5,6 +6,8 @@ async function memoryRequest(api, data) {
     });
     const result = await response.json();
     if (!response.ok) throw Error(result.error || "Memory unavailable");
+    if (data.action === "add") savedAt(data.scope === "session" ?
+        "Kept in server memory until ComfyUI restarts." : response);
     return result;
 }
 

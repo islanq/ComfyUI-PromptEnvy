@@ -1,3 +1,4 @@
+import { savedAt } from "./save_notice.js";
 import { populateCatalog, watchCatalog, editCatalog } from "./lora_cache.js";
 const pathKey = name => name.replaceAll("\\", "/");
 const stackPattern = /<lora(?:-off)?:([^:<>\r\n]+):[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?::[+-]?(?:\d+(?:\.\d*)?|\.\d+))?>/gi;
@@ -85,6 +86,7 @@ export function browseLoras(field, api, getIndex, enableDragging) {
             headers:{"Content-Type":"application/json"}, body:JSON.stringify(data), signal:AbortSignal.any([abort.signal, AbortSignal.timeout(data.action === "lora_lookup" ? 90000 : 30000)])});
         const value = await response.json();
         if (!response.ok) throw new Error(value.error || "Could not load LoRA data");
+        if (data.action === "lora_lookup" || ["save", "favorite"].includes(data.operation)) savedAt(response);
         return value;
     }
     function showStack() {

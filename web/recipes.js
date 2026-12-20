@@ -1,3 +1,4 @@
+import { downloadFile } from "./save_notice.js";
 const operations = {
     spacing: ["Normalize spacing"],
     dedupe: ["Remove duplicate tags"],
@@ -267,7 +268,7 @@ export function openRecipes(api, enableDragging, sample, connected = false) {
         try {
             localStorage.setItem(storageKey, JSON.stringify([...catalog]));
             document.dispatchEvent(new CustomEvent("promptenvy-recipes", {detail}));
-            status.textContent = "Saved. Choose it in a prompt header.";
+            status.textContent = "Saved in browser storage · PromptEnvy.recipes.v1. Choose it in a prompt header.";
         } catch { status.textContent = "Browser storage unavailable. Export JSON to keep your recipe."; }
         catalogView();
         render();
@@ -470,7 +471,7 @@ export function openRecipes(api, enableDragging, sample, connected = false) {
         const link = document.createElement("a");
         link.href = URL.createObjectURL(new Blob([JSON.stringify(draft)], {type:"application/json"}));
         link.download = (name.value.trim() || (draft.parts ? "bundle" : "recipe")) + ".json";
-        link.click();
+        downloadFile(link);
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     };
     close.onclick = () => dialog.close();

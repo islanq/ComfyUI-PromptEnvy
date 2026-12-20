@@ -1,3 +1,4 @@
+import { savedAt } from "./save_notice.js";
 import { openApiDebug } from "./api_debug.js";
 import { watchTextGenOutputs } from "./textgen_outputs.js";
 import { scriptCatalog, scriptContext, scriptOptions } from "./script_search.js";
@@ -1343,7 +1344,7 @@ async function browseLists(editor, seed) {
                         ".md": "Use a bulleted or numbered list.",
                     };
                     status.textContent = (text.readOnly ? "External · Read-only · " : "") + name + suffix + " · " + hints[suffix === ".yml" ? ".yaml" : suffix === ".markdown" ? ".md" : suffix];
-                } else status.textContent = "Saved. Resolve again to refresh the preview.";
+                } else status.textContent = "Saved to " + result.location + ". Resolve again to refresh the preview.";
             }
         } catch (error) { status.textContent = error.message; }
         finally { busy(false); }
@@ -1815,6 +1816,7 @@ function openEditor(node) {
         director.save();
         node.properties.promptEnvyAssignments = assignments;
         apply(node, { ...source, seed, locked: false });
+        savedAt("Stored on the node. Save the workflow to keep these templates on disk.");
         dialog.close();
     };
     button("api-debug").onclick = () => openApiDebug(api, enableDragging);
@@ -1825,6 +1827,7 @@ function openEditor(node) {
         node.graph?.beforeChange?.();
         apply(node, { ...snapshot(), recipe: source.recipe, cleanup: source.cleanup, locked: true }, source, false);
         if (apiSources.length) node.properties.promptEnvyApiSources = apiSources;
+        savedAt("Locked on the node. Save the workflow to keep this preview on disk.");
         node.graph?.afterChange?.();
         dialog.close();
     };
