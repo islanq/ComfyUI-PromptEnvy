@@ -56,3 +56,22 @@ class LocalScripts(TestCase):
             self.assertEqual(options, dict(context=4096, layers=-1))
             with self.assertRaises(ValueError):
                 resolve(text.replace("test.gguf", "other.gguf"), 2, {})
+
+    def test_textgen_queue_without_settings_handle(self):
+        from types import SimpleNamespace
+        script = '{local.textGen("describe", "sky")}'
+        node = package.PromptEnvy()
+        args = dict(positive=script, negative="", locked=False)
+        self.assertNotEqual(node.IS_CHANGED(**args), node.IS_CHANGED(**args))
+        self.assertTrue(node.IS_CHANGED(positive=script, locked=True))
+        self.assertEqual(node.IS_CHANGED(positive="sky", locked=False),
+                         node.IS_CHANGED(positive="sky", locked=False))
+        context = SimpleNamespace(get_executing_context=lambda: object())
+        catalog = dict(models=["demo"], encoder_types=["krea2"])
+        with patch.dict(sys.modules, {"comfy_execution.utils": context}), patch.object(
+                comfy_ai, "discover", return_value=catalog), patch.object(
+                comfy_ai, "infer", side_effect=[("blue", ""), ("gold", "")]) as infer:
+            for expected in ("blue", "gold"):
+                result = node.generate(**args, seed=1, cleanup=False, unique_id="23")
+                self.assertTrue(infer.call_args.kwargs["queued"])
+                self.assertEqual(result["result"][0], expected)

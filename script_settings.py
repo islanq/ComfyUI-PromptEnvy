@@ -12,7 +12,14 @@ _lock = Lock()
 
 
 def in_worker():
-    return _worker.get()
+    if _worker.get():
+        return True
+    # API and subgraph executions can lack the web queue's settings handle.
+    try:
+        from comfy_execution.utils import get_executing_context
+    except ImportError:
+        return False
+    return get_executing_context() is not None
 
 
 def models():
