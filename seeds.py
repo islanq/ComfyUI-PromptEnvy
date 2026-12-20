@@ -51,6 +51,8 @@ def bind_seeds(prompt):
         if not isinstance(node, dict) or node.get("class_type") not in ("PromptEnvy", "EnvyousClient", "EnvySeedRepeater"):
             continue
         fields = node.get("inputs", {})
+        if node["class_type"] == "EnvySeedRepeater" and fields.get("mode") in ("Locked", "Increment", "Decrement"):
+            continue
         client = node["class_type"] == "EnvyousClient"
         key = "seed_value" if client else "seed"
         value = fields.get(key)
@@ -66,10 +68,14 @@ def bind_seeds(prompt):
             fields["seed_mode"] = "fixed"
 
 
-def adjusted(seed, mode, offset):
+def adjusted(seed, mode, offset, unique_id=""):
     if type(seed) is not int or not 0 <= seed <= MAX or type(offset) is not int or not 0 <= offset <= MAX:
         raise ValueError("Seed and offset must be nonnegative safe integers")
-    return (seed + {"Fixed": 0, "Offset +": offset, "Offset -": -offset}[mode]) % (MAX + 1)
+    if mode == "Derived":
+        for char in str(unique_id):
+            seed = (seed * 31 + ord(char)) % (MAX + 1)
+        return (seed * 6364136223846793005 + 1442695040888963407) % (MAX + 1)
+    return (seed + {"Fixed": 0, "Locked": 0, "Increment": 0, "Decrement": 0, "Offset +": offset, "Offset -": -offset}[mode]) % (MAX + 1)
 
 
 class EnvySeedRepeater:
@@ -77,17 +83,22 @@ class EnvySeedRepeater:
     FUNCTION = "repeat"
     RETURN_TYPES = ("INT",)
     RETURN_NAMES = ("seed",)
-    DESCRIPTION = "Follow an EnvySeed broadcast. Fixed repeats the received value. Offsets wrap at 2⁵³."
+    DESCRIPTION = "Follow or derive from a broadcast, step a seed on each queue, or use a local seed."
 
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "seed": ("INT", {"default": 0, "min": 0, "max": MAX, "control_after_generate": False}),
+            "seed": ("INT", {"default": 0, "min": -1, "max": MAX, "control_after_generate": False}),
             "source": ("ENVY_REPEATER_SOURCE",),
-            "mode": (["Fixed", "Offset +", "Offset -"],),
+            "mode": (["Fixed", "Offset -", "Offset +", "Derived", "Increment", "Decrement", "Locked"], {"default": "Offset +"}),
             "offset": ("INT", {"default": 1, "min": 0, "max": MAX}),
-        }}
+        }, "hidden": {"unique_id": "UNIQUE_ID"}}
 
-    def repeat(self, seed, source, mode, offset):
-        value = adjusted(seed, mode, offset)
-        return {"ui": {"envy_received": [seed]}, "result": (value,)}
+    @classmethod
+    def IS_CHANGED(cls, seed, **kwargs):
+        return float("nan") if seed == -1 else seed
+
+    def repeat(self, seed, source, mode, offset, unique_id=""):
+        seed = draw(seed)
+        value = adjusted(seed, mode, offset, unique_id)
+        return {"ui": {"envy_received": [seed], "envy_adjusted": [value]}, "result": (value,)}

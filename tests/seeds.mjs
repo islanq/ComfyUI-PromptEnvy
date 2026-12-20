@@ -170,7 +170,7 @@ shared.widgets[1].value = Number.MAX_SAFE_INTEGER;
 const alternate = {id:12,comfyClass:"EnvySeed",widgets:[{name:"identity",value:"Other"},{name:"seed",value:-1}]};
 repeater.graph = {_nodes:[repeater,shared,alternate]};
 setupRepeater(repeater);
-const adjusted = repeater.widgets.at(-1);
+const adjusted = repeater.widgets.find(w => w.name === "Adjusted seed");
 assert.equal(select.serializeValue(),"9");
 assert.equal(base.value,Number.MAX_SAFE_INTEGER);
 assert.equal(base.label,"Seed · 9007199254740991");
@@ -202,7 +202,8 @@ assert.equal(adjusted.label,"Adjusted · 9007199254740987");
 assert.ok(reuse.disabled);
 select.callback("Local");
 assert.equal(base.value,21);
-assert.equal(adjusted.value,16);
+assert.ok(adjusted.hidden);
+assert.ok(operation.hidden && amount.hidden);
 assert.equal(base.disabled,false);
 assert.equal(base.label,"Seed");
 
