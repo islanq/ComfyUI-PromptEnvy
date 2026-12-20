@@ -1,6 +1,6 @@
 const lastSeeds = new WeakMap();
 const lastButtons = new WeakMap();
-const liveDraws = new WeakSet();
+const liveDraws = new WeakMap();
 
 function lastButton(node) {
     return lastButtons.get(node) ?? seedWidget(node, seedActions[2]);
@@ -227,24 +227,28 @@ export function watchSeeds(app, api) {
                 graph?._nodes?.find(n => String(n.id) === id);
             if (node?.comfyClass !== "EnvySeed" || seedWidget(node, "seed")?.value !== -1) continue;
             if (typeof identity === "string" && identity !== seedWidget(node, "identity")?.value) continue;
-            liveDraws.add(node);
+            liveDraws.set(node, detail.stamp ?? 0);
             rememberSeed(node, seed);
         }
         refreshSeeds(graph);
     });
     api.addEventListener("execution_success", async ({detail}) => {
         const graph = app.rootGraph ?? app.graph;
-        const targets = graph?._nodes?.filter(n => n.comfyClass === "EnvySeed" && !liveDraws.has(n));
+        const targets = graph?._nodes?.filter(n => n.comfyClass === "EnvySeed" && seedWidget(n, "seed")?.value === -1);
         if (!targets?.length || !detail.prompt_id) return;
         try {
             const job = await seedHistory(api, detail.prompt_id, 8);
             for (const n of targets) {
-                if (liveDraws.has(n)) continue;
                 const entry = job.prompt?.[2]?.[n.id];
                 const value = entry?.inputs?.seed;
-                if (entry?.class_type === "EnvySeed" && Number.isSafeInteger(value) && value >= 0)
-                    rememberSeed(n, value);
+                const stamp = entry?.envy_draw_time;
+                if (entry?.class_type !== "EnvySeed" || !Number.isSafeInteger(stamp) ||
+                    stamp <= (liveDraws.get(n) ?? 0) || seedWidget(n, "seed")?.value !== -1 ||
+                    entry.inputs.identity !== seedWidget(n, "identity")?.value) continue;
+                liveDraws.set(n, stamp);
+                rememberSeed(n, value);
             }
+            refreshSeeds(graph);
         } catch { /* No history available for this queue. */ }
     });
 }
