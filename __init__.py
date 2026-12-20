@@ -417,6 +417,20 @@ else:
         except OSError:
             return web.json_response({"error": "Could not access AI presets"}, status=500)
 
+    @PromptServer.instance.routes.post("/promptenvy/reference-image")
+    async def reference_image(request):
+        from .image_url import download
+        from .vision import normalize
+        try:
+            data = await request.json()
+            if not isinstance(data, dict) or not isinstance(data.get("url"), str):
+                raise ValueError("Enter a direct image URL.")
+            raw = await asyncio.to_thread(download, data["url"])
+            image, _ = await asyncio.to_thread(normalize, raw, 1536)
+            return web.Response(body=image, content_type="image/jpeg", headers={"Cache-Control":"no-store"})
+        except ValueError as exc:
+            return web.json_response({"error":str(exc)}, status=400)
+
     @PromptServer.instance.routes.post("/promptenvy/local-ai")
     async def local_ai_request(request):
         from .local_ai import IncompleteReply, run

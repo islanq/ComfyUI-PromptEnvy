@@ -96,6 +96,8 @@ def _build_messages(data, sampling):
     mode = data.get("mode")
     parts = [AI_ROLE, f"You are editing a {side} image prompt."]
     sections = []
+    if "images" in data:
+        parts.append("Use the attached reference images as visual evidence in the order supplied.")
     if action == "rewrite":
         custom = data.get("instructions", "")
         if mode not in AI_INSTRUCTIONS or not isinstance(custom, str) or (
@@ -158,6 +160,9 @@ def run(data, *, debug=None):
         raise ValueError("Select a local provider.")
     provider = data["provider"]
     action = data.get("action")
+    vision = None
+    if "images" in data and (provider != "native" or action != "rewrite"):
+        raise ValueError("Reference images require a local GGUF model.")
     if provider == "comfy" and action == "status":
         from .comfy_ai import status
         return status()
@@ -178,7 +183,8 @@ def run(data, *, debug=None):
         elif provider == "native":
             import folder_paths
             from .native_ai import discover, infer
-            catalog, paths = discover(folder_paths)
+            projectors = {}
+            catalog, paths = discover(folder_paths, projectors)
             if action == "models":
                 return catalog
             models = catalog["models"]
@@ -195,6 +201,11 @@ def run(data, *, debug=None):
             if provider == "native":
                 if "messages" in body:
                     body["enable_thinking"] = data.get("thinking") is True
+                if vision:
+                    body["vision"] = vision
+                    if debug is not None:
+                        debug.update(images=vision["sizes"], handler=vision["handler"],
+                                     projector=vision["projector"])
                 return infer(paths[body["model"]], body, data)
             return _request(provider, endpoint, body)
 
@@ -202,6 +213,12 @@ def run(data, *, debug=None):
         tags = data.get("tags", [])
         if model not in models:
             raise ValueError("Model unavailable. Discover models again.")
+        if "images" in data:
+            from .vision import prepare
+            vision = prepare(data, paths[model], projectors)
+            if prompt == "":
+                prompt = "Create an image prompt from the attached reference images."
+                data = dict(data, prompt=prompt)
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_LENGTH:
             raise ValueError("Enter a prompt of up to 8192 characters.")
         if not isinstance(tags, list) or len(tags) > 32 or any(
