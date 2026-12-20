@@ -6,7 +6,7 @@ from . import script_settings
 import re
 from pathlib import PureWindowsPath
 
-from .engine import LIMIT, VARIABLE, resolve
+from .engine import LIMIT, VARIABLE, resolve, without_comments
 from .loras import extract, apply_display
 from . import adapters
 from .generation_info import bind_info
@@ -131,7 +131,7 @@ def resolve_variables(raw, seed):
             text = _literal(item, "locked")
         else:
             template = _literal(item, "template")
-            refs = {key: visit(key, (*trail, name)) for key in dict.fromkeys(VARIABLE.findall(template))}
+            refs = {key: visit(key, (*trail, name)) for key in dict.fromkeys(VARIABLE.findall(without_comments(template)))}
             roll = _seed(item.get("roll", 0))
             text = resolve(template, client_seed(seed, f"variable/{name}/{roll}", {}), refs)
         if len(text) > 65536:
@@ -215,7 +215,7 @@ def prepare(data):
             seed = client_seed(directors[group][0], name, fields)
             template = _literal(fields, "template")
             values = {ref: shared(group, ref, (*trail, name))[0]
-                      for ref in dict.fromkeys(VARIABLE.findall(template))}
+                      for ref in dict.fromkeys(VARIABLE.findall(without_comments(template)))}
             memo[key] = resolve(template, seed, values), seed
         return memo[key]
 
@@ -230,7 +230,7 @@ def prepare(data):
             peers.append(peer)
             template = peer.get("template")
             if isinstance(template, str):
-                for ref in VARIABLE.findall(template):
+                for ref in VARIABLE.findall(without_comments(template)):
                     pending.extend(groups[group].get(ref, []))
         return peers
 

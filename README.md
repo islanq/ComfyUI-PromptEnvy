@@ -578,11 +578,31 @@ Light strength {round(rand.float(2,4))}
 
 Type `{rand.` or `{api.` to see registered functions. Click a match or use ↑/↓ and Tab or Enter. After `(`, the menu shows the active parameter and offers example numbers, nested functions, families or tags. Try `{api.civitai.getRandomPrompt(krea2, outd`, select **outdoors**, type a comma for another tag or finish with `)}`. Tag search accepts fragments in any order or a numeric ID. Escape dismisses the menu. Suggestions use the local catalog without contacting Civitai.
 
+- `rand.int(low, high)` picks a seeded whole number including both endpoints. For a six-sided die, use `{rand.int(1, 6)}`.
 - `rand.float(low, high)` draws from the prompt's seeded random stream. Each call consumes a draw. `round(value)` defaults to two decimal places, so the second example yields `2.17`. An optional second argument sets 0–15 places.
-- The last two examples request the same tag intersection. Names ignore case and treat underscores as spaces. Use double quotes around names containing commas or parentheses. Unknown tags produce an error before any request. To extend or override the bundled 4,846-name catalog, place a UTF-8 CSV in `user/krea2_image_tags.csv` with `id` and `name` columns. Extra columns are ignored.
+- The last two examples request the same tag intersection. Names ignore case and treat underscores as spaces. Use double quotes around names containing commas or parentheses. Unknown tags produce an error before any request. To extend or override the bundled tag catalog, place a UTF-8 CSV in `user/krea2_image_tags.csv` with `id` and `name` columns. Extra columns are ignored.
 - Resolving a selected API expression sends family names and numeric tag IDs to [Civitai's images endpoint](https://developer.civitai.com/site/reference/images). This includes expressions in imported templates. The server uses the active profile’s saved **Civitai API key** if present and **Maximum Civitai rating** (default PG), including lower ratings. Anonymous requests remain subject to Civitai’s public limits. The key entered only in the Community panel stays there. The surrounding prompt is never sent. Cached results are separated by profile, key fingerprint and rating. Queued jobs keep the settings selected at submission.
 - One request covers **Krea 2** and **Krea 2 Turbo**. PromptEnvy checks up to 200 Most Collected images for the family, rating, every tag and a nonempty prompt. It discards duplicate text and makes one seeded choice. Returned text is inserted without evaluating scripts or wildcards inside it. Review the result before using it downstream.
 - The server caches up to 16 searches for 15 minutes each (one minute for empty searches). Rerolls reuse that pool. Results may change after expiration or a restart. Lock the preview for long-term reproducibility.
+
+#### Define your own functions
+
+Copy [user/functions.example.txt](user/functions.example.txt) to `user/functions.txt`. Edit it in a text editor, restart ComfyUI and refresh the browser. Type `{user.` to see your functions and their parameters.
+
+```python
+def dice(sides):
+    return rand.int(1, sides)
+
+def scene(subject, setting):
+    return text.concat(subject, " in ", setting)
+
+def strength(low, high):
+    return round(rand.float(low, high), 2)
+```
+
+Try `{user.scene(fog, the forest)}` for “fog in the forest” or `{user.dice(6)}` for a seeded roll. A function receives each argument once, even if it uses that parameter twice.
+
+The file uses a subset of Python syntax. Each definition takes plain positional parameters and one return expression with numbers, quoted strings, parameters, registered functions or earlier helpers such as `user.dice(6)`. Use `text.concat(...)` to join values. Imports, loops, assignments and arbitrary Python execution are unavailable. If a definition is invalid, the server logs an error and skips the whole document. Built-in functions stay available. These definitions are shared by all users of this installation.
 
 #### Extending the function registry
 
@@ -624,7 +644,7 @@ With linked inputs, you can edit templates and insert snippets. Click **Resolve*
 - Edit either template in the left column. **Save templates** writes the templates and current local seed to the node and turns off locking. To keep a fixed result instead, click **Resolve**, edit the preview and choose **Lock preview**. Restoring brings back the edited templates.
 - Type `__` in a standard PromptEnvy node text box or in the preview editor’s template column to suggest local wildcard files, including subfolders. Narrow the list by typing, move with the arrow keys and accept with Tab, Enter or a click. Escape dismisses suggestions. Leave the field and return to refresh the list. Suggestions include `wildcards/` and configured extra folders. The resolved preview column accepts literal text only.
 - Select text in any editable field and press Ctrl+↑ or Ctrl+↓ (⌘ on Mac) to adjust emphasis by 0.1. Selecting a complete expression such as `(cat:1.2)` adjusts its existing weight.
-- Hover over highlighted wildcards, inputs, weights, LoRA tags and comment lines for hints. Lines beginning with `#` in templates are highlighted but remain literal text. Wildcard files still skip comment lines.
+- Hover over highlighted wildcards, inputs, weights, LoRA tags and comment lines for hints. Lines beginning with `#` after optional spaces or tabs are highlighted and skipped during resolution, including API calls, random draws and wildcard lookups. Inline hashes remain literal. Wildcard files still skip comment lines.
 
 ### LoRA search and controls
 

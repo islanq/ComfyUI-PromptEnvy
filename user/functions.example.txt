@@ -1,0 +1,14 @@
+# Copy to user/functions.txt and restart ComfyUI.
+# Use {user.dice(6)} or {user.strength(0.4, 1.2)} in a template.
+
+def dice(sides):
+    return rand.int(1, sides)
+
+def strength(low, high):
+    return round(rand.float(low, high), 2)
+
+def scene(subject, setting):
+    return text.concat(subject, " in ", setting)
+
+def landscape(tag):
+    return api.civitai.getRandomPrompt("krea2", "outdoors", tag)

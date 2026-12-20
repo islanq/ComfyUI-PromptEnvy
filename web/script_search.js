@@ -1,5 +1,6 @@
 // Scan only the current brace expression, respecting nested calls and quoted tags.
 export function scriptContext(text, end) {
+    if (/^[ \t]*#/.test(text.slice(text.lastIndexOf("\n", end - 1) + 1, end))) return;
     const start = text.lastIndexOf("{", end - 1);
     if (start < 0 || text[start - 1] === "{" || end - start > 2049) return;
     const stack = [];
@@ -59,7 +60,7 @@ export function scriptOptions(ctx, catalog, limit) {
             }
         }
     } else {
-        const examples = fn?.name === "rand.float" ? [[0, 1, 2], [1, 4, 10]] :
+        const examples = ["rand.float", "rand.int"].includes(fn?.name) ? [[0, 1, 2], [1, 4, 10]] :
             fn?.name === "round" ? [[], [2, 0, 1, 3]] : [];
         for (const n of examples[index] || []) {
             if (String(n).startsWith(lower)) add(String(n), String(n) + (!index ? ", " : ""), !index);

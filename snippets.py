@@ -4,7 +4,7 @@ import re
 import sqlite3
 from contextlib import closing
 
-from .engine import LIMIT
+from .engine import LIMIT, without_comments
 from .storage import records
 
 NAME = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}"
@@ -29,7 +29,7 @@ def expand(text, definitions):
             if remaining < 0 or size > LIMIT or len(stack) >= 16:
                 raise ValueError("Macro expansion limit exceeded")
             return visit(body, (*stack, key))
-        return MACRO.sub(replace, value)
+        return MACRO.sub(replace, without_comments(value))
 
     return visit(text, ())
 

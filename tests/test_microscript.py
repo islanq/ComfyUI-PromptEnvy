@@ -71,3 +71,37 @@ class Scripts(TestCase):
         get.return_value = {"items": []}
         with self.assertRaisesRegex(ValueError, "No public"):
             resolve(expr, 4, {})
+
+    def test_integer_and_comments(self):
+        text = "{rand.int(-5, 5)}"
+        self.assertEqual(resolve(text, 42, {}), str(random.Random(42).randint(-5, 5)))
+        self.assertEqual(resolve("{rand.int(4,4)}", 7, {}), "4")
+        for bad in ("2.5,4", "4,3", "a,3"):
+            with self.assertRaises(ValueError):
+                resolve("{rand.int(" + bad + ")}", 0, {})
+        with patch.object(api, "random_prompt") as request:
+            template = "  # {api.civitai.getRandomPrompt(krea2)}\r\n# {{@missing}} __missing__\n# " + text + "\n" + text
+            result = package.preview(dict(positive=template, negative="blue #123", seed=42, cleanup=False))
+            self.assertEqual(result["positive"], resolve(text, 42, {}))
+            self.assertEqual(result["negative"], "blue #123")
+            request.assert_not_called()
+
+    def test_functions_document(self):
+        from promptenvy import user_functions
+        with patch.dict(microscript.FUNCTIONS):
+            user_functions.load(microscript.FUNCTIONS, user_functions.FILE.with_name("functions.example.txt"))
+            self.assertEqual(resolve("{user.strength(2.165,2.165)}", 7, {}), "2.17")
+            self.assertEqual(resolve("{user.scene(fog, sky)}", 7, {}), "fog in sky")
+            self.assertEqual(resolve("{user.dice(6)}", 7, {}), resolve("{rand.int(1,6)}", 7, {}))
+            self.assertIn(dict(name="user.dice", params=["sides"]), microscript.suggestions()["functions"])
+
+    def test_document_validation(self):
+        from promptenvy import user_functions
+        with TemporaryDirectory() as tmp, patch.dict(microscript.FUNCTIONS):
+            path = Path(tmp) / "functions.txt"
+            for body in ("import os", "def bad(): return open('file')", "def bad(x): return x.attr",
+                         "def bad(): return user.bad()", "def bad(x): return rand.int(x)"):
+                path.write_text("def ok(): return 1\n" + body)
+                with self.assertRaises((ValueError, TypeError)):
+                    user_functions.load(microscript.FUNCTIONS, path)
+                self.assertNotIn("user.ok", microscript.FUNCTIONS)

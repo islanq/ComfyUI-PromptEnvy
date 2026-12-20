@@ -450,7 +450,7 @@ function enableDragging(dialog) {
 
 function highlight(field, layer) {
     const pattern = /(^\s*#.*)|(<lora(?:-off)?:[^>\n]+>)|(__[\w./-]+?__|\{\{\w+\}\})|(\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\)))/gim;
-    const labels = ["Comment (literal text)", "LoRA tag", "Wildcard or input", "Weight"];
+    const labels = ["Comment (skipped during resolution)", "LoRA tag", "Wildcard or input", "Weight"];
     const fragment = document.createDocumentFragment();
     let offset = 0;
     const phrases = phraseMatches(field.value, field.dataset.wordingSide);
@@ -793,6 +793,7 @@ function autocomplete(field, node, side, beforeWording, wildcardOnly = false) {
         close();
         const end = field.selectionEnd;
         if (field.selectionStart !== end || field.disabled || field.readOnly) return;
+        if (/^[ \t]*#/.test(field.value.slice(field.value.lastIndexOf("\n", end - 1) + 1, end))) return;
         const script = !wordingOnly && scriptContext(field.value, end);
         if (script) return void offerScript(script);
         if (suggestLora()) return;
