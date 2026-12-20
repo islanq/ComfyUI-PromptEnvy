@@ -30,6 +30,17 @@ select,textarea{display:block;width:100%;margin-top:8px}
 textarea{background:#191f20;resize:vertical;font:15px/1.55 Consolas,monospace;min-height:125px;height:18vh}
 .row{margin-top:15px}
 .row button{padding:5px 14px}
+[hidden]{display:none!important}
+#edit-note{display:block;color:#b5c4bf;margin-top:10px}
+#embedded{margin-top:22px;padding:16px;border:1px solid #3a4845;border-radius:12px;background:#171e1e}
+#embedded summary{cursor:pointer;font-weight:600}
+#embedded summary:hover{color:#99ecc0}
+#embedded .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 10px}
+#embedded .toolbar label{display:flex;gap:7px;align-items:center}
+#target{width:auto;min-width:120px;margin:0}
+#workflow-json{height:290px;min-height:180px;font-size:13px;white-space:pre;tab-size:2}
+#embedded button{font-size:13px;padding:7px 10px}
+#workflow-hint{margin-top:9px}
 footer{margin-top:22px}
 p{margin:0;overflow-wrap:anywhere;color:#b5c4bf}
 #filename{max-width:100%}
@@ -52,11 +63,23 @@ p{margin:0;overflow-wrap:anywhere;color:#b5c4bf}
 <label for="source">Prompt source</label>
 <select id="source" disabled><option>Waiting for an image</option></select>
 <div class="row"><label for="positive">Positive prompt</label><button data-copy="positive" disabled>Copy positive</button></div>
-<textarea id="positive" readonly placeholder="No positive prompt"></textarea>
+<textarea id="positive" placeholder="No positive prompt"></textarea>
 <div class="row"><label for="negative">Negative prompt</label><button data-copy="negative" disabled>Copy negative</button></div>
-<textarea id="negative" readonly placeholder="No negative prompt"></textarea>
+<textarea id="negative" placeholder="No negative prompt"></textarea>
+<small id="edit-note">Prompts are editable. Changes remain local and are kept separately for each source.</small>
 </section>
 </main>
+<details id="embedded" hidden>
+<summary>Embedded workflow / prompt JSON <small id="document-types"></small></summary>
+<p id="workflow-hint">Read-only metadata, never executed. Select any text in the JSON below, then insert, replace, or append it to a prompt above.</p>
+<div class="toolbar">
+<label for="target">Destination <select id="target"><option value="positive">Positive</option><option value="negative">Negative</option></select></label>
+<button id="insert-selection" disabled>Insert selection at cursor</button>
+<button id="replace-selection" disabled>Replace prompt</button>
+<button id="append-selection" disabled>Append selection</button>
+</div>
+<textarea id="workflow-json" readonly spellcheck="false" aria-label="Embedded workflow JSON"></textarea>
+</details>
 <footer><p id="status" role="status">Reads PromptEnvy, ComfyUI and A1111 metadata.</p>
 <button id="clear" disabled>Clear</button><button id="save" disabled>Save text file</button></footer>
 </article>
@@ -249,32 +272,54 @@ function imageChoices(fields) {
 
 // END SHARED READER
 const get = id => document.getElementById(id);
-const source = get("source"), message = get("status"), photo = document.querySelector("img");
+const source = get("source"), message = get("status"), photo = document.querySelector("aside img");
 const copies = document.querySelectorAll("[data-copy]");
-let choices = [], revision = 0, imageURL, filename;
+const fields = {positive:get("positive"), negative:get("negative")};
+const embedded = get("embedded"), json = get("workflow-json");
+const selectionButtons = [get("insert-selection"), get("replace-selection"), get("append-selection")];
+let choices = [], edits = new Map(), revision = 0, imageURL, filename;
+
+function syncButtons() {
+    for (const button of copies) button.disabled = !fields[button.dataset.copy].value;
+    get("save").disabled = !filename || (!fields.positive.value && !fields.negative.value);
+}
 function display() {
-    const item = choices[source.value];
-    for (const button of copies) {
-        const key = button.dataset.copy;
-        get(key).value = item?.[key] || "";
-        button.disabled = !get(key).value;
-    }
-    get("save").disabled = !item;
+    const key = source.value, item = choices[key];
+    const values = edits.get(key);
+    for (const side of ["positive", "negative"])
+        fields[side].value = values?.[side] ?? item?.[side] ?? "";
+    syncButtons();
+}
+for (const field of Object.values(fields)) field.addEventListener("input", () => {
+    if (!source.disabled && choices[source.value]) edits.set(source.value, {
+        positive:fields.positive.value, negative:fields.negative.value
+    });
+    syncButtons();
+});
+function syncSelection() {
+    const valid = !embedded.hidden && json.selectionEnd > json.selectionStart;
+    for (const button of selectionButtons) button.disabled = !valid;
 }
 function reset() {
     revision++;
     if (imageURL) URL.revokeObjectURL(imageURL);
     imageURL = null;
+    filename = null;
     photo.removeAttribute("src");
     photo.hidden = true;
     get("symbol").hidden = false;
-    get("symbol").style.display = "";
     get("clear").disabled = source.disabled = true;
     get("filename").textContent = "Drop an image anywhere";
     get("file").value = "";
     choices = [];
+    edits.clear();
     source.replaceChildren(new Option("Waiting for an image", ""));
+    embedded.hidden = true;
+    embedded.open = false;
+    json.value = "";
+    get("document-types").textContent = "";
     display();
+    syncSelection();
     message.textContent = "Choose or drop another image.";
 }
 async function loadImage(file) {
@@ -286,37 +331,93 @@ async function loadImage(file) {
     get("clear").disabled = false;
     message.textContent = "Reading metadata…";
     try {
-        const fields = await imageFields(file);
+        const metadata = await imageFields(file);
         if (revision !== current) return;
         imageURL = URL.createObjectURL(file);
         photo.src = imageURL;
         photo.hidden = false;
-        get("symbol").style.display = "none";
-        choices = imageChoices(fields);
-        if (!choices.length) throw Error("No supported prompts found. Try the original image with metadata intact.");
+        get("symbol").hidden = true;
+
+        // Match the integrated image importer: expose both embedded workflow formats.
+        const documents = {};
+        for (const key of ["workflow", "prompt"]) {
+            const value = metadataObject(metadata.get(key));
+            if (value) documents[key] = value;
+        }
+        if (Object.keys(documents).length) {
+            json.value = JSON.stringify(documents.workflow && documents.prompt ?
+                documents : documents.workflow ?? documents.prompt, null, 2);
+            embedded.hidden = false;
+            get("document-types").textContent = "· " + Object.keys(documents).join(" + ");
+        }
+        syncSelection();
+        choices = imageChoices(metadata);
+        if (!choices.length) {
+            source.replaceChildren(new Option("No recognized prompt sources", ""));
+            source.disabled = true;
+            display();
+            message.textContent = embedded.hidden ?
+                "No supported prompts found. Try an original image with metadata intact." :
+                "No supported prompts recognized. Expand Embedded workflow to select text manually.";
+            return;
+        }
         source.replaceChildren(...choices.map((entry,i) => new Option(entry.label, i)));
         source.disabled = false;
         display();
-        message.textContent = choices.length === 1 ? "One prompt source found." : choices.length + " sources found. Choose one above.";
+        message.textContent = choices.length === 1 ? "One prompt source found. You can edit it below." :
+            choices.length + " sources found. Choose one above; edits are kept per source.";
     } catch (err) {
+        if (revision !== current) return;
         source.replaceChildren(new Option("No prompts available", ""));
+        source.disabled = true;
+        display();
         message.textContent = err instanceof RangeError ? "Incomplete image metadata." : err.message;
     }
 }
-get("browse").onclick = () => get("file").click();
+function transferSelection(mode) {
+    const selection = json.value.slice(json.selectionStart, json.selectionEnd);
+    if (!selection) { message.textContent = "Select text in the embedded JSON first."; json.focus(); return; }
+    const field = fields[get("target").value];
+    if (!field) return;
+    if (mode === "insert") {
+        field.setRangeText(selection, field.selectionStart, field.selectionEnd, "end");
+    } else if (mode === "replace") {
+        field.setRangeText(selection, 0, field.value.length, "end");
+    } else {
+        const space = field.value && !/\s$/u.test(field.value) ? " " : "";
+        field.setRangeText(space + selection, field.value.length, field.value.length, "end");
+    }
+    field.dispatchEvent(new Event("input", {bubbles:true}));
+    field.focus();
+    message.textContent = "Selected workflow text " + (mode === "insert" ? "inserted" : mode === "replace" ? "replaced" : "appended") +
+        " in the " + get("target").value + " prompt.";
+}
+for (const name of ["select", "mouseup", "keyup", "click"]) json.addEventListener(name, syncSelection);
+selectionButtons.forEach((button,i) => button.onclick = () =>
+    transferSelection(["insert","replace","append"][i]));
+
+get("browse").onclick = () => { get("file").value = ""; get("file").click(); };
 get("file").onchange = event => loadImage(event.target.files[0]);
 get("clear").onclick = reset;
-source.onchange = () => { display(); message.textContent = choices[source.value].label; };
-window.ondragover = event => { event.preventDefault(); document.body.classList.add("over"); };
+source.onchange = () => {
+    display();
+    message.textContent = choices[source.value]?.label || "Choose a prompt source.";
+};
+window.ondragover = event => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    document.body.classList.add("over");
+};
 window.ondragleave = () => document.body.classList.remove("over");
 window.ondrop = event => {
+    if (!event.dataTransfer?.files.length) return;
     event.preventDefault();
     document.body.classList.remove("over");
     if (event.dataTransfer.files.length === 1) loadImage(event.dataTransfer.files[0]);
     else message.textContent = "Drop one image at a time.";
 };
 for (const button of copies) button.onclick = async () => {
-    const field = get(button.dataset.copy);
+    const field = fields[button.dataset.copy];
     try {
         await navigator.clipboard.writeText(field.value);
         message.textContent = "Prompt copied.";
@@ -326,10 +427,10 @@ for (const button of copies) button.onclick = async () => {
     }
 };
 get("save").onclick = () => {
-    const text = ["Positive prompt",get("positive").value,"","Negative prompt",get("negative").value].join("\r\n");
+    const text = ["Positive prompt",fields.positive.value,"","Negative prompt",fields.negative.value].join("\r\n");
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text], {type:"text/plain;charset=utf-8"}));
-    link.download = filename.replace(/\.[^.]+$/, "") + "-prompts.txt";
+    link.download = (filename || "image").replace(/\.[^.]+$/, "") + "-prompts.txt";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 };
