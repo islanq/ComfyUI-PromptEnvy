@@ -565,6 +565,38 @@ For Gemma 2 and UMT5, PromptEnvy looks for a matching local safetensors filename
 
 Counting sends the four fields to your ComfyUI server after a typing pause. Counts exclude special tokens, padding, chat templates, image inputs and custom embedding expansion. Custom vocabularies and workflow-specific processing can change the final encoder length.
 
+### Micro-scripts
+
+Use these in a template, Director variable, client or wildcard list. **Resolve** previews the result. **Lock preview** keeps the exact text for later generations.
+
+```text
+Light strength {round(rand.float(2,4))}
+{round(2.1655516)}
+{api.civitai.getRandomPrompt(krea2, outdoors, sky)}
+{api.civitai.getRandomPrompt(krea2, 111763, 8447)}
+```
+
+- `rand.float(low, high)` draws from the prompt's seeded random stream. Each call consumes a draw. `round(value)` defaults to two decimal places, so the second example yields `2.17`. An optional second argument sets 0–15 places.
+- The last two examples request the same tag intersection. Names ignore case and treat underscores as spaces. Use double quotes around names containing commas or parentheses. Unknown tags produce an error before any request. To extend or override the bundled 4,846-name catalog, place a UTF-8 CSV in `user/krea2_image_tags.csv` with `id` and `name` columns. Extra columns are ignored.
+- Resolving a selected API expression sends family names and numeric tag IDs to [Civitai's images endpoint](https://developer.civitai.com/site/reference/images). This includes expressions in imported templates. The public request uses PG results and requires no key. It sends neither the surrounding prompt nor your Community credentials.
+- One request covers **Krea 2** and **Krea 2 Turbo**. PromptEnvy checks up to 200 Most Collected images for the family, rating, every tag and a nonempty prompt. It discards duplicate text and makes one seeded choice. Returned text is inserted without evaluating scripts or wildcards inside it. Review the result before using it downstream.
+- The server caches up to 16 searches for 15 minutes each (one minute for empty searches). Rerolls reuse that pool. Results may change after expiration or a restart. Lock the preview for long-term reproducibility.
+
+#### Extending the function registry
+
+Trusted server code can register a callable during module initialization. The first argument receives the seeded random generator. For example, add the following inside a PromptEnvy module and use `{text.upper("blue sky")}` to produce `BLUE SKY`.
+
+```python
+from .microscript import register
+
+def upper(rng, text):
+    return str(text).upper()
+
+register("text.upper", upper)
+```
+
+Only registered functions can run. Templates cannot import modules or execute Python. Reserve the `api.` prefix for network functions and keep service URLs fixed in server code. Each resolved prompt allows 128 calls including up to four API calls. Individual expressions allow 2,048 characters and 12 levels of nesting. Braces and vertical bars remain reserved for template syntax.
+
 ### Wildcard lists
 
 For extra wildcard folders, copy [wildcard_paths.example.txt](user/wildcard_paths.example.txt) to `user/wildcard_paths.txt`. Enter one absolute server folder per line. Blank lines and lines starting with `#` are ignored. Use dedicated wildcard folders only, since all ComfyUI users can read supported files in them. The built-in folder wins duplicate names, followed by extra folders in listed order. Reopen the editor to refresh. External lists are read-only and excluded from full library backups. Individual prompt exports include referenced lists.
