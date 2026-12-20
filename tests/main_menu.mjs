@@ -47,3 +47,18 @@ assert.equal(calls.at(-2).url, "/promptenvy/reboot-token");
 assert.equal(calls.at(-1).url, "/promptenvy/reboot");
 assert.equal(calls.at(-1).options.headers["X-PromptEnvy-Reboot-Token"], "test");
 assert.equal(notices.at(-1).severity, "info");
+
+const opened = [];
+const shortcuts = mainMenu(app, {}, node => opened.push(node));
+const binding = shortcuts.keybindings[0];
+const preview = shortcuts.commands.find(c => c.id === binding.commandId).function;
+const first = {comfyClass:"PromptEnvy"}, second = {...first};
+app.canvas = {graph:{_nodes:[first]}, selected_nodes:{}};
+preview();
+app.canvas.graph._nodes.push(second);
+preview();
+app.canvas.selected_nodes = {2:second};
+preview();
+assert.equal(opened.length, 2);
+assert.equal(opened[0], first);
+assert.equal(opened[1], second);
