@@ -261,6 +261,19 @@ function installQueueDraws(app, api, onQueued) {
             }
         }
         if (dependencies) targets.forEach(include);
+        const localDraws = [];
+        for (const node of graph?._nodes ?? []) {
+            const state = repeaters.get(node);
+            const entry = output?.[node.id];
+            const inputs = entry?.inputs;
+            if (!state || entry?.class_type !== "EnvySeedRepeater" || inputs.source !== "local"
+                || inputs.mode !== "Fixed" || state.seed.value !== -1 || ![-1, 0].includes(inputs.seed)
+                || (dependencies && !dependencies.has(String(node.id)))) continue;
+            const seed = randomSeed();
+            if (job.output === output) job = {...job, output:{...output}};
+            job.output[node.id] = {...entry, inputs:{...inputs, seed}};
+            localDraws.push({node, state, seed});
+        }
         const steps = (graph?._nodes ?? []).flatMap(node => {
             if (dependencies && !dependencies.has(String(node.id))) return [];
             const inputs = output?.[node.id]?.inputs;
@@ -269,6 +282,13 @@ function installQueueDraws(app, api, onQueued) {
             return [{node, ...inputs}];
         });
         const result = await queue.call(this, number, job, ...args);
+        if (result?.prompt_id) for (const {node, state, seed} of localDraws) {
+            if (order <= (accepted.get(node) ?? 0) || state.seed.value !== -1) continue;
+            accepted.set(node, order);
+            state.queuedDraw = true;
+            state.last = seed;
+            refreshRepeater(node);
+        }
         if (result?.prompt_id) for (const step of steps) {
             const {node} = step;
             const state = repeaters.get(node);
@@ -584,7 +604,8 @@ export function setupRepeater(node) {
             const source = seedSource(node);
             // A receiver can report its local placeholder or an older queue.
             state.received = value;
-            state.last = value;
+            if (!state.queuedDraw && !source && linkedSlot(node) < 0 && seed.value === -1)
+                state.last = value;
             state.executed = message.envy_adjusted?.[0];
             state.source = source;
             state.draw = lastSeeds.get(source);
@@ -643,7 +664,9 @@ function refreshRepeater(node) {
     hide(offset, local || !(offsetMode || stepping));
     hide(adjusted, local || !(offsetMode || derived));
     state.actions.forEach(action => hide(action, !local));
-    state.actions[2].disabled = !Number.isSafeInteger(state.last);
+    const canReuse = seed.value === -1 && Number.isSafeInteger(state.last);
+    state.actions[2].label = canReuse ? "♻️ " + state.last : "♻️ Use Last Seed";
+    state.actions[2].disabled = !canReuse;
     offset.label = stepping ? mode.value + " Amount" : "Offset value";
     seed.disabled = following;
     seed.label = following ? (received == null ? "Seed (pending)" : "Seed · " + received) : seed.value === -1 ? "Seed · Random" : "Seed";
