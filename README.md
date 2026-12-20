@@ -628,7 +628,25 @@ Type `{rand.` or `{api.` to see registered functions. Click a match or use ↑/�
 - One request covers **Krea 2** and **Krea 2 Turbo**. PromptEnvy checks up to 200 Most Collected images for the family, rating, every tag and a nonempty prompt. It discards duplicate text and makes one seeded choice. Returned text is inserted without evaluating scripts or wildcards inside it. Review the result before using it downstream.
 - The server caches up to 16 searches for 15 minutes each (one minute for empty searches). Rerolls reuse that pool. Results may change after expiration or a restart. Lock the preview for long-term reproducibility.
 
-#### Chain Civitai image search options
+#### Civitai images endpoint
+
+Type `{api.civitai.images.` for the [images endpoint](https://developer.civitai.com/site/reference/images) parameters. The editor reads the same [provider definition](providers/civitai.json) that validates requests. Type a dot after a setter for the next option.
+
+```text
+{api.civitai.images.limit(150).page(2).modelId(827184).fetchUrl()}
+{api.civitai.images.limit(100).sort(Newest).getRandomPrompt(krea2, sky)}
+{api.civitai.images.baseModels("Krea 2", "Krea 2 Turbo").tags(outdoors, sky).fetchUrl()}
+```
+
+- `images.fetchUrl()` selects a prompt from the returned images. Its defaults are 50 results, Most Reactions and AllTime. Omit the family for an unrestricted base model search.
+- `images.getRandomPrompt()` builds on the same request with 200 results and Most Collected by default. Explicit setters win. Both actions request images with metadata and tags and enforce the profile rating. Read the selected image URL from EnvyInfo.
+- `page` starts at 1. Civitai honors it only for imageId or modelId without modelVersionId. Elsewhere, use `.cursor("...")` with the exact `nextCursor` from EnvyInfo’s `api_sources`. A cursor takes precedence over page.
+- `limit` accepts 0–200. Civitai documents special behavior for 0, including potentially unlisted results. The legacy `max_results` helper accepts 1–200.
+- A standalone setter such as `{api.civitai.images.limit(150)}` emits no text. It applies to later calls in the same prompt field, including shorthand calls.
+
+To add an ordinary query parameter, edit the endpoint’s `parameters` in [providers/civitai.json](providers/civitai.json) and restart ComfyUI. For example, `"page": {"type":"integer","min":1}` creates the validator and suggestion. Omit `default` to leave an unused parameter out of the query. New services still require a registered Python adapter for transport, authentication and response handling.
+
+#### Compatible shorthand
 
 ```text
 {api.civitai.max_results(150).sort(Newest).getRandomPrompt(krea2, sky)}

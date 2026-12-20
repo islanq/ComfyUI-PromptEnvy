@@ -5,7 +5,7 @@ import logging
 import math
 import re
 
-from . import user_functions, script_local
+from . import user_functions, script_local, provider_schema
 
 CALL = re.compile(r"([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*\(")
 ARG = re.compile(r'[^,(){}"|]+')
@@ -17,7 +17,8 @@ def _civitai_provider():
     return script_civitai
 
 
-PROVIDERS = {"api.civitai": _civitai_provider}
+PROVIDERS = {"api.civitai.images": _civitai_provider}
+ALIASES = {alias: name for name in PROVIDERS for alias in provider_schema.ENDPOINTS[name].get("aliases", [])}
 
 
 def register(name, function):
@@ -103,7 +104,7 @@ def parse(text, depth=0, local=None):
         return value, text[token.end():]
     name = call[1]
     namespace, _, method = name.rpartition(".")
-    if namespace in PROVIDERS:
+    if namespace in PROVIDERS or namespace in ALIASES:
         methods = []
         rest = text[call.end():].lstrip()
         while True:
@@ -174,23 +175,27 @@ class Script:
         if self.generations > 4:
             raise ValueError("At most four local generations per prompt")
         namespace, _, method = name.rpartition(".")
-        if namespace in PROVIDERS:  # registered calls in user-defined functions
+        if name not in PROVIDERS and (namespace in PROVIDERS or namespace in ALIASES):  # registered calls in user-defined functions
             name, args = namespace, [(method, args)]
+        legacy = name in ALIASES
+        name = ALIASES.get(name, name)
         if name in PROVIDERS:
             provider = PROVIDERS[name]()
+            spec = provider_schema.ENDPOINTS[name]
             options = self.defaults.get(name, {}).copy()
             for i, (method, params) in enumerate(args):
                 self.calls += int(i > 0)
                 if self.calls > 128:
                     raise ValueError("Script limit exceeded")
                 values = [self.run(arg, bindings, depth + 1) for arg in params]
-                if method in provider.ACTIONS:
+                if method in spec["actions"]:
                     if i != len(args) - 1:
                         raise ValueError(f"{method} must end the chain")
                     self.remote += 1
                     if self.remote > 4:
                         raise ValueError("Script limit exceeded (4 API calls per prompt)")
-                    return provider.ACTIONS[method](self.rng, *values, options=options, sources=self.sources)
+                    return provider.ACTIONS[method](self.rng, *values, options=options,
+                                                    sources=self.sources, action=method, legacy=legacy)
                 provider.option(options, method, values)
             self.defaults[name] = options
             return ""
@@ -216,12 +221,12 @@ def suggestions():
                 label += "=2" if name == "round" and param.name == "digits" else " (optional)"
             params.append(label)
         functions.append(dict(name=name, params=params))
-    for method, params in {
-        "max_results": ["limit (1–200)"], "family": ["family"], "tags": ["...tags"],
-        "sort": ["order"], "period": ["period"], "param": ["name", "value"],
-        "fetchUrl": ["family (optional)", "...tags"],
-    }.items():
-        functions.append(dict(name="api.civitai." + method, params=params))
+    for namespace in PROVIDERS:
+        spec = provider_schema.ENDPOINTS[namespace]
+        functions.extend(provider_schema.catalog(namespace, spec))
+        for alias in spec.get("aliases", []):
+            functions.extend(dict(entry, legacy=True) for entry in provider_schema.catalog(alias, spec)
+                             if entry["name"] not in FUNCTIONS)
     if APPROVED:
         functions.append(dict(name="python.eval", params=["approved expression"]))
     return dict(functions=functions, families=list(FAMILIES), tags=tag_names())

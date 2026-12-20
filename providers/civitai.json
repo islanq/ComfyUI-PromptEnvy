@@ -1,0 +1,40 @@
+{
+  "provider": "civitai",
+  "endpoints": {
+    "images": {
+      "path": "images",
+      "reference": "https://developer.civitai.com/site/reference/images",
+      "aliases": ["api.civitai"],
+      "parameters": {
+        "limit": {"type":"integer", "min":0, "max":200, "default":50},
+        "page": {"type":"integer", "min":1, "hint":"Only imageId or modelId without modelVersionId. Use cursor otherwise."},
+        "cursor": {"type":"string", "hint":"Use the previous metadata.nextCursor verbatim"},
+        "postId": {"type":"integer", "min":1},
+        "modelId": {"type":"integer", "min":1},
+        "modelVersionId": {"type":"integer", "min":1},
+        "imageId": {"type":"integer", "min":1},
+        "username": {"type":"string"},
+        "userId": {"type":"integer", "min":1},
+        "period": {"type":"enum", "default":"AllTime", "choices":["AllTime","Year","Month","Week","Day"]},
+        "sort": {"type":"enum", "default":"Most Reactions", "choices":["Most Reactions","Most Comments","Most Collected","Newest","Oldest","Random"]},
+        "tags": {"type":"tags", "params":["...tags"]},
+        "baseModels": {"type":"list", "params":["...base models"], "hint":"Exact Civitai base model names"},
+        "type": {"type":"enum", "choices":["image","video","audio"]},
+        "withMeta": {"type":"boolean", "default":false},
+        "withTags": {"type":"boolean", "default":false},
+        "browsingLevel": {"type":"integer", "managed":true},
+        "nsfw": {"type":"string", "managed":true}
+      },
+      "helpers": {
+        "family": {"params":["family"], "suggest":"family"},
+        "max_results": {"alias":"limit", "min":1},
+        "param": {"params":["name","value"]}
+      },
+      "actions": {
+        "getRandomPrompt": {"params":["family (optional)","...tags"], "suggest":"familyTags", "defaults":{"sort":"Most Collected","limit":200}},
+        "fetchUrl": {"params":["family (optional)","...tags"], "suggest":"familyTags"}
+      },
+      "required": {"type":"image","withMeta":true,"withTags":true}
+    }
+  }
+}
