@@ -449,7 +449,7 @@ function enableDragging(dialog) {
 }
 
 function highlight(field, layer) {
-    const pattern = /(^\s*#.*)|(<lora(?:-off)?:[^>\n]+>)|(__[\w./-]+?__|\{\{\w+\}\})|(\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\)))|("(?:\\.|[^"\\\n])*"|\\[()])|([()])/gim;
+    const pattern = /(^\s*#.*)|(<lora(?:-off)?:[^>\n]+>)|(__[\w./-]+?__|\{\{\w+\}\}|\$\{\w+\})|(\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\)))|("(?:\\.|[^"\\\n])*"|\\[()])|([()])/gim;
     const labels = ["Comment (skipped during resolution)", "LoRA tag", "Wildcard or input", "Weight"];
     const fragment = document.createDocumentFragment();
     let offset = 0;
@@ -918,7 +918,7 @@ function autocomplete(field, node, side, beforeWording, wildcardOnly = false) {
 
 function editorWording(dialog, templates, fields, checkpoint) {
     attachRewrite(dialog, templates, fields, api, checkpoint,
-        (text, options) => wordingCounts(api, app, text, options), editorLayout);
+        (text, options) => wordingCounts(api, app, text, options), editorLayout, app.ui.settings);
     loadWording(api);
     const popup = document.createElement("div");
     popup.popover = "auto";
@@ -2104,6 +2104,17 @@ app.registerExtension({
             }});
         setTimeout(() => populateLoras(api).catch(error => envyWarn("LoRA index", error)), 1000);
         setupCommunity(app.ui.settings);
+        for (const [key, name, hint] of [
+            ["TextModel", "TextGen model", "Installed text encoder filename or relative path."],
+            ["EncoderType", "TextGen encoder type", "ComfyUI CLIP type. Defaults to krea2 when available."],
+            ["GGUFModel", "GGUF model", "Installed GGUF filename, full path or model ID."],
+        ]) app.ui.settings.addSetting({
+            id: "PromptEnvy.Scripts." + key, name, type:"text", defaultValue:"", tooltip:hint,
+        });
+        app.ui.settings.addSetting({
+            id:"PromptEnvy.Scripts.GGUFLayers", name:"GGUF GPU layers", type:"number", defaultValue:0,
+            attrs:{min:-1,max:256,step:1}, tooltip:"0 for CPU, -1 for full GPU, or the number of layers to offload.",
+        });
         app.ui.settings.addSetting({
             id: "PromptEnvy.Scripts.ResolutionOrder", name: "Resolution order", type: "combo",
             options: ["As written", "Local text first", "Functions first"], defaultValue: "As written",

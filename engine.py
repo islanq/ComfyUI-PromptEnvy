@@ -11,7 +11,7 @@ from .microscript import CALL, Script
 WILDCARDS = Path(__file__).parent / "wildcards"
 DISABLED_LORA = re.compile(r"<lora-off:[^:<>\r\n]+:[+-]?(?:\d+(?:\.\d*)?|\.\d+)>", re.I)
 TOKEN = re.compile(r"(?i:<lora:[^<>{}\r\n]+\.(?:safetensors|ckpt|pt|bin|pth):[+-]?[\d.]+>)|__([\w./-]+?)__|\{")
-EXPANSION = re.compile(native_snippets.PATTERN + "|" + TOKEN.pattern)
+EXPANSION = re.compile(native_snippets.PATTERN + r"|\$\{|" + TOKEN.pattern)
 GROUP_TOKEN = re.compile(native_snippets.PATTERN + r"|[{}|]")
 VARIABLE = re.compile(r"\{\{([A-Za-z_]\w*)\}\}")
 LIMIT = 65536
@@ -99,6 +99,15 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
     python = native_snippets.Session()
     lists = dict(overrides or {})
     remaining = 1024
+    locals_ = {}
+
+    def lookup(name):
+        if name not in locals_:
+            raise ValueError(f"Undefined local variable: {name}")
+        if locals_[name] is None:
+            raise ValueError(f"Circular local variable: {name}")
+        return locals_[name]
+
 
     order = order or script_settings.resolution_order()
     budget_left = LIMIT
@@ -110,7 +119,32 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
             remaining -= 1
             if remaining < 0:
                 raise ValueError("Too many prompt expansions")
-            yield "literal", text[start:match.start()]
+            literal = text[start:match.start()]
+            if match[0] == "${":
+                options, start = group(text, match.end())
+                if not options:
+                    raise ValueError("Unclosed local variable")
+                head = options[0].strip()
+                declaration = re.fullmatch(r"([A-Za-z_]\w*)\s*=(.*)", head, re.S)
+                condition = re.fullmatch(r"if\s+([A-Za-z_]\w*)\s*==\s*([^?]+)\?(.*)", head, re.S)
+                if declaration and len(options) == 1:
+                    line = text[text.rfind("\n", 0, match.start()) + 1:match.start()]
+                    tail = re.match(r"[ \t]*(?:\r?\n|$)", text[start:])
+                    if not line.strip() and tail:
+                        literal = literal.rstrip(" \t")
+                        start += tail.end()
+                    yield "literal", literal
+                    yield "assign", (declaration[1], declaration[2].strip())
+                elif condition and len(options) == 2:
+                    yield "literal", literal
+                    yield "test", (condition[1], condition[2].strip(), condition[3].strip(), options[1].strip())
+                elif len(options) == 1 and re.fullmatch(r"[A-Za-z_]\w*", head):
+                    yield "literal", literal
+                    yield "reference", head
+                else:
+                    raise ValueError("Expected ${name}, ${name=value} or ${if name==value?yes|no}")
+                continue
+            yield "literal", literal
             start = match.end()
             if match[0].startswith(("```", "{python.eval(")):
                 yield "python", match[0]
@@ -139,10 +173,14 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
             text = DISABLED_LORA.sub("", text)
         pending = []
 
-        def argument(rest):
+        def argument(rest, quoted=False):
             # Resolve one whole argument as data. A comma or parenthesis in a
             # wildcard value must never create another argument or script.
-            if rest.startswith("{"):
+            if rest.startswith("${"):
+                options, stop = group(rest, 2)
+                if not options:
+                    raise ValueError("Unclosed local argument")
+            elif rest.startswith("{"):
                 options, stop = group(rest, 1)
                 if not options:
                     raise ValueError("Unclosed choice in function argument")
@@ -152,6 +190,8 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
                     raise ValueError("Invalid wildcard argument")
                 stop = match.end()
             value = expand(rest[:stop], stack + (None,))
+            if quoted:
+                return value
             if re.fullmatch(r"[+-]?\d{1,16}", value):
                 value = int(value)
             elif re.fullmatch(r"[+-]?(?:\d+\.\d*|\.\d+)", value):
@@ -178,15 +218,32 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
             flush()
             return previous() + "".join(parts[:i])
 
+        def assign(value):
+            key, source = value
+            if key in locals_:
+                raise ValueError(f"Duplicate local variable: {key}")
+            locals_[key] = None
+            locals_[key] = expand(source, stack + (None,), prefix)
+
         items = list(tokens(text))
         parts = [""] * len(items)
         if order == "Functions first":
             for i, (kind, value) in enumerate(items):
-                if kind in ("function", "python"):
+                if kind == "assign":
+                    assign(value)
+                elif kind in ("function", "python"):
                     execute(i, kind, script.prepare(value, argument) if kind == "function" else value)
         for i, (kind, value) in enumerate(items):
             if kind == "literal":
                 put(i, value)
+            elif kind == "assign":
+                if order != "Functions first":
+                    assign(value)
+            elif kind == "reference":
+                put(i, lookup(value))
+            elif kind == "test":
+                key, expected, yes, no = value
+                parts[i] = expand(yes if lookup(key) == expected else no, stack + (None,), prefix)
             elif kind in ("function", "python"):
                 if order != "Functions first":
                     job = (i, kind, script.prepare(value, argument) if kind == "function" else value)

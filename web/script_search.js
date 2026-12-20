@@ -1,6 +1,12 @@
 // Scan only the current brace expression, respecting nested calls and quoted tags.
 export function scriptContext(text, end) {
     if (/^[ \t]*#/.test(text.slice(text.lastIndexOf("\n", end - 1) + 1, end))) return;
+    const variable = text.slice(0, end).match(/\$\{(\w*)$/);
+    if (variable) {
+        const names = [...new Set(Array.from(text.slice(0, variable.index).matchAll(/\$\{([a-zA-Z_]\w*)\s*=/g), m => m[1]))];
+        return {names, query:variable[1], start:variable.index + 2, end};
+    }
+    text = text.replace(/\$\{\w+\}/g, value => "_".repeat(value.length));
     const start = text.lastIndexOf("{", end - 1);
     if (start < 0 || text[start - 1] === "{" || end - start > 2049) return;
     const stack = [];
@@ -34,6 +40,11 @@ export function scriptContext(text, end) {
 
 export function scriptOptions(ctx, catalog, limit) {
     const {call, query} = ctx;
+    if (ctx.names) {
+        const options = ctx.names.filter(name => name.startsWith(query)).slice(0,limit)
+            .map(name => ({label:name, value:name + "}"}));
+        return options.length ? {hint:"Local variables", options} : null;
+    }
     const functions = catalog.functions;
     const fn = functions.find(f => f.name === call?.name);
     if (call && !fn) return;
