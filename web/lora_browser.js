@@ -75,22 +75,43 @@ export function browseLoras(field, api, getIndex, enableDragging) {
     const duplicates = document.createElement("button");
     duplicates.textContent = "Find duplicates";
     reload.after(duplicates);
+    const scanReport = document.createElement("section");
+    scanReport.hidden = true;
+    scanReport.style.cssText = "flex:none;padding:8px;border:1px solid #8886;border-radius:7px";
+    const scanStatus = document.createElement("div");
+    scanStatus.setAttribute("role", "status");
     const duplicateResults = document.createElement("pre");
-    duplicateResults.hidden = true;
-    duplicateResults.style.cssText = "max-height:12em;overflow:auto;white-space:pre-wrap";
-    status.after(duplicateResults);
+    duplicateResults.style.maxHeight = "12em";
+    scanReport.append(scanStatus, duplicateResults);
+    dialog.querySelector("nav").after(scanReport);
     duplicates.onclick = async () => {
         duplicates.disabled = true;
+        scanReport.hidden = false;
         duplicateResults.hidden = true;
-        status.textContent = "Fingerprinting LoRAs. The first scan may take a while.";
+        const start = Date.now();
+        function showProgress() {
+            const seconds = Math.floor((Date.now() - start) / 1000);
+            duplicates.textContent = "Scanning…";
+            scanStatus.textContent = "Scanning LoRA files · " + seconds + "s elapsed";
+        }
+        showProgress();
+        const timer = setInterval(showProgress, 1000);
         try {
-            const result = await post({action:"lora_duplicates"});
-            status.textContent = result.duplicates.length + " duplicate groups across " + result.indexed + " indexed LoRAs.";
-            duplicateResults.textContent = result.duplicates.map(group => group.join("\n")).join("\n\n");
-            duplicateResults.hidden = !result.duplicates.length;
+            const {duplicates: groups, indexed} = await post({action:"lora_duplicates"});
+            if (!indexed) {
+                scanStatus.textContent = "Scan finished. No LoRA files could be indexed.";
+            } else if (!groups.length) {
+                scanStatus.textContent = "Scan finished. No byte-for-byte duplicates among " + indexed + " indexed LoRAs.";
+            } else {
+                scanStatus.textContent = "Scan finished. Found " + groups.length + " duplicate groups across " + indexed + " indexed LoRAs.";
+                duplicateResults.textContent = groups.map(group => group.join("\n")).join("\n\n");
+                duplicateResults.hidden = false;
+            }
         } catch (error) {
-            status.textContent = error.message;
+            scanStatus.textContent = "Duplicate scan failed. " + (error.message || String(error));
         } finally {
+            clearInterval(timer);
+            duplicates.textContent = "Find duplicates";
             duplicates.disabled = false;
         }
     };
