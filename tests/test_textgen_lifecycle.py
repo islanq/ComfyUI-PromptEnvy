@@ -41,3 +41,25 @@ class TextGenLifecycle(TestCase):
             ("release", clip.patcher), ("unload", clip.patcher, False))])
         other.release.assert_not_called()
         self.assertEqual(comfy_ai.status()["phase"], "Idle")
+
+    def test_generation_does_not_leak_thread_state(self):
+        import threading
+        from contextlib import nullcontext
+        local = threading.local()
+        parent = threading.current_thread()
+        threads = []
+
+        def native(*args, queued):
+            self.assertTrue(queued)
+            self.assertFalse(hasattr(local, "state"))
+            local.state = True
+            threads.append(threading.current_thread())
+            return "sunset", ""
+
+        with patch.dict(sys.modules, {"torch": SimpleNamespace(inference_mode=nullcontext)}), \
+                patch.object(comfy_ai, "_infer", side_effect=native):
+            for _ in range(2):
+                self.assertEqual(comfy_ai.infer({}, [], {}, queued=True), ("sunset", ""))
+                self.assertIsNot(parent, threads[-1])
+                self.assertFalse(threads[-1].is_alive())
+                self.assertFalse(hasattr(local, "state"))
