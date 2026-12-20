@@ -221,3 +221,48 @@ class Scripts(TestCase):
             self.assertEqual(api.provider_schema.defaults(api.SPEC, "fetchUrl")["example"], 3)
             with self.assertRaises(ValueError):
                 resolve("{api.civitai.images.example(1)}", 1, {})
+
+    @patch.object(api.community, "_get")
+    def test_debug_and_locked_sources(self, get):
+        item = dict(id=123, url="https://example.org/sky.png", type="image", browsingLevel=1,
+                    baseModel="Krea 2", meta={"prompt":"sky"})
+        get.return_value = {"items":[item, dict(item, id=456, browsingLevel=8)]}
+        fields = dict(positive="{api.civitai.images.getRandomPrompt(krea2)}", negative="", seed=1, cleanup=False)
+        with patch.object(api, "_recent", type(api._recent)()), patch.object(
+                api.script_settings, "settings", return_value=("secret", "PG", "me")) as settings:
+            preview = package.preview(dict(fields, includePicks=True))
+            self.assertFalse(api.last_response()["cached"])
+            self.assertEqual(api.last_response()["items"], [item])
+            self.assertNotIn("secret", json.dumps(api.last_response()))
+            branch = package.SeedPreview().preview_branch(**fields, locked=False)
+            self.assertEqual(json.loads(branch["ui"]["envy_preview"][0])["api_sources"], preview["api_sources"])
+            self.assertTrue(api.last_response()["cached"])
+            settings.return_value = ("secret", "PG", "other")
+            self.assertIsNone(api.last_response())
+            settings.return_value = ("secret", "PG", "me")
+            with patch.object(api.time, "monotonic", return_value=10**12):
+                self.assertIsNone(api.last_response())
+        props = dict(promptEnvyLockedText=preview, promptEnvyApiSources=preview["api_sources"])
+        workflow = dict(nodes=[dict(id=7, type="PromptEnvy", properties=props)])
+        inputs = dict(fields, positive="sky", locked=True)
+        queue = dict(prompt={"7":dict(class_type="PromptEnvy", inputs=inputs)},
+                     extra_data=dict(extra_pnginfo=dict(workflow=workflow)))
+        package.prepare_queue(queue, lambda *args: None)
+        info = package.PromptEnvy().generate(**inputs)[7]
+        result = package.EnvyInfo().read(info)
+        self.assertEqual(json.loads(result[18])["api_sources"][0]["image"], item)
+        self.assertEqual(result[19], item["url"])
+        inputs["positive"] = "unrelated"
+        package.bind_locked_sources(queue)
+        self.assertNotIn("api_snapshot", inputs)
+        get.assert_called_once()
+
+    @patch.object(api.community, "_get")
+    def test_debug_missing_prompt(self, get):
+        item = dict(type="image", browsingLevel=1, id=5)
+        get.return_value = {"items":[item, dict(item, browsingLevel=None)]}
+        with self.assertRaisesRegex(ValueError, "No public prompts"):
+            resolve("{api.civitai.images.fetchUrl()}", 1, {})
+        debug = api.last_response()
+        self.assertEqual((debug["returned"], debug["eligible"], debug["items"]), (2, 0, [item]))
+        self.assertNotIn("selected", debug)

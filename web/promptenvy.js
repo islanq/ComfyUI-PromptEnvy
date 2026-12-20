@@ -1,3 +1,4 @@
+import { openApiDebug } from "./api_debug.js";
 import { watchTextGenOutputs } from "./textgen_outputs.js";
 import { scriptCatalog, scriptContext, scriptOptions } from "./script_search.js";
 import { wildcardMatches, wildcardAt } from "./wildcard_search.js";
@@ -29,6 +30,7 @@ const widget = (node, name) => node.widgets.find(w => w.name === name);
 
 function apply(node, values, original, transaction = true) {
     if (transaction) node.graph?.beforeChange?.();
+    delete node.properties.promptEnvyApiSources;
     if (original) {
         node.properties.promptEnvyOriginal = original;
         if (values.locked) node.properties.promptEnvyLockedText = {
@@ -1589,7 +1591,7 @@ function openEditor(node) {
     <button data-action="critique">Check prompts</button></div>
     <footer><button data-action="recipe" title="Create and test recipes or bundles. Add them to each prompt using its cleanup menu.">Manage recipes</button>
     <label hidden title="Apply both cleanup chains. Turn off to bypass them without deleting any steps."><input type="checkbox" data-action="cleanup"> Apply cleanup</label>
-    <button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
+    <button data-action="api-debug">API debug</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
     <button data-action="save">Save templates</button><button data-action="fetch" hidden>Fetch clients</button>
     <button data-action="restore">Restore templates</button>
@@ -1708,11 +1710,12 @@ function openEditor(node) {
     const past = [], future = [];
     const checkPrompts = attachCritique(dialog, templates, fields, () => valid, enableDragging);
     const refreshWording = editorWording(dialog, templates, fields, () => {
-        past.push(snapshot());
+        past.push({...snapshot(), api_sources:apiSources});
         if (past.length > 30) past.shift();
         future.length = 0;
         refresh();
     });
+    let apiSources = [];
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
         for (const select of dialog.querySelectorAll(".pe-plan,.pe-chip button")) select.disabled = busy;
@@ -1739,6 +1742,7 @@ function openEditor(node) {
         button("redo").disabled = busy || !future.length;
     }
     function show(state) {
+        apiSources = state.api_sources ?? [];
         valid = true;
         seed = state.seed;
         director.preview();
@@ -1750,7 +1754,7 @@ function openEditor(node) {
         refresh();
     }
     function step(from, to) {
-        to.push(snapshot());
+        to.push({...snapshot(), api_sources:apiSources});
         show(from.pop());
     }
     button("recipe").onclick = () => openRecipes(api, enableDragging,
@@ -1813,11 +1817,15 @@ function openEditor(node) {
         apply(node, { ...source, seed, locked: false });
         dialog.close();
     };
+    button("api-debug").onclick = () => openApiDebug(api, enableDragging);
     button("lock").onclick = () => {
         for (const key of names) remember(node, key, fields[key].value);
         director.save();
         node.properties.promptEnvyAssignments = assignments;
-        apply(node, { ...snapshot(), recipe: source.recipe, cleanup: source.cleanup, locked: true }, source);
+        node.graph?.beforeChange?.();
+        apply(node, { ...snapshot(), recipe: source.recipe, cleanup: source.cleanup, locked: true }, source, false);
+        if (apiSources.length) node.properties.promptEnvyApiSources = apiSources;
+        node.graph?.afterChange?.();
         dialog.close();
     };
     async function resolve(nextSeed, initial = false, keep = {}) {
@@ -1847,11 +1855,14 @@ function openEditor(node) {
                 behavior = observed === undefined ? "" : observed === nextSeed ? " · likely FIXED" : " · changed, possibly randomized";
                 observed = nextSeed;
             }
-            if (!initial && valid) past.push(snapshot());
+            if (!initial && valid) past.push({...snapshot(), api_sources:apiSources});
             if (past.length > 30) past.shift();
             future.length = 0;
             rememberPicks(api, result.picks);
-            show({ ...result, ...keep, seed: nextSeed });
+            const selected = (result.api_sources ?? []).filter(r => !(r.side in keep));
+            show({ ...result, ...keep, seed: nextSeed, api_sources:[
+                ...selected, ...apiSources.filter(r => r.side in keep)
+            ] });
         } catch (error) {
             status.textContent = error.message;
         } finally {
@@ -1877,7 +1888,10 @@ function openEditor(node) {
     button("reroll").onclick = () => requestSeed(true);
     if (connected) { status.textContent = connectedHint; refresh(); }
     else if (widget(node, "locked").value) {
-        show({ seed, positive: widget(node, "positive").value, negative: widget(node, "negative").value });
+        const saved = node.properties.promptEnvyApiSources ?? [];
+        show({ seed, positive: widget(node, "positive").value, negative: widget(node, "negative").value,
+            api_sources:saved.filter(r => names.includes(r.side) &&
+                node.properties.promptEnvyLockedText?.[r.side] === widget(node, r.side).value) });
     } else resolve(seed, true);
 }
 
@@ -2181,6 +2195,10 @@ app.registerExtension({
         configure(app.ui.settings.getSettingValue(id), warn);
     },
     nodeCreated(node) {
+        if (node.comfyClass === "EnvyInfo") {
+            node.addWidget("button", "API debug", null, () => openApiDebug(api, enableDragging), {serialize:false});
+            return;
+        }
         if (node.comfyClass === "EnvySeedRepeater") return setupRepeater(node);
         if (node.comfyClass === "EnvySeed") return setupSeedNode(node);
         if (node.comfyClass === "EnvyousClient" || node.comfyClass === "PromptEnvySweep") {

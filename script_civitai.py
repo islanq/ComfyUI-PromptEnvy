@@ -1,5 +1,7 @@
 """Fixed public Civitai image search. No workflow credentials or arbitrary URLs."""
 import csv
+from collections import OrderedDict
+from threading import Lock
 import hashlib
 from functools import lru_cache
 import re
@@ -15,6 +17,32 @@ FAMILIES = {"krea2": ("Krea 2", "Krea 2 Turbo")}
 DEFAULT = Path(__file__).with_name("krea2_tags.csv")
 CUSTOM = DEFAULT.parent / "user" / "krea2_image_tags.csv"
 _cache = {}
+
+
+# Debug state is transient and scoped to the same profile, credentials and
+# rating as the search. Never retain request headers or pagination URLs.
+_recent = OrderedDict()
+_debug_lock = Lock()
+
+
+def _scope():
+    token, rating, profile = script_settings.settings()
+    return profile, rating, hashlib.sha256(token.encode()).digest()
+
+
+def _record(data):
+    with _debug_lock:
+        scope = _scope()
+        _recent[scope] = time.monotonic() + 900, dict(data, timestamp=time.time())
+        _recent.move_to_end(scope)
+        while len(_recent) > 8:
+            _recent.popitem(last=False)
+
+
+def last_response():
+    with _debug_lock:
+        expiry, result = _recent.get(_scope(), (0, None))
+        return result if expiry > time.monotonic() else None
 
 
 def key(value):
@@ -78,9 +106,9 @@ def pool(families, ids, options):
     endpoint = SPEC["path"] + "?" + urlencode(sorted(query.items()))
     cache_key = (endpoint, profile, hashlib.sha256(token.encode()).digest())
     with community._busy:
-        expiry, prompts = _cache.get(cache_key, (0, ()))
+        expiry, prompts, report = _cache.get(cache_key, (0, (), None))
         if time.monotonic() < expiry:
-            return prompts
+            return prompts, report, True
         if community._next_request > time.monotonic() + 1:
             raise ValueError("Civitai rate limit reached. Try again later.")
         payload = community._get(endpoint, token)
@@ -88,10 +116,14 @@ def pool(families, ids, options):
         if not isinstance(items, list) or len(items) > 200:
             raise ValueError("Invalid Civitai image response")
         unique = {}
-        for item in items[:query["limit"] or None]:
+        visible = []
+        for index, item in enumerate(items):
             if (not isinstance(item, dict) or item.get("type") != "image"
-                    or (families and item.get("baseModel") not in families) or type(item.get("browsingLevel")) is not int
+                    or type(item.get("browsingLevel")) is not int
                     or item["browsingLevel"] not in community.RATINGS.values() or item["browsingLevel"] > maximum):
+                continue
+            visible.append(item)
+            if index >= (query["limit"] or 200) or (families and item.get("baseModel") not in families):
                 continue
             tags = item.get("tags") or []
             if not isinstance(tags, list) or not set(ids).issubset(t.get("id") for t in tags if isinstance(t, dict)):
@@ -105,8 +137,10 @@ def pool(families, ids, options):
         prompts = tuple((text, item, cursor) for text, item in unique.items())
         if len(_cache) >= 16:
             del _cache[next(iter(_cache))]
-        _cache[cache_key] = time.monotonic() + (900 if prompts else 60), prompts
-        return prompts
+        report = dict(endpoint=SPEC["path"], returned=len(items), eligible=len(prompts),
+                      items=visible, nextCursor=cursor)
+        _cache[cache_key] = time.monotonic() + (900 if prompts else 60), prompts, report
+        return prompts, report, False
 
 
 # Query parameters only. Routing, credentials, rating and local validation
@@ -168,10 +202,17 @@ def random_prompt(rng, family=None, *tags, options=None, sources=None, action="g
     if families is None:
         raise ValueError("Unknown Civitai family. Available: " + ", ".join(FAMILIES))
     ids = tag_ids((*options.pop("tags", ()), *tags))
-    prompts = pool(families, ids, options)
+    try:
+        prompts, report, cached = pool(families, ids, options)
+    except (ValueError, OSError):
+        _record({"status": "Request failed. See the resolution error."})
+        raise
+    debug = dict(report, cached=cached)
     if not prompts:
+        _record(dict(debug, status="No matching prompts"))
         raise ValueError("No public prompts matching all Civitai tags within the selected rating. Try fewer tags.")
     text, item, cursor = rng.choice(prompts)
+    _record(dict(debug, status="Selected", selected=item))
     if sources is not None:
         sources.append({"provider": "civitai", "endpoint": SPEC["path"], "image": item, "nextCursor": cursor})
     return text

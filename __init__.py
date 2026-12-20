@@ -40,7 +40,7 @@ class PromptEnvy:
                 "cleanup": ("BOOLEAN", {"default": False}),
                 "locked": ("BOOLEAN", {"default": False, "tooltip": "Use the current text literally. Restore templates in Resolve / Preview to recover the original prompts."}),
             },
-            "hidden": {"unique_id": "UNIQUE_ID", "script_scope": "ENVY_SCRIPT_SCOPE"},
+            "hidden": {"api_snapshot": "ENVY_API_SNAPSHOT", "unique_id": "UNIQUE_ID", "script_scope": "ENVY_SCRIPT_SCOPE"},
             "optional": {
                 "input_1": ("STRING", {"forceInput": True}),
                 "caption": ("STRING", {"forceInput": True}),
@@ -68,10 +68,10 @@ class PromptEnvy:
         return wildcard_signature(WILDCARDS)
 
     @script_settings.scoped
-    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False, variables="[]", adapter=None, seed_source=""):
+    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False, variables="[]", adapter=None, seed_source="", api_snapshot=None):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
-        sources = []
+        sources = json.loads(api_snapshot) if locked and api_snapshot else []
         picks = {"positive": [], "negative": []}
         state = {}
         # Locked prompts bypass expansion, but queued Director values can still drive switches.
@@ -137,7 +137,7 @@ class SeedPreview(PromptEnvy):
 
     def preview_branch(self, **kwargs):
         kwargs.pop("unique_id", None)
-        pos, neg, metadata, *_ = self.generate(**kwargs)
+        pos, neg, *_, metadata = self.generate(**kwargs)
         return {"ui": {"envy_preview": [metadata]}, "result": ()}
 
 
@@ -171,13 +171,16 @@ def preview(data):
     if type(data.get("cleanup")) is not bool:
         raise ValueError("Invalid cleanup setting")
     trace = {"positive": [], "negative": []} if data.get("dryRun") else None
-    pos, neg, metadata, *_ = PromptEnvy().generate(data["positive"], data["negative"], seed,
+    pos, neg, *_, metadata = PromptEnvy().generate(data["positive"], data["negative"], seed,
                                        data["cleanup"], False, macros=data.get("macros", "{}"),
                                        recipe=data.get("recipe", ""), trace=trace, broadcast=True,
                                        variables=json.dumps(data.get("variables", [])))
     result = {"positive": pos, "negative": neg, **({"trace": trace} if trace else {})}
     if data.get("includePicks"):
-        result["picks"] = json.loads(metadata)["picks"]
+        info = json.loads(metadata)
+        result["picks"] = info["picks"]
+        if info.get("api_sources"):
+            result["api_sources"] = info["api_sources"]
     return result
 
 
@@ -232,6 +235,32 @@ def watch_wildcards(version, name, root=WILDCARDS):
     return result
 
 
+def bind_locked_sources(data):
+    """Include matching locked records in the cache key without another lookup."""
+    workflow = (data.get("extra_data") or {}).get("extra_pnginfo") or {}
+    graph = workflow.get("workflow") or {}
+    nodes = graph.get("nodes") if isinstance(graph, dict) else None
+    props = {str(n.get("id")): n.get("properties") for n in nodes or []
+             if isinstance(n, dict) and n.get("type") == "PromptEnvy"}
+    for key, entry in data["prompt"].items():
+        if not isinstance(entry, dict) or entry.get("class_type") != "PromptEnvy":
+            continue
+        fields = entry.get("inputs", {})
+        fields.pop("api_snapshot", None)
+        saved = props.get(str(key))
+        if not fields.get("locked") or not isinstance(saved, dict):
+            continue
+        baseline = saved.get("promptEnvyLockedText")
+        records = saved.get("promptEnvyApiSources")
+        if not isinstance(baseline, dict) or not isinstance(records, list):
+            continue
+        matches = [r for r in records if isinstance(r, dict) and isinstance(r.get("image"), dict)
+                   and r.get("side") in ("positive", "negative")
+                   and baseline.get(r["side"]) == fields.get(r["side"])]
+        if matches:
+            fields["api_snapshot"] = json.dumps(matches, ensure_ascii=False)
+
+
 def prepare_queue(data, send):
     script_settings.bind_queue(data)
     # Broadcast-only sources may have no executable output dependencies. Forward
@@ -240,6 +269,7 @@ def prepare_queue(data, send):
     client = data.get("client_id")
     if not isinstance(prompt, dict):
         return prepare(data)
+    bind_locked_sources(data)
     random_ids = [key for key, node in prompt.items() if isinstance(node, dict)
                   and node.get("class_type") == "EnvySeed" and node.get("inputs", {}).get("seed") == -1]
     stamp = time.time_ns() // 1000
@@ -343,6 +373,11 @@ else:
             return web.json_response(await asyncio.to_thread(preview_clients, await request.json()))
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
+
+    @PromptServer.instance.routes.post("/promptenvy/api-debug")
+    async def api_debug(request):
+        from .script_civitai import last_response
+        return web.json_response(last_response(), headers={"Cache-Control": "no-store"})
 
     @PromptServer.instance.routes.post("/promptenvy/resolve")
     async def resolve_preview(request):
