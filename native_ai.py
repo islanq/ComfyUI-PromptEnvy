@@ -326,11 +326,29 @@ def eject(job, *, comfy=False):
     return status()
 
 
+def _free_vram_before_load():
+    """Offload ComfyUI models while retaining the workflow execution cache."""
+    try:
+        from server import PromptServer
+        from comfy import model_management
+    except ImportError:
+        return
+
+    from .script_settings import in_worker
+
+    queue = getattr(getattr(PromptServer, "instance", None), "prompt_queue", None)
+    if queue is None or (queue.get_tasks_remaining() and not in_worker()):
+        return
+    model_management.unload_all_models()
+    model_management.soft_empty_cache()
+
+
 def _launch(path, body, context, layers):
     global _active
     with _lock:
         if _active:
             raise ValueError(f'{_active["model"]} is busy. Wait or use Force eject.')
+        _free_vram_before_load()
         process = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve())],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
