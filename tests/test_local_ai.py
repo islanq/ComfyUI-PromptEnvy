@@ -15,7 +15,9 @@ class LocalAITests(TestCase):
                        instructions="Add fog.", system_prompt="Use short visual phrases.")
         system, user = local_ai._build_messages(request, {})
         self.assertEqual(system, {"role": "system", "content": request["system_prompt"]})
-        self.assertEqual(user["content"], "Editing instructions:\nAdd fog.\n\nText to edit:\nforest")
+        self.assertEqual(user["content"], "Add fog.\n\nforest")
+        image_only = dict(request, prompt="", instructions="", images=["reference"])
+        self.assertEqual(local_ai._build_messages(image_only, {})[1]["content"], "")
         request["system_prompt"] = ""
         self.assertTrue(local_ai._build_messages(request, {})[0]["content"].startswith(local_ai.AI_ROLE))
 

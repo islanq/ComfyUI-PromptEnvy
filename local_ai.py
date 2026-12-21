@@ -105,15 +105,15 @@ def _build_messages(data, sampling):
     if action == "rewrite":
         custom = data.get("instructions", "")
         if mode not in AI_INSTRUCTIONS or not isinstance(custom, str) or (
-                mode == "Custom" and not custom.strip()):
+                mode == "Custom" and not custom.strip() and not role):
             raise ValueError("Choose a rewrite mode and enter instructions for Custom mode.")
         instruction = AI_INDEPENDENT_ALTERNATIVE if (
             mode == "Alternatives" and data.get("independent") is True) else AI_INSTRUCTIONS[mode]
         parts.extend([AI_CONSTRAINTS["selection"], instruction])
         if mode in ("Rewrite", "Alternatives"):
             parts.append(AI_CONSTRAINTS["no_echo"])
-        if mode == "Custom":
-            sections.append(f"Editing instructions:\n{custom}")
+        if mode == "Custom" and custom.strip():
+            sections.append(custom if role else f"Editing instructions:\n{custom}")
         for key in ("before", "after"):
             value = data.get(key, "")
             if not isinstance(value, str) or len(value) > 300:
@@ -136,7 +136,8 @@ def _build_messages(data, sampling):
     thinking = data.get("thinking") is True
     if thinking or action == "rewrite":
         parts.append(AI_THINKING_DIRECTIVES[thinking])
-    sections.append(f"Text to edit:\n{prompt}")
+    if prompt or not role:
+        sections.append(prompt if role else f"Text to edit:\n{prompt}")
     if action == "expand" and data.get("tags"):
         sections.append("Optional tags:\n" + ", ".join(data["tags"]))
     if role:
@@ -224,14 +225,16 @@ def run(data, *, debug=None):
         tags = data.get("tags", [])
         if model not in models:
             raise ValueError("Model unavailable. Discover models again.")
+        override = isinstance(data.get("system_prompt"), str) and bool(data["system_prompt"].strip())
         if "images" in data:
             if provider == "native":
                 from .vision import prepare
                 vision = prepare(data, paths[model], projectors)
-            if prompt == "":
+            if prompt == "" and not override:
                 prompt = "Create an image prompt from the attached reference images."
                 data = dict(data, prompt=prompt)
-        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT_LENGTH:
+        allow_empty = override and "images" in data and action == "rewrite"
+        if not isinstance(prompt, str) or len(prompt) > MAX_PROMPT_LENGTH or (not prompt.strip() and not allow_empty):
             raise ValueError("Enter a prompt of up to 8192 characters.")
         if not isinstance(tags, list) or len(tags) > 32 or any(
                 not isinstance(t, str) or not 0 < len(t) <= 128 for t in tags):
