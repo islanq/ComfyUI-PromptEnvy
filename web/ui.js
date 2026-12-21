@@ -32,3 +32,50 @@ export function createModal(title, className, closeLabel = "Close") {
     dialog.append(header);
     return dialog;
 }
+
+// Omit action to show an acknowledgement notice instead of a confirmation.
+export async function showPrompt({title, message, event, action, danger = false}) {
+    const anchor = event?.currentTarget;
+    const bounds = anchor?.getBoundingClientRect?.();
+    const point = event?.detail ? {x:event.clientX, y:event.clientY}
+        : bounds ? {x:bounds.left, y:bounds.bottom} : null;
+    await loadUIStyles();
+    if (anchor && !anchor.isConnected) return false;
+
+    const dialog = createModal(title, "pe-prompt-dialog");
+    const description = document.createElement("p");
+    description.id = "pe-prompt-" + crypto.randomUUID();
+    description.textContent = message;
+    dialog.setAttribute("aria-describedby", description.id);
+    const footer = document.createElement("footer");
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.textContent = action ? "Cancel" : "OK";
+    dismiss.autofocus = true;
+    dismiss.onclick = () => dialog.close();
+    footer.append(dismiss);
+    if (action) {
+        const confirm = document.createElement("button");
+        confirm.type = "button";
+        confirm.textContent = action;
+        confirm.className = danger ? "pe-button-danger" : "pe-button-primary";
+        confirm.onclick = () => dialog.close("confirmed");
+        footer.append(confirm);
+    }
+    dialog.append(description, footer);
+    document.body.append(dialog);
+    return new Promise(resolve => {
+        dialog.addEventListener("close", () => {
+            dialog.remove();
+            resolve(dialog.returnValue === "confirmed");
+        }, {once:true});
+        dialog.showModal();
+        if (point) {
+            const {width, height} = dialog.getBoundingClientRect();
+            const left = Math.max(8, Math.min(point.x - 20, innerWidth - width - 8));
+            const top = Math.max(8, Math.min(point.y + 8, innerHeight - height - 8));
+            dialog.style.setProperty("margin", "0", "important");
+            dialog.style.setProperty("inset", top + "px auto auto " + left + "px", "important");
+        }
+    });
+}
