@@ -23,7 +23,10 @@ export function createModal(title, className, closeLabel = "Close") {
     heading.textContent = title;
     const close = document.createElement("button");
     close.type = "button";
-    close.textContent = closeLabel;
+    close.className = "pe-button-close";
+    close.setAttribute("aria-label", closeLabel);
+    close.title = closeLabel;
+    close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
     close.onclick = () => dialog.close();
     header.append(heading, close);
     dialog.append(header);

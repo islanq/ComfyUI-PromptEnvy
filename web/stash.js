@@ -61,7 +61,7 @@ export function attachStash(editor, row, templates, previews, checkpoint, drag) 
             entries.forEach((text, index) => {
                 const card = document.createElement("article");
                 card.innerHTML = `<textarea aria-label="Stashed text ${index + 1}"></textarea>
-                    <nav><button type="button">Insert at cursor</button><button type="button">Delete</button></nav>`;
+                    <nav><button class="pe-button-primary" type="button">Insert at cursor</button><button class="pe-button-danger" type="button">Delete</button></nav>`;
                 const input = card.querySelector("textarea");
                 const [insert, remove] = card.querySelectorAll("button");
                 input.value = text;

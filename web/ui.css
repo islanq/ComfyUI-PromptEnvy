@@ -111,3 +111,69 @@ dialog.pe-modal.pe-model-debug {
     touch-action: none;
     user-select: none;
 }
+
+dialog.pe-image-import[open] {width:min(820px,94vw);height:min(790px,92dvh);overflow:auto}
+.pe-image-import > * {flex-shrink:0}
+.pe-image-import .drop {border:1px dashed #8889;padding:12px;border-radius:8px;text-align:center}
+.pe-image-import img {max-height:180px;max-width:100%;margin:auto}
+.pe-image-import img:not([hidden]) {display:block;margin-bottom:8px}
+.pe-image-import textarea {width:100%;box-sizing:border-box;min-height:90px}
+.pe-image-import [data-workflow] textarea {height:260px;font:13px monospace;white-space:pre}
+dialog.pe-image-import > details {display:block;flex:none;min-height:0}
+dialog.pe-image-import > details:not([open]) > :not(summary) {display:none!important}
+dialog.pe-image-import > details > summary {display:list-item;cursor:pointer;padding:9px}
+dialog.pe-image-import > details > summary:focus-visible {outline:2px solid currentColor}
+.pe-image-import nav {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.pe-image-import [hidden] {display:none!important}
+
+.pe-import-gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+    gap: 12px;
+}
+
+.pe-modal .pe-modal-header strong {
+    margin-inline-end: auto;
+}
+
+.pe-modal .pe-button-close {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    margin-inline-start: 4px;
+    padding: 0;
+    color: #f87171;
+    background: transparent;
+    border-color: transparent;
+}
+
+.pe-modal .pe-button-close:hover {
+    background: #e34d4d22;
+}
+
+.pe-button-close svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.pe-modal .pe-button-primary {
+    color: #fff;
+    background: #206447;
+    border-color: #398864;
+}
+
+.pe-modal .pe-button-danger {
+    color: #fff;
+    background: #9b363b;
+    border-color: #be5257;
+}
+
+.pe-modal :is(.pe-button-primary, .pe-button-danger):hover:not(:disabled) {
+    filter: brightness(1.15);
+}
