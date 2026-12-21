@@ -1,4 +1,4 @@
-import {createModal, loadUIStyles, showPrompt} from "./ui.js";
+import {createModal, loadUIStyles} from "./ui.js";
 import {stashSelection} from "./stash.js";
 import {modelOption, pathOption, updatePathTooltip} from "./model_paths.js";
 import { referencePanel, visionTemplates } from "./vision.js";
@@ -423,26 +423,29 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         advanced.querySelector(".pe-zen-row").append(systemOption);
         advanced.append(systemEditor);
         systemEditor.hidden = !systemToggle.checked;
-        systemToggle.onchange = async event => {
+        const warning = document.createElement("div");
+        warning.hidden = true;
+        warning.innerHTML = '<p role="status">Editing the system prompt is not recommended for most users. A custom prompt replaces Zen’s built-in instructions.</p>' +
+            '<div class="pe-zen-row"><button type="button">Cancel</button><button type="button">Enable</button></div>';
+        systemEditor.before(warning);
+        const [cancelOverride, enableOverride] = warning.querySelectorAll("button");
+        function setSystemOverride(enabled) {
+            warning.hidden = true;
+            systemToggle.checked = enabled;
+            saveRewrite("systemPromptEnabled", enabled);
+            systemEditor.hidden = !enabled;
+            systemEditor.open = enabled;
+        }
+        systemToggle.onchange = () => {
             if (systemToggle.checked) {
                 systemToggle.checked = false;
-                systemToggle.disabled = true;
-                try {
-                    systemToggle.checked = await showPrompt({
-                        title: "Enable custom system prompt?",
-                        message: "This is not recommended for most users. A custom system prompt replaces Zen’s built-in instructions.",
-                        event,
-                        action: "Enable",
-                    });
-                } finally {
-                    systemToggle.disabled = false;
-                }
+                warning.hidden = false;
+            } else {
+                setSystemOverride(false);
             }
-            if (!systemToggle.isConnected) return;
-            saveRewrite("systemPromptEnabled", systemToggle.checked);
-            systemEditor.hidden = !systemToggle.checked;
-            systemEditor.open = systemToggle.checked;
         };
+        cancelOverride.onclick = () => { warning.hidden = true; };
+        enableOverride.onclick = () => setSystemOverride(true);
         zen.systemPrompt = () => systemToggle.checked ? systemPrompt.value : undefined;
         const rescan = document.createElement("button");
         rescan.textContent = "Discover";
