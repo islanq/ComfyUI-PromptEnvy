@@ -1,4 +1,4 @@
-import {attachStash} from "./stash.js";
+import {attachStash, stashConfirmSetting} from "./stash.js";
 import {modelPathSetting, modelPathModes, setModelPathMode} from "./model_paths.js";
 import { triggers } from "./trigger.js";
 import { savedAt } from "./save_notice.js";
@@ -1745,7 +1745,7 @@ function openEditor(node) {
         refresh();
     }
     const refreshWording = editorWording(dialog, templates, fields, checkpointPreview);
-    attachStash(dialog, seedBar, templates, fields, checkpointPreview, enableDragging);
+    attachStash(dialog, seedBar, templates, fields, checkpointPreview, enableDragging, app.ui.settings);
     let apiSources = [];
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
@@ -2186,6 +2186,10 @@ app.registerExtension({
         window.EnvyTrigger = triggers(app, api);
         watchSeeds(app, api, watchTextGenOutputs(app, api));
         const settings = app.ui.settings;
+        settings.addSetting({
+            id: stashConfirmSetting, name: "Confirm before deleting stash entries",
+            type: "boolean", defaultValue: true,
+        });
         settings.addSetting({
             id:modelPathSetting, name:"Always show full paths", type:"combo", defaultValue:"Always",
             options:modelPathModes, onChange:setModelPathMode,
