@@ -177,3 +177,24 @@ dialog.pe-image-import > details > summary:focus-visible {outline:2px solid curr
 .pe-modal :is(.pe-button-primary, .pe-button-danger):hover:not(:disabled) {
     filter: brightness(1.15);
 }
+
+dialog.pe-modal.pe-prompt-dialog {
+    width: min(340px, calc(100vw - 16px));
+    overflow: auto;
+    box-shadow: 0 12px 38px #0008;
+}
+
+.pe-prompt-dialog::backdrop {
+    background: #0003;
+}
+
+.pe-prompt-dialog .pe-modal-header {
+    cursor: default;
+}
+
+.pe-prompt-dialog footer {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}

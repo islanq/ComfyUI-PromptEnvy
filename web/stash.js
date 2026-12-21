@@ -1,4 +1,4 @@
-import {createModal, loadUIStyles} from "./ui.js";
+import {createModal, loadUIStyles, showPrompt} from "./ui.js";
 import {savedAt} from "./save_notice.js";
 
 const key = "PromptEnvy.Stash";
@@ -84,9 +84,11 @@ export function attachStash(editor, row, templates, previews, checkpoint, drag, 
                     panel.close();
                     field.focus();
                 };
-                remove.onclick = () => {
+                remove.onclick = async event => {
                     if (settings.getSettingValue(stashConfirmSetting) !== false &&
-                        !window.confirm("Delete this stash entry?")) return;
+                        !await showPrompt({title:"Delete stash entry", message:"Delete this stash entry?",
+                            event, action:"Delete", danger:true})) return;
+                    if (!panel.open || !remove.isConnected) return;
                     try { save(entries.filter((_, i) => i !== index), false); render(); }
                     catch (error) { status.textContent = "Could not delete the entry. " + error.message; }
                 };
