@@ -1,3 +1,4 @@
+import {createModal, loadUIStyles} from "./ui.js";
 import { savedAt } from "./save_notice.js";
 import { populateCatalog, watchCatalog, editCatalog } from "./lora_cache.js";
 const pathKey = name => name.replaceAll("\\", "/");
@@ -12,50 +13,16 @@ function family(base) {
     return base;
 }
 
-export function browseLoras(field, api, getIndex, enableDragging) {
-    const dialog = document.createElement("dialog");
-    dialog.className = "pe-catalog";
-    dialog.innerHTML = `<style>
-    dialog.pe-catalog {position:fixed!important;inset:0!important;margin:auto!important;transform:none!important;
-        width:min(1050px,94vw);height:min(780px,92dvh);min-width:min(360px,92vw);min-height:min(430px,90dvh);
-        max-width:96vw;max-height:95dvh;resize:both!important;overflow:auto;box-sizing:border-box;
-        background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8886;
-        padding:16px;border-radius:14px;font:14px/1.45 system-ui}
-    .pe-catalog[open] {display:flex;flex-direction:column;gap:10px}
-    .pe-catalog :is(header,nav,footer,.stack) {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-    .pe-catalog header {cursor:grab;touch-action:none;user-select:none}
-    .pe-catalog strong {font-size:18px;margin-right:auto}
-    .pe-catalog :is(button,input,select) {font:inherit;padding:7px;border:1px solid #8886;
-        border-radius:7px;background:var(--comfy-input-bg,#161616);color:inherit;min-width:0;max-width:100%}
-    .pe-catalog :is(input[type=search],input[type=text],select) {flex:1 1 150px}
-    .pe-catalog button {cursor:pointer}
-    .pe-catalog button:hover {border-color:#59c598}
-    .pe-catalog button:disabled {opacity:.5;cursor:default}
-    .pe-catalog button[aria-pressed=true] {color:#f6bd51;border-color:#f6bd51}
-    .pe-catalog main {display:grid;flex:1;min-height:180px;grid-template-columns:repeat(auto-fill,minmax(min(185px,100%),1fr));
-        grid-auto-rows:max-content;align-content:start;overflow:auto;gap:10px;scrollbar-gutter:stable}
-    .pe-catalog article {border:1px solid #8885;border-radius:10px;min-width:0;min-height:max-content;display:flex;flex-direction:column}
-    .pe-catalog figure {margin:0;flex:0 0 144px;display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden;border-radius:9px 9px 0 0;place-items:center;background:#8881;color:#999}
-    .pe-catalog img {height:144px;width:100%;object-fit:contain;min-width:0}
-    .pe-catalog article :is(b,small,footer) {flex:none;margin:5px 9px;overflow-wrap:anywhere;white-space:normal}
-    .pe-catalog article small {opacity:.82}
-    .pe-catalog article footer {margin-top:auto;padding:6px 0}
-    .pe-catalog article footer button:last-child {flex:1;background:#28734f;color:white}
-    .pe-catalog details {border-top:1px solid #8886;padding-top:8px}
-    .pe-catalog summary {cursor:pointer}
-    .pe-catalog .stack {margin-top:8px}
-    .pe-catalog pre {font:12px monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:80px;overflow:auto}
-    .pe-catalog [role=status] {overflow-wrap:anywhere}
-    .pe-catalog dialog.pe-match {position:fixed!important;inset:0!important;margin:auto!important;
-        width:min(480px,85vw);max-height:80dvh;overflow:auto;overflow-wrap:anywhere;
-        background:var(--comfy-menu-bg,#222);color:inherit;border:1px solid #8886;border-radius:12px;padding:18px}
-    .pe-match::backdrop {background:#0008}
-    .pe-match .samples button:has(img) {width:31%;padding:3px;margin:1%;vertical-align:middle}
-    .pe-match .samples button[aria-pressed=true] {outline:2px solid #59c598}
-    .pe-match .samples img {display:block;height:105px}
-    .pe-match form {margin:8px 0}
-    </style>
-    <header><strong>LoRA browser</strong><button>Refresh</button><button>Done</button></header>
+export async function browseLoras(field, api, getIndex, enableDragging) {
+    await loadUIStyles();
+    if (!field.isConnected || document.querySelector("dialog.pe-catalog[open]")) return;
+    const dialog = createModal("LoRA browser", "pe-catalog", "Close LoRA browser");
+    const done = dialog.querySelector(".pe-button-close");
+    const reload = document.createElement("button");
+    reload.type = "button";
+    reload.textContent = "Refresh";
+    done.before(reload);
+    dialog.insertAdjacentHTML("beforeend", `
     <nav><input type="search" aria-label="Search LoRA catalog" placeholder="Path, title, author or trigger">
     <select aria-label="Model family"><option value="">All families</option></select>
     <label><input type="checkbox"> Favorites</label></nav>
@@ -66,8 +33,8 @@ export function browseLoras(field, api, getIndex, enableDragging) {
       <pre></pre>
     </details>
     <div role="status"></div><main></main>
-    <footer><button>Previous</button><span></span><button>Next</button></footer>`;
-    const [reload, done, save, append, remove, prev, next] = dialog.querySelectorAll("button");
+    <footer><button>Previous</button><span></span><button>Next</button></footer>`);
+    const [save, append, remove, prev, next] = dialog.querySelectorAll("details button, footer button");
     const [search, only, name] = dialog.querySelectorAll("input");
     const [filter, stacks] = dialog.querySelectorAll("select");
     const status = dialog.querySelector("[role=status]");
@@ -282,7 +249,7 @@ export function browseLoras(field, api, getIndex, enableDragging) {
     }
     function card(item, used) {
         const el = document.createElement("article");
-        el.innerHTML = '<figure>No preview</figure><b></b><small></small><small></small><footer><button>★</button><button>Add</button></footer>';
+        el.innerHTML = '<figure>No preview</figure><b></b><small></small><small></small><footer><button class="pe-card-icon">★</button><button class="pe-button-primary">Add</button></footer>';
         const frame = el.querySelector("figure");
         if (item.preview || item.cover) {
             const img = new Image();
@@ -299,12 +266,16 @@ export function browseLoras(field, api, getIndex, enableDragging) {
         el.title = item.words?.join(", ") || item.path;
         const [star, add] = el.querySelectorAll("button");
         const info = document.createElement("button");
-        info.textContent = "Details";
+        info.className = "pe-card-icon";
+        info.textContent = "ⓘ";
+        info.title = "Details";
+        info.setAttribute("aria-label", "Details for " + (item.title || item.path));
         info.disabled = !item.loaded;
         info.onclick = () => showDetails(item);
         add.before(info);
         const key = pathKey(item.path);
         const favorite = favorites.has(key);
+        star.title = favorite ? "Remove favorite" : "Add favorite";
         star.setAttribute("aria-pressed", String(favorite));
         star.setAttribute("aria-label", "Favorite " + item.path);
         star.onclick = () => collection("favorite", {name:item.path, enabled:!favorite});
@@ -376,7 +347,6 @@ export function browseLoras(field, api, getIndex, enableDragging) {
         if (stacks.value && confirm("Delete stack “" + stacks.value + "”?")) collection("delete", {name:stacks.value});
     };
     reload.onclick = () => load(true);
-    done.onclick = () => dialog.close();
     dialog.oncancel = event => { if (busy) event.preventDefault(); };
     dialog.onclose = () => { unsubscribe(); abort.abort(); dialog.remove(); };
     document.body.append(dialog);
