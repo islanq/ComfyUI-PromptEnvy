@@ -172,6 +172,20 @@ def _vision_handler(vision, layers, thinking=False):
     return handler(verbose=False, **options)
 
 
+def _each_run(body, generate):
+    runs = body.get("runs")
+    if not runs:
+        return generate(body)
+    results = []
+    for item in runs:
+        _stage("Generating")
+        request = dict(body, **item)
+        if "options" in body:
+            request["options"] = dict(body["options"], seed=item["seed"])
+        results.append(generate(request))
+    return {"results": results}
+
+
 def _gguf(path, body, context, layers):
     _stage("Importing llama-cpp-python")
     vision = body.get("vision")
@@ -184,11 +198,6 @@ def _gguf(path, body, context, layers):
     if vision:
         _stage("Loading vision projector")
         extra["chat_handler"] = _vision_handler(vision, layers, body.get("enable_thinking", False))
-        messages = list(body["messages"])
-        parts = [{"type":"image_url", "image_url":{"url":url}} for url in vision["urls"]]
-        parts.append({"type":"text", "text":messages[-1]["content"]})
-        messages[-1] = dict(role="user", content=parts)
-        body = dict(body, messages=messages)
     _stage("Loading GGUF")
     with closing(llama_cpp.Llama(model_path=str(path), n_ctx=context, n_gpu_layers=layers,
                          embedding=embedding, seed=body.get("seed", 0xffffffff), verbose=False, **extra)) as model:
@@ -201,20 +210,29 @@ def _gguf(path, body, context, layers):
                     # Some GGUF backends expose one vector per token.
                     row["embedding"] = [sum(col) / len(vector) for col in zip(*vector)]
             return result
-        options = {k: body[k] for k in ("messages", "seed", "temperature", "max_tokens",
-                                         "top_k", "top_p", "min_p", "presence_penalty") if k in body}
-        if "repetition_penalty" in body:
-            options["repeat_penalty"] = body["repetition_penalty"]
-        if body.get("min_length"):
-            from llama_cpp.llama import LogitsProcessorList, MinTokensLogitsProcessor
-            options["logits_processor"] = LogitsProcessorList([
-                MinTokensLogitsProcessor(body["min_length"], model.token_eos())])
-        result = model.create_chat_completion(**options)
-        if vision and isinstance(result, dict):
-            result["vision_info"] = dict(handler=type(extra["chat_handler"]).__name__,
-                                         backend="Private" if root else "Default",
-                                         version=str(getattr(llama_cpp, "__version__", "unknown")))
-        return result
+        def generate(body):
+            if vision:
+                messages = list(body["messages"])
+                parts = [{"type":"image_url", "image_url":{"url":url}} for url in vision["urls"]]
+                parts.append({"type":"text", "text":messages[-1]["content"]})
+                messages[-1] = dict(role="user", content=parts)
+                body = dict(body, messages=messages)
+            options = {k: body[k] for k in ("messages", "seed", "temperature", "max_tokens",
+                                             "top_k", "top_p", "min_p", "presence_penalty") if k in body}
+            if "repetition_penalty" in body:
+                options["repeat_penalty"] = body["repetition_penalty"]
+            if body.get("min_length"):
+                from llama_cpp.llama import LogitsProcessorList, MinTokensLogitsProcessor
+                options["logits_processor"] = LogitsProcessorList([
+                    MinTokensLogitsProcessor(body["min_length"], model.token_eos())])
+            result = model.create_chat_completion(**options)
+            if vision and isinstance(result, dict):
+                result["vision_info"] = dict(handler=type(extra["chat_handler"]).__name__,
+                                             backend="Private" if root else "Default",
+                                             version=str(getattr(llama_cpp, "__version__", "unknown")))
+            return result
+
+        return _each_run(body, generate)
 
 
 def _comfy_textgen(path, body):
@@ -241,8 +259,11 @@ def _comfy_textgen(path, body):
         extra = {"disable_dynamic": True} if "disable_dynamic" in inspect.signature(comfy.sd.load_clip).parameters else {}
         clip = comfy.sd.load_clip(ckpt_paths=[str(path)], clip_type=encoder, embedding_directory=body["embeddings"], **extra)
         _stage("Generating")
-        text, reasoning = _generate(clip, body, body["messages"], body["options"], images=images)
-        return dict(text=text, reasoning=reasoning)
+        def generate(body):
+            text, reasoning = _generate(clip, body, body["messages"], body["options"], images=images)
+            return dict(text=text, reasoning=reasoning)
+
+        return _each_run(body, generate)
 
 
 def _hf(path, body, context):
@@ -265,38 +286,41 @@ def _hf(path, body, context):
                 vector = model(**tokens).last_hidden_state[0].float().mean(dim=0)
                 rows.append(dict(index=index, embedding=vector.tolist()))
             return dict(data=rows)
-        text = tokenizer.apply_chat_template(body["messages"], tokenize=False, add_generation_prompt=True,
-                                             enable_thinking=body.get("enable_thinking", False))
-        tokens = tokenizer(text, return_tensors="pt", add_special_tokens=False)
-        length = tokens.input_ids.shape[1]
-        budget = min(body["max_tokens"], limit - length)
-        if budget <= 0:
-            raise ValueError("Prompt exceeds context. Shorten it or increase context.")
-        if "seed" in body:
-            torch.manual_seed(body["seed"])
-        if body.get("min_length", 0) >= budget:
-            raise ValueError("Increase context or reduce minimum length.")
-        options = dict(max_new_tokens=budget, min_new_tokens=body.get("min_length", 0),
-                       do_sample=body["temperature"] > 0,
-                       repetition_penalty=body.get("repetition_penalty", 1.0))
-        if options["do_sample"]:
-            options.update({k: body[k] for k in ("temperature", "top_k", "top_p", "min_p") if k in body})
-        if body.get("presence_penalty"):
-            def penalize(ids, scores):
-                seen = ids[0, length:].unique()
-                scores[0, seen] -= body["presence_penalty"]
-                return scores
-            options["logits_processor"] = [penalize]
-        generated = model.generate(**tokens, **options)[0, length:]
-        # Preserve reasoning delimiters even when the tokenizer marks them special.
-        special = set(tokenizer.all_special_ids)
-        keep = {i for i in special if tokenizer.convert_ids_to_tokens(i) in
-                ("<think>", "</think>", "<thinking>", "</thinking>")}
-        content = tokenizer.decode([i for i in generated.tolist() if i not in special or i in keep],
-                                   skip_special_tokens=False)
-        return dict(choices=[dict(message=dict(content=content),
-                                  finish_reason="length" if len(generated) == budget else "stop")],
-                    usage=dict(completion_tokens=len(generated)))
+        def generate(body):
+            text = tokenizer.apply_chat_template(body["messages"], tokenize=False, add_generation_prompt=True,
+                                                 enable_thinking=body.get("enable_thinking", False))
+            tokens = tokenizer(text, return_tensors="pt", add_special_tokens=False)
+            length = tokens.input_ids.shape[1]
+            budget = min(body["max_tokens"], limit - length)
+            if budget <= 0:
+                raise ValueError("Prompt exceeds context. Shorten it or increase context.")
+            if "seed" in body:
+                torch.manual_seed(body["seed"])
+            if body.get("min_length", 0) >= budget:
+                raise ValueError("Increase context or reduce minimum length.")
+            options = dict(max_new_tokens=budget, min_new_tokens=body.get("min_length", 0),
+                           do_sample=body["temperature"] > 0,
+                           repetition_penalty=body.get("repetition_penalty", 1.0))
+            if options["do_sample"]:
+                options.update({k: body[k] for k in ("temperature", "top_k", "top_p", "min_p") if k in body})
+            if body.get("presence_penalty"):
+                def penalize(ids, scores):
+                    seen = ids[0, length:].unique()
+                    scores[0, seen] -= body["presence_penalty"]
+                    return scores
+                options["logits_processor"] = [penalize]
+            generated = model.generate(**tokens, **options)[0, length:]
+            # Preserve reasoning delimiters even when the tokenizer marks them special.
+            special = set(tokenizer.all_special_ids)
+            keep = {i for i in special if tokenizer.convert_ids_to_tokens(i) in
+                    ("<think>", "</think>", "<thinking>", "</thinking>")}
+            content = tokenizer.decode([i for i in generated.tolist() if i not in special or i in keep],
+                                       skip_special_tokens=False)
+            return dict(choices=[dict(message=dict(content=content),
+                                      finish_reason="length" if len(generated) == budget else "stop")],
+                        usage=dict(completion_tokens=len(generated)))
+
+        return _each_run(body, generate)
 
 
 def infer(path, body, options):
