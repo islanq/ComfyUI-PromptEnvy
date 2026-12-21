@@ -1550,10 +1550,16 @@ function openEditor(node) {
     .pe-editor section {margin:0;padding-top:8px;height:100%;box-sizing:border-box}
     .pe-editor label {display:grid;grid-template-rows:auto 1fr;font-size:13px;min-width:0}
     .pe-editor label:has(.pe-lora-panel:not(:empty)) {grid-template-rows:auto minmax(76px,1fr) auto}
-    .pe-editor .pe-lora-panel {max-height:min(128px,50dvh);overflow:auto;min-width:0;
-        min-height:42px;resize:vertical;box-sizing:border-box;padding-bottom:12px}
-    .pe-editor .pe-lora-panel[style] {max-height:50dvh}
+    .pe-editor .pe-lora-panel {min-width:0;box-sizing:border-box}
     .pe-editor .pe-lora-panel:empty {display:none}
+    .pe-editor .pe-lora-toolbar {display:flex;align-items:center;gap:5px}
+    .pe-editor .pe-lora-collapse {margin-inline-start:auto}
+    .pe-editor .pe-lora-resize {height:10px;cursor:ns-resize;touch-action:none;display:grid;place-items:center}
+    .pe-editor .pe-lora-resize::after {content:"";width:32px;height:3px;border-radius:4px;background:#8888}
+    .pe-editor .pe-lora-resize:focus-visible {outline:2px solid #52bc90}
+    .pe-editor .pe-lora-items {max-height:100px;overflow:auto;min-width:0}
+    .pe-editor .pe-lora-items[style] {max-height:50dvh}
+    .pe-editor .pe-lora-panel [hidden] {display:none!important}
     .pe-editor .pe-lora-row {display:flex;gap:3px;align-items:center;margin-top:4px}
     .pe-editor .pe-lora-row button {padding:3px 4px;font:13px system-ui}
     .pe-editor .pe-lora-row button:first-child {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -1562,8 +1568,8 @@ function openEditor(node) {
     .pe-editor .pe-lora-row input {appearance:textfield;width:50px;min-width:0;padding:4px 1px;text-align:center;
         border:1px solid #8885;border-radius:5px;background:var(--comfy-input-bg,#161616);color:inherit}
     .pe-editor .pe-lora-row input::-webkit-inner-spin-button {appearance:none}
-    .pe-editor details[open]:has(.pe-lora-row) {min-height:calc(182px + var(--lora-height,128px))}
-    @container (max-width:630px) {.pe-editor details[open]:has(.pe-lora-row) {min-height:calc(332px + var(--lora-height,128px))}}
+    .pe-editor details[open]:has(.pe-lora-panel:not([data-collapsed]) .pe-lora-row) {min-height:calc(182px + var(--lora-height,128px))}
+    @container (max-width:630px) {.pe-editor details[open]:has(.pe-lora-panel:not([data-collapsed]) .pe-lora-row) {min-height:calc(332px + var(--lora-height,128px))}}
     .pe-editor output {float:right;font:12px monospace}
     .pe-editor output[data-level] {padding:2px 6px;border-radius:5px;background:#8882}
     .pe-editor output[data-level=ok] {background:#32b6802b}
