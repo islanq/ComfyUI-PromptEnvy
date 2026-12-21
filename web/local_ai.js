@@ -1,4 +1,4 @@
-import {createModal, loadUIStyles} from "./ui.js";
+import {createModal, loadUIStyles, showPrompt} from "./ui.js";
 import {stashSelection} from "./stash.js";
 import {modelOption, pathOption, updatePathTooltip} from "./model_paths.js";
 import { referencePanel, visionTemplates } from "./vision.js";
@@ -423,10 +423,22 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         advanced.querySelector(".pe-zen-row").append(systemOption);
         advanced.append(systemEditor);
         systemEditor.hidden = !systemToggle.checked;
-        systemToggle.onchange = () => {
-            if (systemToggle.checked && !window.confirm(
-                "Editing the system prompt is not recommended for most users. It can change how the model follows Zen’s rewrite instructions. Enable it?"
-            )) systemToggle.checked = false;
+        systemToggle.onchange = async event => {
+            if (systemToggle.checked) {
+                systemToggle.checked = false;
+                systemToggle.disabled = true;
+                try {
+                    systemToggle.checked = await showPrompt({
+                        title: "Enable custom system prompt?",
+                        message: "This is not recommended for most users. A custom system prompt replaces Zen’s built-in instructions.",
+                        event,
+                        action: "Enable",
+                    });
+                } finally {
+                    systemToggle.disabled = false;
+                }
+            }
+            if (!systemToggle.isConnected) return;
             saveRewrite("systemPromptEnabled", systemToggle.checked);
             systemEditor.hidden = !systemToggle.checked;
             systemEditor.open = systemToggle.checked;
