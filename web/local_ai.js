@@ -1,3 +1,4 @@
+import {createModal, loadUIStyles} from "./ui.js";
 import {stashSelection} from "./stash.js";
 import {modelOption, pathOption, updatePathTooltip} from "./model_paths.js";
 import { referencePanel, visionTemplates } from "./vision.js";
@@ -7,27 +8,20 @@ function modelDebug(anchor, editorLayout) {
     const button = document.createElement("button");
     button.textContent = "Debug";
     button.title = "Inspect the last model input before backend tokenization";
-    const view = document.createElement("dialog");
-    view.setAttribute("aria-label", "Local AI Debug");
-    view.className = "pe-model-debug";
-    const defaults = "position:fixed!important;inset:0!important;margin:auto!important;box-sizing:border-box;width:min(740px,90vw);height:min(520px,75dvh);min-width:min(320px,95vw);min-height:min(160px,95dvh);max-width:96vw;max-height:96dvh;resize:none!important;overflow:hidden!important;transform:none!important;translate:none!important;padding:0 16px 24px;background:#17191b;color:#eee;border:1px solid #666;border-radius:10px";
-    const grip = document.createElement("div");
-    grip.style.cssText = "height:52px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;cursor:grab;touch-action:none;user-select:none;background:#17191b;padding:12px 0;font-weight:bold";
-    grip.textContent = "Local AI · Debug";
+    const stylesReady = loadUIStyles();
+    const view = createModal("Local AI Debug", "pe-model-debug", "Close debug");
+    const grip = view.querySelector("header");
+    grip.querySelector("strong").textContent = "Local AI · Debug";
     const constrain = movableGrip(view, grip);
     view.addEventListener("close", () => {
         window.removeEventListener("resize", constrain);
         view.remove();
     });
-    const close = document.createElement("button");
-    close.textContent = "Close debug";
-    close.onclick = () => view.close();
     const text = document.createElement("pre");
-    text.style.cssText = "height:calc(100% - 52px);margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text";
     const resize = document.createElement("div");
     resize.title = "Drag to resize";
     resize.textContent = "◢";
-    resize.style.cssText = "position:absolute;right:4px;bottom:3px;width:22px;height:22px;text-align:center;color:#c1c7cb;cursor:nwse-resize;touch-action:none;user-select:none";
+    resize.className = "pe-modal-resize";
     let sizeDrag;
     resize.onpointerdown = event => {
         if (event.button !== 0) return;
@@ -43,11 +37,12 @@ function modelDebug(anchor, editorLayout) {
         view.style.height = Math.min(innerHeight - top - 4, sizeDrag.height + event.clientY - sizeDrag.y) + "px";
     };
     resize.onlostpointercapture = () => { sizeDrag = null; };
-    grip.append(close);
-    view.append(grip, text, resize);
+    view.append(text, resize);
     anchor.before(button);
     const batch = [];
-    button.onclick = () => {
+    button.onclick = async () => {
+        await stylesReady;
+        if (!button.isConnected || view.open) return;
         text.textContent = batch.map(({provider,model,seed,messages,inputs,template,images,handler,projector,backend,version}, i) => {
             const sections = template === false
                 ? ["Combined prompt (template off)", messages.map(m => m.content).join("\n\n")]
@@ -56,7 +51,7 @@ function modelDebug(anchor, editorLayout) {
                 ...(images ? [[backend,version,handler,projector].filter(Boolean).join(" · "), images.map((size,i) => "Image " + (i+1) + " · " + size.join("×")).join("\n")] : []),
                 ...sections].join("\n\n");
         }).join("\n\n────────────────────\n\n") || "Run a generation or rank tags to inspect the model input here.";
-        view.style.cssText = defaults;
+        view.removeAttribute("style");
         document.body.append(view);
         view.showModal();
         editorLayout(view, "PromptEnvy.modelDebug.layout.v3", false);
