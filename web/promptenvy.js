@@ -1,3 +1,4 @@
+import {modelPathSetting, modelPathModes, setModelPathMode} from "./model_paths.js";
 import { triggers } from "./trigger.js";
 import { savedAt } from "./save_notice.js";
 import { openApiDebug } from "./api_debug.js";
@@ -2182,6 +2183,12 @@ app.registerExtension({
         window.EnvyTrigger = triggers(app, api);
         watchSeeds(app, api, watchTextGenOutputs(app, api));
         const settings = app.ui.settings;
+        settings.addSetting({
+            id:modelPathSetting, name:"Always show full paths", type:"combo", defaultValue:"Always",
+            options:modelPathModes, onChange:setModelPathMode,
+            tooltip:"Control path visibility in PromptEnvy model menus.",
+        });
+        setModelPathMode(settings.getSettingValue(modelPathSetting));
         for (const [id, name, defaultValue, tooltip] of [
             [sizeSetting, "Remember window size", true, "Restore the size of PromptEnvy windows when reopened."],
             [placementSetting, "Remember window placement", true, "Restore window positions when reopened."],

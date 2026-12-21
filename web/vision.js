@@ -1,3 +1,4 @@
+import {pathOption, updatePathTooltip} from "./model_paths.js";
 export const visionTemplates = {
     "Describe image": "Describe the reference as a precise visual prompt including subject, setting, framing and lighting.",
     "Extract style": "Describe only the visual style, palette, lighting, lens and composition of the reference.",
@@ -58,6 +59,8 @@ export function referencePanel(zen, row, api, picker, empty) {
     }
     engine.addEventListener("change", sync);
     sync();
+    projector.addEventListener("pointerenter", () => updatePathTooltip(projector));
+    projector.addEventListener("change", () => updatePathTooltip(projector));
     projector.add(new Option("Auto · one beside model", ""));
     scan.onclick = async () => {
         scan.disabled = true;
@@ -68,7 +71,7 @@ export function referencePanel(zen, row, api, picker, empty) {
             if (!response.ok) throw Error(data.error || "Discovery failed.");
             const previous = projector.value;
             const options = Object.entries(data.projectors || {});
-            projector.replaceChildren(new Option("Auto · one beside model",""), ...options.map(([key,path]) => new Option(path,key)));
+            projector.replaceChildren(new Option("Auto · one beside model",""), ...options.map(([key,path]) => pathOption(path.split(/[\\/]/).pop(), key, path, path)));
             if (data.projectors?.[previous]) projector.value = previous;
             if (comfy()) return;
             note.textContent = options.length ? help : "No mmproj GGUF found. Add one beside your model and rescan.";
