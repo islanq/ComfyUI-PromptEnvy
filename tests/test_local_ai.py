@@ -15,8 +15,7 @@ class LocalAITests(TestCase):
                        instructions="Add fog.", system_prompt="Use short visual phrases.")
         system, user = local_ai._build_messages(request, {})
         self.assertEqual(system, {"role": "system", "content": request["system_prompt"]})
-        self.assertIn("Add fog.", user["content"])
-        self.assertIn("forest", user["content"])
+        self.assertEqual(user["content"], "Editing instructions:\nAdd fog.\n\nText to edit:\nforest")
         request["system_prompt"] = ""
         self.assertTrue(local_ai._build_messages(request, {})[0]["content"].startswith(local_ai.AI_ROLE))
 

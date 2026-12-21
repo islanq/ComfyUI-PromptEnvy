@@ -140,8 +140,6 @@ def _build_messages(data, sampling):
     if action == "expand" and data.get("tags"):
         sections.append("Optional tags:\n" + ", ".join(data["tags"]))
     if role:
-        # The override is the whole system message. Keep the selected edit task in the user message.
-        sections.insert(0, "\n".join(parts))
         system = role
     else:
         system = "\n".join([AI_ROLE, *parts])
