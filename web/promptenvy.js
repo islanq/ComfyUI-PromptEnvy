@@ -1726,7 +1726,10 @@ function openEditor(node) {
     };
     const splitRow = splitColumns(dialog, false);
     editorLayout(dialog);
-    dialog.showModal();
+    // Keep the canvas interactive outside Resolve & Preview.
+    dialog.style.zIndex = "1000";
+    dialog.setAttribute("closedby", "closerequest");
+    dialog.show();
     enableDragging(dialog);
     let seed = broadcastValue(node) ?? widget(node, "seed")?.value ?? 0;
     let observed, behavior = "";
