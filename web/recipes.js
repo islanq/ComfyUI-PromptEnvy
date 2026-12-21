@@ -373,12 +373,18 @@ export function openRecipes(api, enableDragging, sample, connected = false) {
             card.ondragend = () => { drag = undefined; };
             card.ondragover = event => event.preventDefault();
             card.ondrop = event => { event.preventDefault(); move(drag, index); drag = undefined; };
+            const regexHelp = String.raw`Remove line breaks with pattern \r?\n and an empty replacement. To keep a capture group, use pattern (cat)\d+ and replacement \1. This turns cat42 into cat.`;
+            if (item.type === "regex") card.title = regexHelp;
             labels.forEach((label, i) => {
                 const field = document.createElement(item.type === "order" ? "textarea" : "input");
                 if (field.tagName === "INPUT") field.type = "text";
                 const key = i ? "b" : "a";
                 field.placeholder = label;
                 field.setAttribute("aria-label", label);
+                if (item.type === "regex") {
+                    field.placeholder = i ? "Leave empty to remove line breaks" : String.raw`\r?\n`;
+                    field.title = regexHelp;
+                }
                 field.value = item[key] ?? "";
                 field.oninput = () => { item[key] = field.value; preview(); };
                 if (item.type === "weights") field.inputMode = "decimal";
