@@ -1,3 +1,4 @@
+import {attachStash} from "./stash.js";
 import {modelPathSetting, modelPathModes, setModelPathMode} from "./model_paths.js";
 import { triggers } from "./trigger.js";
 import { savedAt } from "./save_notice.js";
@@ -1737,12 +1738,14 @@ function openEditor(node) {
     let valid = false;
     const past = [], future = [];
     const checkPrompts = attachCritique(dialog, templates, fields, () => valid, enableDragging);
-    const refreshWording = editorWording(dialog, templates, fields, () => {
+    function checkpointPreview() {
         past.push({...snapshot(), api_sources:apiSources});
         if (past.length > 30) past.shift();
         future.length = 0;
         refresh();
-    });
+    }
+    const refreshWording = editorWording(dialog, templates, fields, checkpointPreview);
+    attachStash(dialog, seedBar, templates, fields, checkpointPreview, enableDragging);
     let apiSources = [];
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
