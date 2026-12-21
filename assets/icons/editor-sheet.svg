@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="732" height="494" viewBox="0 0 732 494" font-family="system-ui,sans-serif">
+    <title>PromptEnvy Editor icon sheet</title>
+    <rect width="732" height="494" rx="16" fill="#101216"/>
+    <circle cx="28" cy="30" r="4" fill="#75e2ab"/>
+    <text x="41" y="34" fill="#75e2ab" font-size="12" font-weight="700" letter-spacing="1.4">PROMPTENVY / ICONS</text>
+    <text x="24" y="76" fill="#f1f4f7" font-size="32" font-weight="750">Editor</text>
+    <text x="24" y="104" fill="#a1abb6" font-size="13">12 outline icons · 24 px grid · 1.75 px stroke</text>
+    <g transform="translate(24 128)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#75e2ab" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#75e2ab" transform="translate(69 18)" d="M4 5h9M4 10h6M4 15h4 M13 16l3 3 5-7"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Resolve</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">resolve</text>
+        </g><g transform="translate(198 128)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#75e2ab" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#75e2ab" transform="translate(69 18)" d="M20 10a8 8 0 1 0 0 5 M20 4v6h-6"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Reroll</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">reroll</text>
+        </g><g transform="translate(372 128)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#75e2ab" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#75e2ab" transform="translate(69 18)" d="M9 5l-5 5 5 5M4 10h10a5 5 0 0 1 0 10h-3"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Undo</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">undo</text>
+        </g><g transform="translate(546 128)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#75e2ab" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#75e2ab" transform="translate(69 18)" d="M15 5l5 5-5 5m5-5H10a5 5 0 0 0 0 10h3"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Redo</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">redo</text>
+        </g><g transform="translate(24 242)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#75e2ab" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#75e2ab" transform="translate(69 18)" d="M5 3h12l3 3v15H4V3h1 M8 3v6h8V3M8 21v-8h8v8"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Save Templates</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">save-templates</text>
+        </g><g transform="translate(198 242)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#75e2ab" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#75e2ab" transform="translate(69 18)" d="M7 11V8a5 5 0 0 1 10 0v3 M5 11h14v10H5z M12 15v2"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Lock Preview</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">lock-preview</text>
+        </g><g transform="translate(372 242)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#75e2ab" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#75e2ab" transform="translate(69 18)" d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Focus</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">focus</text>
+        </g><g transform="translate(546 242)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#75e2ab" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#75e2ab" transform="translate(69 18)" d="M9 4h10v16H5V4h4M9 3h6v4H9z M8 13l3 3 5-5"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Check Prompts</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">check-prompts</text>
+        </g><g transform="translate(24 356)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#75e2ab" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#75e2ab" transform="translate(69 18)" d="M4 4h16v16H4z M5 17l4-4 3 2 4-5 4 4 M8 8h.01"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Import Image</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">import-image</text>
+        </g><g transform="translate(198 356)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#75e2ab" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#75e2ab" transform="translate(69 18)" d="M3 5h18v5H3zM5 10v10h14V10m-9 4h4"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Stash</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">stash</text>
+        </g><g transform="translate(372 356)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#75e2ab" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#75e2ab" transform="translate(69 18)" d="M9 4h6m-3 0v16m-3 0h6M3 12h5m-2-2 2 2-2 2"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Insert at Cursor</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">insert-at-cursor</text>
+        </g><g transform="translate(546 356)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#75e2ab" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#75e2ab" transform="translate(69 18)" d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Delete</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">delete</text>
+        </g>
+    </svg>
