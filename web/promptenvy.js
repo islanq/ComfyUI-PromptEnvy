@@ -1617,7 +1617,9 @@ function openEditor(node) {
         const id = triggerId.value;
         submitting = execute.disabled = true;
         try {
-            const result = await window.EnvyTrigger.run(id, {center:true});
+            const result = await window.EnvyTrigger.run(id, {
+                center:true, overlay:() => dialog.open ? dialog.getBoundingClientRect() : null,
+            });
             status.textContent = result === false ? "Could not queue " + id : "Queued trigger " + id;
         } catch (error) {
             status.textContent = error.message || String(error);
