@@ -1,3 +1,4 @@
+import {modelOption, pathOption, updatePathTooltip} from "./model_paths.js";
 import { referencePanel, visionTemplates } from "./vision.js";
 import { savedAt } from "./save_notice.js";
 // Keep only the current batch in the open editor. Never log prompt text.
@@ -92,7 +93,7 @@ export function openLocalAI(api, field, side, results, drag, apply, editorLayout
             const role = select === embed ? "Embedding" : "Chat";
             const preferred = id => entries[id]?.role === role;
             for (const id of [...models].sort((a,b) => preferred(b) - preferred(a)))
-                select.add(new Option(entries[id]?.label || id, id));
+                select.add(modelOption(entries[id], id));
         }
     }
     function ready() {
@@ -439,7 +440,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 zen.comfyCatalog = catalog;
                 const config = readRewrite("comfyModel") || {};
                 resetEncoderSearch();
-                nativeModel.replaceChildren(new Option("Choose a text encoder",""), ...catalog.models.map(v => new Option(v,v)));
+                nativeModel.replaceChildren(new Option("Choose a text encoder",""), ...catalog.models.map(v => pathOption(v.split(/[\\/]/).pop(), v, catalog.paths?.[v] || v)));
                 encoderType.replaceChildren(...catalog.encoder_types.map(v => new Option(v,v)));
                 nativeModel.value = catalog.models.includes(config.model) ? config.model : "";
                 if (refresh && config.model && !nativeModel.value) saveRewrite("comfyModel", {...config, model:""});
@@ -912,7 +913,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         clearSearch();
         model.replaceChildren(new Option("Choose a chat model", ""));
         request({action:"models", provider:provider.value, refresh:true}, data => {
-            for (const id of data.models) model.add(new Option(data.entries?.[id]?.label || id, id));
+            for (const id of data.models) model.add(modelOption(data.entries?.[id], id));
             const saved = readRewrite("model");
             if (saved?.provider === provider.value && data.models.includes(saved.model)) model.value = saved.model;
             else if (saved?.provider === provider.value) {
@@ -1287,7 +1288,7 @@ function modelSearch(select) {
         if (!terms.length) return reset();
         let count = 0;
         for (const option of select.options) {
-            const key = (option.text + " " + option.value).toLowerCase();
+            const key = (option.text + " " + option.value + " " + (option.dataset.path || "")).toLowerCase();
             option.hidden = !option.value || !terms.every(term => key.includes(term));
             if (!option.hidden) count++;
         }
@@ -1303,6 +1304,7 @@ function modelSearch(select) {
             select.dispatchEvent(new Event("change"));
         }
     };
-    select.addEventListener("change", reset);
+    select.addEventListener("change", () => { reset(); updatePathTooltip(select); });
+    select.addEventListener("pointerenter", () => updatePathTooltip(select));
     return reset;
 }

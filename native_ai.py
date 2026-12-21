@@ -104,6 +104,7 @@ def discover(folders, projectors=None):
                     continue
                 paths[key] = path
                 entries[key] = dict(label=f"{role} · {label} · {root}", role=role,
+                                    short_label=f"{role} · {path.name}", path=str(path),
                                     backend="llama_cpp" if gguf else "transformers")
         if errors:
             reports.append(f"Unreadable directories · {len(errors)}")

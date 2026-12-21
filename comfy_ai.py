@@ -28,7 +28,10 @@ def discover(*, refresh=False):
             if isinstance(cache, dict):
                 cache.pop("text_encoders", None)
     parameters = inspect.signature(CLIP.generate).parameters
-    return dict(models=folder_paths.get_filename_list("text_encoders"),
+    models = folder_paths.get_filename_list("text_encoders")
+    resolve_path = getattr(folder_paths, "get_full_path", None)
+    paths = {name: resolve_path("text_encoders", name) for name in models} if resolve_path else {}
+    return dict(models=models, paths=paths,
                 encoder_types=list(CLIPLoader.INPUT_TYPES()["required"]["type"][0]),
                 sampling=SAMPLING, mtp=MTP if "mtp" in parameters else [],
                 supports_template=True)
