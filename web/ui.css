@@ -1,4 +1,5 @@
 @import "./lora_browser.css";
+@import "./history.css";
 
 dialog.pe-modal {
     --pe-surface: var(--comfy-menu-bg, #17191b);

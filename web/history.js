@@ -1,3 +1,4 @@
+import {createModal, loadUIStyles, showPrompt} from "./ui.js";
 import { savedAt, downloadFile } from "./save_notice.js";
 import { envyWarn } from "./console.js";
 import { rankContext } from "./recommendations.js";
@@ -397,51 +398,16 @@ export function attachHistory(node, app, api, apply, enableDragging) {
                 });
         }
     };
-    node.addWidget("button", "Prompt history", null, () => {
-        const dialog = document.createElement("dialog");
-        dialog.className = "pe-history";
-        dialog.innerHTML = `
-        <style>
-        dialog.pe-history {position:fixed!important;inset:0!important;margin:auto!important;transform:none!important;
-            resize:both!important;min-width:min(360px,94vw);min-height:min(300px,85dvh);
-            width:min(740px,92vw);height:fit-content;max-width:96vw;max-height:94dvh;overflow:auto;box-sizing:border-box;
-            background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8886;
-            font:14px/1.5 system-ui;padding:20px;border-radius:14px}
-        .pe-history .pe-history-bar {position:sticky;top:-20px;z-index:2;background:var(--comfy-menu-bg,#222);
-            margin:-20px -20px 0;padding:20px 20px 12px;border-bottom:1px solid #8885;
-            max-height:55%;overflow:auto;box-sizing:border-box}
-        .pe-history header,.pe-history form,.pe-history footer,.pe-history .controls {
-            display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-        .pe-history header {cursor:grab;touch-action:none;user-select:none;margin-bottom:14px}
-        .pe-history strong {margin-right:auto;font-size:18px}
-        .pe-history :is(input,select,button) {background:var(--comfy-input-bg,#333);color:inherit;
-            border:1px solid #8887;border-radius:6px;padding:7px}
-        .pe-history input:not([type=checkbox]) {flex:1;min-width:100px}
-        .pe-history button {cursor:pointer}
-        .pe-history button:disabled {opacity:.45}
-        .pe-history button[aria-pressed=true] {opacity:1;background:#286848;color:white}
-        .pe-history aside {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-        @media(max-width:560px) {.pe-history aside {grid-template-columns:1fr}}
-        .pe-history .pe-output {margin:10px 0;max-width:100%;overflow-wrap:anywhere}
-        .pe-history article .pe-output {width:190px}
-        .pe-history .pe-output a,.pe-history aside .pe-output:not(:has(a)) {display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;
-            height:130px;background:#8881;border:1px solid #8884;border-radius:8px;color:inherit;overflow:hidden}
-        .pe-history aside .pe-output a,.pe-history aside .pe-output:not(:has(a)) {height:min(32vh,300px)}
-        .pe-history .pe-output img {width:100%;height:100%;object-fit:contain;min-height:0;min-width:0}
-        .pe-history figcaption {display:flex;align-items:center;gap:6px;margin-top:5px;font-size:12px}
-        .pe-history figcaption span {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-        .pe-history figcaption button {padding:1px 9px;font-size:18px}
-        .pe-history aside > div {border:1px solid #8887;border-radius:8px;padding:10px}
-        .pe-history article {border-top:1px solid #8886;padding:14px 0}
-        .pe-history p {white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto;margin:8px 0}
-        .pe-history .controls {margin-top:10px}
-        </style>
-        <div class="pe-history-bar"><header><strong>Prompt history</strong><button>Close</button></header>
+    node.addWidget("button", "Prompt history", null, async () => {
+        await loadUIStyles();
+        const dialog = createModal("Prompt history", "pe-history", "Close prompt history");
+        dialog.insertAdjacentHTML("beforeend", `<div class="pe-history-bar">
         <form><input type="search" placeholder="Search prompts or tags" aria-label="Search history">
         <label><input type="checkbox"> Favorites only</label><button>Search</button></form>
         <div class="controls"><button>Import file</button><button>Export all JSON</button><button data-dashboard>Dashboard</button>
             <input type="file" hidden accept=".json,.jsonl,.csv,.txt,.md"></div></div>
-        <p role="status"></p><aside></aside><main></main><footer><button>Previous</button><button>Next</button></footer>`;
+        <p role="status"></p><aside></aside><main></main><footer><button>Previous</button><button>Next</button></footer>`);
+        dialog.querySelector(".pe-history-bar").prepend(dialog.querySelector("header"));
         const status = dialog.querySelector("p");
         const main = dialog.querySelector("main");
         const [search, favorites] = dialog.querySelectorAll("form input");
@@ -575,9 +541,9 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             el.innerHTML = `<small></small><p></p><p></p>
                 <div class="controls"><label><input type="checkbox"> Favorite</label>
                 <select aria-label="Rating"><option value="0">Unrated</option></select>
-                <input aria-label="Tags" maxlength="512" placeholder="Tags"><button>Save</button></div>
+                <input aria-label="Tags" maxlength="512" placeholder="Tags"><button class="pe-button-primary">Save</button></div>
                 <div class="controls"><button>Use exact text</button><button>Use templates</button>
-                <button>Reroll</button><button>Compare</button><button>Delete</button></div>`;
+                <button>Reroll</button><button>Compare</button><button class="pe-button-danger">Delete</button></div>`;
             el.querySelector("small").textContent = new Date(entry.created.replace(" ", "T") + "Z").toLocaleString()
                 + " · Seed " + entry.seed;
             const [pos, neg] = el.querySelectorAll("p");
@@ -611,7 +577,10 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             el.oninput = () => { save.textContent = "Save"; };
             compareButton.onclick = () => compare(entry);
             save.onclick = () => update("PATCH");
-            remove.onclick = () => { if (confirm("Delete this prompt pair from history?")) update("DELETE"); };
+            remove.onclick = async event => {
+                if (await showPrompt({title:"Delete prompt pair", message:"Delete this prompt pair from history?",
+                    event, action:"Delete", danger:true}) && el.isConnected) await update("DELETE");
+            };
             const original = {...entry.templates, recipe: entry.recipe || "", seed: entry.seed, cleanup: entry.cleanup, locked: false};
             function restore(values, backup) {
                 apply(node, values, backup);
@@ -657,7 +626,6 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             } catch (error) { status.textContent = error.message; }
         };
         dialog.querySelector("[data-dashboard]").onclick = () => openDashboard(api, enableDragging, app);
-        dialog.querySelector("header button").onclick = () => dialog.close();
         dialog.querySelector("form").onsubmit = event => { event.preventDefault(); load(); };
         favorites.onchange = () => load();
         back.onclick = () => load(offset - 20);
@@ -689,46 +657,10 @@ export async function wordingCounts(api, app, text, options) {
     return {family, counts};
 }
 
-function openDashboard(api, enableDragging, app, entry) {
-    const dialog = document.createElement("dialog");
-    dialog.className = "pe-history pe-dashboard";
-    dialog.innerHTML = `
-    <style>
-    dialog.pe-dashboard {width:min(960px,94vw);height:min(850px,90dvh);--accent:#52bd94}
-    .pe-dashboard .grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:12px}
-    .pe-dashboard section {padding:14px;border:1px solid #8885;border-radius:12px;min-width:0}
-    .pe-dashboard .stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:6px;margin:12px 0}
-    .pe-dashboard .stats span {background:#8881;padding:10px;border-radius:8px;font-size:12px}
-    .pe-dashboard .stats b {display:block;font-size:21px;font-variant-numeric:tabular-nums}
-    .pe-dashboard .days {display:flex;gap:4px;height:75px;margin:10px 0 4px}
-    .pe-dashboard .days button {flex:1;min-width:0;padding:0;display:flex;align-items:end;border:0;background:#8881}
-    .pe-dashboard .days i {width:100%;background:var(--accent);border-radius:4px 4px 0 0}
-    .pe-dashboard .days button:focus i,.pe-dashboard .days button:hover i {background:#e7b566}
-    .pe-dashboard .rank {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;margin-top:10px}
-    .pe-dashboard .rank span {overflow-wrap:anywhere}
-    .pe-dashboard .rank i {grid-column:1/-1;height:4px;background:var(--accent);border-radius:4px}
-    .pe-dashboard small {opacity:.85;font-variant-numeric:tabular-nums}
-    .pe-dashboard select {max-width:100%}
-    .pe-dashboard .pe-month,.pe-dashboard .pe-goal {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px}
-    .pe-dashboard .pe-calendar {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin:8px 0}
-    .pe-dashboard .pe-calendar button {border:none;padding:4px 0;background:#8881;font-variant-numeric:tabular-nums}
-    .pe-dashboard .pe-calendar button:focus {outline:2px solid var(--accent)}
-    .pe-dashboard .pe-cloud {display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:10px 0}
-    .pe-dashboard .pe-cloud button {padding:3px 6px;background:#52bd9412;border-color:#52bd9450;overflow-wrap:anywhere;max-width:100%;white-space:normal}
-    .pe-dashboard .pe-cloud+small {overflow-wrap:anywhere}
-    .pe-dashboard .pe-goal {margin:10px 0}
-    .pe-dashboard progress {width:100%;height:9px;accent-color:var(--accent)}
-    .pe-dashboard .pe-showcase {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr));gap:8px;margin-top:10px}
-    .pe-dashboard .pe-showcase a {min-width:0;color:inherit;overflow-wrap:anywhere}
-    .pe-dashboard .pe-showcase img {width:100%;height:100px;display:block;object-fit:contain;border-radius:6px;background:#8881}
-    .pe-dashboard .pe-wording {margin-top:12px;overflow-wrap:anywhere}
-    .pe-dashboard textarea {display:block;width:100%;box-sizing:border-box;min-height:70px;resize:vertical;
-        color:inherit;background:#8881;border:1px solid #8886;padding:8px;border-radius:6px;margin:8px 0}
-    .pe-dashboard .pe-results section {margin-top:8px}
-    .pe-dashboard .pe-results button {margin-left:8px}
-    .pe-dashboard .pe-results {margin-top:8px}
-    </style>
-    <div class="pe-history-bar"><header><strong>Prompt dashboard</strong><button>Close</button></header>
+async function openDashboard(api, enableDragging, app, entry) {
+    await loadUIStyles();
+    const dialog = createModal("Prompt dashboard", "pe-history pe-dashboard", "Close prompt dashboard");
+    dialog.insertAdjacentHTML("beforeend", `<div class="pe-history-bar">
     <div class="controls">
       <select aria-label="Dashboard period"><option value="7">Last 7 days</option>
         <option value="30" selected>Last 30 days</option><option value="all">All time</option></select>
@@ -744,7 +676,8 @@ function openDashboard(api, enableDragging, app, entry) {
       <small>Draft only · Uses the selected side and period</small>
       <div class="pe-results" aria-live="polite"></div>
     </section>
-    <p role="status"></p><main></main>`;
+    <p role="status"></p><main></main>`);
+    dialog.querySelector(".pe-history-bar").prepend(dialog.querySelector("header"));
     const [days, side, order] = dialog.querySelectorAll("select");
     const status = dialog.querySelector("p");
     const main = dialog.querySelector("main");
@@ -978,7 +911,6 @@ function openDashboard(api, enableDragging, app, entry) {
         }
     };
     dialog.querySelector(".controls button").onclick = load;
-    dialog.querySelector("header button").onclick = () => dialog.close();
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);
     dialog.showModal();
