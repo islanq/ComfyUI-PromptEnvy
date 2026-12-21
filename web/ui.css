@@ -1,0 +1,113 @@
+dialog.pe-modal {
+    --pe-surface: var(--comfy-menu-bg, #17191b);
+    --pe-control: var(--comfy-input-bg, #202326);
+    --pe-text: var(--input-text, #eee);
+    --pe-border: var(--border-color, #555);
+    --pe-focus: #75e2ab;
+    position: fixed !important;
+    inset: 0 !important;
+    margin: auto !important;
+    transform: none !important;
+    translate: none !important;
+    box-sizing: border-box;
+    max-width: 96vw;
+    max-height: 96dvh;
+    padding: 0 16px 16px;
+    border: 1px solid var(--pe-border);
+    border-radius: 12px;
+    color: var(--pe-text);
+    background: var(--pe-surface);
+}
+
+.pe-modal .pe-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 48px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.pe-modal :is(button, textarea) {
+    box-sizing: border-box;
+    border: 1px solid var(--pe-border);
+    border-radius: 7px;
+    background: var(--pe-control);
+    color: inherit;
+}
+
+.pe-modal button {
+    padding: 7px 11px;
+    cursor: pointer;
+}
+
+.pe-modal button:disabled {
+    opacity: .55;
+    cursor: default;
+}
+
+.pe-modal :is(button, textarea):focus-visible {
+    outline: 2px solid var(--pe-focus);
+    outline-offset: 2px;
+}
+
+dialog.pe-modal.pe-stash {
+    width: min(620px, 92vw);
+    height: min(680px, 86dvh);
+    resize: both;
+    overflow: auto;
+}
+
+.pe-stash article {
+    display: grid;
+    gap: 6px;
+    margin: 8px 0 14px;
+}
+
+.pe-stash textarea {
+    width: 100%;
+    min-height: 76px;
+}
+
+.pe-stash nav {
+    display: flex;
+    gap: 6px;
+}
+
+dialog.pe-modal.pe-model-debug {
+    width: min(740px, 90vw);
+    height: min(520px, 75dvh);
+    min-width: min(320px, 95vw);
+    min-height: min(160px, 95dvh);
+    padding-bottom: 24px;
+    resize: none !important;
+    overflow: hidden !important;
+}
+
+.pe-model-debug .pe-modal-header {
+    height: 52px;
+    box-sizing: border-box;
+}
+
+.pe-model-debug pre {
+    height: calc(100% - 52px);
+    margin: 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.pe-modal-resize {
+    position: absolute;
+    right: 4px;
+    bottom: 3px;
+    width: 22px;
+    height: 22px;
+    text-align: center;
+    cursor: nwse-resize;
+    touch-action: none;
+    user-select: none;
+}
