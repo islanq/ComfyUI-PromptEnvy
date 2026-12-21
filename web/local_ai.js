@@ -396,7 +396,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const systemOption = document.createElement("label");
         systemOption.append(systemToggle, " Enable custom system prompt");
         const advanced = zen.querySelector(".pe-zen-options-panel details");
-        advanced.append(systemOption, systemEditor);
+        advanced.querySelector(".pe-zen-row").append(systemOption);
+        advanced.append(systemEditor);
         systemEditor.hidden = !systemToggle.checked;
         systemToggle.onchange = () => {
             if (systemToggle.checked && !window.confirm(
