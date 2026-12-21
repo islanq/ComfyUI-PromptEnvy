@@ -1,3 +1,4 @@
+import {stashSelection} from "./stash.js";
 import {modelOption, pathOption, updatePathTooltip} from "./model_paths.js";
 import { referencePanel, visionTemplates } from "./vision.js";
 import { savedAt } from "./save_notice.js";
@@ -300,7 +301,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         refreshMonitor();
         panel.classList.remove("pe-zen");
         zenButton.textContent = "Zen";
-        for (const button of [rewrite, expand, condense, alternatives, edit]) button.hidden = false;
+        for (const button of [rewrite, expand, condense, alternatives, edit, stash]) button.hidden = false;
     }
     zenButton.onclick = () => {
         if (zen) {
@@ -311,7 +312,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         panel.style.width = "min(780px,95vw)";
         panel.style.removeProperty("inset");
         panel.classList.add("pe-zen");
-        for (const button of [rewrite, expand, condense, alternatives, edit]) button.hidden = true;
+        for (const button of [rewrite, expand, condense, alternatives, edit, stash]) button.hidden = true;
         const editingCustom = !custom.hidden;
         custom.hidden = true;
         zenButton.textContent = "Compact";
@@ -738,6 +739,24 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     }
     panel.onbeforetoggle = e => {
         if (e.newState === "closed") { leaveZen(); controller?.abort(); active = null; }
+    };
+    const stash = document.createElement("button");
+    stash.type = "button";
+    stash.textContent = "Add to stash";
+    cancel.before(stash);
+    stash.onclick = () => {
+        if (!active || active.pending) return;
+        const {field, preview, original} = active;
+        if (field.value !== original || field.disabled || field.readOnly) return;
+        const start = field.selectionStart, end = field.selectionEnd;
+        if (start === end) return;
+        try { stashSelection(original.slice(start, end)); }
+        catch (error) { status.textContent = "Could not save to Stash. " + error.message; return; }
+        close();
+        if (preview) checkpoint();
+        field.setRangeText("", start, end, "end");
+        field.dispatchEvent(new Event("input", {bubbles:true}));
+        field.focus();
     };
     cancel.onclick = close;
     dialog.addEventListener("close", close);
