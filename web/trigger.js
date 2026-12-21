@@ -1,3 +1,31 @@
+function centerTrigger(canvas, node, overlay) {
+    canvas.centerOnNode?.(node);
+    const view = canvas.canvas?.getBoundingClientRect?.();
+    const camera = canvas.ds;
+    if (!view?.width || !view.height || !overlay || !camera?.offset || !camera.scale) return;
+
+    const left = Math.max(view.left, overlay.left);
+    const right = Math.min(view.right, overlay.right);
+    const top = Math.max(view.top, overlay.top);
+    const bottom = Math.min(view.bottom, overlay.bottom);
+    if (left >= right || top >= bottom) return;
+
+    // Each strip lies wholly outside the editor, including when it is partly off canvas.
+    const regions = [
+        [view.left, view.top, left, view.bottom],
+        [right, view.top, view.right, view.bottom],
+        [view.left, view.top, view.right, top],
+        [view.left, bottom, view.right, view.bottom],
+    ];
+    const area = ([x1, y1, x2, y2]) => (x2 - x1) * (y2 - y1);
+    const best = regions.reduce((a, b) => area(b) > area(a) ? b : a);
+    if (!area(best)) return;
+    const [x1, y1, x2, y2] = best;
+    camera.offset[0] += ((x1 + x2) / 2 - view.left - view.width / 2) / camera.scale;
+    camera.offset[1] += ((y1 + y2) / 2 - view.top - view.height / 2) / camera.scale;
+    canvas.setDirty?.(true, true);
+}
+
 export function triggerBranch(output, id) {
     const target = output[id];
     if (!["EnvyTrigger", "EnvyGo"].includes(target?.class_type) || !Array.isArray(target.inputs.source))
@@ -45,15 +73,14 @@ export function triggers(app, api) {
     }
     return {
         ids: () => nodes().map(identity),
-        async run(id, {center = false} = {}) {
+        async run(id, {center = false, overlay} = {}) {
             const matches = nodes().filter(n => identity(n) === String(id));
             if (matches.length !== 1) throw Error("Expected one EnvyTrigger with ID " + id);
             const [node] = matches;
             const result = await queue(node);
             const canvas = app.canvas;
             if (center && result !== false && node.graph === graph() && canvas?.graph === node.graph) {
-                canvas.centerOnNode?.(node);
-                canvas.setDirty?.(true, true);
+                centerTrigger(canvas, node, overlay?.());
             }
             return result;
         },

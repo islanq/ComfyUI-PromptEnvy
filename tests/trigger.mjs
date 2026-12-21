@@ -42,3 +42,11 @@ assert.deepEqual(centered, [node]);
 const rejected = triggers({graph, canvas, queuePrompt: async () => false}, {});
 await rejected.run("detail", {center:true});
 assert.deepEqual(centered, [node]);
+
+canvas.canvas = {getBoundingClientRect: () => ({left:100, top:50, right:1100, bottom:650, width:1000, height:600})};
+canvas.ds = {offset:[0, 0], scale:2};
+await navigate.run("detail", {
+    center:true,
+    overlay:() => ({left:100, top:50, right:800, bottom:650}),
+});
+assert.deepEqual(canvas.ds.offset, [175, 0]);
