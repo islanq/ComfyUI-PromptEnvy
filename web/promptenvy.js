@@ -1431,13 +1431,13 @@ function openEditor(node) {
     .pe-editor section {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:14px;margin:18px 0}
     .pe-editor textarea {display:block;box-sizing:border-box;width:100%;height:15vh;resize:vertical;
         margin-top:7px;background:var(--comfy-input-bg,#151515);color:inherit;border:1px solid #8886;
-        border-radius:7px;padding:10px;font:14px/1.5 monospace}
+        border-radius:7px;padding:10px;font:var(--pe-working-text-size, 14px)/1.5 monospace}
     .pe-editor textarea:focus {outline:2px solid #52bc90}
     .pe-editor p {overflow-wrap:anywhere}
     .pe-editor .pe-code {position:relative;margin-top:7px;background:var(--comfy-input-bg,#151515);border-radius:7px}
     .pe-editor .pe-code div {position:absolute;inset:0;overflow:hidden;pointer-events:none}
     .pe-editor .pe-code textarea,.pe-editor .pe-code div {margin:0;padding:10px;border:1px solid transparent;
-        box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 monospace;
+        box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--pe-working-text-size, 14px)/1.5 monospace;
         scrollbar-gutter:stable;tab-size:4}
     .pe-editor .pe-code textarea {position:relative;background:transparent;color:transparent;
         caret-color:var(--input-text,#eee);border-color:#8886}
@@ -1605,6 +1605,22 @@ function openEditor(node) {
     <button type="button" data-action="execute" title="Queue this branch using current workflow values. Unsaved editor changes stay in the editor.">Execute</button></span>
     <button data-action="lock">Lock preview</button></footer>`;
     const button = name => dialog.querySelector('[data-action="' + name + '"]');
+    const textSize = document.createElement("select");
+    textSize.setAttribute("aria-label", "Working text size");
+    textSize.title = "Working text size for templates, previews and Zen";
+    for (const size of [14, 16, 18, 20, 22, 24, 28]) textSize.add(new Option("Text " + size, size));
+    const textSizeKey = "PromptEnvy.editor.textSize";
+    try { textSize.value = localStorage.getItem(textSizeKey) ?? "14"; } catch {}
+    if (!textSize.value) textSize.value = "14";
+    function updateTextSize() {
+        dialog.style.setProperty("--pe-working-text-size", textSize.value + "px");
+    }
+    updateTextSize();
+    textSize.onchange = () => {
+        updateTextSize();
+        try { localStorage.setItem(textSizeKey, textSize.value); } catch {}
+    };
+    button("expand").before(textSize);
     const status = dialog.querySelector("p");
     const triggerGroup = dialog.querySelector("[data-triggers]");
     const triggerId = triggerGroup.querySelector("select");
