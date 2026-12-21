@@ -31,3 +31,14 @@ node.getInputNode = () => ({
     getOutputNodes: port => port === 2 ? [node, preview, {comfyClass:"SaveImage",id:8}] : []
 });
 assert.deepEqual(await native.run("detail"), [0,1,["7"]]);
+
+const centered = [];
+const canvas = {graph, centerOnNode: target => centered.push(target)};
+const navigate = triggers({graph, canvas, queuePrompt: async () => true}, {});
+await navigate.run("detail");
+assert.equal(centered.length, 0);
+await navigate.run("detail", {center:true});
+assert.deepEqual(centered, [node]);
+const rejected = triggers({graph, canvas, queuePrompt: async () => false}, {});
+await rejected.run("detail", {center:true});
+assert.deepEqual(centered, [node]);
