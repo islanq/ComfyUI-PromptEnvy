@@ -10,6 +10,16 @@ from promptenvy import local_ai
 
 
 class LocalAITests(TestCase):
+    def test_system_prompt_replaces_entire_system_message(self):
+        request = dict(action="rewrite", mode="Custom", side="positive", prompt="forest",
+                       instructions="Add fog.", system_prompt="Use short visual phrases.")
+        system, user = local_ai._build_messages(request, {})
+        self.assertEqual(system, {"role": "system", "content": request["system_prompt"]})
+        self.assertIn("Add fog.", user["content"])
+        self.assertIn("forest", user["content"])
+        request["system_prompt"] = ""
+        self.assertTrue(local_ai._build_messages(request, {})[0]["content"].startswith(local_ai.AI_ROLE))
+
     def test_loopback(self):
         calls = []
 
