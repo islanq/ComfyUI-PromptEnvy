@@ -45,10 +45,17 @@ export function triggers(app, api) {
     }
     return {
         ids: () => nodes().map(identity),
-        async run(id) {
+        async run(id, {center = false} = {}) {
             const matches = nodes().filter(n => identity(n) === String(id));
             if (matches.length !== 1) throw Error("Expected one EnvyTrigger with ID " + id);
-            return queue(matches[0]);
+            const [node] = matches;
+            const result = await queue(node);
+            const canvas = app.canvas;
+            if (center && result !== false && node.graph === graph() && canvas?.graph === node.graph) {
+                canvas.centerOnNode?.(node);
+                canvas.setDirty?.(true, true);
+            }
+            return result;
         },
         attach(node) {
             const go = node.comfyClass === "EnvyGo";
