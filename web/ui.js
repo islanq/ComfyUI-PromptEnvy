@@ -22,11 +22,7 @@ export function createModal(title, className, closeLabel = "Close") {
     const heading = document.createElement("strong");
     heading.textContent = title;
     const close = document.createElement("button");
-    close.type = "button";
-    close.className = "pe-button-close";
-    close.setAttribute("aria-label", closeLabel);
-    close.title = closeLabel;
-    close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+    styleClose(close, closeLabel);
     close.onclick = () => dialog.close();
     header.append(heading, close);
     dialog.append(header);
@@ -82,4 +78,13 @@ export async function showPrompt({title, message, event, action, danger = false}
             dialog.style.setProperty("inset", top + "px auto auto " + left + "px", "important");
         }
     });
+}
+
+export function styleClose(close, closeLabel) {
+    loadUIStyles();
+    close.type = "button";
+    close.classList.add("pe-button-close");
+    close.setAttribute("aria-label", closeLabel);
+    close.title = closeLabel;
+    close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 }

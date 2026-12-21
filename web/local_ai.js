@@ -1,4 +1,4 @@
-import {createModal, loadUIStyles} from "./ui.js";
+import {createModal, loadUIStyles, styleClose} from "./ui.js";
 import {stashSelection} from "./stash.js";
 import {modelOption, pathOption, updatePathTooltip} from "./model_paths.js";
 import { referencePanel, visionTemplates } from "./vision.js";
@@ -321,11 +321,18 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         setup.hidden = false;
         setup.style.display = "";
         refreshMonitor();
-        panel.classList.remove("pe-zen");
+        panel.classList.remove("pe-zen", "pe-launch");
         zenButton.textContent = "Zen";
         for (const button of [rewrite, expand, condense, alternatives, edit, stash]) button.hidden = false;
     }
     zenButton.onclick = () => {
+        if (zen && panel.classList.contains("pe-launch")) {
+            panel.classList.remove("pe-launch");
+            panel.querySelector(".pe-zen-grip").firstChild.textContent = "Zen - 🤖 Local AI Enhancement";
+            zenButton.textContent = "Compact";
+            zen.render();
+            return;
+        }
         if (zen) {
             leaveZen();
             position();
@@ -505,7 +512,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         };
         zen.comfyConfig = () => nativeModel.disabled || !nativeModel.value ? null :
             ({provider:"comfy",model:nativeModel.value,encoder_type:encoderType.value,...zen.nativeOptions()});
-        syncEngine();
+        const ready = syncEngine();
         const [source, output, command] = zen.querySelectorAll("textarea");
         const [contextLabel, tokens] = zen.querySelectorAll("small");
         const contextual = document.createElement("div");
@@ -714,7 +721,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             generateButton.disabled = !!active.pending;
             const review = active.review;
             if (!review) list.replaceChildren();
-            list.parentElement.hidden = !review || review.choices.length < 2;
+            list.parentElement.hidden = !review || (review.choices.length < 2 && !panel.classList.contains("pe-launch"));
             replace.disabled = append.disabled = !review;
             output.value = tokens.textContent = "";
             renderContextual(null);
@@ -764,6 +771,32 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             });
             show(review.displayed ?? review.selected);
         };
+        const grip = panel.querySelector(".pe-zen-grip");
+        const exit = document.createElement("button");
+        styleClose(exit, "Close Zen");
+        exit.onpointerdown = event => event.stopPropagation();
+        exit.onclick = close;
+        grip.append(exit);
+        zen.launch = async value => {
+            const workspace = zen;
+            picker.value = value;
+            picker.onchange();
+            if (!picker.value || picker.value === "Custom") return;
+            if (engine.value === "comfy") await ready;
+            if (workspace !== zen || !active) return;
+            if (engine.value === "comfy" ? !zen.comfyConfig() : !readRewrite("model")) {
+                status.textContent = "Choose a model in Zen first.";
+                return;
+            }
+            panel.classList.add("pe-launch");
+            grip.firstChild.textContent = "Launch · " + picker.selectedOptions[0].text;
+            zenButton.textContent = "Open Zen";
+            contextualToggle.checked = true;
+            for (const el of [source.previousElementSibling, source, contextual.previousElementSibling,
+                    contextualOutput, list.parentElement, thinking, generateButton.parentElement])
+                el.dataset.launchVisible = "";
+            generateButton.click();
+        };
         zen.render();
         zen.stopLayout = editorLayout(panel, "PromptEnvy.zen.layout.v1", false);
         zen.keepVisible();
@@ -796,6 +829,42 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         field.focus();
     };
     cancel.onclick = close;
+    cancel.hidden = true;
+    zenButton.dataset.expand = "";
+    const mini = document.createElement("div");
+    mini.className = "pe-mini";
+    mini.innerHTML = `<select aria-label="Instruction mode"><option>Quick Actions</option><option>User</option></select>
+        <select aria-label="Instruction preset"></select>
+        <button title="Launch" aria-label="Launch">🚀</button>
+        <button title="Open Zen" aria-label="Open Zen">🧘</button><button></button>`;
+    const [mode, choice] = mini.querySelectorAll("select");
+    const [launchAction, openZen, dismiss] = mini.querySelectorAll("button");
+    stash.title = stash.textContent;
+    stash.setAttribute("aria-label", stash.title);
+    stash.textContent = "📦";
+    launchAction.before(stash);
+    styleClose(dismiss, "Close selection menu");
+    dismiss.onclick = close;
+    panel.prepend(mini);
+    mode.value = readRewrite("miniMode") || "Quick Actions";
+    function choices() {
+        const user = mode.value === "User";
+        const items = user ? savedPresets.map(p => new Option(p.name, "saved:" + p.name)) :
+            [rewrite, expand, condense, alternatives, edit].map(b => new Option(b.textContent, b.textContent));
+        choice.replaceChildren(...items);
+        if (!items.length) choice.add(new Option("Save a preset in Zen", ""));
+        const previous = readRewrite("mini." + mode.value);
+        if (items.some(item => item.value === previous)) choice.value = previous;
+        launchAction.disabled = !items.length;
+    }
+    mode.onchange = () => { saveRewrite("miniMode", mode.value); choices(); };
+    choice.onchange = () => saveRewrite("mini." + mode.value, choice.value);
+    openZen.onclick = () => zenButton.click();
+    launchAction.onclick = () => {
+        if (!active || active.pending) return;
+        zenButton.click();
+        zen?.launch(choice.value);
+    };
     dialog.addEventListener("close", close);
     function select(field, side, preview, allowEmpty = false) {
         if (document.activeElement !== field || field.readOnly || field.disabled || !dialog.open) return;
@@ -804,7 +873,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         if (!raw.trim() && !allowEmpty) return close();
         const start = field.selectionStart + raw.length - raw.trimStart().length;
         const end = start + raw.trim().length;
-        if (active?.field === field && active.start === start && active.end === end) return;
+        if (active?.field === field && active.start === start && active.end === end && panel.matches(":popover-open")) return;
         controller?.abort();
         leaveZen();
         debug.reset();
@@ -833,8 +902,25 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             };
             field.closest("label")?.querySelector("output")?.before(launch);
             const show = () => select(field, side, field !== template);
-            field.addEventListener("select", show);
-            field.addEventListener("pointerup", show);
+            let dragging = false;
+            field.addEventListener("pointerdown", event => {
+                if (event.button !== 0) return;
+                dragging = true;
+                const finish = up => {
+                    if (up.pointerId !== event.pointerId) return;
+                    dragging = false;
+                    window.removeEventListener("pointerup", finish, true);
+                    window.removeEventListener("pointercancel", finish, true);
+                    if (up.type === "pointerup") requestAnimationFrame(() => {
+                        if (!dialog.open || !field.isConnected) return;
+                        if (field.selectionStart !== field.selectionEnd) field.focus({preventScroll:true});
+                        show();
+                    });
+                };
+                window.addEventListener("pointerup", finish, true);
+                window.addEventListener("pointercancel", finish, true);
+            });
+            field.addEventListener("select", () => { if (!dragging) show(); });
             field.addEventListener("input", () => { if (active?.field === field) close(); });
             field.addEventListener("keydown", e => {
                 if (e.ctrlKey && e.shiftKey && e.code === "KeyR" && field.selectionStart !== field.selectionEnd) {
@@ -865,6 +951,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     function listPresets() {
         presets.replaceChildren(new Option("Saved instructions", ""));
         for (const entry of savedPresets) presets.add(new Option(entry.name, entry.name));
+        choices();
         zen?.refreshPresets?.();
     }
     function presetText(name) {
@@ -899,6 +986,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     save.onclick = () => editPreset("save", "", instructions.value);
     update.onclick = () => editPreset("update", presets.value, instructions.value);
     remove.onclick = () => editPreset("delete", presets.value, instructions.value);
+    choices();
     loadPresets();
     async function request(body, use, runs = 1) {
         controller?.abort();
@@ -915,23 +1003,26 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         position();
         try {
             const failures = [];
-            for (let i = 0; i < runs; i++) {
+            const batch = runs > 1 && ["native", "comfy"].includes(body.provider);
+            for (let i = 0; i < (batch ? 1 : runs); i++) {
                 const payload = body.sampling ? {...body, sampling:{...body.sampling,
                     seed:(body.sampling.seed + i) % 2147483648}} : body;
-                if (runs > 1) status.textContent = "Generating " + (i+1) + " of " + runs + "…";
+                if (runs > 1) status.textContent = batch ? "Generating " + runs + " choices…" : "Generating " + (i+1) + " of " + runs + "…";
                 const response = await api.fetchApi("/promptenvy/local-ai", {
                     method:"POST", headers:{"Content-Type":"application/json"},
-                    cache:"no-store", body:JSON.stringify({...payload, debug:true}), signal:current.signal,
+                    cache:"no-store", body:JSON.stringify({...payload, runs:batch ? runs : 1, debug:true}), signal:current.signal,
                 });
                 const data = await response.json();
                 if (current.signal.aborted) return;
-                debug.add(data);
                 if (!response.ok && !data.retryable) throw Error(data.error || "Local request failed.");
-                try {
-                    if (!response.ok) throw Error(data.error);
-                    use(data, current.signal, payload.sampling?.seed);
-                } catch (error) {
-                    failures.push("Run " + (i+1) + " · " + error.message);
+                for (const [index, row] of (batch && data.results || [data]).entries()) {
+                    debug.add(row);
+                    try {
+                        if (row.error) throw Error(row.error);
+                        use(row, current.signal, row.seed ?? payload.sampling?.seed);
+                    } catch (error) {
+                        failures.push("Run " + (i + index + 1) + " · " + error.message);
+                    }
                 }
             }
             if (!scanning || failures.length) status.textContent = failures.join(" ");
@@ -1086,7 +1177,17 @@ function nativeMonitor(panel, api, anchor, reposition) {
     eject.textContent = "Force eject";
     eject.title = "Stop this PromptEnvy native request on the ComfyUI host and release its model";
     eject.hidden = true;
+    bar.className = "pe-monitor";
+    const flip = document.createElement("button");
+    flip.dataset.switch = "";
+    flip.textContent = "‹ ›";
+    flip.title = "Switch between Local AI and ComfyUI TextGen";
+    flip.onclick = () => {
+        saveRewrite("engine", readRewrite("engine") === "comfy" ? "local" : "comfy");
+        refresh();
+    };
     bar.append(label, eject);
+    if (reposition) bar.append(flip);
     anchor.before(bar);
     let timer, revision = 0;
     const visible = () => panel.open || panel.matches(":popover-open");
@@ -1094,7 +1195,7 @@ function nativeMonitor(panel, api, anchor, reposition) {
         const version = ++revision;
         clearTimeout(timer);
         if (!visible()) return;
-        const comfy = panel.querySelector("[data-engine]")?.value === "comfy";
+        const comfy = (panel.querySelector("[data-engine]")?.value ?? (reposition && readRewrite("engine"))) === "comfy";
 
         if (job) {
             eject.disabled = true;
@@ -1111,7 +1212,7 @@ function nativeMonitor(panel, api, anchor, reposition) {
             if (!response.ok) throw Error(data.error || "Native status unavailable");
             const config = readRewrite("model");
             const name = comfy ? (data.model || panel.querySelector('[aria-label="Native text encoder"]')?.value || readRewrite("comfyModel")?.model || "No text encoder selected") : data.model || (config?.provider === "native" ?
-                config.label?.split(" · ")[1] || config.label || config.model : "No native model selected");
+                config.label?.split(" · ")[1] || config.label || config.model : config?.label || config?.model || "No local model selected");
             const phase = document.createElement("strong");
             phase.textContent = data.phase || "Idle";
             phase.style.color = ({Idle:"#a2abb5", Generating:"#55cc91", Embedding:"#55cc91",
