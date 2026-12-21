@@ -1,3 +1,4 @@
+import { createModal, loadUIStyles } from "./ui.js";
 import { savedAt } from "./save_notice.js";
 const bundled = new URL("./autocomplete.txt", import.meta.url);
 const limit = 8 * 1024 * 1024;
@@ -125,16 +126,15 @@ export function* personalMatches(query) {
 }
 
 export async function editWords(settings, enableDragging, format) {
-    const dialog = document.createElement("dialog");
-    dialog.className = "pe-editor pe-lists";
-    dialog.innerHTML = `
-        <header><strong>Personal dictionary</strong><button>Close</button></header>
+    loadUIStyles();
+    const dialog = createModal("Personal dictionary", "pe-editor pe-lists pe-dictionary", "Close Personal dictionary");
+    dialog.insertAdjacentHTML("beforeend", `
         <input type="search" aria-label="Search bundled tags" placeholder="Search bundled tags…">
         <div class="pe-picks" style="display:flex;flex-wrap:wrap;gap:5px;max-height:120px;overflow:auto"></div>
         <label for="pe-words">Your words · one per line or comma-separated</label>
         <textarea id="pe-words" spellcheck="false" placeholder="Add a word or phrase"></textarea>
         <p role="status"></p>
-        <footer><button>Save dictionary</button></footer>`;
+        <footer><button class="pe-button-primary">Save dictionary</button></footer>`);
     const search = dialog.querySelector("input");
     const picks = dialog.querySelector(".pe-picks");
     const field = dialog.querySelector("textarea");

@@ -201,3 +201,21 @@ dialog.pe-modal.pe-prompt-dialog {
     flex-wrap: wrap;
     gap: 8px;
 }
+
+dialog.pe-dictionary[open] {
+    align-items: stretch;
+    text-align: left;
+}
+.pe-dictionary > :is(header, footer, input, textarea, label, p) {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+}
+.pe-dictionary footer { justify-content: flex-end; }
+dialog.pe-editor.pe-dictionary .pe-button-close,
+dialog.pe-library .pe-button-close {
+    color: #f87171;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+}
