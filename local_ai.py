@@ -97,7 +97,8 @@ def _build_messages(data, sampling):
     role = data.get("system_prompt", "")
     if not isinstance(role, str):
         raise ValueError("System prompt must be text.")
-    parts = [role.strip() or AI_ROLE, f"You are editing a {side} image prompt."]
+    role = role.strip()
+    parts = [f"You are editing a {side} image prompt."]
     sections = []
     if "images" in data:
         parts.append("Use the attached reference images as visual evidence in the order supplied.")
@@ -138,7 +139,13 @@ def _build_messages(data, sampling):
     sections.append(f"Text to edit:\n{prompt}")
     if action == "expand" and data.get("tags"):
         sections.append("Optional tags:\n" + ", ".join(data["tags"]))
-    return [dict(role="system", content="\n".join(parts)),
+    if role:
+        # The override is the whole system message. Keep the selected edit task in the user message.
+        sections.insert(0, "\n".join(parts))
+        system = role
+    else:
+        system = "\n".join([AI_ROLE, *parts])
+    return [dict(role="system", content=system),
             dict(role="user", content="\n\n".join(sections))]
 
 

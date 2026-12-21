@@ -334,7 +334,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 <textarea aria-label="System prompt" placeholder="You are an expert image generation prompt editor."></textarea>
                 <button type="button" data-save-system>Save system prompt</button>
                 <button type="button" data-reset-system>Restore default</button>
-                <small>Sets the model’s role. Zen adds the selected task and formatting instructions.</small>
+                <small>Replaces the system message. Zen sends the selected task and formatting instructions in the user message.</small>
             </details>
             <div class="pe-zen-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><button data-generate>Generate</button>
             <button disabled>Append</button><button disabled>Replace</button><span style="flex:1 1 auto"></span><button>Save preset</button></div>`;
