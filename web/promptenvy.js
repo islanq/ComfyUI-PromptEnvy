@@ -1689,7 +1689,7 @@ function openEditor(node) {
         addLora.setAttribute("aria-label", "Add LoRA to " + key);
         row.querySelector("output").before(addLora);
         editTools(template, node, key);
-        loraControls(template, api, () => recommendationModel(node, template));
+        loraControls(template, api, () => recommendationModel(node, template), enableDragging);
         const suggestions = document.createElement("button");
         suggestions.className = "pe-check";
         suggestions.textContent = "Suggestions";

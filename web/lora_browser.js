@@ -2,7 +2,20 @@ import {createModal, loadUIStyles} from "./ui.js";
 import { savedAt } from "./save_notice.js";
 import { populateCatalog, watchCatalog, editCatalog } from "./lora_cache.js";
 const pathKey = name => name.replaceAll("\\", "/");
+const stackKey = name => pathKey(name).toLowerCase();
 const stackPattern = /<lora(?:-off)?:([^:<>\r\n]+):[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?::[+-]?(?:\d+(?:\.\d*)?|\.\d+))?>/gi;
+
+export function uniqueStackTags(values, existing = []) {
+    const used = new Set(existing.map(tag => stackKey(tag[1])));
+    return values.filter(value => {
+        const match = [...value.matchAll(stackPattern)][0];
+        if (!match) return false;
+        const key = stackKey(match[1]);
+        if (used.has(key)) return false;
+        used.add(key);
+        return true;
+    });
+}
 
 function family(base) {
     if (!base) return "Unknown";
@@ -131,7 +144,12 @@ export async function browseLoras(field, api, getIndex, enableDragging) {
         finally { busy = save.disabled = done.disabled = false; grid.inert = false; }
     }
     function insert(values) {
-        if (field.disabled) return;
+        if (field.disabled || field.readOnly) return;
+        values = uniqueStackTags(values, tags());
+        if (!values.length) {
+            status.textContent = "These LoRAs are already in the template.";
+            return;
+        }
         const prefix = field.value.trim() ? (/,[ \t]*$/.test(field.value) ? " " : ", ") : "";
         field.setRangeText(prefix + values.join(", "), field.value.length, field.value.length, "end");
         field.dispatchEvent(new Event("input", {bubbles:true}));
@@ -273,8 +291,8 @@ export async function browseLoras(field, api, getIndex, enableDragging) {
         info.disabled = !item.loaded;
         info.onclick = () => showDetails(item);
         add.before(info);
-        const key = pathKey(item.path);
-        const favorite = favorites.has(key);
+        const key = stackKey(item.path);
+        const favorite = favorites.has(pathKey(item.path));
         star.title = favorite ? "Remove favorite" : "Add favorite";
         star.setAttribute("aria-pressed", String(favorite));
         star.setAttribute("aria-label", "Favorite " + item.path);
@@ -290,7 +308,7 @@ export async function browseLoras(field, api, getIndex, enableDragging) {
             (!filter.value || item.family === filter.value) && terms.every(t => item.key.includes(t)));
         const pages = Math.max(1, Math.ceil(hits.length / size));
         page = Math.min(page, pages - 1);
-        const used = new Set(tags().map(t => pathKey(t[1])));
+        const used = new Set(tags().map(t => stackKey(t[1])));
         const scroll = grid.scrollTop;
         grid.replaceChildren(...hits.slice(page*size, (page+1)*size).map(item => card(item, used)));
         if (!hits.length) grid.textContent = indexed < items.length ? "Searching metadata…" : "No matching LoRAs";
@@ -329,7 +347,7 @@ export async function browseLoras(field, api, getIndex, enableDragging) {
     stacks.onchange = showStack;
     save.onclick = () => {
         const title = name.value.trim();
-        const values = tags().map(t => t[0]);
+        const values = uniqueStackTags(tags().map(t => t[0]));
         if (!title || !values.length) { status.textContent = "Enter a name and add at least one LoRA."; return; }
         const overwrite = saved.some(s => s.name === title);
         if (!overwrite || confirm("Replace stack “" + title + "”?"))
@@ -338,9 +356,6 @@ export async function browseLoras(field, api, getIndex, enableDragging) {
     append.onclick = () => {
         const selected = saved.find(s => s.name === stacks.value);
         if (!selected) return;
-        const used = new Set(tags().map(t => pathKey(t[1])));
-        if (selected.tags.some(t => used.has(pathKey([...t.matchAll(stackPattern)][0][1]))) &&
-            !confirm("Some LoRAs are already in this template. Append duplicate tags?")) return;
         insert(selected.tags);
     };
     remove.onclick = () => {
