@@ -1,3 +1,4 @@
+import { createModal, loadUIStyles } from "./ui.js";
 import { savedAt, downloadFile } from "./save_notice.js";
 async function snippets(api, data = {action: "list"}) {
     const response = await api.fetchApi("/promptenvy/snippets", {
@@ -54,11 +55,9 @@ const libraryStyle = `    <style>
 `;
 
 export function openLibrary(api, enableDragging, insert, initial = "positive") {
-    const dialog = document.createElement("dialog");
-    dialog.className = "pe-library";
-    dialog.innerHTML = `
-    ${libraryStyle}
-    <header><strong>PromptEnvy Library · Snippets</strong><button>Close</button></header>
+    loadUIStyles();
+    const dialog = createModal("PromptEnvy Library · Snippets", "pe-library", "Close PromptEnvy Library · Snippets");
+    dialog.insertAdjacentHTML("beforeend", `${libraryStyle}
     <div class="pe-container"><main>
       <div class="column">
         <input type="search" placeholder="Search names, categories or text" aria-label="Search snippets">
@@ -76,7 +75,7 @@ export function openLibrary(api, enableDragging, insert, initial = "positive") {
     </main></div>
     <p role="status"></p>
     <footer><select aria-label="Prompt side"><option value="positive">Positive</option><option value="negative">Negative</option></select>
-        <button>Insert text</button><button>Append text</button><button>Insert macro</button></footer>`;
+        <button>Insert text</button><button>Append text</button><button>Insert macro</button></footer>`);
     const [close, fresh, upload, download, save, remove, copy, append, macro] = dialog.querySelectorAll("button");
     const [search, only, file, name, category, favorite] = dialog.querySelectorAll("input");
     const [list, side] = dialog.querySelectorAll("select");
@@ -179,10 +178,9 @@ export function insertSnippet(field, value, append) {
 
 export function openPairs(enableDragging, templates) {
     const key = "promptenvy.pairs.v1";
-    const dialog = document.createElement("dialog");
-    dialog.className = "pe-library pe-pairs";
-    dialog.innerHTML = `${libraryStyle}
-    <header><strong>Prompt pairs</strong><button>Close</button></header>
+    loadUIStyles();
+    const dialog = createModal("Prompt pairs", "pe-library pe-pairs", "Close Prompt pairs");
+    dialog.insertAdjacentHTML("beforeend", `${libraryStyle}
     <div class="pe-container"><main>
       <div class="column">
         <input aria-label="Pair name" maxlength="100" placeholder="Name for current templates">
@@ -196,7 +194,7 @@ export function openPairs(enableDragging, templates) {
         Negative template<textarea readonly aria-label="Pair negative"></textarea>
       </div>
     </main></div>
-    <footer><p role="status" style="flex:1"></p><button>Replace both templates</button></footer>`;
+    <footer><p role="status" style="flex:1"></p><button>Replace both templates</button></footer>`);
     const [close, save, remove, upload, download, apply] = dialog.querySelectorAll("button");
     const [name, file] = dialog.querySelectorAll("input");
     const [positive, negative] = dialog.querySelectorAll("textarea");

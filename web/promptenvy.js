@@ -2054,10 +2054,60 @@ function editorValue(node, name, serializeValue) {
     return {widget:field};
 }
 
+function setupAdapterSide(node) {
+    const side = widget(node, "side");
+    if (!side) return;
+    const refresh = () => {
+        side.hidden = !(node.properties?.promptEnvyShowSide || side.value === "negative");
+        (side.options ??= {}).hidden = side.hidden;
+        node.setDirtyCanvas?.(true, true);
+    };
+    const configure = node.configure;
+    node.configure = function(...args) {
+        const result = configure.apply(this, args);
+        queueMicrotask(refresh);
+        return result;
+    };
+    const menu = node.getExtraMenuOptions;
+    node.getExtraMenuOptions = function(canvas, options) {
+        const result = menu?.call(this, canvas, options);
+        options.push({
+            content: side.hidden ? "Show prompt side" : "Hide prompt side",
+            disabled: side.value === "negative",
+            callback: () => {
+                node.properties.promptEnvyShowSide = !!side.hidden;
+                refresh();
+            },
+        });
+        return result;
+    };
+    refresh();
+}
+
 function setupNegativePrompt(node) {
     const field = widget(node, "negative");
     if (!field) return;
 
+    // Keep the original output indices for saved workflows and API links.
+    const negativeOutput = slot => ["negative", "negative_clean"].includes(slot?.name);
+    const hit = node.getSlotInPosition;
+    if (hit) node.getSlotInPosition = function(...args) {
+        const found = hit.apply(this, args);
+        return field.hidden && negativeOutput(found?.output) ? null : found;
+    };
+    const wrapped = new WeakSet();
+    const drawSlots = node.drawSlots;
+    if (drawSlots) node.drawSlots = function(...args) {
+        for (const slot of node.outputs ?? []) {
+            if (!negativeOutput(slot) || wrapped.has(slot) || typeof slot.draw !== "function") continue;
+            const draw = slot.draw;
+            Object.defineProperty(slot, "draw", {configurable:true, writable:true, value:function(...args) {
+                if (!field.hidden || this.links?.length) return draw.apply(this, args);
+            }});
+            wrapped.add(slot);
+        }
+        return drawSlots.apply(this, args);
+    };
     function inUse() {
         return Boolean(String(field.value ?? "").trim()
             || node.properties?.promptEnvyOriginal?.negative?.trim()
@@ -2336,6 +2386,7 @@ app.registerExtension({
             node.addWidget("button", "API debug", null, () => openApiDebug(api, enableDragging), {serialize:false});
             return;
         }
+        if (node.comfyClass === "EnvyAdaptationLoader") return setupAdapterSide(node);
         if (node.comfyClass === "EnvySeedRepeater") return setupRepeater(node);
         if (node.comfyClass === "EnvySeed") return setupSeedNode(node);
         if (node.comfyClass === "EnvyousClient" || node.comfyClass === "PromptEnvySweep") {
