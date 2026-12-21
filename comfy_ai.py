@@ -52,7 +52,7 @@ def sampling(data):
     return result
 
 
-def infer(data, messages, options, *, queued=False, debug=None):
+def infer(data, messages, options, *, queued=False, debug=None, runs=None):
     """Run text and vision outside the server's Python and CUDA contexts."""
     from pathlib import Path
     import folder_paths
@@ -78,6 +78,8 @@ def infer(data, messages, options, *, queued=False, debug=None):
                 encoder_type=data["encoder_type"], messages=messages, options=options,
                 images=urls, thinking=data.get("thinking") is True, mtp=data.get("mtp", "auto"),
                 use_default_template=template, embeddings=list(map(str, folder_paths.get_folder_paths("embeddings"))))
+    if runs:
+        return _launch(path, dict(body, runs=runs), None, None)["results"]
     result = _launch(path, body, None, None)
     return result["text"], result["reasoning"]
 

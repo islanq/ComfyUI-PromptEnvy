@@ -256,6 +256,36 @@ def run(data, *, debug=None):
         side = data.get("side")
         if side not in ("positive", "negative"):
             raise ValueError("Choose a prompt side.")
+        count = data.get("runs", 1)
+        if type(count) is not int or not 1 <= count <= 8:
+            raise ValueError("Choose 1–8 runs.")
+
+        def batch(params):
+            runs = []
+            for i in range(count):
+                seed = (params.get("seed", 0) + i) % 2147483648
+                messages = _build_messages(data, dict(params, seed=seed))
+                runs.append(dict(seed=seed, messages=messages))
+            return runs
+
+        def replies(runs, results):
+            rows = []
+            for item, result in zip(runs, results):
+                row = {"seed": item["seed"]}
+                if debug is not None:
+                    row["debug"] = dict(debug, **item)
+                try:
+                    if provider == "comfy":
+                        text, reasoning = result["text"], result["reasoning"]
+                    else:
+                        text, reasoning = _split_reply(result["choices"][0], thinking=thinking)
+                    _validate_reply(data, text)
+                    row.update(text=text, reasoning=reasoning)
+                except (ValueError, IncompleteReply) as error:
+                    row.update(error=str(error))
+                rows.append(row)
+            return dict(results=rows)
+
         if provider == "comfy":
             options = comfy_ai.sampling(data)
             messages = _build_messages(data, {**options, "temperature": options["temperature"] if options["do_sample"] else 0})
@@ -264,6 +294,9 @@ def run(data, *, debug=None):
                              messages=messages, template=data.get("use_default_template", True) is True)
             if data.get("encoder_type") not in catalog["encoder_types"]:
                 raise ValueError("Choose an installed encoder type.")
+            if count > 1:
+                runs = batch(dict(options, temperature=options["temperature"] if options["do_sample"] else 0))
+                return replies(runs, comfy_ai.infer(data, messages, options, debug=debug, runs=runs))
             text, reasoning = comfy_ai.infer(data, messages, options, debug=debug)
             _validate_reply(data, text)
             return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2), tokens=None)
@@ -277,8 +310,11 @@ def run(data, *, debug=None):
                 if type(context) is not int or not 512 <= context <= 32768:
                     raise ValueError("Invalid native context.")
                 data = dict(data, context=max(context, sampling["max_tokens"] + 2048))
-        result = complete("chat/completions", dict(model=model, stream=False,
-            **sampling, messages=messages))
+        body = dict(model=model, stream=False, **sampling, messages=messages)
+        if count > 1 and provider == "native":
+            body["runs"] = batch(sampling)
+            return replies(body["runs"], complete("chat/completions", body)["results"])
+        result = complete("chat/completions", body)
         if debug is not None and vision and result.get("vision_info"):
             debug.update(result["vision_info"])
         text, reasoning = _split_reply(result["choices"][0], thinking=thinking)
