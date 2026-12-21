@@ -2,6 +2,7 @@ import {createModal, loadUIStyles} from "./ui.js";
 import {savedAt} from "./save_notice.js";
 
 const key = "PromptEnvy.Stash";
+export const stashConfirmSetting = "PromptEnvy.Stash.ConfirmDelete";
 
 function load() {
     return JSON.parse(localStorage.getItem(key) || "[]");
@@ -16,7 +17,7 @@ export function stashSelection(text) {
     save([text, ...load()]);
 }
 
-export function attachStash(editor, row, templates, previews, checkpoint, drag) {
+export function attachStash(editor, row, templates, previews, checkpoint, drag, settings) {
     const fields = new Set([...Object.values(templates), ...Object.values(previews)]);
     let target = templates.positive;
     editor.addEventListener("focusin", event => {
@@ -84,6 +85,8 @@ export function attachStash(editor, row, templates, previews, checkpoint, drag) 
                     field.focus();
                 };
                 remove.onclick = () => {
+                    if (settings.getSettingValue(stashConfirmSetting) !== false &&
+                        !window.confirm("Delete this stash entry?")) return;
                     try { save(entries.filter((_, i) => i !== index), false); render(); }
                     catch (error) { status.textContent = "Could not delete the entry. " + error.message; }
                 };
