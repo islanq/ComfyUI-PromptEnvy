@@ -5,30 +5,26 @@ function modelDebug(anchor, editorLayout) {
     const button = document.createElement("button");
     button.textContent = "Debug";
     button.title = "Inspect the last model input before backend tokenization";
-    const view = document.createElement("div");
-    view.popover = "auto";
+    const view = document.createElement("dialog");
+    view.setAttribute("aria-label", "Local AI Debug");
     view.className = "pe-model-debug";
-    const defaults = "position:fixed!important;inset:0!important;margin:auto!important;box-sizing:border-box;width:min(740px,90vw);height:min(520px,75dvh);min-width:min(320px,95vw);min-height:min(160px,95dvh);max-width:96vw;max-height:96dvh;resize:both;overflow:auto;padding:0 16px 16px;background:#17191b;color:#eee;border:1px solid #666;border-radius:10px";
+    const defaults = "position:fixed!important;inset:0!important;margin:auto!important;box-sizing:border-box;width:min(740px,90vw);height:min(520px,75dvh);min-width:min(320px,95vw);min-height:min(160px,95dvh);max-width:96vw;max-height:96dvh;resize:both!important;overflow:auto!important;transform:none!important;translate:none!important;padding:0 16px 16px;background:#17191b;color:#eee;border:1px solid #666;border-radius:10px";
     const grip = document.createElement("div");
     grip.style.cssText = "position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;cursor:grab;touch-action:none;user-select:none;background:#17191b;padding:12px 0;font-weight:bold";
     grip.textContent = "Local AI · Debug";
     const constrain = movableGrip(view, grip);
-    let stopLayout;
-    view.onbeforetoggle = event => {
-        if (event.newState === "closed") {
-            stopLayout?.();
-            window.removeEventListener("resize", constrain);
-        }
-    };
+    view.addEventListener("close", () => {
+        window.removeEventListener("resize", constrain);
+        view.remove();
+    });
     const close = document.createElement("button");
     close.textContent = "Close debug";
-    close.onclick = () => view.hidePopover();
+    close.onclick = () => view.close();
     const text = document.createElement("pre");
     text.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;user-select:text";
     grip.append(close);
     view.append(grip, text);
     anchor.before(button);
-    anchor.closest(".pe-rewrite, .pe-ai").append(view);
     const batch = [];
     button.onclick = () => {
         text.textContent = batch.map(({provider,model,seed,messages,inputs,template,images,handler,projector,backend,version}, i) => {
@@ -40,8 +36,9 @@ function modelDebug(anchor, editorLayout) {
                 ...sections].join("\n\n");
         }).join("\n\n────────────────────\n\n") || "Run a generation or rank tags to inspect the model input here.";
         view.style.cssText = defaults;
-        view.showPopover();
-        stopLayout = editorLayout(view, "PromptEnvy.modelDebug.layout.v1", false);
+        document.body.append(view);
+        view.showModal();
+        editorLayout(view, "PromptEnvy.modelDebug.layout.v2", false);
         constrain();
         window.addEventListener("resize", constrain);
     };
@@ -330,7 +327,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             <div class="pe-zen-caption"><strong>Instructions</strong>
             <select aria-label="Rewrite template"></select></div>
             <textarea aria-label="Custom instructions" placeholder="Describe your changes…"></textarea>
-            <details data-system-prompt>
+            <details data-system-prompt hidden>
                 <summary>System prompt</summary>
                 <textarea aria-label="System prompt" placeholder="You are an expert image generation prompt editor."></textarea>
                 <button type="button" data-save-system>Save system prompt</button>
@@ -392,6 +389,24 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen.engine = engine;
         engine.value = readRewrite("engine") === "comfy" ? "comfy" : "local";
         zenControls(panel, zen);
+        const systemEditor = zen.querySelector("[data-system-prompt]");
+        const systemToggle = document.createElement("input");
+        systemToggle.type = "checkbox";
+        systemToggle.checked = readRewrite("systemPromptEnabled") === true;
+        const systemOption = document.createElement("label");
+        systemOption.append(systemToggle, " Enable custom system prompt");
+        const advanced = zen.querySelector(".pe-zen-options-panel details");
+        advanced.append(systemOption, systemEditor);
+        systemEditor.hidden = !systemToggle.checked;
+        systemToggle.onchange = () => {
+            if (systemToggle.checked && !window.confirm(
+                "Editing the system prompt is not recommended for most users. It can change how the model follows Zen’s rewrite instructions. Enable it?"
+            )) systemToggle.checked = false;
+            saveRewrite("systemPromptEnabled", systemToggle.checked);
+            systemEditor.hidden = !systemToggle.checked;
+            systemEditor.open = systemToggle.checked;
+        };
+        zen.systemPrompt = () => systemToggle.checked ? systemPrompt.value : undefined;
         const rescan = document.createElement("button");
         rescan.textContent = "Discover";
         rescan.title = "Rescan ComfyUI text encoder folders";
@@ -946,7 +961,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const independent = !!params && mode === "Alternatives";
         request({...references, provider, model, context:references.images ? Math.max(context || 0, 4096 * references.images.length) : context, layers, encoder_type:config.encoder_type, use_default_template:config.use_default_template, mtp:config.mtp, thinking, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
             instructions:mode === "Custom" ? instructions.value : "",
-            system_prompt:zen?.querySelector('[aria-label="System prompt"]').value,
+            system_prompt:zen?.systemPrompt(),
             prompt:mask.prompt, ...(zen?.querySelector("[data-context]").checked ?
                 {include_context:true, before:before.slice(-240), after:after.slice(0,240)} : {})}, (data, signal, seed) => {
             const lines = mode === "Alternatives" && !independent ? data.text.split(/\r?\n/).filter(s => s.trim()).slice(0,3) : [data.text];
