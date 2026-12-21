@@ -1,3 +1,4 @@
+import {createModal, loadUIStyles} from "./ui.js";
 import {savedAt} from "./save_notice.js";
 
 // Read only metadata. Never pass the dropped workflow to the graph loader.
@@ -198,40 +199,26 @@ export function attachImageImport(editor, button, templates, drag, api) {
     }
     acceptDrop(editor, open);
 
-    function open(file) {
+    async function open(file) {
+        await loadUIStyles();
+        if (!editor.open) return;
         if (editor.querySelector(".pe-image-import")) return;
-        const panel = document.createElement("dialog");
-        panel.className = "pe-editor pe-lists pe-image-import";
-        panel.innerHTML = `<style>
-          dialog.pe-image-import[open] {width:min(820px,94vw);height:min(790px,92dvh);overflow:auto}
-          .pe-image-import > * {flex-shrink:0}
-          .pe-image-import .drop {border:1px dashed #8889;padding:12px;border-radius:8px;text-align:center}
-          .pe-image-import img {max-height:180px;max-width:100%;margin:auto}
-          .pe-image-import img:not([hidden]) {display:block;margin-bottom:8px}
-          .pe-image-import textarea {width:100%;box-sizing:border-box;min-height:90px}
-          .pe-image-import [data-workflow] textarea {height:260px;font:13px monospace;white-space:pre}
-          dialog.pe-image-import > details {display:block;flex:none;min-height:0}
-          dialog.pe-image-import > details:not([open]) > :not(summary) {display:none!important}
-          dialog.pe-image-import > details > summary {display:list-item;cursor:pointer;padding:9px}
-          dialog.pe-image-import > details > summary:focus-visible {outline:2px solid currentColor}
-          .pe-image-import nav {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
-          .pe-image-import [hidden] {display:none!important}
-        </style>
-        <header><strong>Import image prompts</strong><button>Gallery</button><button>Close</button></header>
+        const panel = createModal("Import image prompts", "pe-editor pe-lists pe-image-import");
+        panel.insertAdjacentHTML("beforeend", `
         <div class="drop"><img hidden alt="Selected image"><button>Choose image</button>
         <input hidden type="file" accept="image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp"> or drop a PNG, JPEG or WebP here</div>
         <p role="status">Imported images are cataloged in your ComfyUI profile.</p>
         <select aria-label="Prompt source" hidden></select>
         <details open><summary>Positive template</summary><label><input type="checkbox" disabled> Apply positive</label><textarea aria-label="Imported positive" readonly></textarea></details>
         <details open><summary>Negative template</summary><label><input type="checkbox" disabled> Apply negative</label><textarea aria-label="Imported negative" readonly></textarea></details>
-        <footer><button disabled>Apply to templates</button></footer>
+        <footer><button class="pe-button-primary" disabled>Apply to templates</button></footer>
         <details data-workflow hidden><summary>Embedded workflow · JSON</summary>
           <textarea readonly aria-label="Embedded workflow JSON" spellcheck="false"></textarea>
           <nav>Target <select aria-label="Target template"><option value="positive">Positive</option><option value="negative">Negative</option></select>
           <small>Select text in the JSON above.</small></nav>
           <nav><button>Insert selection at cursor</button><button>Replace prompt with selected text</button>
           <button>Append prompt with selected text</button></nav>
-        </details>`;
+        </details>`);
         editor.append(panel);
         const picker = panel.querySelector('[type=file]'), image = panel.querySelector("img");
         const status = panel.querySelector("p"), select = panel.querySelector("select");
@@ -242,8 +229,10 @@ export function attachImageImport(editor, button, templates, drag, api) {
         target.value = side;
         let url, revision = 0;
         panel.onclose = () => { revision++; if (url) URL.revokeObjectURL(url); panel.remove(); };
-        const [gallery, close] = panel.querySelectorAll("header button");
-        close.onclick = () => panel.close();
+        const gallery = document.createElement("button");
+        gallery.type = "button";
+        gallery.textContent = "Gallery";
+        panel.querySelector(".pe-button-close").before(gallery);
         gallery.onclick = () => openImportGallery(panel, api, drag);
         panel.querySelector(".drop button").onclick = () => { picker.value = ""; picker.click(); };
         picker.onchange = () => read(picker.files[0]);
@@ -344,19 +333,17 @@ export function attachImageImport(editor, button, templates, drag, api) {
 }
 
 function openImportGallery(parent, api, drag) {
-    const panel = document.createElement("dialog");
-    panel.className = "pe-editor pe-lists pe-image-import";
-    panel.innerHTML = `<header><strong>Imported images</strong><button>Close</button></header>
+    const panel = createModal("Imported images", "pe-editor pe-lists pe-image-import");
+    panel.insertAdjacentHTML("beforeend", `
         <form><input type="search" maxlength="256" aria-label="Search imported images" placeholder="Filename, hash, or metadata">
         <button>Search</button></form><p role="status"></p>
-        <section style="display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:12px"></section>
-        <nav><button>Previous</button><button>Next</button></nav>`;
+        <section class="pe-import-gallery-grid"></section>
+        <nav><button>Previous</button><button>Next</button></nav>`);
     parent.append(panel);
-    const [close, , previous, next] = panel.querySelectorAll("button");
+    const [previous, next] = panel.querySelectorAll("nav button");
     const form = panel.querySelector("form"), search = form.querySelector("input");
     const status = panel.querySelector("p"), grid = panel.querySelector("section");
     let page = 0, revision = 0, query = "";
-    close.onclick = () => panel.close();
     panel.onclose = () => { revision++; panel.remove(); };
     form.onsubmit = event => {
         event.preventDefault();
