@@ -63,7 +63,9 @@ export async function showPrompt({title, message, event, action, danger = false}
         footer.append(confirm);
     }
     dialog.append(description, footer);
-    document.body.append(dialog);
+    // Keep the dialog inside its owning popover so showModal preserves it.
+    const owner = anchor?.closest(":popover-open, dialog[open]") ?? document.body;
+    owner.append(dialog);
     return new Promise(resolve => {
         dialog.addEventListener("close", () => {
             dialog.remove();
@@ -73,7 +75,9 @@ export async function showPrompt({title, message, event, action, danger = false}
         if (point) {
             const {width, height} = dialog.getBoundingClientRect();
             const left = Math.max(8, Math.min(point.x - 20, innerWidth - width - 8));
-            const top = Math.max(8, Math.min(point.y + 8, innerHeight - height - 8));
+            const below = point.y + 8;
+            const above = (bounds?.top ?? point.y) - height - 8;
+            const top = below + height <= innerHeight - 8 ? below : Math.max(8, above);
             dialog.style.setProperty("margin", "0", "important");
             dialog.style.setProperty("inset", top + "px auto auto " + left + "px", "important");
         }
