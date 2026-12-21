@@ -40,6 +40,7 @@ export async function browseLoras(field, api, getIndex, enableDragging) {
     <select aria-label="Model family"><option value="">All families</option></select>
     <label><input type="checkbox"> Favorites</label></nav>
     <details><summary>Reusable stacks</summary>
+      <small>Saved in your ComfyUI user profile.</small>
       <div class="stack"><input type="text" aria-label="Stack name" maxlength="100" placeholder="Name for current template stack">
       <button>Save current stack</button></div>
       <div class="stack"><select aria-label="Saved stacks"></select><button>Append stack</button><button>Delete</button></div>

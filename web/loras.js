@@ -334,12 +334,69 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
     const panel = document.createElement("div");
     panel.className = "pe-lora-panel";
     field.closest("label").append(panel);
+    let collapsed = false;
+    let listHeight;
     function draw() {
         const text = field.value;
         const pattern = /<lora(-off)?:([^:<>\r\n]+):([+-]?(?:\d+(?:\.\d*)?|\.\d+))>/gi;
         const tags = [...text.matchAll(pattern)];
-        const scroll = panel.scrollTop;
+        const scroll = panel.querySelector(".pe-lora-items")?.scrollTop ?? 0;
         panel.replaceChildren();
+        if (!tags.length) return;
+        const bar = document.createElement("div");
+        bar.className = "pe-lora-toolbar";
+        const list = document.createElement("div");
+        list.className = "pe-lora-items";
+        const handle = document.createElement("div");
+        handle.className = "pe-lora-resize";
+        handle.tabIndex = 0;
+        handle.setAttribute("role", "separator");
+        handle.setAttribute("aria-orientation", "horizontal");
+        handle.setAttribute("aria-label", "Resize LoRA list");
+        handle.title = "Drag upward to enlarge the LoRA list";
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "pe-check pe-lora-collapse";
+
+        function updateVisibility() {
+            panel.toggleAttribute("data-collapsed", collapsed);
+            list.hidden = handle.hidden = collapsed;
+            toggle.textContent = collapsed ? "Expand LoRAs" : "Collapse LoRAs";
+            toggle.setAttribute("aria-expanded", String(!collapsed));
+        }
+
+        function resize(height, limit) {
+            listHeight = Math.max(36, Math.min(limit, Math.round(height)));
+            list.style.height = listHeight + "px";
+        }
+
+        const maxHeight = () => Math.max(36, Math.min(innerHeight * .5,
+            list.offsetHeight + field.offsetHeight - 76));
+        let drag;
+        handle.onpointerdown = event => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            drag = {id:event.pointerId, y:event.clientY, height:list.offsetHeight, limit:maxHeight()};
+            handle.setPointerCapture(event.pointerId);
+        };
+        handle.onpointermove = event => {
+            if (drag?.id === event.pointerId) resize(drag.height + drag.y - event.clientY, drag.limit);
+        };
+        handle.onlostpointercapture = () => { drag = undefined; };
+        handle.onkeydown = event => {
+            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+            event.preventDefault();
+            event.stopPropagation();
+            resize(list.offsetHeight + (event.key === "ArrowUp" ? 16 : -16), maxHeight());
+        };
+        toggle.onclick = event => {
+            event.preventDefault();
+            collapsed = !collapsed;
+            updateVisibility();
+        };
+        if (listHeight != null) list.style.height = listHeight + "px";
+        panel.append(handle, bar, list);
+        updateVisibility();
         function commit(next) {
             if (field.disabled || field.value !== text) return;
             const cursor = field.selectionStart;
@@ -363,8 +420,9 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
                 let i = 0;
                 commit(text.replace(pattern, () => sorted[i++][0]));
             };
-            panel.append(sort);
+            bar.append(sort);
         }
+        bar.append(toggle);
         for (const [i, tag] of tags.entries()) {
             const [, off, path, value] = tag;
             const row = document.createElement("div");
@@ -424,7 +482,7 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
                 commit(/^[ \t]*,/.test(right) ? left + right.replace(/^[ \t]*,[ \t]*/, "")
                     : left.replace(/,[ \t]*$/, "") + right);
             });
-            panel.append(row);
+            list.append(row);
             if (path === selectedPath && !off) {
                 selectedPath = null;
                 const hints = document.createElement("div");
@@ -445,7 +503,7 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
                 }).catch(() => { /* The info button can retry and show the error. */ });
             }
         }
-        panel.scrollTop = scroll;
+        list.scrollTop = scroll;
     }
     let selectedPath;
     field.addEventListener("pe-lora-insert", event => { selectedPath = event.detail; draw(); });
