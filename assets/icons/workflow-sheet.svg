@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="732" height="494" viewBox="0 0 732 494" font-family="system-ui,sans-serif">
+    <title>PromptEnvy Workflow icon sheet</title>
+    <rect width="732" height="494" rx="16" fill="#101216"/>
+    <circle cx="28" cy="30" r="4" fill="#b8a2ff"/>
+    <text x="41" y="34" fill="#b8a2ff" font-size="12" font-weight="700" letter-spacing="1.4">PROMPTENVY / ICONS</text>
+    <text x="24" y="76" fill="#f1f4f7" font-size="32" font-weight="750">Workflow</text>
+    <text x="24" y="104" fill="#a1abb6" font-size="13">12 outline icons · 24 px grid · 1.75 px stroke</text>
+    <g transform="translate(24 128)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#b8a2ff" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#b8a2ff" transform="translate(69 18)" d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zM10 8l6 4-6 4z"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Envy GO</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">envy-go</text>
+        </g><g transform="translate(198 128)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#b8a2ff" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#b8a2ff" transform="translate(69 18)" d="M13 2 5 13h6l-1 9 9-12h-6z"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Trigger</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">trigger</text>
+        </g><g transform="translate(372 128)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#b8a2ff" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#b8a2ff" transform="translate(69 18)" d="M4 9h16v11H4zM3 9l-1-4 17-3 1 4zM8 4l3 3m3-4 3 3"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Director</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">director</text>
+        </g><g transform="translate(546 128)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#b8a2ff" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#b8a2ff" transform="translate(69 18)" d="M12 13v8m-3 0h6 M12 10h.01 M8 6a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8 M5 3a10 10 0 0 0 0 14m14-14a10 10 0 0 1 0 14"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Broadcast</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">broadcast</text>
+        </g><g transform="translate(24 242)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#b8a2ff" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#b8a2ff" transform="translate(69 18)" d="M4 4h16v16H4z M8 8h.01m8 0h.01m-4 4h.01m-4 4h.01m8 0h.01"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Random Seed</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">random-seed</text>
+        </g><g transform="translate(198 242)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#b8a2ff" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#b8a2ff" transform="translate(69 18)" d="M4 12a8 8 0 1 1 2 5M4 6v6h6m2-5v5l3 2"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Use Last Seed</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">use-last-seed</text>
+        </g><g transform="translate(372 242)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#b8a2ff" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#b8a2ff" transform="translate(69 18)" d="M4 7l8-4 8 4-8 4zM4 11l8 4 8-4m-16 4 8 4 8-4"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Cache Inspector</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">cache-inspector</text>
+        </g><g transform="translate(546 242)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#b8a2ff" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#b8a2ff" transform="translate(69 18)" d="M5 4v16m0-8h8l5-5m-4 0h4v4m-5 1 5 5m-4 0h4v-4"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Branch</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">branch</text>
+        </g><g transform="translate(24 356)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#b8a2ff" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#b8a2ff" transform="translate(69 18)" d="M7 3v6m10-6v6M4 9h16v3a8 8 0 0 1-8 7v3"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Adapter</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">adapter</text>
+        </g><g transform="translate(198 356)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#b8a2ff" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#b8a2ff" transform="translate(69 18)" d="M3 5h18v14H3zM12 5v14m-6-7h3m6 0h3"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Comparison</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">comparison</text>
+        </g><g transform="translate(372 356)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#b8a2ff" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#b8a2ff" transform="translate(69 18)" d="M12 2v10m-5-7a9 9 0 1 0 10 0"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Reboot</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">reboot</text>
+        </g><g transform="translate(546 356)">
+        <rect width="162" height="102" rx="11" fill="#191d22" stroke="#303740"/>
+        <rect x="63" y="12" width="36" height="36" rx="8" fill="#b8a2ff" fill-opacity=".10"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="#b8a2ff" transform="translate(69 18)" d="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zM12 11v6m0-10h.01"/>
+        <text x="81" y="68" text-anchor="middle" fill="#f1f4f7" font-size="13" font-weight="650">Info</text>
+        <text x="81" y="86" text-anchor="middle" fill="#a1abb6" font-size="10">info</text>
+        </g>
+    </svg>
