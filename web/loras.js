@@ -1,3 +1,4 @@
+import { createModal, loadUIStyles } from "./ui.js";
 import { savedAt, downloadFile } from "./save_notice.js";
 import { populateCatalog, editCatalog } from "./lora_cache.js";
 import { familyCheck } from "./recommendations.js";
@@ -234,10 +235,10 @@ async function readLora(api, name, {words, hints} = {}) {
     return result;
 }
 
-function loraDetails(api, path, info, insert, update, context) {
-    const dialog = document.createElement("dialog");
-    dialog.className = "pe-lora-info";
-    dialog.innerHTML = `<style>
+async function loraDetails(api, path, info, insert, update, context, openBrowser) {
+    await loadUIStyles();
+    const dialog = createModal("LoRA info", "pe-lora-info", "Close LoRA info");
+    dialog.insertAdjacentHTML("beforeend", `<style>
     dialog.pe-lora-info {position:fixed!important;inset:0!important;margin:auto!important;transform:none!important;
         width:min(580px,92vw);max-height:86dvh;overflow:auto;box-sizing:border-box;overflow-wrap:anywhere;
         padding:18px;border-radius:14px;border:1px solid #8887;background:var(--comfy-menu-bg,#222);
@@ -249,11 +250,16 @@ function loraDetails(api, path, info, insert, update, context) {
     .pe-lora-info strong {display:block;margin:14px 0 5px}
     .pe-lora-info input {width:100%}
     .pe-lora-info small {display:block;opacity:.8}
-    </style><button style="float:right">Close</button><b></b><small></small><div role="status">Reading metadata…</div><main></main>`;
+    </style><b></b><small></small><div role="status">Reading metadata…</div><main></main>`);
+    const browser = document.createElement("button");
+    browser.type = "button";
+    browser.textContent = "LoRA";
+    browser.title = "Open LoRA Browser";
+    browser.onclick = () => { dialog.close(); openBrowser(); };
+    dialog.querySelector(".pe-button-close").before(browser);
     const main = dialog.querySelector("main");
     const status = dialog.querySelector("[role=status]");
     dialog.querySelector("b").textContent = path;
-    dialog.querySelector("button").onclick = () => dialog.close();
     dialog.onclose = () => dialog.remove();
     document.body.append(dialog);
     dialog.showModal();
@@ -324,7 +330,7 @@ function loraDetails(api, path, info, insert, update, context) {
         .catch(error => { status.textContent = error.message; });
 }
 
-export function loraControls(field, api, getContext = () => ({})) {
+export function loraControls(field, api, getContext = () => ({}), enableDragging = () => {}) {
     const panel = document.createElement("div");
     panel.className = "pe-lora-panel";
     field.closest("label").append(panel);
@@ -395,7 +401,8 @@ export function loraControls(field, api, getContext = () => ({})) {
                 commit(text.slice(0,end) + ", " + word + text.slice(end));
                 return true;
             }
-            button("ⓘ", "LoRA info", () => loraDetails(api, path, readLora(api, path), insert, update, getContext()));
+            button("ⓘ", "LoRA info", () => loraDetails(api, path, readLora(api, path), insert, update, getContext(),
+                () => browseLoras(field, api, () => { catalog = null; return loraIndex(api); }, enableDragging)));
             button("−", "Decrease", () => update(Number(value) - .1));
             const input = document.createElement("input");
             input.type = "number";
