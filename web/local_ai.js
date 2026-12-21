@@ -605,7 +605,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         makeDefault.textContent = "Set as default";
         makeDefault.title = "Use these instructions for future text selections in Zen on this browser.";
         makeDefault.onclick = () => {
-            if (!command.value.trim()) return command.focus();
+            if (!command.value.trim() && !zen.systemPrompt()?.trim()) return command.focus();
             const key = "PromptEnvy.Rewrite.defaultInstruction";
             try {
                 localStorage.setItem(key, JSON.stringify({mode: picker.value, text: command.value}));
@@ -689,7 +689,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         };
         generateButton.onclick = () => {
             if (active.pending) return;
-            if (!command.value.trim()) return command.focus();
+            if (!command.value.trim() && !zen.systemPrompt()?.trim()) return command.focus();
             const mode = ["Rewrite","Expand","Condense","Alternatives"].includes(picker.value) ? picker.value : "Custom";
             if (mode === "Custom") instructions.value = command.value;
             generate(mode);
