@@ -330,8 +330,31 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             <div class="pe-zen-caption"><strong>Instructions</strong>
             <select aria-label="Rewrite template"></select></div>
             <textarea aria-label="Custom instructions" placeholder="Describe your changes…"></textarea>
+            <details data-system-prompt>
+                <summary>System prompt</summary>
+                <textarea aria-label="System prompt" placeholder="You are an expert image generation prompt editor."></textarea>
+                <button type="button" data-save-system>Save system prompt</button>
+                <button type="button" data-reset-system>Restore default</button>
+                <small>Sets the model’s role. Zen adds the selected task and formatting instructions.</small>
+            </details>
             <div class="pe-zen-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><button data-generate>Generate</button>
             <button disabled>Append</button><button disabled>Replace</button><span style="flex:1 1 auto"></span><button>Save preset</button></div>`;
+        const systemPrompt = zen.querySelector('[aria-label="System prompt"]');
+        systemPrompt.value = readRewrite("systemPrompt") ?? "";
+        function saveSystemPrompt() {
+            const key = "PromptEnvy.Rewrite.systemPrompt";
+            try {
+                localStorage.setItem(key, JSON.stringify(systemPrompt.value));
+                status.textContent = "System prompt saved in browser local storage · " + key;
+            } catch {
+                status.textContent = "Could not save the system prompt. Check browser storage.";
+            }
+        }
+        zen.querySelector("[data-save-system]").onclick = saveSystemPrompt;
+        zen.querySelector("[data-reset-system]").onclick = () => {
+            systemPrompt.value = "";
+            saveSystemPrompt();
+        };
         panel.append(zen);
         const engineRow = document.createElement("div");
         engineRow.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap";
@@ -923,6 +946,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const independent = !!params && mode === "Alternatives";
         request({...references, provider, model, context:references.images ? Math.max(context || 0, 4096 * references.images.length) : context, layers, encoder_type:config.encoder_type, use_default_template:config.use_default_template, mtp:config.mtp, thinking, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
             instructions:mode === "Custom" ? instructions.value : "",
+            system_prompt:zen?.querySelector('[aria-label="System prompt"]').value,
             prompt:mask.prompt, ...(zen?.querySelector("[data-context]").checked ?
                 {include_context:true, before:before.slice(-240), after:after.slice(0,240)} : {})}, (data, signal, seed) => {
             const lines = mode === "Alternatives" && !independent ? data.text.split(/\r?\n/).filter(s => s.trim()).slice(0,3) : [data.text];

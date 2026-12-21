@@ -94,7 +94,10 @@ class IncompleteReply(ValueError):
 def _build_messages(data, sampling):
     action, side, prompt = data["action"], data["side"], data["prompt"]
     mode = data.get("mode")
-    parts = [AI_ROLE, f"You are editing a {side} image prompt."]
+    role = data.get("system_prompt", "")
+    if not isinstance(role, str):
+        raise ValueError("System prompt must be text.")
+    parts = [role.strip() or AI_ROLE, f"You are editing a {side} image prompt."]
     sections = []
     if "images" in data:
         parts.append("Use the attached reference images as visual evidence in the order supplied.")
