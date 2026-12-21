@@ -10,9 +10,9 @@ function modelDebug(anchor, editorLayout) {
     const view = document.createElement("dialog");
     view.setAttribute("aria-label", "Local AI Debug");
     view.className = "pe-model-debug";
-    const defaults = "position:fixed!important;inset:0!important;margin:auto!important;box-sizing:border-box;width:min(740px,90vw);height:min(520px,75dvh);min-width:min(320px,95vw);min-height:min(160px,95dvh);max-width:96vw;max-height:96dvh;resize:both!important;overflow:auto!important;transform:none!important;translate:none!important;padding:0 16px 16px;background:#17191b;color:#eee;border:1px solid #666;border-radius:10px";
+    const defaults = "position:fixed!important;inset:0!important;margin:auto!important;box-sizing:border-box;width:min(740px,90vw);height:min(520px,75dvh);min-width:min(320px,95vw);min-height:min(160px,95dvh);max-width:96vw;max-height:96dvh;resize:none!important;overflow:hidden!important;transform:none!important;translate:none!important;padding:0 16px 24px;background:#17191b;color:#eee;border:1px solid #666;border-radius:10px";
     const grip = document.createElement("div");
-    grip.style.cssText = "position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;cursor:grab;touch-action:none;user-select:none;background:#17191b;padding:12px 0;font-weight:bold";
+    grip.style.cssText = "height:52px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;cursor:grab;touch-action:none;user-select:none;background:#17191b;padding:12px 0;font-weight:bold";
     grip.textContent = "Local AI · Debug";
     const constrain = movableGrip(view, grip);
     view.addEventListener("close", () => {
@@ -23,9 +23,28 @@ function modelDebug(anchor, editorLayout) {
     close.textContent = "Close debug";
     close.onclick = () => view.close();
     const text = document.createElement("pre");
-    text.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;user-select:text";
+    text.style.cssText = "height:calc(100% - 52px);margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text";
+    const resize = document.createElement("div");
+    resize.title = "Drag to resize";
+    resize.textContent = "◢";
+    resize.style.cssText = "position:absolute;right:4px;bottom:3px;width:22px;height:22px;text-align:center;color:#c1c7cb;cursor:nwse-resize;touch-action:none;user-select:none";
+    let sizeDrag;
+    resize.onpointerdown = event => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const {width, height} = view.getBoundingClientRect();
+        sizeDrag = {id:event.pointerId, x:event.clientX, y:event.clientY, width, height};
+        resize.setPointerCapture(event.pointerId);
+    };
+    resize.onpointermove = event => {
+        if (sizeDrag?.id !== event.pointerId) return;
+        const {left, top} = view.getBoundingClientRect();
+        view.style.width = Math.min(innerWidth - left - 4, sizeDrag.width + event.clientX - sizeDrag.x) + "px";
+        view.style.height = Math.min(innerHeight - top - 4, sizeDrag.height + event.clientY - sizeDrag.y) + "px";
+    };
+    resize.onlostpointercapture = () => { sizeDrag = null; };
     grip.append(close);
-    view.append(grip, text);
+    view.append(grip, text, resize);
     anchor.before(button);
     const batch = [];
     button.onclick = () => {
@@ -40,7 +59,15 @@ function modelDebug(anchor, editorLayout) {
         view.style.cssText = defaults;
         document.body.append(view);
         view.showModal();
-        editorLayout(view, "PromptEnvy.modelDebug.layout.v2", false);
+        editorLayout(view, "PromptEnvy.modelDebug.layout.v3", false);
+        const rect = view.getBoundingClientRect();
+        if (view.style.margin !== "0px") {
+            view.style.setProperty("margin", "0", "important");
+            view.style.setProperty("inset",
+                Math.max(0, (innerHeight - rect.height) / 2) + "px auto auto " +
+                Math.max(0, (innerWidth - rect.width) / 2) + "px", "important");
+        }
+        text.scrollTop = 0;
         constrain();
         window.addEventListener("resize", constrain);
     };
@@ -334,7 +361,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 <textarea aria-label="System prompt" placeholder="You are an expert image generation prompt editor."></textarea>
                 <button type="button" data-save-system>Save system prompt</button>
                 <button type="button" data-reset-system>Restore default</button>
-                <small>Replaces the system message. Zen sends the selected task and formatting instructions in the user message.</small>
+                <small>Replaces the system message and disables Zen’s built-in instructions. Your selected text and any explicit editing instructions are still sent.</small>
             </details>
             <div class="pe-zen-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><button data-generate>Generate</button>
             <button disabled>Append</button><button disabled>Replace</button><span style="flex:1 1 auto"></span><button>Save preset</button></div>`;
