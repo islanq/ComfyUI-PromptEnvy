@@ -1,3 +1,4 @@
+import {styleClose} from "./ui.js";
 import {attachStash, stashConfirmSetting} from "./stash.js";
 import {modelPathSetting, modelPathModes, setModelPathMode} from "./model_paths.js";
 import { triggers } from "./trigger.js";
@@ -414,6 +415,9 @@ function enableDragging(dialog) {
         splitColumns(dialog, true);
     }
     const header = dialog.querySelector("header");
+    if (dialog.matches(".pe-memory,.pe-transfer,.pe-wildcards,.pe-recipes")) {
+        styleClose(header.querySelector("button"), "Close " + header.querySelector("strong").textContent);
+    }
     header.title = "Drag to move · Double-click to center";
     let drag = null;
 
