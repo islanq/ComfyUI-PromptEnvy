@@ -1496,6 +1496,8 @@ function openEditor(node) {
     dialog.pe-editor.expanded {width:96vw!important;height:94dvh!important;resize:none}
     .pe-editor.expanded header {cursor:default}
     .pe-editor header strong {margin-right:0}
+    .pe-editor [data-action="history"] {width:36px;min-width:36px;padding:7px;display:grid;place-items:center}
+    .pe-editor [data-action="history"] svg {width:18px;height:18px;display:block}
     .pe-editor button[role=switch] {display:flex;align-items:center;gap:7px;margin-right:auto;padding:5px 8px;border:0;background:transparent}
     .pe-editor button[role=switch]::before {content:"";width:36px;height:20px;border-radius:12px;
         background:radial-gradient(circle at 10px 10px,#eee 7px,transparent 8px),#686868}
@@ -1597,7 +1599,7 @@ function openEditor(node) {
     .pe-lists textarea {flex:1;min-height:120px}
     .pe-wildcards input, .pe-lists select {background:var(--comfy-input-bg,#151515);color:inherit;padding:8px}
     </style>
-    <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast" title="Link clients by Director name and show shared variables and LoRA mappings.">Director broadcast</button><span></span><button data-action="import-image">Import image</button><button data-action="dictionary">Dictionary</button><button data-action="transfer">Transfer</button><button data-action="memory">Memory</button><button data-action="pairs">Pairs</button><button data-action="library" title="Save and insert snippets or reusable macros.">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
+    <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast" title="Link clients by Director name and show shared variables and LoRA mappings.">Director broadcast</button><span></span><button data-action="import-image">Import image</button><button data-action="dictionary">Dictionary</button><button data-action="transfer">Transfer</button><button data-action="memory">Memory</button><button data-action="history" aria-label="Prompt history" title="Prompt history"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H20v18H7.5A2.5 2.5 0 0 1 5 17.5z"/><path d="M5 5v13M9 6h7M9 10h7M9 14h5"/></svg></button><button data-action="pairs">Pairs</button><button data-action="library" title="Save and insert snippets or reusable macros.">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><div class="pe-client-status" aria-live="polite" hidden></div>
     <div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><p role="status"></p>
     <button data-action="critique">Check prompts</button></div>
@@ -1869,6 +1871,7 @@ function openEditor(node) {
             },
         });
     };
+    button("history").onclick = () => node.promptEnvyOpenHistory?.();
     button("undo").onclick = () => step(past, future);
     button("redo").onclick = () => step(future, past);
     button("save").onclick = () => {

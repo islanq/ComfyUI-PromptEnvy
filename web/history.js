@@ -398,7 +398,7 @@ export function attachHistory(node, app, api, apply, enableDragging) {
                 });
         }
     };
-    node.addWidget("button", "Prompt history", null, async () => {
+    const openHistory = async () => {
         await loadUIStyles();
         const dialog = createModal("Prompt history", "pe-history", "Close prompt history");
         dialog.insertAdjacentHTML("beforeend", `<div class="pe-history-bar">
@@ -635,7 +635,9 @@ export function attachHistory(node, app, api, apply, enableDragging) {
         dialog.showModal();
         enableDragging(dialog);
         load();
-    }, {serialize: false});
+    };
+    node.promptEnvyOpenHistory = openHistory;
+    node.addWidget("button", "Prompt history", null, openHistory, {serialize: false});
 }
 
 export async function wordingOptions(api, text, side, days = "all") {
