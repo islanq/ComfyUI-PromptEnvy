@@ -1,5 +1,5 @@
 import { imageURL } from "./textgen_outputs.js";
-import {styleClose} from "./ui.js";
+import {createModal, styleClose} from "./ui.js";
 
 export function workflowIdentity(workflow, graph) {
     if (typeof workflow?.id === "string" && workflow.id)
@@ -25,7 +25,7 @@ async function inspectorData(api, query, record) {
 function savedRun(run) {
     const {id, startedAt, duration, state, failed, unavailable} = run;
     return {id, startedAt, duration, state, failed, unavailable,
-        cached:[...run.cached], started:[...run.started], timings:[...run.timings],
+        cached:[...run.cached], started:[...run.started], timings:[...run.timings], timestamps:[...run.timestamps],
         delivered:[...run.delivered], previews:[...run.previews], restored:[...run.restored],
         nodes:[...(run.nodes?.values() || [])].map(({id, label, type, seed, inputs, parents,
             director, client, directed, group, name, refs, saved}) => ({
@@ -37,14 +37,34 @@ function savedRun(run) {
 function restoreRun(run) {
     const nodes = new Map(run.nodes.map(row => [row.id, {...row, inputs:new Map(row.inputs), parents:new Set(row.parents)}]));
     return {...run, nodes, time:new Date(run.startedAt).toLocaleString(),
-        cached:new Set(run.cached), started:new Set(run.started), timings:new Map(run.timings),
+        cached:new Set(run.cached), started:new Set(run.started), timings:new Map(run.timings), timestamps:new Map(run.timestamps),
         delivered:new Map(run.delivered), previews:new Map(run.previews), restored:new Set(run.restored)};
 }
 
 function closeTiming(run, now) {
     const timing = run.timings.get(run.currentNode);
-    if (timing) timing.duration += Math.max(0, now - run.nodeStarted);
+    if (timing && timing.legacyStart != null && !timing.progress) {
+        timing.duration = (timing.duration ?? 0) + Math.max(0, now - timing.legacyStart);
+        delete timing.legacyStart;
+    }
     run.currentNode = null;
+}
+
+function scopeRun(run, targets) {
+    if (Array.isArray(targets) && targets.length) {
+        const included = new Set(targets.map(String));
+        for (const id of included) for (const parent of run.nodes.get(id)?.parents || []) included.add(parent);
+        for (const id of run.nodes.keys()) {
+            if (!included.has(id) && !run.started.has(id) && run.failed !== id) {
+                run.nodes.delete(id);
+                run.cached.delete(id);
+            }
+        }
+    }
+    for (const id of run.started) {
+        if (!run.nodes.has(id)) run.nodes.set(id, {id, label:"Dynamic node", type:"Dynamic node",
+            seed:"", inputs:new Map(), parents:new Set()});
+    }
 }
 
 function observed(run, row) {
@@ -225,26 +245,72 @@ export function setupInspector(api, settings, toggleChanged, app) {
             }});
         recording = settings.getSettingValue(monitorSetting) === true;
     }
-    api.addEventListener("execution_start", ({detail}) => {
+    function begin(detail) {
         if (!recording || !detail?.prompt_id) return;
+        const existing = runs.find(run => run.id === detail.prompt_id);
+        if (existing) return existing;
         activeId = detail.prompt_id;
         const startedAt = Date.now();
         const workflow = detail.workflow_id ? workflowIdentity({id:detail.workflow_id}) : "";
-        runs.unshift({id:activeId, startedAt, startedClock:performance.now(), workflow,
-            time:new Date(startedAt).toLocaleString(), cached:new Set(), started:new Set(), timings:new Map(),
-            delivered:new Map(), previews:new Map(), restored:new Set(), state:"Running"});
+        const run = {id:activeId, startedAt, startedClock:performance.now(), workflow,
+            time:new Date(startedAt).toLocaleString(), cached:new Set(), started:new Set(), timings:new Map(), timestamps:new Map(),
+            delivered:new Map(), previews:new Map(), restored:new Set(), state:"Running"};
+        runs.unshift(run);
         runs.length = Math.min(12, runs.length);
         redraw();
+        void watchHistory(run);
+        return run;
+    }
+    api.addEventListener("execution_start", ({detail}) => begin(detail));
+
+    function startNode(run, id) {
+        run.started.add(id);
+        if (!run.timestamps.has(id)) run.timestamps.set(id, Date.now());
+        if (!run.timings.has(id)) run.timings.set(id, {order:run.timings.size + 1});
+        return run.timings.get(id);
+    }
+    api.addEventListener("progress_state", ({detail}) => {
+        const states = Object.entries(detail?.nodes || {});
+        const run = runs.find(run => run.id === detail?.prompt_id) ??
+            (states.some(([, item]) => item.state === "running") ? begin(detail) : null);
+        if (!run || run.state !== "Running") return;
+        const now = performance.now();
+        let changed = false;
+        for (const [id, item] of states) {
+            if (item.state === "running") {
+                const timing = startNode(run, id);
+                if (timing.progressStart == null) {
+                    timing.progress = true;
+                    timing.progressStart = now;
+                    delete timing.legacyStart;
+                    changed = true;
+                }
+            } else if (item.state === "finished" || item.state === "pending" || item.state === "error") {
+                changed = finishProgress(run.timings.get(id), now) || changed;
+            }
+        }
+        if (changed) redraw();
     });
+
+    function finishProgress(timing, now) {
+        if (timing?.progressStart == null) return false;
+        timing.duration = (timing.duration ?? 0) + Math.max(0, now - timing.progressStart);
+        delete timing.progressStart;
+        return true;
+    }
     api.addEventListener("execution_cached", ({detail}) => {
         const run = runs.find(r => r.id === detail?.prompt_id);
         if (!run) return;
-        for (const id of detail.nodes || []) run.cached.add(String(id));
+        for (const value of detail.nodes || []) {
+            const id = String(value);
+            run.cached.add(id);
+            if (!run.timestamps.has(id)) run.timestamps.set(id, Date.now());
+        }
         redraw();
     });
     api.addEventListener("executing", ({detail}) => {
         // Comfy's frontend may normalize the payload to just a node ID.
-        const run = runs.find(r => r.id === (detail?.prompt_id ?? activeId));
+        const run = runs.find(r => r.id === (detail?.prompt_id ?? activeId)) ?? begin(detail);
         const id = typeof detail === "object" ? detail?.node : detail;
         if (!run || run.state !== "Running") return;
         const current = id == null ? null : String(id);
@@ -252,10 +318,9 @@ export function setupInspector(api, settings, toggleChanged, app) {
         const now = performance.now();
         closeTiming(run, now);
         if (current == null) return;
-        run.started.add(current);
-        if (!run.timings.has(current)) run.timings.set(current, {order:run.timings.size + 1, duration:0});
+        const timing = startNode(run, current);
+        if (!timing.progress) timing.legacyStart = now;
         run.currentNode = current;
-        run.nodeStarted = now;
         redraw();
     });
     api.addEventListener("b_preview_with_metadata", ({detail}) => {
@@ -287,13 +352,41 @@ export function setupInspector(api, settings, toggleChanged, app) {
         } catch (error) { run.storageError = error.message; }
         redraw();
     }
-    async function finish(detail, state) {
+    async function getHistory(id) {
+        const response = await api.fetchApi("/history/" + encodeURIComponent(id), {
+            cache:"no-store", signal:AbortSignal.timeout(5000),
+        });
+        if (response.ok) return (await response.json())[id];
+    }
+    async function watchHistory(run) {
+        while (runs.includes(run) && run.state === "Running") {
+            await new Promise(resolve => setTimeout(resolve, 3000));
+            if (!runs.includes(run) || run.state !== "Running") return;
+            try {
+                const job = await getHistory(run.id);
+                if (!job?.status) continue;
+                const events = job.status.messages || [];
+                const interrupted = events.some(([event]) => event === "execution_interrupted");
+                const failed = events.find(([event]) => event === "execution_error")?.[1];
+                if (job.status.completed || job.status.status_str === "success" || job.status.status_str === "error" || interrupted) {
+                    await finish({prompt_id:run.id, node_id:failed?.node_id},
+                        interrupted ? "Interrupted" : job.status.status_str === "error" ? "Failed" : "Completed", job);
+                    return;
+                }
+            } catch { /* Retry after a temporary history request failure. */ }
+        }
+    }
+    async function finish(detail, state, historyJob) {
         const run = runs.find(r => r.id === detail?.prompt_id);
         if (!run || run.state !== "Running") return;
         if (activeId === run.id) activeId = null;
         const now = performance.now();
         closeTiming(run, now);
-        run.duration = now - run.startedClock;
+        if (!historyJob) run.duration = now - run.startedClock;
+        for (const timing of run.timings.values()) {
+            if (historyJob) delete timing.progressStart;
+            else finishProgress(timing, now);
+        }
         run.state = state;
         run.failed = String(detail.node_id ?? "");
         redraw();
@@ -301,11 +394,27 @@ export function setupInspector(api, settings, toggleChanged, app) {
             await new Promise(resolve => setTimeout(resolve, delay));
             if (!runs.includes(run)) return;
             try {
-                const response = await api.fetchApi("/history/" + encodeURIComponent(run.id));
-                if (!response.ok) continue;
-                const job = (await response.json())[run.id];
+                const job = historyJob ?? await getHistory(run.id);
                 const graph = job?.prompt?.[2];
                 if (!graph) continue;
+                const messages = job.status?.messages || [];
+                const start = messages.find(([event]) => event === "execution_start")?.[1]?.timestamp;
+                const end = messages.find(([event]) =>
+                    ["execution_success","execution_error","execution_interrupted"].includes(event))?.[1]?.timestamp;
+                if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+                    run.startedAt = start;
+                    run.time = new Date(start).toLocaleString();
+                    run.duration = end - start;
+                }
+                for (const [event, detail] of messages) {
+                    if (event !== "execution_cached") continue;
+                    for (const value of detail.nodes || []) {
+                        const id = String(value);
+                        run.cached.add(id);
+                        if (!run.timestamps.has(id) && Number.isFinite(detail.timestamp))
+                            run.timestamps.set(id, detail.timestamp);
+                    }
+                }
                 const workflow = job.prompt[3]?.extra_pnginfo?.workflow;
                 const workflowId = workflowIdentity(workflow, graph);
                 run.workflow = workflowId;
@@ -314,6 +423,7 @@ export function setupInspector(api, settings, toggleChanged, app) {
                 const title = workflowIdentity(app?.graph?.serialize?.()) === workflowId && typeof activeLabel === "string"
                     ? activeLabel : "Workflow";
                 run.nodes = summarize(graph);
+                scopeRun(run, job.prompt[4]);
                 if (job.outputs) {
                     for (const [id, row] of run.nodes) {
                         const count = job.outputs[id]?.images?.length;
@@ -335,6 +445,63 @@ export function setupInspector(api, settings, toggleChanged, app) {
         ["execution_interrupted","Interrupted"]])
         api.addEventListener(event, ({detail}) => finish(detail, state));
 }
+
+
+function openCacheDashboard(api, current, enableDragging) {
+    const panel = createModal("Seed & cache dashboard", "pe-editor pe-stash");
+    panel.insertAdjacentHTML("beforeend", `<nav>
+        <label>Workflow <select aria-label="Dashboard workflow"></select></label><button>Refresh</button>
+        </nav><section><p role="status">Loading…</p><ul></ul></section>`);
+    const picker = panel.querySelector("select");
+    const refresh = panel.querySelector("nav button");
+    const dashboard = panel.querySelector("section");
+    let revision = 0;
+    picker.add(new Option("Current workflow", current));
+    async function load() {
+        const ticket = ++revision;
+        const key = picker.value;
+        try {
+            const [catalog, data] = await Promise.all([
+                inspectorData(api), key ? inspectorData(api, {workflow:key}) : {runs:[]},
+            ]);
+            if (ticket !== revision || !panel.open) return;
+            picker.replaceChildren(new Option("Current workflow", current), ...catalog.workflows
+                .filter(row => row.id !== current).map(row =>
+                    new Option(row.label + " · " + row.id.slice(-12) + " · " + row.count + " runs", row.id)));
+            picker.value = key;
+            const available = data.runs.map(restoreRun);
+            const completed = available.filter(run => run.state === "Completed");
+            const hits = completed.reduce((sum, run) => sum + run.cached.size, 0);
+            const executions = completed.reduce((sum, run) => sum + run.started.size, 0);
+            const percent = hits + executions ? Math.round(100 * hits / (hits + executions)) + "% cache hits" : "No cache observations";
+            dashboard.querySelector("p").textContent = available.length + " recent runs · " + completed.length +
+                " completed · " + percent;
+            const patterns = findings(available);
+            const messages = patterns.slice(0,30).map(p =>
+                p.strength + " · " + p.label + " · " + p.message + " (" + p.count + "/" + p.sample + ")");
+            const latest = messages.length ? messages : ["Patterns appear as more runs are recorded."];
+            dashboard.querySelector("ul").replaceChildren(...latest.map(message => {
+                const item = document.createElement("li");
+                item.textContent = message;
+                return item;
+            }));
+        } catch (error) {
+            if (ticket !== revision || !panel.open) return;
+            dashboard.querySelector("p").textContent = error.message;
+            dashboard.querySelector("ul").replaceChildren();
+        }
+    }
+    picker.onchange = refresh.onclick = load;
+    panel.onclose = () => { revision++; panel.remove(); };
+    document.body.append(panel);
+    panel.showModal();
+    enableDragging(panel);
+    void load();
+}
+
+const observationTime = new Intl.DateTimeFormat(undefined, {
+    hour:"2-digit", minute:"2-digit", second:"2-digit", fractionalSecondDigits:3,
+});
 
 export function openInspector(enableDragging, api, app) {
     const dialog = document.createElement("dialog");
@@ -368,19 +535,17 @@ export function openInspector(enableDragging, api, app) {
     <header><strong>Seed &amp; cache inspector</strong><button></button><button title="Clear live records in this tab">Clear live</button><button>Close</button></header>
     <nav><label>Workflow <select aria-label="Workflow"></select></label><button data-dashboard>Dashboard</button>
         <small role="status" data-storage></small></nav>
-    <section data-diagnostics hidden style="overflow:auto;max-height:36%"><p></p><ul></ul></section>
     <nav><label>Run <select aria-label="Inspected run"></select></label>
         <label>Compare with <select aria-label="Baseline run"></select></label></nav>
     <nav><input type="search" placeholder="Node, ID or seed" aria-label="Find node">
         <select aria-label="Show nodes"><option>All nodes</option><option>Seeds and clients</option>
         <option>Changed</option><option>Cached</option><option>Started</option><option>Unknown</option></select></nav>
     <div role="status" data-run-status></div>
-    <main><table><thead><tr><th><button>Node</button></th><th><button>Seed</button></th><th><button>Sequence</button></th><th><button>Time</button></th><th><button>Observed</button></th><th><button>Input changes</button></th></tr></thead><tbody></tbody></table></main>
+    <main><table><thead><tr><th><button>Node</button></th><th><button>Seed</button></th><th><button>Sequence</button></th><th><button>Timestamp</button></th><th><button>Execution time</button></th><th><button>Observed</button></th><th><button>Input changes</button></th></tr></thead><tbody></tbody></table></main>
     <small>Cached means ComfyUI reported a cache hit. Started means execution began. Received means live output arrived. Recovered means output came from job history. Unknown means neither event was observed. Input changes are comparisons, not cache decisions.</small>`;
     const [toggle, clear, close] = dialog.querySelectorAll("button");
     styleClose(close, "Close seed and cache inspector");
     const [workflowPicker, selected, baseline, filter] = dialog.querySelectorAll("select");
-    const dashboard = dialog.querySelector("[data-diagnostics]");
     const dashboardButton = dialog.querySelector("[data-dashboard]");
     const storage = dialog.querySelector("[data-storage]");
     const current = workflowIdentity(app?.graph?.serialize?.());
@@ -408,11 +573,7 @@ export function openInspector(enableDragging, api, app) {
         render();
     }
     workflowPicker.onchange = () => { archived = []; render(); void loadSaved(); };
-    dashboardButton.onclick = () => {
-        dashboard.hidden = !dashboard.hidden;
-        dashboardButton.setAttribute("aria-expanded", String(!dashboard.hidden));
-        render();
-    };
+    dashboardButton.onclick = () => openCacheDashboard(api, current, enableDragging);
     const headers = [...dialog.querySelectorAll("th")];
     headers.forEach((header, index) => header.querySelector("button").onclick = () => {
         direction = index === sortKey ? -direction : 1;
@@ -434,23 +595,6 @@ export function openInspector(enableDragging, api, app) {
         const live = runs.filter(run => run.workflow === key || (!run.workflow && key === current));
         const available = [...new Map([...archived, ...live].map(run => [run.id, run])).values()]
             .sort((a,b) => b.startedAt - a.startedAt);
-        if (!dashboard.hidden) {
-            const completed = available.filter(run => run.state === "Completed");
-            const hits = completed.reduce((sum, run) => sum + run.cached.size, 0);
-            const executions = completed.reduce((sum, run) => sum + run.started.size, 0);
-            const percent = hits + executions ? Math.round(100 * hits / (hits + executions)) + "% cache hits" : "No cache observations";
-            dashboard.querySelector("p").textContent = available.length + " recent runs · " + completed.length +
-                " completed · " + percent;
-            const patterns = findings(available);
-            const messages = patterns.slice(0,30).map(p =>
-                p.strength + " · " + p.label + " · " + p.message + " (" + p.count + "/" + p.sample + ")");
-            const latest = messages.length ? messages : ["Patterns appear as more runs are recorded."];
-            dashboard.querySelector("ul").replaceChildren(...latest.map(message => {
-                const item = document.createElement("li");
-                item.textContent = message;
-                return item;
-            }));
-        }
         options(selected, "Latest", available);
         const run = available.find(r => r.id === selected.value) || available[0];
         const older = available.slice(available.indexOf(run) + 1).filter(r => r.nodes?.size);
@@ -479,7 +623,7 @@ export function openInspector(enableDragging, api, app) {
         const sortValue = row => {
             const timing = run.timings.get(row.id);
             return ["#" + row.id + " · " + row.label, row.seed || null, timing?.order,
-                timing?.duration, observed(run, row), row.error || changes.get(row.id).join(", ")][sortKey];
+                run.timestamps.get(row.id), timing?.duration, observed(run, row), row.error || changes.get(row.id).join(", ")][sortKey];
         };
         headers.forEach((header, i) => header.setAttribute("aria-sort", i !== sortKey ? "none" :
             direction === 1 ? "ascending" : "descending"));
@@ -501,7 +645,13 @@ export function openInspector(enableDragging, api, app) {
             tr.insertCell().textContent = row.seed || "—";
             const timing = run.timings.get(row.id);
             tr.insertCell().textContent = timing?.order ?? "—";
-            tr.insertCell().textContent = timing ? (timing.duration / 1000).toFixed(3) + " s" : "—";
+            const stamp = run.timestamps.get(row.id);
+            const timestamp = tr.insertCell();
+            timestamp.textContent = stamp == null ? "—" : observationTime.format(stamp);
+            if (stamp != null) timestamp.title = new Date(stamp).toLocaleString();
+            const start = timing?.progressStart ?? timing?.legacyStart;
+            const duration = start == null ? timing?.duration : (timing.duration ?? 0) + performance.now() - start;
+            tr.insertCell().textContent = duration == null ? "—" : (duration / 1000).toFixed(3) + " s";
             const observationCell = tr.insertCell();
             observationCell.dataset.state = state;
             observationCell.textContent = [state, run.delivered.get(row.id),
