@@ -248,6 +248,26 @@ def history(path, method, data):
                     VALUES (?,?,?,?,?,coalesce(?,CURRENT_TIMESTAMP))""",
                            (run, payload, row["favorite"], rating, tags, created))
             return {"changed": db.total_changes}
+        if method == "POST" and data.get("action") == "remove_image":
+            run = data.get("run")
+            if not isinstance(run, str) or len(run) != 32:
+                raise ValueError("Invalid run")
+            image = validate_context({"images": [data.get("image")]})["images"][0]
+            image.pop("archive", None)
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT payload FROM prompts WHERE run=?", (run,)).fetchone()
+            if not row:
+                return {"updated": False}
+            payload = json.loads(row["payload"])
+            context = payload.get("context", {})
+            images = context.get("images", [])
+            remaining = [item for item in images if {k: v for k, v in item.items() if k != "archive"} != image]
+            if len(remaining) != len(images):
+                context["images"] = remaining
+                payload.setdefault("removed_images", []).append(image)
+                db.execute("UPDATE prompts SET payload=? WHERE run=?",
+                           (json.dumps(payload, ensure_ascii=False), run))
+            return {"updated": True}
         if method == "POST" and data.get("action") == "context":
             run = data.get("run")
             if not isinstance(run, str) or len(run) != 32:
@@ -258,6 +278,11 @@ def history(path, method, data):
             if not row:
                 return {"updated": False}
             payload = json.loads(row["payload"])
+            removed = payload.get("removed_images", [])
+            context["images"] = [
+                image for image in context["images"]
+                if {k: v for k, v in image.items() if k != "archive"} not in removed
+            ]
             if any(image.get("type") == "temp" for image in context["images"]):
                 from .image_archive import archive_history
                 archive_history(db, context["images"])
