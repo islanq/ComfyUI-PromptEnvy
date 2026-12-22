@@ -238,7 +238,9 @@ export function setupInspector(api, settings, toggleChanged, app) {
     });
     api.addEventListener("execution_cached", ({detail}) => {
         const run = runs.find(r => r.id === detail?.prompt_id);
-        if (run) for (const id of detail.nodes || []) run.cached.add(String(id));
+        if (!run) return;
+        for (const id of detail.nodes || []) run.cached.add(String(id));
+        redraw();
     });
     api.addEventListener("executing", ({detail}) => {
         // Comfy's frontend may normalize the payload to just a node ID.
@@ -254,6 +256,7 @@ export function setupInspector(api, settings, toggleChanged, app) {
         if (!run.timings.has(current)) run.timings.set(current, {order:run.timings.size + 1, duration:0});
         run.currentNode = current;
         run.nodeStarted = now;
+        redraw();
     });
     api.addEventListener("b_preview_with_metadata", ({detail}) => {
         const run = runs.find(r => r.id === detail?.jobId);
@@ -371,7 +374,7 @@ export function openInspector(enableDragging, api, app) {
     <nav><input type="search" placeholder="Node, ID or seed" aria-label="Find node">
         <select aria-label="Show nodes"><option>All nodes</option><option>Seeds and clients</option>
         <option>Changed</option><option>Cached</option><option>Started</option><option>Unknown</option></select></nav>
-    <div role="status"></div>
+    <div role="status" data-run-status></div>
     <main><table><thead><tr><th><button>Node</button></th><th><button>Seed</button></th><th><button>Sequence</button></th><th><button>Time</button></th><th><button>Observed</button></th><th><button>Input changes</button></th></tr></thead><tbody></tbody></table></main>
     <small>Cached means ComfyUI reported a cache hit. Started means execution began. Received means live output arrived. Recovered means output came from job history. Unknown means neither event was observed. Input changes are comparisons, not cache decisions.</small>`;
     const [toggle, clear, close] = dialog.querySelectorAll("button");
@@ -416,7 +419,7 @@ export function openInspector(enableDragging, api, app) {
         sortKey = index;
         render();
     });
-    const search = dialog.querySelector("input"), status = dialog.querySelector("[role=status]");
+    const search = dialog.querySelector("input"), status = dialog.querySelector("[data-run-status]");
     const body = dialog.querySelector("tbody");
     function options(select, label, choices) {
         const old = select.value;
@@ -461,11 +464,17 @@ export function openInspector(enableDragging, api, app) {
         const summary = run.time + " · " + run.state + " · " + run.id.slice(0,8) +
             (run.duration == null ? "" : " · " + (run.duration / 1000).toFixed(2) + " s") +
             (run.storageError ? " · Could not save: " + run.storageError : "");
-        if (!run.nodes?.size) {
-            status.textContent = summary + (run.unavailable ? " · Queue history unavailable" : " · Waiting for queue history…");
+        const partial = !run.nodes?.size;
+        const nodes = partial ? new Map([...new Set([...run.cached, ...run.started])].map(id => {
+            const node = key === current ? app?.graph?.getNodeById?.(id) : null;
+            return [id, {id, label:node?.title || node?.type || "Observed node",
+                type:node?.comfyClass || node?.type, seed:"", inputs:new Map(), parents:new Set()}];
+        })) : run.nodes;
+        if (!nodes.size) {
+            status.textContent = summary + (run.unavailable ? " · Queue history unavailable" : " · Waiting for node events or queue history…");
             return;
         }
-        const changes = compareNodes(run.nodes, prior?.nodes);
+        const changes = compareNodes(nodes, partial ? undefined : prior?.nodes);
         const term = search.value.toLowerCase().trim();
         const sortValue = row => {
             const timing = run.timings.get(row.id);
@@ -474,7 +483,7 @@ export function openInspector(enableDragging, api, app) {
         };
         headers.forEach((header, i) => header.setAttribute("aria-sort", i !== sortKey ? "none" :
             direction === 1 ? "ascending" : "descending"));
-        const rows = [...run.nodes.values()].sort((a,b) => {
+        const rows = [...nodes.values()].sort((a,b) => {
             const x = sortValue(a), y = sortValue(b);
             if (x == null || y == null) return (x == null ? 1 : 0) - (y == null ? 1 : 0);
             return direction * (typeof x === "number" ? x - y : String(x).localeCompare(String(y), undefined, {numeric:true}));
@@ -493,9 +502,9 @@ export function openInspector(enableDragging, api, app) {
             const timing = run.timings.get(row.id);
             tr.insertCell().textContent = timing?.order ?? "—";
             tr.insertCell().textContent = timing ? (timing.duration / 1000).toFixed(3) + " s" : "—";
-            const observed = tr.insertCell();
-            observed.dataset.state = state;
-            observed.textContent = [state, run.delivered.get(row.id),
+            const observationCell = tr.insertCell();
+            observationCell.dataset.state = state;
+            observationCell.textContent = [state, run.delivered.get(row.id),
                 run.previews.has(row.id) ? "Preview frames " + run.previews.get(row.id) : "",
                 run.restored.has(row.id) ? "Display refreshed" : "",
                 row.saved == null ? "" : "History images " + row.saved].filter(Boolean).join(" · ");
@@ -505,13 +514,13 @@ export function openInspector(enableDragging, api, app) {
                 link.target = "_blank";
                 link.rel = "noopener";
                 link.textContent = "Open image";
-                observed.append(" · ", link);
+                observationCell.append(" · ", link);
             }
             const diff = tr.insertCell();
             if (edits.length || row.error) diff.className = "changed";
-            diff.textContent = row.error || edits.join(", ") || (prior ? "Unchanged" : "No baseline");
+            diff.textContent = row.error || edits.join(", ") || (partial ? "Awaiting queue history" : prior ? "Unchanged" : "No baseline");
         }
-        status.textContent = summary + " · " + body.rows.length + " of " + run.nodes.size + " nodes" +
+        status.textContent = summary + " · " + body.rows.length + " of " + nodes.size + (partial ? " observed nodes" : " nodes") +
             (prior ? " · vs " + prior.time + " · " + prior.id.slice(0,8) : "");
     }
     toggle.onclick = () => { recording = !recording; render(); };
