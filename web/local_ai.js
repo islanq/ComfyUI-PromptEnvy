@@ -386,7 +386,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 <textarea aria-label="System prompt" placeholder="You are an expert image generation prompt editor."></textarea>
                 <button type="button" data-save-system>Save system prompt</button>
                 <button type="button" data-reset-system>Restore default</button>
-                <small>Replaces the system message and disables Zen’s built-in instructions. Your selected text and any explicit editing instructions are still sent.</small>
+                <small>Replaces Zen’s default system message. The model still receives your editing instructions and selected text.</small>
             </details>
             <div class="pe-zen-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><button data-generate>Generate</button>
             <button disabled>Append</button><button disabled>Replace</button><span style="flex:1 1 auto"></span><button>Save preset</button></div>`;
@@ -455,7 +455,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         systemEditor.hidden = !systemToggle.checked;
         const warning = document.createElement("div");
         warning.hidden = true;
-        warning.innerHTML = '<p role="status">Editing the system prompt is not recommended for most users. A custom prompt replaces Zen’s built-in instructions.</p>' +
+        warning.innerHTML = '<p role="status">Editing the system prompt is not recommended for most users. A custom prompt replaces Zen’s default system message.</p>' +
             '<div class="pe-zen-row"><button type="button">Cancel</button><button type="button">Enable</button></div>';
         systemEditor.before(warning);
         const [cancelOverride, enableOverride] = warning.querySelectorAll("button");
