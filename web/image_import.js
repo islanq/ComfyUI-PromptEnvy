@@ -213,6 +213,7 @@ export function attachImageImport(editor, button, templates, drag, api) {
         <details open><summary>Negative template</summary><label><input type="checkbox" disabled> Apply negative</label><textarea aria-label="Imported negative" readonly></textarea></details>
         <footer><button class="pe-button-primary" disabled>Apply to templates</button></footer>
         <details data-workflow hidden><summary>Embedded workflow · JSON</summary>
+          <button type="button" data-json-popout>Pop out JSON</button>
           <textarea readonly aria-label="Embedded workflow JSON" spellcheck="false"></textarea>
           <nav>Target <select aria-label="Target template"><option value="positive">Positive</option><option value="negative">Negative</option></select>
           <small>Select text in the JSON above.</small></nav>
@@ -250,18 +251,37 @@ export function attachImageImport(editor, button, templates, drag, api) {
             checks.forEach((check,i) => { if (check.checked) commit(templates[keys[i]], areas[i].value); });
             panel.close();
         };
-        details.querySelectorAll("button").forEach((action,i) => {
-            action.onclick = () => {
-                const selected = json.value.slice(json.selectionStart,json.selectionEnd);
-                if (!selected || button.disabled) { json.focus(); return; }
-                const field = templates[target.value];
-                if (i === 0) commit(field,selected,field.selectionStart,field.selectionEnd);
-                if (i === 1) commit(field,selected);
-                if (i === 2) commit(field, (field.value && !/\s$/.test(field.value) ? " " : "") + selected,field.value.length);
-                panel.close();
-                field.focus();
-            };
-        });
+        function bindJsonActions(container, json, target, popup) {
+            container.querySelectorAll("nav button").forEach((action,i) => {
+                action.onclick = () => {
+                    const selected = json.value.slice(json.selectionStart,json.selectionEnd);
+                    if (!selected || button.disabled) { json.focus(); return; }
+                    const field = templates[target.value];
+                    if (i === 0) commit(field,selected,field.selectionStart,field.selectionEnd);
+                    if (i === 1) commit(field,selected);
+                    if (i === 2) commit(field, (field.value && !/\s$/.test(field.value) ? " " : "") + selected,field.value.length);
+                    popup?.close();
+                    panel.close();
+                    field.focus();
+                };
+            });
+        }
+        bindJsonActions(details, json, target);
+        details.querySelector("[data-json-popout]").onclick = () => {
+            const popup = createModal("Embedded workflow · JSON", "pe-editor pe-stash pe-image-json");
+            const text = json.cloneNode();
+            text.value = json.value;
+            popup.append(text, ...Array.from(details.querySelectorAll("nav"), nav => nav.cloneNode(true)));
+            const destination = popup.querySelector("select");
+            destination.value = target.value;
+            bindJsonActions(popup, text, destination, popup);
+            popup.addEventListener("close", () => popup.remove(), {once:true});
+            panel.append(popup);
+            popup.showModal();
+            drag(popup);
+            text.focus();
+            text.setSelectionRange(json.selectionStart, json.selectionEnd);
+        };
 
         async function read(file) {
             if (!file) return;

@@ -122,7 +122,15 @@ dialog.pe-image-import[open] {width:min(820px,94vw);height:min(790px,92dvh);over
 .pe-image-import img:not([hidden]) {display:block;margin-bottom:8px}
 .pe-image-import textarea {width:100%;box-sizing:border-box;min-height:90px}
 .pe-image-import [data-workflow] textarea {height:260px;font:13px monospace;white-space:pre}
-dialog.pe-image-import > details {display:block;flex:none;min-height:0}
+dialog.pe-editor.pe-image-import > details,
+dialog.pe-editor.pe-image-import > details[open] {display:block;flex:none;min-height:0}
+dialog.pe-image-import > details::details-content {display:block;flex:none}
+.pe-editor.pe-image-import > details > label {display:flex;align-items:center;gap:6px;margin:0 0 6px}
+.pe-image-import > details > label input {width:auto;margin:0}
+.pe-editor.pe-image-import > details:not([data-workflow]) > textarea {height:clamp(90px,16dvh,170px);margin:0}
+dialog.pe-modal.pe-image-json[open] {display:flex;flex-direction:column;gap:8px}
+.pe-editor.pe-image-json > textarea {flex:1;min-height:120px;resize:none;font:13px/1.5 monospace;white-space:pre}
+.pe-image-json nav {flex-wrap:wrap;align-items:center}
 dialog.pe-image-import > details:not([open]) > :not(summary) {display:none!important}
 dialog.pe-image-import > details > summary {display:list-item;cursor:pointer;padding:9px}
 dialog.pe-image-import > details > summary:focus-visible {outline:2px solid currentColor}
