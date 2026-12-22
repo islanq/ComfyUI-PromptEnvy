@@ -449,7 +449,9 @@ function enableDragging(dialog) {
     }
     if (dialog.classList.contains("pe-catalog")) editorLayout(dialog, "PromptEnvy.catalog.layout.v1");
     if (dialog.classList.contains("pe-history")) {
-        editorLayout(dialog, dialog.classList.contains("pe-dashboard") ? "PromptEnvy.dashboard.layout.v1" : "PromptEnvy.history.layout.v1");
+        const name = dialog.classList.contains("pe-cache-dashboard") ? "cacheDashboard" :
+            dialog.classList.contains("pe-dashboard") ? "dashboard" : "history";
+        editorLayout(dialog, "PromptEnvy." + name + ".layout.v1");
     }
     if (dialog.classList.contains("pe-library")) {
         editorLayout(dialog, dialog.classList.contains("pe-pairs") ? "PromptEnvy.pairs.layout.v1" : "PromptEnvy.library.layout.v1");

@@ -1,5 +1,5 @@
 import { imageURL } from "./textgen_outputs.js";
-import {createModal, styleClose} from "./ui.js";
+import {createModal, loadUIStyles, styleClose} from "./ui.js";
 
 export function workflowIdentity(workflow, graph) {
     if (typeof workflow?.id === "string" && workflow.id)
@@ -447,19 +447,169 @@ export function setupInspector(api, settings, toggleChanged, app) {
 }
 
 
-function openCacheDashboard(api, current, enableDragging) {
-    const panel = createModal("Seed & cache dashboard", "pe-editor pe-stash");
-    panel.insertAdjacentHTML("beforeend", `<nav>
-        <label>Workflow <select aria-label="Dashboard workflow"></select></label><button>Refresh</button>
-        </nav><section><p role="status">Loading…</p><ul></ul></section>`);
-    const picker = panel.querySelector("select");
-    const refresh = panel.querySelector("nav button");
-    const dashboard = panel.querySelector("section");
-    let revision = 0;
+const dashboardDay = 86_400_000;
+const dayLabel = time => new Date(time).toISOString().slice(0,10);
+
+function addDashboardElement(parent, tag, label = "", className = "") {
+    const element = document.createElement(tag);
+    element.textContent = label;
+    if (className) element.className = className;
+    parent.append(element);
+    return element;
+}
+
+function dashboardMedian(values) {
+    if (!values.length) return null;
+    const sorted = [...values].sort((a,b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function dashboardSeconds(value) {
+    return value == null ? "—" : (value / 1000).toFixed(2) + " s";
+}
+
+function dashboardRank(section, label, detail, fraction) {
+    const row = addDashboardElement(section, "div", "", "rank");
+    addDashboardElement(row, "span", label);
+    addDashboardElement(row, "small", detail);
+    if (fraction != null) addDashboardElement(row, "i").style.width = (100 * fraction) + "%";
+}
+
+function renderCacheDashboard(main, runs, firstDay, lastDay) {
+    const days = new Map(), nodes = new Map();
+    const totals = {Cached:0, Started:0, Failed:0, Unknown:0};
+    const completed = runs.filter(run => run.state === "Completed");
+    const measuredRuns = completed.map(run => run.duration).filter(Number.isFinite);
+    for (const run of runs) days.set(dayLabel(run.startedAt), (days.get(dayLabel(run.startedAt)) || 0) + 1);
+    for (const run of completed) {
+        for (const row of run.nodes.values()) {
+            const state = observed(run, row);
+            totals[state]++;
+            if (state !== "Cached" && state !== "Started") continue;
+            const key = JSON.stringify([row.id, row.type]);
+            if (!nodes.has(key)) nodes.set(key, {
+                label:"#" + row.id + " · " + row.label, cached:0, started:0, times:[],
+            });
+            const node = nodes.get(key);
+            if (state === "Cached") node.cached++;
+            else {
+                node.started++;
+                const duration = run.timings.get(row.id)?.duration;
+                if (Number.isFinite(duration)) node.times.push(duration);
+            }
+        }
+    }
+    const known = totals.Cached + totals.Started;
+    const stats = addDashboardElement(main, "div", "", "stats");
+    const headline = {
+        Runs:runs.length, Completed:completed.length, Failed:runs.filter(run => run.state === "Failed").length,
+        "Active days":days.size,
+        "Cache hit rate":known ? Math.round(100 * totals.Cached / known) + "%" : "—",
+        "Median run time":dashboardSeconds(dashboardMedian(measuredRuns)),
+    };
+    for (const [label, value] of Object.entries(headline))
+        addDashboardElement(addDashboardElement(stats, "span", label), "b", value);
+
+    const grid = addDashboardElement(main, "div", "", "grid");
+    const chart = addDashboardElement(grid, "section");
+    addDashboardElement(chart, "b", "Daily runs · UTC");
+    const chartStart = Math.max(firstDay, lastDay - 29 * dashboardDay);
+    const activity = [];
+    for (let time = chartStart; time <= lastDay; time += dashboardDay) {
+        const date = dayLabel(time);
+        activity.push([date, days.get(date) || 0]);
+    }
+    const bars = addDashboardElement(chart, "div", "", "days");
+    const caption = addDashboardElement(chart, "small", activity[0][0] + " – " + activity.at(-1)[0]);
+    caption.setAttribute("aria-live", "polite");
+    const max = Math.max(1, ...activity.map(([, count]) => count));
+    for (const [date, count] of activity) {
+        const bar = addDashboardElement(bars, "button");
+        bar.type = "button";
+        bar.title = date + " · " + count + (count === 1 ? " run" : " runs");
+        bar.setAttribute("aria-label", bar.title);
+        bar.onclick = bar.onfocus = bar.onmouseenter = () => caption.textContent = bar.title;
+        addDashboardElement(bar, "i").style.height = (count / max * 100) + "%";
+    }
+
+    const cache = addDashboardElement(grid, "section");
+    addDashboardElement(cache, "b", "Cache activity · completed runs");
+    const maxObservations = Math.max(1, ...Object.values(totals));
+    for (const [label, count] of [["Cache hits",totals.Cached], ["Executed",totals.Started], ["Unknown",totals.Unknown]])
+        dashboardRank(cache, label, count, count / maxObservations);
+    addDashboardElement(cache, "small", "Unknown nodes are excluded from the hit rate.");
+
+    const mostCached = addDashboardElement(grid, "section");
+    addDashboardElement(mostCached, "b", "Most cache hits");
+    const ranked = [...nodes.values()].filter(node => node.cached).sort((a,b) => b.cached - a.cached);
+    if (!ranked.length) addDashboardElement(mostCached, "p", "No cache hits in this period.");
+    for (const node of ranked.slice(0,8))
+        dashboardRank(mostCached, node.label, node.cached + " of " + (node.cached + node.started), node.cached / ranked[0].cached);
+
+    const time = addDashboardElement(grid, "section");
+    addDashboardElement(time, "b", "Slowest nodes · median execution time");
+    const slowest = [...nodes.values()].filter(node => node.times.length)
+        .map(node => ({...node, median:dashboardMedian(node.times)})).sort((a,b) => b.median - a.median);
+    if (!slowest.length) addDashboardElement(time, "p", "No node timings in this period.");
+    for (const node of slowest.slice(0,8))
+        dashboardRank(time, node.label, dashboardSeconds(node.median) + " · " + node.times.length + " measured",
+            node.median / Math.max(1, slowest[0].median));
+
+    const patterns = addDashboardElement(grid, "section");
+    addDashboardElement(patterns, "b", "Observed patterns");
+    const warnings = findings(runs);
+    if (!warnings.length) addDashboardElement(patterns, "p", "Patterns appear as more runs are recorded.");
+    for (const warning of warnings.slice(0,12)) {
+        dashboardRank(patterns, warning.label, warning.strength + " · " + warning.count + "/" + warning.sample);
+        addDashboardElement(patterns, "small", warning.message);
+    }
+}
+
+async function openCacheDashboard(api, current, enableDragging) {
+    await loadUIStyles();
+    if (document.querySelector(".pe-cache-dashboard[open]")) return;
+    const panel = createModal("Seed & cache dashboard", "pe-history pe-dashboard pe-cache-dashboard", "Close cache dashboard");
+    panel.insertAdjacentHTML("beforeend", `<div class="pe-history-bar"><div class="controls">
+        <label>Workflow <select aria-label="Dashboard workflow"></select></label>
+        <select aria-label="Dashboard period"><option value="7">Last 7 days</option>
+            <option value="30" selected>Last 30 days</option><option value="recent">Latest 100 runs</option></select>
+        <button type="button">Refresh</button>
+        </div></div><p role="status"></p><main></main>`);
+    panel.querySelector(".pe-history-bar").prepend(panel.querySelector("header"));
+    const [picker, period] = panel.querySelectorAll("select");
+    const refresh = panel.querySelector(".controls button");
+    const status = panel.querySelector("[role=status]");
+    const main = panel.querySelector("main");
+    let revision = 0, saved = [], savedCount = 0;
     picker.add(new Option("Current workflow", current));
+
+    function render() {
+        main.replaceChildren();
+        const today = Math.floor(Date.now() / dashboardDay) * dashboardDay;
+        const firstDay = period.value === "recent"
+            ? Math.floor((saved.at(-1)?.startedAt ?? today) / dashboardDay) * dashboardDay
+            : today - (Number(period.value) - 1) * dashboardDay;
+        const lastDay = period.value === "recent"
+            ? Math.floor((saved[0]?.startedAt ?? today) / dashboardDay) * dashboardDay
+            : today;
+        const runs = saved.filter(run => run.startedAt >= firstDay && run.startedAt < lastDay + dashboardDay);
+        if (!runs.length) {
+            status.textContent = "No saved runs in this period. Choose another period or start monitoring and queue a run.";
+            return;
+        }
+        status.textContent = (savedCount > saved.length ? "Based on the latest 100 saved runs. " : "") +
+            "Node timing and cache counts use completed runs.";
+        renderCacheDashboard(main, runs, firstDay, lastDay);
+    }
     async function load() {
         const ticket = ++revision;
         const key = picker.value;
+        saved = [];
+        savedCount = 0;
+        main.replaceChildren();
+        status.textContent = "Reading saved runs…";
+        period.disabled = true;
         try {
             const [catalog, data] = await Promise.all([
                 inspectorData(api), key ? inspectorData(api, {workflow:key}) : {runs:[]},
@@ -469,29 +619,18 @@ function openCacheDashboard(api, current, enableDragging) {
                 .filter(row => row.id !== current).map(row =>
                     new Option(row.label + " · " + row.id.slice(-12) + " · " + row.count + " runs", row.id)));
             picker.value = key;
-            const available = data.runs.map(restoreRun);
-            const completed = available.filter(run => run.state === "Completed");
-            const hits = completed.reduce((sum, run) => sum + run.cached.size, 0);
-            const executions = completed.reduce((sum, run) => sum + run.started.size, 0);
-            const percent = hits + executions ? Math.round(100 * hits / (hits + executions)) + "% cache hits" : "No cache observations";
-            dashboard.querySelector("p").textContent = available.length + " recent runs · " + completed.length +
-                " completed · " + percent;
-            const patterns = findings(available);
-            const messages = patterns.slice(0,30).map(p =>
-                p.strength + " · " + p.label + " · " + p.message + " (" + p.count + "/" + p.sample + ")");
-            const latest = messages.length ? messages : ["Patterns appear as more runs are recorded."];
-            dashboard.querySelector("ul").replaceChildren(...latest.map(message => {
-                const item = document.createElement("li");
-                item.textContent = message;
-                return item;
-            }));
+            saved = data.runs.map(restoreRun);
+            savedCount = catalog.workflows.find(row => row.id === key)?.count || 0;
+            render();
         } catch (error) {
             if (ticket !== revision || !panel.open) return;
-            dashboard.querySelector("p").textContent = error.message;
-            dashboard.querySelector("ul").replaceChildren();
+            status.textContent = error.message;
+        } finally {
+            if (ticket === revision) period.disabled = false;
         }
     }
     picker.onchange = refresh.onclick = load;
+    period.onchange = render;
     panel.onclose = () => { revision++; panel.remove(); };
     document.body.append(panel);
     panel.showModal();
