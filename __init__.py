@@ -151,6 +151,20 @@ class EnvyGo(EnvyTrigger):
         return {"required": {"source": ("*", {"forceInput": True})}}
 
 
+class EnvyThief:
+    CATEGORY = "PromptEnvy"
+    DESCRIPTION = "Place a thief silhouette on the workflow canvas."
+    RETURN_TYPES = ()
+    FUNCTION = "display"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {}}
+
+    def display(self):
+        return ()
+
+
 class EnvyTriggerOutput(EnvyTrigger):
     # Only the explicitly submitted branch gets an execution target.
     CATEGORY = "_promptenvy"
@@ -176,7 +190,7 @@ class SeedPreview(PromptEnvy):
         return {"ui": {"envy_preview": [metadata]}, "result": ()}
 
 
-NODE_CLASS_MAPPINGS = {"EnvyGo": EnvyGo, "EnvyTrigger": EnvyTrigger, "EnvyTriggerOutput": EnvyTriggerOutput,
+NODE_CLASS_MAPPINGS = {"EnvyThief": EnvyThief, "EnvyGo": EnvyGo, "EnvyTrigger": EnvyTrigger, "EnvyTriggerOutput": EnvyTriggerOutput,
                        "EnvyLoadImageURL": EnvyLoadImageURL,
                        "EnvySeedRepeater": EnvySeedRepeater, "EnvyInfo": EnvyInfo,
                        "EnvySeed": EnvySeed, "PromptEnvySeedPreview": SeedPreview,
@@ -184,7 +198,7 @@ NODE_CLASS_MAPPINGS = {"EnvyGo": EnvyGo, "EnvyTrigger": EnvyTrigger, "EnvyTrigge
                        "EnvyLoadAdapter": adapters.EnvyLoadAdapter,
                        "EnvyAdaptationLoader": adapters.EnvyAdaptationLoader,
                        "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
-NODE_DISPLAY_NAME_MAPPINGS = {"EnvyGo": "Envy GO", "EnvyLoadImageURL": "Envy Load Image URL",
+NODE_DISPLAY_NAME_MAPPINGS = {"EnvyThief": "Envy Thief", "EnvyGo": "Envy GO", "EnvyLoadImageURL": "Envy Load Image URL",
                               "EnvySeedRepeater": "EnvySeed Repeater", "EnvyInfo": "EnvyInfo",
                               "EnvySeed": "EnvySeed", "PromptEnvySeedPreview": "PromptEnvy Preview (internal)",
                               "EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",

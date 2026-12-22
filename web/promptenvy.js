@@ -2385,6 +2385,21 @@ app.registerExtension({
         configure(app.ui.settings.getSettingValue(id), warn);
     },
     nodeCreated(node) {
+        if (node.comfyClass === "EnvyThief") {
+            if (!node.addDOMWidget) return;
+            node.color = "transparent";
+            node.bgcolor = "transparent";
+            const image = document.createElement("img");
+            image.src = new URL("./assets/envy-thief.svg", import.meta.url).href;
+            image.alt = "Thief peeking around a wall";
+            image.draggable = false;
+            image.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;pointer-events:none";
+            node.addDOMWidget("Thief", "image", image, {
+                serialize:false, getMinHeight:() => 224, getMaxHeight:() => 224,
+            });
+            node.setSize(node.computeSize());
+            return;
+        }
         if (["EnvyTrigger", "EnvyGo"].includes(node.comfyClass)) return triggers(app, api).attach(node);
         if (node.comfyClass === "EnvyInfo") {
             node.addWidget("button", "API debug", null, () => openApiDebug(api, enableDragging), {serialize:false});
