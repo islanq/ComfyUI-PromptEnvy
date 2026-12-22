@@ -1,3 +1,5 @@
+import {styleClose} from "./ui.js";
+
 // Only render text. A response may contain untrusted markup and prompt syntax.
 export function openApiDebug(api, enableDragging) {
     const dialog = document.createElement("dialog");
@@ -19,6 +21,7 @@ export function openApiDebug(api, enableDragging) {
     <div role="status"></div><textarea readonly spellcheck="false" aria-label="API response JSON"></textarea>
     <small>Latest images search for this profile, key and rating. Records above your rating or without a recognized rating are omitted. Expires after 15 minutes. Refresh reads local debug data only.</small>`;
     const [refresh, copy, close] = dialog.querySelectorAll("button");
+    styleClose(close, "Close Last Civitai response");
     const view = dialog.querySelector("select"), output = dialog.querySelector("textarea");
     const status = dialog.querySelector("[role=status]");
     let result;
