@@ -2428,6 +2428,7 @@ app.registerExtension({
     nodeCreated(node) {
         if (node.comfyClass === "EnvyThief") {
             node.addProperty("Name or ID", "", "string");
+            node.addProperty("Appearance", "Thief", "enum", {values:["Thief", "Cat"]});
             if (!node.addDOMWidget) return;
             node.color = "transparent";
             node.bgcolor = "transparent";
@@ -2440,14 +2441,27 @@ app.registerExtension({
             look.setAttribute("aria-label", "Switch thief gaze");
             look.style.cssText = "display:block;height:100%;max-width:100%;aspect-ratio:800/1544;border:0;padding:0;background:transparent;cursor:pointer;pointer-events:auto";
             const image = document.createElement("img");
-            image.src = left;
+            const cat = new URL("./assets/envy-cat.svg", import.meta.url).href;
             image.alt = "";
             image.draggable = false;
             image.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;pointer-events:none";
             let lookingRight = false;
+            function updateAppearance(appearance = node.properties.Appearance) {
+                const isCat = appearance === "Cat";
+                image.src = isCat ? cat : lookingRight ? right : left;
+                look.style.aspectRatio = isCat ? "544 / 972" : "800 / 1544";
+                look.setAttribute("aria-label", isCat ? "Inspect connected node with cat" : "Switch thief gaze and inspect connected node");
+            }
+            const onPropertyChanged = node.onPropertyChanged;
+            node.onPropertyChanged = function(name, value, previous) {
+                const result = onPropertyChanged?.call(this, name, value, previous);
+                if (result !== false && name === "Appearance") updateAppearance(value);
+                return result;
+            };
+            updateAppearance();
             look.onclick = () => {
-                lookingRight = !lookingRight;
-                image.src = lookingRight ? right : left;
+                if (node.properties.Appearance !== "Cat") lookingRight = !lookingRight;
+                updateAppearance();
                 openThiefReadout(node);
             };
             look.append(image);
