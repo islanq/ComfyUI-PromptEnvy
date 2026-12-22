@@ -2409,7 +2409,7 @@ app.registerExtension({
             });
         }
         setupHistory(app, api, warn, toggleChanged);
-        setupInspector(api, settings, toggleChanged);
+        setupInspector(api, settings, toggleChanged, app);
         for (const key of [monitorSetting, sizeSetting, placementSetting, logSetting, forceSetting, watchId, spacesId, "PromptEnvy.History.Record"]) {
             toggleStates.set(key, settings.getSettingValue(key));
         }
@@ -2502,7 +2502,7 @@ app.registerExtension({
             for (const picks of message?.promptenvy_picks || []) rememberPicks(api, picks);
             return recorded?.call(this, message, ...args);
         };
-        node.addWidget("button", "Seed & cache inspector", null, () => openInspector(enableDragging), {serialize:false});
+        node.addWidget("button", "Seed & cache inspector", null, () => openInspector(enableDragging, api, app), {serialize:false});
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
         setupPromptMenu(node);
         layoutSeeds(node);
