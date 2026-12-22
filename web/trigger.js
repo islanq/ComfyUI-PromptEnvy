@@ -105,6 +105,8 @@ export function triggers(app, api) {
                 node.addWidget("button", go ? "GO" : "Queue branch", null, execute, {serialize:false});
                 return;
             }
+            node.color = "transparent";
+            node.bgcolor = "transparent";
             button = document.createElement("button");
             button.type = "button";
             button.textContent = "GO!";
@@ -112,10 +114,10 @@ export function triggers(app, api) {
             const face = document.createElement("div");
             face.className = "pe-go-face";
             face.innerHTML = `<style>
-                .pe-go-face {display:grid;place-items:center;width:100%;height:100%}
+                .pe-go-face {display:grid;place-items:center;width:100%;height:100%;pointer-events:none}
                 .pe-go-face button {
                     width:min(120px, calc(100% - 12px));aspect-ratio:1;box-sizing:border-box;
-                    border:5px solid transparent;border-radius:50%;padding:0;cursor:pointer;
+                    border:5px solid transparent;border-radius:50%;padding:0;cursor:pointer;pointer-events:auto;
                     background:
                         radial-gradient(ellipse at 36% 21%, #c6ff9955, transparent 48%) padding-box,
                         radial-gradient(circle at 45% 32%, #5d9e25 20%, #3c741a 68%, #18370d 100%) padding-box,
