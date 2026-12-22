@@ -43,11 +43,12 @@ function modelDebug(anchor, editorLayout) {
     button.onclick = async () => {
         await stylesReady;
         if (!button.isConnected || view.open) return;
-        text.textContent = batch.map(({provider,model,seed,messages,inputs,template,images,handler,projector,backend,version}, i) => {
+        text.textContent = batch.map(({provider,model,seed,messages,inputs,template,images,handler,projector,backend,version,error,http,action}, i) => {
             const sections = template === false
                 ? ["Combined prompt (template off)", messages.map(m => m.content).join("\n\n")]
-                : messages?.map(m => m.role.toUpperCase() + "\n" + m.content) ?? inputs;
-            return ["Run " + (i+1) + " · " + provider + " · " + model + (seed == null ? "" : " · Seed " + seed),
+                : messages?.map(m => m.role.toUpperCase() + "\n" + m.content) ?? inputs ?? [];
+            return ["Run " + (i+1) + " · " + [provider, model, action].filter(Boolean).join(" · ") + (seed == null ? "" : " · Seed " + seed),
+                ...(error ? [`ERROR${http ? " · HTTP " + http : ""}\n${error}`] : []),
                 ...(images ? [[backend,version,handler,projector].filter(Boolean).join(" · "), images.map((size,i) => "Image " + (i+1) + " · " + size.join("×")).join("\n")] : []),
                 ...sections].join("\n\n");
         }).join("\n\n────────────────────\n\n") || "Run a generation or rank tags to inspect the model input here.";
@@ -66,7 +67,21 @@ function modelDebug(anchor, editorLayout) {
         constrain();
         window.addEventListener("resize", constrain);
     };
-    return {reset() { batch.length = 0; }, add(data) { if (data.debug) batch.push(data.debug); }};
+    return {
+        reset() { batch.length = 0; },
+        add(data, request = {}, http) {
+            if (!data.debug && !data.error) return;
+            const {provider, model, action, sampling} = request;
+            batch.push({provider, model, action, seed:data.seed ?? sampling?.seed,
+                ...data.debug, error:data.error, http});
+        },
+        async response(response) {
+            try { return await response.json(); }
+            catch (error) {
+                throw Error("HTTP " + response.status + " " + response.statusText + " · " + error.message);
+            }
+        },
+    };
 }
 
 export function openLocalAI(api, field, side, results, drag, apply, editorLayout) {
@@ -149,9 +164,14 @@ export function openLocalAI(api, field, side, results, drag, apply, editorLayout
             body:JSON.stringify({provider:provider.value, action, debug:true, ...payload,
                 ...(native.hidden ? {} : {context:Number(context.value), layers:device.value()})}),
         });
-        const result = await response.json();
+        const result = await debug.response(response);
+        if (!response.ok) {
+            const error = Error(result.error || "Local request failed.");
+            debug.add({...result, error:error.message}, {provider:provider.value, action, ...payload}, response.status);
+            error.logged = true;
+            throw error;
+        }
         debug.add(result);
-        if (!response.ok) throw Error(result.error || "Local request failed.");
         return result;
     }
     async function run(task) {
@@ -160,7 +180,10 @@ export function openLocalAI(api, field, side, results, drag, apply, editorLayout
         controls.forEach(el => el.disabled = true);
         status.textContent = "Waiting for the local server…";
         try { await task(); }
-        catch (error) { status.textContent = error.message; }
+        catch (error) {
+            if (!error.logged) debug.add({error:error.message}, {provider:provider.value});
+            status.textContent = error.message;
+        }
         finally {
             controls.forEach(el => el.disabled = false);
             ready();
@@ -479,7 +502,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                     method:"POST", headers:{"Content-Type":"application/json"},
                     cache:"no-store", body:JSON.stringify({provider:"comfy",action:"models",refresh})
                 });
-                const catalog = await response.json();
+                const catalog = await debug.response(response);
                 if (revision !== scan || zen !== workspace || engine.value !== "comfy") return;
                 if (!response.ok) throw Error(catalog.error || "Native discovery failed.");
                 zen.comfyCatalog = catalog;
@@ -496,7 +519,10 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 zen.syncProvider();
                 refreshMonitor();
             } catch (error) {
-                if (revision === scan && zen === workspace) status.textContent = error.message;
+                if (revision === scan && zen === workspace) {
+                    debug.add({error:error.message}, {provider:"comfy", action:"models"});
+                    status.textContent = error.message;
+                }
             } finally {
                 if (revision === scan) rescan.disabled = false;
             }
@@ -1001,26 +1027,34 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen?.render();
         status.textContent = scanning ? "Scanning models…" : "Waiting for local AI…";
         position();
+        let pending = body;
         try {
             const failures = [];
             const batch = runs > 1 && ["native", "comfy"].includes(body.provider);
             for (let i = 0; i < (batch ? 1 : runs); i++) {
                 const payload = body.sampling ? {...body, sampling:{...body.sampling,
                     seed:(body.sampling.seed + i) % 2147483648}} : body;
+                pending = payload;
                 if (runs > 1) status.textContent = batch ? "Generating " + runs + " choices…" : "Generating " + (i+1) + " of " + runs + "…";
                 const response = await api.fetchApi("/promptenvy/local-ai", {
                     method:"POST", headers:{"Content-Type":"application/json"},
                     cache:"no-store", body:JSON.stringify({...payload, runs:batch ? runs : 1, debug:true}), signal:current.signal,
                 });
-                const data = await response.json();
+                const data = await debug.response(response);
                 if (current.signal.aborted) return;
-                if (!response.ok && !data.retryable) throw Error(data.error || "Local request failed.");
+                if (!response.ok && !data.retryable) {
+                    const error = data.error || "Local request failed.";
+                    debug.add({...data, error}, payload, response.status);
+                    failures.push(error);
+                    break;
+                }
                 for (const [index, row] of (batch && data.results || [data]).entries()) {
-                    debug.add(row);
                     try {
                         if (row.error) throw Error(row.error);
                         use(row, current.signal, row.seed ?? payload.sampling?.seed);
+                        debug.add(row, payload);
                     } catch (error) {
+                        debug.add({...row, error:error.message}, payload, response.ok ? undefined : response.status);
                         failures.push("Run " + (i + index + 1) + " · " + error.message);
                     }
                 }
@@ -1029,7 +1063,10 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             if (!scanning && !failures.length && active.review && new Set(active.review.choices).size < active.review.choices.length)
                 status.textContent = "Repeated wording detected. Check Sample and try a higher temperature.";
         } catch (error) {
-            if (!current.signal.aborted) status.textContent = error.message;
+            if (!current.signal.aborted) {
+                debug.add({error:error.message}, pending);
+                status.textContent = error.message;
+            }
         }
         if (active && !current.signal.aborted) {
             active.pending = false;
@@ -1096,14 +1133,14 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const before = original.slice(0, start), after = original.slice(end);
         let mask;
         try { mask = protectRewrite(original, start, end); }
-        catch (error) { status.textContent = error.message; position(); return; }
+        catch (error) { debug.reset(); debug.add({error:error.message}, config); status.textContent = error.message; position(); return; }
         settings.hidden = true;
         active.mode = mode;
         custom.hidden = !!zen || mode !== "Custom";
         const {provider, model, context, layers} = config;
         let references;
         try { references = zen?.references(config) || {}; }
-        catch (error) { status.textContent = error.message; return; }
+        catch (error) { debug.reset(); debug.add({error:error.message}, config); status.textContent = error.message; return; }
         const params = zen?.sampling();
         if (zen && !params) return;
         const {runs = 1, thinking = false, ...sampling} = params || {};
