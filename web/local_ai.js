@@ -296,7 +296,7 @@ export function protectRewrite(text, start, end) {
     return {prompt, restore, protected:parts.length > 0};
 }
 
-export function attachRewrite(dialog, templates, fields, api, checkpoint, count, editorLayout, scriptSettings) {
+export function attachRewrite(dialog, templates, fields, api, checkpoint, count, editorLayout, scriptSettings, {quick = false} = {}) {
     const panel = document.createElement("div");
     panel.className = "pe-rewrite";
     panel.popover = "auto";
@@ -912,21 +912,26 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         position();
     }
     for (const [side, template] of Object.entries(templates)) {
-        for (const field of [template, fields[side]]) {
+        for (const field of [template, fields[side]].filter(Boolean)) {
             const launch = document.createElement("button");
             launch.type = "button";
             launch.className = "pe-check";
-            launch.textContent = "Vision";
-            launch.title = "Open Zen at the cursor or with the selected text";
+            launch.textContent = quick ? "Local AI" : "Vision";
+            launch.title = quick ? "Open Zen with the selected text or the full prompt" :
+                "Open Zen at the cursor or with the selected text";
             launch.onclick = e => {
                 e.preventDefault();
                 field.focus();
+                if (quick && field.selectionStart === field.selectionEnd) field.select();
                 select(field, side, field !== template, true);
-                if (active && !zen) zenButton.click();
-                const refs = zen?.querySelector("details:has([data-strip])");
-                if (refs) refs.open = true;
+                if (active?.field === field && !zen) zenButton.click();
+                if (!quick) {
+                    const refs = zen?.querySelector("details:has([data-strip])");
+                    if (refs) refs.open = true;
+                }
             };
-            field.closest("label")?.querySelector("output")?.before(launch);
+            if (quick) field.previousElementSibling.append(launch);
+            else field.closest("label")?.querySelector("output")?.before(launch);
             const show = () => select(field, side, field !== template);
             let dragging = false;
             field.addEventListener("pointerdown", event => {

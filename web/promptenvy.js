@@ -1475,20 +1475,33 @@ async function openPromptInput(node) {
     for (const name of names) {
         const current = widget(node, name);
         if (!current || (name === "negative" && current.hidden)) continue;
+        const group = document.createElement("div");
+        group.className = "pe-quick-field";
+        const heading = document.createElement("div");
+        heading.className = "pe-quick-field-heading";
         const label = document.createElement("label");
+        label.htmlFor = "pe-quick-" + name;
         label.textContent = name === "positive" ? "Positive prompt" : "Negative prompt";
         const text = document.createElement("textarea");
+        text.id = label.htmlFor;
         text.value = String(current.value ?? "");
         text.spellcheck = false;
         text.readOnly = !!hasLink(name);
         if (text.readOnly) label.append(" · Connected input");
-        label.append(text);
-        fields.append(label);
+        heading.append(label);
+        group.append(heading, text);
+        fields.append(group);
         if (!text.readOnly) autocomplete(text, node, name);
         drafts.push({name, current, text, initial:text.value});
     }
     if (!drafts.length) return;
-    save.disabled = drafts.every(({text}) => text.readOnly);
+    const editable = drafts.filter(({text}) => !text.readOnly);
+    save.disabled = !editable.length;
+    if (editable.length) {
+        const templates = Object.fromEntries(editable.map(({name, text}) => [name, text]));
+        attachRewrite(panel, templates, {}, api, undefined,
+            (text, choices) => wordingCounts(api, app, text, choices), editorLayout, app.ui.settings, {quick:true});
+    }
     if (widget(node, "locked")?.value)
         status.textContent = "This node is locked. Saved text will be used literally until you unlock it.";
     else if (save.disabled)
@@ -1576,39 +1589,7 @@ function openEditor(node) {
     .pe-editor .pe-code textarea::selection {background:#5896ff66;color:transparent}
     .pe-editor button.pe-check {padding:1px 5px;font-size:11px;margin-left:5px}
     .pe-editor .pe-wording-mark {text-decoration:underline dotted #53c59b 2px;text-underline-offset:3px}
-    .pe-editor .pe-rewrite button {padding:5px 8px;margin:2px}
-    .pe-editor .pe-rewrite p {white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
-    .pe-editor .pe-rewrite.pe-zen {inset:0;margin:auto;
-        max-height:92dvh!important;max-width:96vw;resize:both;min-width:min(360px,90vw);padding:18px}
-    .pe-editor .pe-zen::backdrop {background:#05080988}
-    .pe-editor .pe-zen [hidden], .pe-editor .pe-zen [data-rewrites] {display:none!important}
-    .pe-editor .pe-zen-grip {display:block;position:sticky;top:0;z-index:2;background:var(--comfy-menu-bg,#222);font-size:17px;font-weight:650;cursor:move;touch-action:none;user-select:none;padding:6px 20px 6px 0}
-    .pe-editor .pe-zen-row {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0}
-    .pe-editor .pe-zen-row label {display:flex;align-items:center;gap:6px}
-    .pe-editor .pe-zen-row input[type=number] {width:6em;padding:5px}
-    .pe-editor .pe-zen-row:first-child input[type=number] {width:9em}
-    .pe-editor .pe-zen-options-panel details {min-height:0;height:auto;flex:none}
-    .pe-editor details.pe-thinking[open] {min-height:0;flex:none}
-    .pe-editor details.pe-thinking[hidden] {display:none}
-    .pe-editor .pe-thinking summary {cursor:pointer;font-weight:600}
-    .pe-editor .pe-thinking div {white-space:pre-wrap;overflow-wrap:anywhere;max-height:22dvh;overflow:auto;opacity:.85;padding:8px}
-    .pe-editor .pe-zen-body {display:flex;flex-direction:column;gap:9px;margin-top:10px}
-    .pe-editor .pe-zen-body textarea {height:clamp(70px,11dvh,160px);padding:12px;line-height:1.55}
-    .pe-editor .pe-zen-body textarea:nth-of-type(2) {height:clamp(95px,16dvh,240px);border-color:#52bc90}
-    .pe-editor .pe-zen-caption,.pe-editor .pe-zen-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-    .pe-editor .pe-zen-caption > :last-child {margin-left:auto;max-width:70%}
-    .pe-editor .pe-zen-caption small {opacity:.75}
-    .pe-editor .pe-zen-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));margin-top:5px}
-    .pe-editor .pe-zen-options button {white-space:pre-wrap;text-align:left;max-height:110px;overflow:auto;overflow-wrap:anywhere}
-    .pe-editor .pe-zen-options button::before {content:attr(data-choice);display:block;font-size:11px;opacity:.8;margin-bottom:5px}
-    .pe-editor .pe-zen-options button[data-preview=true] {outline:1px solid #76bfff}
-    .pe-editor .pe-zen-options button[aria-pressed=true] {border-color:#52bc90;background:#52bc9026}
-    .pe-editor .pe-zen-actions {position:sticky;bottom:0;padding:6px 0;background:var(--comfy-menu-bg,#222)}
-    .pe-editor .pe-zen-actions button:nth-child(3) {margin-left:auto}
-    .pe-editor .pe-zen-actions button:last-child {background:#96e5b9;color:#103c2b}
-    .pe-editor .pe-rewrite, .pe-editor .pe-wording-review {position:fixed;inset:auto;margin:0;width:min(360px,94vw);box-sizing:border-box;
-        padding:12px;background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8887;
-        border-radius:12px;overflow:auto;box-shadow:0 10px 32px #0005;font:14px/1.5 system-ui}
+
     .pe-editor .pe-wording-review button:first-child {float:right;padding:4px 8px}
     .pe-editor .pe-wording-review > button:not(:first-child):not([data-vocab]) {width:100%;text-align:left;margin-top:8px;white-space:normal;overflow-wrap:anywhere}
     .pe-editor .pe-word-actions button {padding:3px 8px;margin:4px 6px 0 0;font-size:12px}
