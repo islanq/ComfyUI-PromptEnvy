@@ -2386,15 +2386,31 @@ app.registerExtension({
     },
     nodeCreated(node) {
         if (node.comfyClass === "EnvyThief") {
+            node.addProperty("Name or ID", "", "string");
             if (!node.addDOMWidget) return;
             node.color = "transparent";
             node.bgcolor = "transparent";
+            const left = new URL("./assets/envy-thief.svg", import.meta.url).href;
+            const right = new URL("./assets/envy-thief-right.svg", import.meta.url).href;
+            const face = document.createElement("div");
+            face.style.cssText = "display:grid;place-items:center;height:100%;pointer-events:none";
+            const look = document.createElement("button");
+            look.type = "button";
+            look.setAttribute("aria-label", "Switch thief gaze");
+            look.style.cssText = "display:block;height:100%;max-width:100%;aspect-ratio:800/1544;border:0;padding:0;background:transparent;cursor:pointer;pointer-events:auto";
             const image = document.createElement("img");
-            image.src = new URL("./assets/envy-thief.svg", import.meta.url).href;
-            image.alt = "Thief peeking around a wall";
+            image.src = left;
+            image.alt = "";
             image.draggable = false;
             image.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;pointer-events:none";
-            node.addDOMWidget("Thief", "image", image, {
+            let lookingRight = false;
+            look.onclick = () => {
+                lookingRight = !lookingRight;
+                image.src = lookingRight ? right : left;
+            };
+            look.append(image);
+            face.append(look);
+            node.addDOMWidget("Thief", "image", face, {
                 serialize:false, getMinHeight:() => 224, getMaxHeight:() => 224,
             });
             node.setSize(node.computeSize());

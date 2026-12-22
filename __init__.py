@@ -153,16 +153,21 @@ class EnvyGo(EnvyTrigger):
 
 class EnvyThief:
     CATEGORY = "PromptEnvy"
-    DESCRIPTION = "Place a thief silhouette on the workflow canvas."
-    RETURN_TYPES = ()
-    FUNCTION = "display"
+    DESCRIPTION = "Pass a connected value through when a downstream node runs."
+    RETURN_TYPES = ("*",)
+    RETURN_NAMES = ("value",)
+    FUNCTION = "transmit"
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {}}
+        return {"optional": {"source": ("*", {"forceInput": True})}}
 
-    def display(self):
-        return ()
+    @classmethod
+    def VALIDATE_INPUTS(cls, input_types):
+        return True
+
+    def transmit(self, source=None):
+        return (source,)
 
 
 class EnvyTriggerOutput(EnvyTrigger):
