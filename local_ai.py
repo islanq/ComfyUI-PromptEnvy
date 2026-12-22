@@ -112,6 +112,8 @@ def _build_messages(data, sampling):
         parts.extend([AI_CONSTRAINTS["selection"], instruction])
         if mode in ("Rewrite", "Alternatives"):
             parts.append(AI_CONSTRAINTS["no_echo"])
+        if role and mode != "Custom":
+            sections.append(instruction)
         if mode == "Custom" and custom.strip():
             sections.append(custom if role else f"Editing instructions:\n{custom}")
         for key in ("before", "after"):
