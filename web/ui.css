@@ -56,6 +56,39 @@ dialog.pe-modal {
     outline-offset: 2px;
 }
 
+dialog.pe-modal.pe-quick-prompt {
+    width: min(760px, 94vw);
+    height: min(480px, 86dvh);
+    resize: both;
+}
+.pe-quick-prompt[open], .pe-quick-prompt form, .pe-quick-fields, .pe-quick-fields label {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.pe-quick-prompt form, .pe-quick-fields, .pe-quick-fields label {
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+}
+.pe-quick-fields { overflow: auto; padding: 4px; }
+.pe-quick-fields textarea {
+    flex: 1;
+    min-height: 76px;
+    width: 100%;
+    padding: 10px;
+    resize: none;
+    font: 14px/1.5 monospace;
+}
+.pe-quick-prompt footer {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.pe-quick-prompt [role=status] { margin: 0; }
+.pe-quick-prompt [role=status]:empty { display: none; }
+
 dialog.pe-modal.pe-stash {
     width: min(620px, 92vw);
     height: min(680px, 86dvh);

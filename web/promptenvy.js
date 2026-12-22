@@ -1,4 +1,4 @@
-import {createModal, styleClose} from "./ui.js";
+import {createModal, loadUIStyles, styleClose} from "./ui.js";
 import {attachStash, stashConfirmSetting} from "./stash.js";
 import {modelPathSetting, modelPathModes, setModelPathMode} from "./model_paths.js";
 import { triggers } from "./trigger.js";
@@ -1453,6 +1453,91 @@ async function browseLists(editor, seed) {
     } catch { busy(false); status.textContent = "Could not load wildcard lists."; }
 }
 
+async function openPromptInput(node) {
+    await loadUIStyles();
+    if (!node.graph || document.querySelector("dialog:is(.pe-quick-prompt,.pe-editor)[open]")) return;
+
+    const panel = createModal("Edit prompt", "pe-quick-prompt");
+    const form = document.createElement("form");
+    form.innerHTML = `<div class="pe-quick-fields"></div>
+        <p role="status"></p>
+        <footer>
+            <button type="button" data-preview>Save &amp; open preview</button>
+            <button class="pe-button-primary" type="submit">Save prompt</button>
+        </footer>`;
+    panel.append(form);
+
+    const fields = form.querySelector(".pe-quick-fields");
+    const status = form.querySelector("[role=status]");
+    const save = form.querySelector('[type="submit"]');
+    const hasLink = name => node.inputs?.some(input => input.name === name && input.link != null);
+    const drafts = [];
+    for (const name of names) {
+        const current = widget(node, name);
+        if (!current || (name === "negative" && current.hidden)) continue;
+        const label = document.createElement("label");
+        label.textContent = name === "positive" ? "Positive prompt" : "Negative prompt";
+        const text = document.createElement("textarea");
+        text.value = String(current.value ?? "");
+        text.spellcheck = false;
+        text.readOnly = !!hasLink(name);
+        if (text.readOnly) label.append(" · Connected input");
+        label.append(text);
+        fields.append(label);
+        if (!text.readOnly) autocomplete(text, node, name);
+        drafts.push({name, current, text, initial:text.value});
+    }
+    if (!drafts.length) return;
+    save.disabled = drafts.every(({text}) => text.readOnly);
+    if (widget(node, "locked")?.value)
+        status.textContent = "This node is locked. Saved text will be used literally until you unlock it.";
+    else if (save.disabled)
+        status.textContent = "Edit the connected prompt at its source.";
+
+    function saveChanges() {
+        const edits = drafts.filter(({text, initial}) => !text.readOnly && text.value !== initial);
+        if (!node.graph) {
+            status.textContent = "This node is no longer in the workflow.";
+            return false;
+        }
+        if (edits.some(({name, current, initial}) =>
+                hasLink(name) || widget(node, name) !== current || String(current.value ?? "") !== initial)) {
+            status.textContent = "The node’s prompt or connection changed. Close and reopen this editor.";
+            return false;
+        }
+        if (edits.length) {
+            const graph = node.graph;
+            graph.beforeChange?.();
+            try {
+                delete node.properties.promptEnvyApiSources;
+                for (const {current, text} of edits) {
+                    current.value = text.value;
+                    current.callback?.(text.value, app.canvas, node);
+                }
+            } finally {
+                graph.afterChange?.();
+            }
+            node.setDirtyCanvas?.(true, true);
+        }
+        return true;
+    }
+
+    form.onsubmit = event => {
+        event.preventDefault();
+        if (saveChanges()) panel.close();
+    };
+    form.querySelector("[data-preview]").onclick = () => {
+        if (!saveChanges()) return;
+        panel.close();
+        openEditor(node);
+    };
+    panel.addEventListener("close", () => panel.remove(), {once:true});
+    document.body.append(panel);
+    panel.showModal();
+    enableDragging(panel);
+    (drafts.find(({text}) => !text.readOnly) || drafts[0]).text.focus();
+}
+
 function openEditor(node) {
     if (document.querySelector("dialog.pe-editor[open]")) return;
     const dialog = document.createElement("dialog");
@@ -2505,6 +2590,7 @@ app.registerExtension({
             return recorded?.call(this, message, ...args);
         };
         node.addWidget("button", "Seed & cache inspector", null, () => openInspector(enableDragging, api, app), {serialize:false});
+        node.addWidget("button", "Edit Prompt", null, () => openPromptInput(node), {serialize:false, tooltip:"Edit the node’s text without opening Resolve & Preview."});
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
         setupPromptMenu(node);
         layoutSeeds(node);
