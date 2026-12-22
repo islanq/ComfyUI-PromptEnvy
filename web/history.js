@@ -143,23 +143,28 @@ export function runContext(graph, outputs, source) {
     }
     const downstream = walk(children, roots);
     const images = [];
+    const imageKeys = new Set();
     const inputLoaders = new Set(["LoadImage", "LoadImageMask", "LoadImageOutput", "EnvyLoadImageURL"]);
     function referenceOnly(id, visiting = new Set()) {
         const node = graph[id];
         if (!node || visiting.has(id)) return false;
-        if (inputLoaders.has(node.class_type)) return true;
+        if (inputLoaders.has(node.class_type) || /^LoadImage(?:From|Batch|Resize)/i.test(node.class_type)) return true;
         const links = Object.entries(node.inputs || {}).filter(([, value]) =>
             Array.isArray(value) && value.length === 2 && Object.hasOwn(graph, value[0]));
         if (links.some(([name]) => /latent|samples/i.test(name))) return false;
-        const images = links.filter(([name]) => /^(?:images?|pixels)(?:_?\d+)?$/i.test(name));
+        const images = links.filter(([name]) => /^(?:(?:input|source|reference)_)?(?:images?|pixels)(?:_?\d+)?$/i.test(name));
         const next = new Set([...visiting, id]);
         return images.length > 0 && images.every(([, [parent]]) => referenceOnly(String(parent), next));
     }
     for (const id of downstream) {
         if (!outputs[id]?.images?.length || referenceOnly(id)) continue;
         for (const image of outputs[id]?.images || []) {
-            if (["output", "temp"].includes(image?.type) && typeof image.filename === "string" && images.length < 64)
-                images.push({filename:image.filename, subfolder:image.subfolder || "", type:image.type});
+            if (!["output", "temp"].includes(image?.type) || typeof image.filename !== "string" || images.length >= 64) continue;
+            const item = {filename:image.filename, subfolder:image.subfolder || "", type:image.type};
+            const key = JSON.stringify(item);
+            if (imageKeys.has(key)) continue;
+            imageKeys.add(key);
+            images.push(item);
         }
     }
     for (const id of walk(children, roots)) followClip(graph[id]?.inputs || {});
@@ -441,9 +446,10 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             }
             figure.innerHTML = `<a target="_blank" rel="noopener noreferrer"></a>
                 <figcaption><button aria-label="Previous image">‹</button>
-                <span aria-live="polite"></span><button aria-label="Next image">›</button></figcaption>`;
+                <span aria-live="polite"></span><button aria-label="Next image">›</button>
+                <button aria-label="Remove this image from history" title="Remove this image from history">×</button></figcaption>`;
             const link = figure.querySelector("a");
-            const [prev, next] = figure.querySelectorAll("button");
+            const [prev, next, removeImage] = figure.querySelectorAll("button");
             prev.hidden = next.hidden = images.length === 1;
             let index = positions.get(entry.id) || 0;
             function show(i) {
@@ -472,6 +478,24 @@ export function attachHistory(node, app, api, apply, enableDragging) {
             figure.showImage = show;
             prev.onclick = () => move(-1);
             next.onclick = () => move(1);
+            removeImage.onclick = async event => {
+                const image = images[index];
+                if (!await showPrompt({title:"Remove history image",
+                    message:"Remove " + image.filename + " from this history entry?", event,
+                    action:"Remove", danger:true}) || !figure.isConnected) return;
+                removeImage.disabled = true;
+                try {
+                    const result = await request(api, "POST", {action:"remove_image", run:entry.run, image});
+                    if (!result.updated) throw Error("History entry unavailable.");
+                    positions.delete(entry.id);
+                    if (comparison.has(entry.id)) compare(entry);
+                    await load(offset);
+                } catch (error) {
+                    status.textContent = error.message;
+                } finally {
+                    removeImage.disabled = false;
+                }
+            };
             show(index);
             return figure;
         }
