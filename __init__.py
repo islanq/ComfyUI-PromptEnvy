@@ -436,6 +436,14 @@ else:
         from .script_civitai import last_response
         return web.json_response(last_response(), headers={"Cache-Control": "no-store"})
 
+    @PromptServer.instance.routes.post("/promptenvy/pre-preview")
+    async def pre_preview_cleanup(request):
+        try:
+            result = await asyncio.to_thread(recipes.clean_templates, await request.json())
+            return web.json_response(result)
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+
     @PromptServer.instance.routes.post("/promptenvy/resolve")
     async def resolve_preview(request):
         try:
