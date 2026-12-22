@@ -606,6 +606,20 @@ else:
         except (OSError, sqlite3.Error):
             return web.json_response({"error": "Image archive storage unavailable"}, status=500)
 
+    @PromptServer.instance.routes.get("/promptenvy/inspector")
+    @PromptServer.instance.routes.post("/promptenvy/inspector")
+    async def prompt_inspector(request):
+        from .inspector_storage import diagnostics
+        try:
+            path = database(PromptServer.instance.user_manager, request, "inspector")
+            data = dict(request.query) if request.method == "GET" else await request.json()
+            result = await asyncio.to_thread(diagnostics, path, request.method, data)
+            return storage_response(result, path)
+        except (ValueError, TypeError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except (OSError, sqlite3.Error):
+            return web.json_response({"error": "Inspector storage unavailable"}, status=500)
+
     @PromptServer.instance.routes.get("/promptenvy/history")
     @PromptServer.instance.routes.post("/promptenvy/history")
     @PromptServer.instance.routes.patch("/promptenvy/history")
