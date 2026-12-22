@@ -415,7 +415,7 @@ function enableDragging(dialog) {
         splitColumns(dialog, true);
     }
     const header = dialog.querySelector("header");
-    if (dialog.matches(".pe-memory,.pe-transfer,.pe-wildcards,.pe-recipes")) {
+    if (dialog.matches(".pe-memory,.pe-transfer,.pe-wildcards,.pe-recipes,.pe-vocab,.pe-critique")) {
         styleClose(header.querySelector("button"), "Close " + header.querySelector("strong").textContent);
     }
     header.title = "Drag to move · Double-click to center";

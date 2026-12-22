@@ -220,7 +220,7 @@ dialog.pe-library .pe-button-close {
     background: transparent;
 }
 
-:is(.pe-memory,.pe-transfer,.pe-wildcards,.pe-recipes,.pe-api-debug) header button.pe-button-close,
+:is(.pe-memory,.pe-transfer,.pe-wildcards,.pe-recipes,.pe-api-debug,.pe-vocab,.pe-critique) header button.pe-button-close,
 .pe-editor .pe-rewrite button.pe-button-close {
     margin: 0 0 0 auto;
     width: 32px;
