@@ -28,7 +28,7 @@ import { phraseMatches, loadWording, personalControls, personalIndex, setupHisto
 
 import { macroData, openPairs, openLibrary, insertSnippet } from "./library.js";
 
-import { openRecipes, recipeSelectors } from "./recipes.js";
+import { cleanBeforePreview, openPrePreviewSettings, openRecipes, recipeSelectors } from "./recipes.js";
 
 const names = ["positive", "negative"];
 const widget = (node, name) => node.widgets.find(w => w.name === name);
@@ -1551,8 +1551,75 @@ async function openPromptInput(node) {
     (drafts.find(({text}) => !text.readOnly) || drafts[0]).text.focus();
 }
 
-function openEditor(node) {
-    if (document.querySelector("dialog.pe-editor[open]")) return;
+function previewTemplateSource(node, original = node.properties.promptEnvyOriginal) {
+    const source = (widget(node, "locked").value && original) ? { ...original } : Object.fromEntries(
+        [...names, "seed", "cleanup", "locked"].map(key => [key, widget(node, key)?.value])
+    );
+    // A direct edit made after Lock preview belongs in the next template draft.
+    // Keep the original pair untouched for Restore templates.
+    if (original && widget(node, "locked").value) {
+        const baseline = node.properties.promptEnvyLockedText;
+        for (const key of names) {
+            const text = widget(node, key).value;
+            if (baseline ? baseline[key] !== text : /<lora(?:-off)?:/i.test(text)) source[key] = text;
+        }
+    }
+    source.recipe ??= node.properties.promptEnvyRecipe || "";
+    return source;
+}
+
+function configurePrePreview(node) {
+    const saved = node.properties.promptEnvyPrePreview ?? {};
+    return openPrePreviewSettings(api, enableDragging, saved, () => previewTemplateSource(node), plan => {
+        if (!node.graph) return false;
+        const graph = node.graph;
+        graph.beforeChange?.();
+        if (names.some(side => plan[side]?.steps?.length)) node.properties.promptEnvyPrePreview = plan;
+        else delete node.properties.promptEnvyPrePreview;
+        graph.afterChange?.();
+        node.setDirtyCanvas?.(true, true);
+        return true;
+    });
+}
+
+let openingPreview = false;
+async function openEditor(node) {
+    if (openingPreview || document.querySelector("dialog.pe-editor[open]")) return;
+    const graph = node.graph;
+    if (!graph) return;
+    let original = node.properties.promptEnvyOriginal;
+    let source = previewTemplateSource(node, original);
+    const configured = node.properties.promptEnvyPrePreview;
+    const plan = Object.fromEntries(names.map(side => [side,
+        node.inputs?.some(input => input.name === side && input.link != null) ? [] : configured?.[side]?.steps ?? [],
+    ]));
+    let cleanupNote = "";
+    if (names.some(side => plan[side].length)) {
+        openingPreview = true;
+        try {
+            const result = await cleanBeforePreview(api, source, plan);
+            if (node.graph !== graph) return;
+            original = node.properties.promptEnvyOriginal;
+            const latest = previewTemplateSource(node, original);
+            if (names.some(side => latest[side] !== source[side])) {
+                source = latest;
+                cleanupNote = "The node text changed while cleaning. Reopen preview to clean the new text.";
+            } else {
+                const changed = names.filter(side => plan[side].length && latest[side] !== result[side]);
+                for (const side of changed) latest[side] = result[side];
+                source = latest;
+                cleanupNote = changed.length ? "Pre-preview cleanup applied to " + changed.join(" and ") + "." :
+                    "Pre-preview cleanup made no changes.";
+            }
+        } catch (error) {
+            if (node.graph !== graph) return;
+            original = node.properties.promptEnvyOriginal;
+            source = previewTemplateSource(node, original);
+            cleanupNote = "Pre-preview cleanup failed. " + error.message;
+        } finally {
+            openingPreview = false;
+        }
+    }
     const dialog = document.createElement("dialog");
     dialog.className = "pe-editor";
     dialog.innerHTML = `
@@ -1716,7 +1783,9 @@ function openEditor(node) {
     <main></main><div class="pe-client-status" aria-live="polite" hidden></div>
     <div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><p role="status"></p>
     <button data-action="critique">Check prompts</button></div>
+    <small data-pre-preview-note hidden></small>
     <footer><button data-action="recipe" title="Create and test recipes or bundles. Add them to each prompt using its cleanup menu.">Manage recipes</button>
+    <button data-action="pre-preview" title="Choose cleanup to apply before the next preview opens">Pre-preview cleanup</button>
     <label hidden title="Apply both cleanup chains. Turn off to bypass them without deleting any steps."><input type="checkbox" data-action="cleanup"> Apply cleanup</label>
     <button data-action="api-debug">API debug</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
@@ -1743,6 +1812,10 @@ function openEditor(node) {
     };
     button("expand").before(textSize);
     const status = dialog.querySelector("p");
+    const cleanupStatus = dialog.querySelector("[data-pre-preview-note]");
+    cleanupStatus.textContent = cleanupNote;
+    cleanupStatus.hidden = !cleanupNote;
+    button("pre-preview").onclick = () => configurePrePreview(node);
     const triggerGroup = dialog.querySelector("[data-triggers]");
     const triggerId = triggerGroup.querySelector("select");
     const execute = button("execute");
@@ -1765,20 +1838,6 @@ function openEditor(node) {
             execute.disabled = busy;
         }
     };
-    const original = node.properties.promptEnvyOriginal;
-    const source = (widget(node, "locked").value && original) ? { ...original } : Object.fromEntries(
-        [...names, "seed", "cleanup", "locked"].map(key => [key, widget(node, key)?.value])
-    );
-    // A direct edit made after Lock preview belongs in the next template draft.
-    // Keep the original pair untouched for Restore templates.
-    if (original && widget(node, "locked").value) {
-        const baseline = node.properties.promptEnvyLockedText;
-        for (const key of names) {
-            const text = widget(node, key).value;
-            if (baseline ? baseline[key] !== text : /<lora(?:-off)?:/i.test(text)) source[key] = text;
-        }
-    }
-    source.recipe ??= node.properties.promptEnvyRecipe || "";
     let activeSide = "positive";
     const fields = {}, templates = {}, repaint = {};
     const loraSizes = new ResizeObserver(entries => {
@@ -2308,6 +2367,13 @@ function setupPromptMenu(node) {
         field.tooltip = tooltip;
         if (field.options) field.options.tooltip = tooltip;
     }
+
+    const menu = node.getExtraMenuOptions;
+    node.getExtraMenuOptions = function(canvas, options) {
+        const result = menu?.call(this, canvas, options);
+        options.push({content:"Pre-preview cleanup…", callback:() => configurePrePreview(node)});
+        return result;
+    };
 
     // Before this layout, the Snippets placeholder and Broadcast occupied
     // each other's slots. Only Broadcast can contain a boolean.

@@ -56,6 +56,33 @@ dialog.pe-modal {
     outline-offset: 2px;
 }
 
+dialog.pe-modal.pe-pre-preview {
+    width: min(560px, 94vw);
+    max-height: 90dvh;
+    overflow: auto;
+}
+.pe-pre-preview > label {
+    display: grid;
+    gap: 5px;
+    margin: 12px 0;
+}
+.pe-pre-preview select {
+    min-width: 0;
+    max-width: 100%;
+    color: inherit;
+    background: var(--pe-control);
+    border: 1px solid var(--pe-border);
+    border-radius: 6px;
+    padding: 7px;
+}
+.pe-pre-preview footer {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.pe-pre-preview [role=status]:empty { display: none; }
+
 dialog.pe-modal.pe-quick-prompt {
     width: min(760px, 94vw);
     height: min(480px, 86dvh);
