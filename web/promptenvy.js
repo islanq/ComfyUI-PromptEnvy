@@ -1453,7 +1453,50 @@ async function browseLists(editor, seed) {
     } catch { busy(false); status.textContent = "Could not load wildcard lists."; }
 }
 
+const canvasPromptSelections = new WeakMap();
+
+function trackCanvasPromptSelection(node, name, field) {
+    if (!(field instanceof HTMLTextAreaElement)) return;
+    function remember() {
+        canvasPromptSelections.set(node, {name, field, value:field.value,
+            start:field.selectionStart, end:field.selectionEnd});
+    }
+    for (const event of ["focus", "select", "selectionchange", "input", "pointerup", "keyup"])
+        field.addEventListener(event, () => {
+            if (document.activeElement === field) remember();
+        });
+    field.addEventListener("blur", () => {
+        if (field.selectionStart !== field.selectionEnd) remember();
+    });
+}
+
+function canvasPromptSelection(node) {
+    const saved = canvasPromptSelections.get(node);
+    if (!saved) return null;
+    const {name, field} = saved;
+    const current = widget(node, name);
+    if (!current || current.hidden || field.disabled || field.readOnly ||
+            node.inputs?.some(input => input.name === name && input.link != null)) return null;
+    const focused = document.activeElement === field;
+    const value = focused ? field.value : saved.value;
+    const start = focused ? field.selectionStart : saved.start;
+    const end = focused ? field.selectionEnd : saved.end;
+    const original = String(current.value ?? "");
+    if (start >= end || end > value.length || original.replace(/\r\n?/g, "\n") !== value) return null;
+
+    // The DOM normalizes CRLF to LF. Map its selection back to the stored prompt.
+    function storedOffset(offset) {
+        for (const match of original.matchAll(/\r\n/g)) {
+            if (match.index >= offset) break;
+            offset++;
+        }
+        return offset;
+    }
+    return {name, original, start:storedOffset(start), end:storedOffset(end)};
+}
+
 async function openPromptInput(node) {
+    let selection = canvasPromptSelection(node);
     await loadUIStyles();
     if (!node.graph || document.querySelector("dialog:is(.pe-quick-prompt,.pe-editor)[open]")) return;
 
@@ -1472,7 +1515,8 @@ async function openPromptInput(node) {
     const save = form.querySelector('[type="submit"]');
     const hasLink = name => node.inputs?.some(input => input.name === name && input.link != null);
     const drafts = [];
-    for (const name of names) {
+    if (selection && (widget(node, selection.name)?.value !== selection.original || hasLink(selection.name))) selection = null;
+    for (const name of selection ? [selection.name] : names) {
         const current = widget(node, name);
         if (!current || (name === "negative" && current.hidden)) continue;
         const group = document.createElement("div");
@@ -1481,10 +1525,12 @@ async function openPromptInput(node) {
         heading.className = "pe-quick-field-heading";
         const label = document.createElement("label");
         label.htmlFor = "pe-quick-" + name;
-        label.textContent = name === "positive" ? "Positive prompt" : "Negative prompt";
+        label.textContent = (name === "positive" ? "Positive prompt" : "Negative prompt") +
+            (selection ? " · Selected text" : "");
         const text = document.createElement("textarea");
         text.id = label.htmlFor;
-        text.value = String(current.value ?? "");
+        const original = String(current.value ?? "");
+        text.value = selection ? original.slice(selection.start, selection.end) : original;
         text.spellcheck = false;
         text.readOnly = !!hasLink(name);
         if (text.readOnly) label.append(" · Connected input");
@@ -1492,7 +1538,7 @@ async function openPromptInput(node) {
         group.append(heading, text);
         fields.append(group);
         if (!text.readOnly) autocomplete(text, node, name);
-        drafts.push({name, current, text, initial:text.value});
+        drafts.push({name, current, text, original, initial:text.value});
     }
     if (!drafts.length) return;
     const editable = drafts.filter(({text}) => !text.readOnly);
@@ -1513,8 +1559,8 @@ async function openPromptInput(node) {
             status.textContent = "This node is no longer in the workflow.";
             return false;
         }
-        if (edits.some(({name, current, initial}) =>
-                hasLink(name) || widget(node, name) !== current || String(current.value ?? "") !== initial)) {
+        if (edits.some(({name, current, original}) =>
+                hasLink(name) || widget(node, name) !== current || String(current.value ?? "") !== original)) {
             status.textContent = "The node’s prompt or connection changed. Close and reopen this editor.";
             return false;
         }
@@ -1523,9 +1569,12 @@ async function openPromptInput(node) {
             graph.beforeChange?.();
             try {
                 delete node.properties.promptEnvyApiSources;
-                for (const {current, text} of edits) {
-                    current.value = text.value;
-                    current.callback?.(text.value, app.canvas, node);
+                for (const {current, text, original} of edits) {
+                    const value = selection
+                        ? original.slice(0, selection.start) + text.value + original.slice(selection.end)
+                        : text.value;
+                    current.value = value;
+                    current.callback?.(value, app.canvas, node);
                 }
             } finally {
                 graph.afterChange?.();
@@ -2628,7 +2677,9 @@ app.registerExtension({
         for (const key of names) {
             const w = widget(node, key);
             const el = w?.inputEl ?? w?.element;
-            autocomplete(el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea"), node, key);
+            const field = el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea");
+            autocomplete(field, node, key);
+            trackCanvasPromptSelection(node, key, field);
         }
         attachHistory(node, app, api, apply, enableDragging);
         const recorded = node.onExecuted;
