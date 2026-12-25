@@ -347,10 +347,14 @@ export function watchSeeds(app, api, onQueued) {
     });
 }
 
-async function seedHistory(api, id, attempts) {
+async function seedHistory(api, id, attempts, signal) {
     for (let i = 0; i < attempts; i++) {
         await new Promise(resolve => setTimeout(resolve, i < 5 ? 200 : 750));
-        const response = await api.fetchApi("/history/" + encodeURIComponent(id), {cache:"no-store"});
+        signal?.throwIfAborted();
+        const timeout = AbortSignal.timeout(15000);
+        const response = await api.fetchApi("/history/" + encodeURIComponent(id), {
+            cache:"no-store", signal:signal ? AbortSignal.any([signal, timeout]) : timeout,
+        });
         if (!response.ok) throw Error("Cannot read the seed preview job.");
         const job = (await response.json())[id];
         if (job?.status?.status_str === "error") throw Error("Seed preview failed. Check the connected nodes.");
@@ -462,7 +466,8 @@ function syncPreviewTarget(receiver, target, value) {
 }
 
 // Submit a separate output job. Only upstream prompt dependencies enter this queue.
-export async function queuePreview(app, api, node, draft, clients = []) {
+export async function queuePreview(app, api, node, draft, clients = [], signal) {
+    signal?.throwIfAborted();
     const upstream = new Set();
     function visit(n) {
         if (!n || upstream.has(n) || n === node) return;
@@ -483,10 +488,17 @@ export async function queuePreview(app, api, node, draft, clients = []) {
         if (control?.afterQueued) advance.add(control);
     }
     const widgets = [...upstream].flatMap(n => n.widgets || []);
-    for (const w of widgets) await w.beforeQueued?.();
+    for (const w of widgets) {
+        await w.beforeQueued?.();
+        signal?.throwIfAborted();
+    }
     // A preview should show the draw we submit, not the next queued value.
-    for (const control of advance) await control.afterQueued();
+    for (const control of advance) {
+        await control.afterQueued();
+        signal?.throwIfAborted();
+    }
     const {workflow, output} = await app.graphToPrompt();
+    signal?.throwIfAborted();
     const inputs = output[node.id]?.inputs;
     if (!inputs) throw Error("Enable this PromptEnvy node to preview its connected inputs.");
     const prompt = Object.create(null);
@@ -525,7 +537,7 @@ export async function queuePreview(app, api, node, draft, clients = []) {
     if (typeof api.queuePrompt === "function") {
         queued = await api.queuePrompt(0, {workflow, output:prompt});
     } else {
-        const response = await api.fetchApi("/prompt", {method:"POST", headers:{"Content-Type":"application/json"},
+        const response = await api.fetchApi("/prompt", {method:"POST", headers:{"Content-Type":"application/json"}, signal,
             body:JSON.stringify({prompt, client_id:api.clientId, extra_data:{extra_pnginfo:{workflow}}})});
         queued = await response.json();
         if (!response.ok) throw Error(queued.error?.message || "Could not queue seed preview.");
@@ -534,9 +546,13 @@ export async function queuePreview(app, api, node, draft, clients = []) {
     // Some custom nodes restore a sentinel or prepare another draw in their hook.
     // Track those automatic writes separately from edits made while waiting.
     const unchanged = [...targets.values()].filter(target => target.field.value === target.expected);
+    // Run the post-queue hooks for a submitted job even if the editor stopped
+    // waiting during submission. Some providers use them to restore widgets.
     for (const w of widgets) if (!advance.has(w)) await w.afterQueued?.();
     for (const target of unchanged) target.expected = target.field.value;
-    const job = await seedHistory(api, queued.prompt_id, 164);
+    signal?.throwIfAborted();
+    const job = await seedHistory(api, queued.prompt_id, 164, signal);
+    signal?.throwIfAborted();
     const metadata = job.outputs[id]?.envy_preview?.[0];
     if (!metadata) throw Error("No seed preview returned. Check the ComfyUI queue.");
     for (const client of clients) {

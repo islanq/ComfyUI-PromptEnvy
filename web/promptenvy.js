@@ -59,7 +59,13 @@ function apply(node, values, original, transaction = true) {
     node.setDirtyCanvas(true, true);
 }
 
-function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
+function copyDirectorRows(rows) {
+    // ComfyUI can wrap workflow properties in proxies. Copy the flat settings
+    // records into plain objects so the editor can edit them independently.
+    return Array.isArray(rows) ? rows.map(row => ({...row})) : [];
+}
+
+function attachDirector(dialog, node, button, getSeed, splitRow, signal, onChange) {
     const toggle = button("broadcast"), fetchClients = button("fetch");
     const setting = widget(node, "broadcast");
     const main = dialog.querySelector("main");
@@ -70,7 +76,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
         ["PromptEnvy", "EnvyousClient"].includes(n.comfyClass) && ![2, 4].includes(n.mode) &&
         group(n) === group(node));
     let enabled = !!setting?.value, rows = [], revision = 0, timer;
-    const variables = structuredClone(node.properties.promptEnvyVariables || []);
+    const variables = copyDirectorRows(node.properties.promptEnvyVariables);
     const panel = document.createElement("details");
     panel.className = "pe-variables";
     panel.innerHTML = `<summary title="Define shared values once and reuse them in prompts and clients with {{Name}}.">Variables</summary><div class="pe-vars"></div>
@@ -118,7 +124,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
         changed();
     };
     draw();
-    const mappings = structuredClone(node.properties.promptEnvyMappings || []);
+    const mappings = copyDirectorRows(node.properties.promptEnvyMappings);
     const mappingPanel = document.createElement("details");
     mappingPanel.className = "pe-variables pe-mappings";
     mappingPanel.innerHTML = `<summary>LoRA mappings</summary>
@@ -218,6 +224,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
                 seed_mode:externalSeed(client) ? "fixed" : value(client, "seed_mode"), seed_value:broadcastValue(client) ?? value(client, "seed_value")}));
             try {
                 const response = await api.fetchApi("/promptenvy/director", {method:"POST",
+                    signal:AbortSignal.any([signal, AbortSignal.timeout(30000)]),
                     headers:{"Content-Type":"application/json"}, body:JSON.stringify({seed:getSeed(), clients, variables:config()})});
                 const result = await response.json();
                 if (current !== revision) return;
@@ -309,14 +316,14 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
     fetchClients.onclick = discover;
     sync();
     return {preview, clients: () => enabled ? rows.map(row => row.client) : [], definitions: config, restoreVariables(items) {
-        variables.splice(0, variables.length, ...structuredClone(items));
+        variables.splice(0, variables.length, ...copyDirectorRows(items));
         draw();
         panel.open = true;
         changed();
     }, save() {
         if (!enabled) return;
-        node.properties.promptEnvyVariables = structuredClone(variables);
-        node.properties.promptEnvyMappings = structuredClone(mappings);
+        node.properties.promptEnvyVariables = copyDirectorRows(variables);
+        node.properties.promptEnvyMappings = copyDirectorRows(mappings);
         node.properties.promptEnvyFamily = defaultFamily.value.trim();
         const changed = rows.filter(row => row.input.value !== row.original ||
             row.target.value.trim() !== (value(row.client, "family") || ""));
@@ -1631,11 +1638,52 @@ function configurePrePreview(node) {
     });
 }
 
-let openingPreview = false;
+let activePreview;
+
+function releasePreview(session) {
+    if (activePreview === session) activePreview = undefined;
+    session.controller.abort();
+    if (session.dialog?.open) session.dialog.close();
+}
+
+function waitForPreview(signal, run) {
+    signal.throwIfAborted();
+    let abort;
+    return new Promise((resolve, reject) => {
+        abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, {once:true});
+        Promise.resolve().then(() => {
+            signal.throwIfAborted();
+            return run();
+        }).then(resolve, reject);
+    }).finally(() => signal.removeEventListener("abort", abort));
+}
+
 async function openEditor(node) {
-    if (openingPreview || document.querySelector("dialog.pe-editor[open]")) return;
+    if (activePreview) {
+        const {node: owner, graph, dialog} = activePreview;
+        if (owner.graph === graph && (!graph._nodes || graph._nodes.includes(owner)) && (!dialog || dialog.open)) return;
+        releasePreview(activePreview);
+    }
     const graph = node.graph;
     if (!graph) return;
+    const session = activePreview = {node, graph, controller:new AbortController()};
+    try {
+        await renderEditor(session);
+    } catch (error) {
+        if (!session.controller.signal.aborted) {
+            releasePreview(session);
+            envyWarn("Could not open Resolve & Preview", error);
+            app.extensionManager?.toast?.add({severity:"warn", summary:"Could not open Resolve & Preview",
+                detail:error.message, life:7000});
+        }
+    } finally {
+        if (!session.dialog?.open) releasePreview(session);
+    }
+}
+
+async function renderEditor(session) {
+    const {node, graph, controller} = session;
     let original = node.properties.promptEnvyOriginal;
     let source = previewTemplateSource(node, original);
     const configured = node.properties.promptEnvyPrePreview;
@@ -1644,10 +1692,10 @@ async function openEditor(node) {
     ]));
     let cleanupNote = "";
     if (names.some(side => plan[side].length)) {
-        openingPreview = true;
         try {
-            const result = await cleanBeforePreview(api, source, plan);
-            if (node.graph !== graph) return;
+            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
+            const result = await waitForPreview(signal, () => cleanBeforePreview(api, source, plan, false, signal));
+            if (controller.signal.aborted || node.graph !== graph) return;
             original = node.properties.promptEnvyOriginal;
             const latest = previewTemplateSource(node, original);
             if (names.some(side => latest[side] !== source[side])) {
@@ -1661,15 +1709,13 @@ async function openEditor(node) {
                     "Pre-preview cleanup made no changes.";
             }
         } catch (error) {
-            if (node.graph !== graph) return;
+            if (controller.signal.aborted || node.graph !== graph) return;
             original = node.properties.promptEnvyOriginal;
             source = previewTemplateSource(node, original);
             cleanupNote = "Pre-preview cleanup failed. " + error.message;
-        } finally {
-            openingPreview = false;
         }
     }
-    const dialog = document.createElement("dialog");
+    const dialog = session.dialog = document.createElement("dialog");
     dialog.className = "pe-editor";
     dialog.innerHTML = `
     <style>
@@ -1831,6 +1877,7 @@ async function openEditor(node) {
     <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast" title="Link clients by Director name and show shared variables and LoRA mappings.">Director broadcast</button><span></span><button data-action="import-image">Import image</button><button data-action="dictionary">Dictionary</button><button data-action="transfer">Transfer</button><button data-action="memory">Memory</button><button data-action="history" aria-label="Prompt history" title="Prompt history"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H20v18H7.5A2.5 2.5 0 0 1 5 17.5z"/><path d="M5 5v13M9 6h7M9 10h7M9 14h5"/></svg></button><button data-action="pairs">Pairs</button><button data-action="library" title="Save and insert snippets or reusable macros.">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><div class="pe-client-status" aria-live="polite" hidden></div>
     <div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><p role="status"></p>
+    <button data-action="stop-waiting" type="button" hidden title="Return to editing. Submitted ComfyUI jobs may continue.">Stop waiting</button>
     <button data-action="critique">Check prompts</button></div>
     <small data-pre-preview-note hidden></small>
     <footer><button data-action="recipe" title="Create and test recipes or bundles. Add them to each prompt using its cleanup menu.">Manage recipes</button>
@@ -1884,7 +1931,7 @@ async function openEditor(node) {
             status.textContent = error.message || String(error);
         } finally {
             submitting = false;
-            execute.disabled = busy;
+            execute.disabled = Boolean(resolution);
         }
     };
     let activeSide = "positive";
@@ -1926,7 +1973,7 @@ async function openEditor(node) {
         addLora.before(suggestions);
         suggestions.onclick = event => {
             event.preventDefault();
-            if (busy) return;
+            if (resolution) return;
             const context = recommendationModel(node, template);
             const used = new Set([template.value, valid ? output.value : ""].join(",").split(/[,\n]/)
                 .map(t => normalize(t.trim())));
@@ -1946,7 +1993,11 @@ async function openEditor(node) {
         dialog.querySelector("main").append(panel);
     }
     document.body.append(dialog);
-    dialog.onclose = () => { loraSizes.disconnect(); dialog.remove(); };
+    dialog.onclose = () => {
+        releasePreview(session);
+        loraSizes.disconnect();
+        dialog.remove();
+    };
     button("close").onclick = () => dialog.close();
     button("restore").hidden = !original;
     button("restore").onclick = () => {
@@ -1984,7 +2035,7 @@ async function openEditor(node) {
     const connected = node.inputs?.some(input => input.link != null && input.name !== "adapter");
     const connectedHint = "Resolve or Reroll queues the connected prompt inputs only.";
     const count = liveCounts(dialog);
-    let busy = false;
+    let resolution;
     let valid = false;
     const past = [], future = [];
     const checkPrompts = attachCritique(dialog, templates, fields, () => valid, enableDragging);
@@ -1999,6 +2050,8 @@ async function openEditor(node) {
     let apiSources = [];
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
+        const busy = Boolean(resolution);
+        button("stop-waiting").hidden = !busy;
         for (const select of dialog.querySelectorAll(".pe-plan,.pe-chip button")) select.disabled = busy;
         for (const panel of dialog.querySelectorAll(".pe-lora-panel,.pe-lora-add")) panel.inert = busy;
         checkPrompts();
@@ -2053,7 +2106,7 @@ async function openEditor(node) {
         else resolve(seed, true, keep);
     });
     let variableTimer, variableRevision = 0;
-    const director = attachDirector(dialog, node, button, () => seed, splitRow, () => {
+    const director = attachDirector(dialog, node, button, () => seed, splitRow, controller.signal, () => {
         variableRevision++;
         valid = false;
         past.length = future.length = 0;
@@ -2061,7 +2114,7 @@ async function openEditor(node) {
         clearTimeout(variableTimer);
         function update() {
             if (!dialog.open || connected) return;
-            if (busy) variableTimer = setTimeout(update, 100);
+            if (resolution) variableTimer = setTimeout(update, 100);
             else resolve(seed, true);
         }
         variableTimer = setTimeout(update, 350);
@@ -2116,28 +2169,33 @@ async function openEditor(node) {
         dialog.close();
     };
     async function resolve(nextSeed, initial = false, keep = {}) {
+        if (resolution || !dialog.open || controller.signal.aborted) return;
         const revision = variableRevision;
-        busy = true;
-        refresh();
-        status.textContent = "Resolving…";
+        resolution = new AbortController();
+        const signal = AbortSignal.any([controller.signal, resolution.signal, AbortSignal.timeout(180000)]);
         try {
-            const draft = {...source, locked:false, broadcast:true, variables:JSON.stringify(director.definitions()),
-                seed:nextSeed, macros:await macroData(api, {...source, locked:false})};
-            let result;
-            const clients = initial ? [] : director.clients().filter(needsSeedJob);
-            if (connected || clients.length) {
-                status.textContent = "Waiting for connected inputs…";
-                result = await queuePreview(app, api, node, draft, clients);
-                nextSeed = result.seed;
-            } else {
+            refresh();
+            status.textContent = "Resolving…";
+            const result = await waitForPreview(signal, async () => {
+                const draft = {...source, locked:false, broadcast:true, variables:JSON.stringify(director.definitions()),
+                    seed:nextSeed, macros:await macroData(api, {...source, locked:false})};
+                signal.throwIfAborted();
+                const clients = initial ? [] : director.clients().filter(needsSeedJob);
+                if (connected || clients.length) {
+                    status.textContent = "Waiting for connected inputs…";
+                    const result = await queuePreview(app, api, node, draft, clients, signal);
+                    nextSeed = result.seed;
+                    return result;
+                }
                 const response = await api.fetchApi("/promptenvy/resolve", {
-                    method:"POST", headers:{"Content-Type":"application/json"},
+                    method:"POST", headers:{"Content-Type":"application/json"}, signal,
                     body:JSON.stringify({...draft, includePicks:true, variables:director.definitions()}),
                 });
-                result = await response.json();
-                if (!response.ok) throw new Error(result.error || "Resolution failed");
-            }
-            if (revision !== variableRevision) return;
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Resolution failed.");
+                return result;
+            });
+            if (signal.aborted || !dialog.open || revision !== variableRevision) return;
             if (externalSeed(node) && !initial) {
                 behavior = observed === undefined ? "" : observed === nextSeed ? " · likely FIXED" : " · changed, possibly randomized";
                 observed = nextSeed;
@@ -2151,12 +2209,17 @@ async function openEditor(node) {
                 ...selected, ...apiSources.filter(r => r.side in keep)
             ] });
         } catch (error) {
-            status.textContent = error.message;
+            if (dialog.open && !controller.signal.aborted)
+                status.textContent = error.name === "TimeoutError" ? "Resolve timed out. Check the ComfyUI queue or console and try again." : error.message;
         } finally {
-            busy = false;
-            refresh();
+            resolution = undefined;
+            if (dialog.open) refresh();
         }
     }
+    button("stop-waiting").onclick = () => {
+        clearTimeout(variableTimer);
+        resolution?.abort(new Error("Stopped waiting. You can resolve again."));
+    };
     function requestSeed(reroll) {
         clearTimeout(variableTimer);
         const drawn = new Set([seedSource(node)]);
@@ -2674,6 +2737,11 @@ app.registerExtension({
         }
         if (node.comfyClass === "PromptEnvyCondition") return attachCondition(node);
         if (node.comfyClass !== "PromptEnvy") return;
+        const removed = node.onRemoved;
+        node.onRemoved = function(...args) {
+            if (activePreview?.node === node) releasePreview(activePreview);
+            return removed?.apply(this, args);
+        };
         for (const key of names) {
             const w = widget(node, key);
             const el = w?.inputEl ?? w?.element;
