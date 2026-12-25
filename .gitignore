@@ -233,7 +233,11 @@ __marimo__/
 /ai_paths.txt
 /gguf_backend.txt
 /gguf_gpu_backend.txt
+*.bak*
 
 # Local configuration and profile snapshots
 /user/*
 !/user/*.example.txt
+
+# misc
+krea2_tags.csv
