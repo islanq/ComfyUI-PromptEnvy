@@ -36,6 +36,20 @@ assert.equal(result.seed, 42);
 assert.equal(advances, 1);
 assert.deepEqual(clients.map(client => broadcastValue(client)), [87,87]);
 
+// Cancelling a preview during graph serialization must not queue it later.
+const cancelled = new AbortController();
+let finishGraph;
+let queuedAfterCancel = false;
+const stalled = queuePreview({
+    graphToPrompt:() => new Promise(resolve => { finishGraph = resolve; }),
+}, {
+    queuePrompt() { queuedAfterCancel = true; },
+}, {id:1}, {seed:42}, [], cancelled.signal);
+cancelled.abort();
+finishGraph({output});
+await assert.rejects(stalled, {name:"AbortError"});
+assert.equal(queuedAfterCancel, false);
+
 // The visible controls can move without shifting saved workflow slots.
 
 globalThis.document = {querySelectorAll: () => []};

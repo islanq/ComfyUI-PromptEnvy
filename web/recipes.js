@@ -204,9 +204,9 @@ export function recipeSelectors(dialog, source, assignments, changed) {
     dialog.addEventListener("close", () => document.removeEventListener("promptenvy-recipes", refresh), {once:true});
 }
 
-export async function cleanBeforePreview(api, text, plan, dryRun = false) {
+export async function cleanBeforePreview(api, text, plan, dryRun = false, signal = AbortSignal.timeout(10000)) {
     const response = await api.fetchApi("/promptenvy/pre-preview", {
-        method:"POST", headers:{"Content-Type":"application/json"}, signal:AbortSignal.timeout(10000),
+        method:"POST", headers:{"Content-Type":"application/json"}, signal,
         body:JSON.stringify({positive:text.positive ?? "", negative:text.negative ?? "",
             recipe:JSON.stringify(plan), dryRun}),
     });
