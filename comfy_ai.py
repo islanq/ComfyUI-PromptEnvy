@@ -1,0 +1,137 @@
+"""ComfyUI text generation in a fresh Python worker per call."""
+import inspect
+
+SAMPLING = {
+    "max_length": (512, 1, 32768),
+    "temperature": (0.7, 0.01, 2.0),
+    "top_k": (64, 0, 1000),
+    "top_p": (0.95, 0, 1),
+    "min_p": (0.05, 0, 1),
+    "repetition_penalty": (1.05, 0, 5),
+    "presence_penalty": (0, 0, 5),
+    "seed": (0, 0, 2147483647),
+}
+MTP = ["auto", "off", "dflash8", "dflash16", "dflash auto", "2", "3", "4", "5",
+       "tree2s1", "tree2s2", "tree3s1", "tree4s1m8"]
+
+
+def discover(*, refresh=False):
+    import folder_paths
+    from nodes import CLIPLoader
+    from comfy.sd import CLIP
+    if not callable(getattr(CLIP, "generate", None)):
+        raise ValueError("This ComfyUI version lacks CLIP text generation.")
+    if refresh:
+        # Comfy can serve a temporary list during node discovery as well as its normal cache.
+        helper = getattr(folder_paths, "cache_helper", None)
+        for cache in (getattr(folder_paths, "filename_list_cache", None), getattr(helper, "cache", None)):
+            if isinstance(cache, dict):
+                cache.pop("text_encoders", None)
+    parameters = inspect.signature(CLIP.generate).parameters
+    models = folder_paths.get_filename_list("text_encoders")
+    resolve_path = getattr(folder_paths, "get_full_path", None)
+    paths = {name: resolve_path("text_encoders", name) for name in models} if resolve_path else {}
+    return dict(models=models, paths=paths,
+                encoder_types=list(CLIPLoader.INPUT_TYPES()["required"]["type"][0]),
+                sampling=SAMPLING, mtp=MTP if "mtp" in parameters else [],
+                supports_template=True)
+
+
+def sampling(data):
+    values = data.get("sampling", {})
+    if not isinstance(values, dict) or type(values.get("do_sample", True)) is not bool:
+        raise ValueError("Invalid native sampling settings.")
+    result = {}
+    for key, (default, low, high) in SAMPLING.items():
+        value = values.get(key, default)
+        if type(value) not in (int, float) or not low <= value <= high or (
+                key in ("seed", "max_length", "top_k") and type(value) is not int):
+            raise ValueError(f"Invalid {key}. Expected {low} to {high}.")
+        result[key] = value
+    result["do_sample"] = values.get("do_sample", True)
+    return result
+
+
+def infer(data, messages, options, *, queued=False, debug=None, runs=None):
+    """Run text and vision outside the server's Python and CUDA contexts."""
+    from pathlib import Path
+    import folder_paths
+    from server import PromptServer
+    from .native_ai import _launch
+
+    # Queued script calls are themselves the active workflow.
+    if not queued and PromptServer.instance.prompt_queue.get_tasks_remaining():
+        raise ValueError("Wait until the ComfyUI workflow queue is idle.")
+    path = Path(folder_paths.get_full_path_or_raise("text_encoders", data["model"]))
+    template = data.get("use_default_template", True) is True
+    urls, sizes = [], []
+    if "images" in data:
+        from .vision import prepare_images
+        if not template:
+            raise ValueError("Enable Use default template to insert reference image tokens.")
+        if path.suffix.lower() not in (".safetensors", ".sft"):
+            raise ValueError("Select a vision-capable safetensors encoder.")
+        urls, sizes = prepare_images(data)
+    if debug is not None:
+        debug.update(images=sizes, backend="Isolated TextGen", handler=data["encoder_type"])
+    body = dict(comfy_root=str(Path(folder_paths.__file__).resolve().parent),
+                encoder_type=data["encoder_type"], messages=messages, options=options,
+                images=urls, thinking=data.get("thinking") is True, mtp=data.get("mtp", "auto"),
+                use_default_template=template, embeddings=list(map(str, folder_paths.get_folder_paths("embeddings"))))
+    if runs:
+        return _launch(path, dict(body, runs=runs), None, None)["results"]
+    result = _launch(path, body, None, None)
+    return result["text"], result["reasoning"]
+
+
+def _generate(clip, data, messages, options, *, images=None):
+    generate = getattr(clip, "generate", None)
+    if not callable(generate):
+        raise ValueError("Select a text encoder that supports generation.")
+    parameters = inspect.signature(generate).parameters
+    accepts_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parameters.values())
+    sampling = {k: v for k, v in options.items() if accepts_kwargs or k in parameters}
+    if "mtp" in parameters:
+        mtp = data.get("mtp", "auto")
+        if mtp not in MTP:
+            raise ValueError("Invalid speculative decoding mode.")
+        sampling["mtp"] = {"auto": True, "off": False}.get(mtp, mtp)
+
+    system, prompt = (message["content"] for message in messages)
+    template = data.get("use_default_template", True) is True
+    if not template:
+        prompt, system = system + "\n\n" + prompt, ""
+    media = {}
+    if images:
+        media = {"image": images[0]} if len(images) == 1 else {"images": images}
+    tokens = clip.tokenize(prompt, min_length=1, skip_template=not template, **media,
+                           system_prompt=system, thinking=data.get("thinking") is True)
+    if images:
+        def count_images(value):
+            if isinstance(value, dict):
+                if value.get("type") == "image":
+                    return 1
+                value = value.values()
+            elif not isinstance(value, (list, tuple)):
+                return 0
+            return sum(count_images(item) for item in value)
+        if count_images(tokens) < len(images):
+            raise ValueError("Encoder did not tokenize all references. Check the encoder type and ComfyUI vision support.")
+    decoded = clip.decode(generate(tokens, **sampling))
+    reasoning, end, text = decoded.partition("</think>")
+    if not end:
+        # Some chat templates open the reasoning block in the input tokens.
+        ids = next(iter(tokens.values()), []) if isinstance(tokens, dict) else tokens
+        tail = []
+        if isinstance(ids, (list, tuple)) and ids:
+            if isinstance(ids[-1], int):
+                tail = ids[-4:]
+            elif isinstance(ids[-1], (list, tuple)):
+                tail = [item[0] for item in ids[-1] if isinstance(item, tuple) and item and isinstance(item[0], int)][-4:]
+        if (decoded.lstrip().startswith("<think>") or prompt.rstrip().endswith("<think>") or
+                (tail and clip.decode(tail).rstrip().endswith("<think>"))):
+            raise ValueError("Generation ended during thinking. Increase max length or disable thinking.")
+        text, reasoning = decoded, ""
+    if not text.strip():
+        raise ValueError("Native text generator returned no final answer.")
+    return text.strip(), reasoning.strip().removeprefix("<think>").strip()

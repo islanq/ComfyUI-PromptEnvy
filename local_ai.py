@@ -1,0 +1,459 @@
+"""Explicit OpenAI-compatible requests to inference servers on the ComfyUI host."""
+from http.client import HTTPConnection, HTTPException
+import json
+import math
+import os
+import re
+import time
+import tempfile
+import threading
+
+PORTS = {"ollama": 11434, "lmstudio": 1234, "llamacpp": 8080}
+LIMIT = 16 * 1024 * 1024
+
+MAX_PROMPT_LENGTH = 8192
+MAX_CONTEXT_LENGTH = 240
+THINKING_TOKEN_BUDGET = 1536
+
+AI_ROLE = "You are an expert image generation prompt editor."
+AI_INSTRUCTIONS = {
+    "Rewrite": "Rewrite using different wording and sentence structure while preserving visual meaning.",
+    "Expand": "Add relevant, concrete visual details.",
+    "Condense": "Use fewer words while preserving key details.",
+    "Alternatives": "Give three distinct replacements, one per line without numbering.",
+    "Custom": "Follow the supplied editing instructions.",
+}
+AI_INDEPENDENT_ALTERNATIVE = "Give exactly one distinct rephrasing with the same meaning."
+AI_CONSTRAINTS = {
+    "selection": "Edit only the supplied selection.",
+    "syntax": "Preserve existing prompt syntax. Do not introduce new prompt syntax.",
+    "placeholders": "Copy every @@PE0@@ style placeholder exactly once in order per replacement.",
+    "context": "Use surrounding text for context only. Never copy it into the answer.",
+    "output": "Return only replacement text, without commentary.",
+    "no_echo": "Do not simply repeat the original or change only punctuation or capitalization.",
+    "tags": "Use relevant optional tags only.",
+    "meaning": "Preserve the original visual intent.",
+}
+AI_WORDING_VARIATIONS = (
+    "vary the opening words", "use precise synonyms", "vary the sentence rhythm",
+    "use a different grammatical structure", "favor direct phrasing",
+    "reorder equivalent descriptors", "use natural phrasing", "vary the main verb",
+)
+AI_THINKING_DIRECTIVES = {True: "/think", False: "/no_think"}
+SAMPLING_COMMON = ("seed", "top_p", "presence_penalty")
+SAMPLING_NATIVE = ("min_length", "top_k", "min_p", "repetition_penalty")
+DEFAULT_MAX_TOKENS = 512
+DEFAULT_TEMPERATURE = 0.4
+SAMPLING_LIMITS = {
+    "seed": (0, 2147483647, int), "max_length": (1, 4096, int),
+    "min_length": (0, 4095, int), "temperature": (0, 2, float),
+    "top_k": (1, 1000, int), "top_p": (0.001, 1, float), "min_p": (0, 1, float),
+    "repetition_penalty": (0.1, 3, float), "presence_penalty": (-2, 2, float),
+}
+
+
+
+
+def _request(provider, endpoint, body=None):
+    default = PORTS[provider]
+    port = int(os.getenv(f"PROMPTENVY_{provider.upper()}_PORT", default))
+    if not 1 <= port <= 65535:
+        raise ValueError("Invalid local inference port.")
+    conn = HTTPConnection("127.0.0.1", port, timeout=120 if body else 5)
+    try:
+        conn.request("POST" if body else "GET", "/v1/" + endpoint,
+                     json.dumps(body) if body else None, {"Content-Type": "application/json", "Cache-Control": "no-cache"})
+        response = conn.getresponse()
+        if response.status != 200:
+            raise ValueError(f"Local server returned HTTP {response.status}. Check the model and endpoint.")
+        raw = response.read(LIMIT + 1)
+        if len(raw) > LIMIT:
+            raise ValueError("Local model response too large.")
+        return json.loads(raw)
+    except (HTTPException, OSError, json.JSONDecodeError, UnicodeError) as exc:
+        raise ValueError(f"Check the local inference server on port {port}.") from exc
+    finally:
+        conn.close()
+
+
+def _unit(values):
+    if not isinstance(values, list) or not values or len(values) > 32768 or any(
+            type(v) not in (int, float) or not -1e30 < v < 1e30 for v in values):
+        raise ValueError("Invalid embedding vector.")
+    length = math.hypot(*values)
+    if not length:
+        raise ValueError("Empty embedding vector.")
+    return [v / length for v in values]
+
+
+class IncompleteReply(ValueError):
+    """The model replied but this candidate cannot be applied."""
+
+
+
+def _build_messages(data, sampling):
+    action, side, prompt = data["action"], data["side"], data["prompt"]
+    mode = data.get("mode")
+    role = data.get("system_prompt", "")
+    if not isinstance(role, str):
+        raise ValueError("System prompt must be text.")
+    role = role.strip()
+    parts = [f"You are editing a {side} image prompt."]
+    sections = []
+    if "images" in data:
+        parts.append("Use the attached reference images as visual evidence in the order supplied.")
+    if action == "rewrite":
+        custom = data.get("instructions", "")
+        if mode not in AI_INSTRUCTIONS or not isinstance(custom, str) or (
+                mode == "Custom" and not custom.strip() and not role):
+            raise ValueError("Choose a rewrite mode and enter instructions for Custom mode.")
+        instruction = AI_INDEPENDENT_ALTERNATIVE if (
+            mode == "Alternatives" and data.get("independent") is True) else AI_INSTRUCTIONS[mode]
+        parts.extend([AI_CONSTRAINTS["selection"], instruction])
+        if mode in ("Rewrite", "Alternatives"):
+            parts.append(AI_CONSTRAINTS["no_echo"])
+        if role and mode != "Custom":
+            sections.append(instruction)
+        if mode == "Custom" and custom.strip():
+            sections.append(custom if role else f"Editing instructions:\n{custom}")
+        for key in ("before", "after"):
+            value = data.get(key, "")
+            if not isinstance(value, str) or len(value) > 300:
+                raise ValueError("Invalid selection context.")
+            if data.get("include_context") is True and value:
+                context = value[-MAX_CONTEXT_LENGTH:] if key == "before" else value[:MAX_CONTEXT_LENGTH]
+                sections.append(f"{key.capitalize()} context:\n{context}")
+        if data.get("include_context") is True:
+            parts.append(AI_CONSTRAINTS["context"])
+    else:
+        parts.extend([AI_INSTRUCTIONS["Expand"], AI_CONSTRAINTS["tags"]])
+    parts.extend([AI_CONSTRAINTS["meaning"], AI_CONSTRAINTS["syntax"]])
+    if re.search(r"@@PE\d+@@", prompt):
+        parts.append(AI_CONSTRAINTS["placeholders"])
+    if (action == "rewrite" and data.get("sampling", {}).get("variation") is True
+            and "seed" in sampling and sampling["temperature"] > 0):
+        style = AI_WORDING_VARIATIONS[sampling["seed"] % len(AI_WORDING_VARIATIONS)]
+        parts.append(f"When consistent with the requested edit, {style}. Keep the same facts and format.")
+    parts.append(AI_CONSTRAINTS["output"])
+    thinking = data.get("thinking") is True
+    if thinking or action == "rewrite":
+        parts.append(AI_THINKING_DIRECTIVES[thinking])
+    if prompt or not role:
+        sections.append(prompt if role else f"Text to edit:\n{prompt}")
+    if action == "expand" and data.get("tags"):
+        sections.append("Optional tags:\n" + ", ".join(data["tags"]))
+    if role:
+        system = role
+    else:
+        system = "\n".join([AI_ROLE, *parts])
+    return [dict(role="system", content=system),
+            dict(role="user", content="\n\n".join(sections))]
+
+
+def _normalize_text(text):
+    return " ".join(re.findall(r"\w+", text.casefold()))
+
+
+def _validate_reply(data, text):
+    if data["action"] != "rewrite":
+        return
+    mode, prompt = data.get("mode"), data["prompt"].strip()
+    if mode == "Condense" and len(text) >= len(prompt):
+        raise IncompleteReply("The model did not shorten the selection. Try again or choose another model.")
+    if mode in ("Rewrite", "Alternatives"):
+        candidates = text.splitlines() if mode == "Alternatives" and not data.get("independent") else [text]
+        if any(_normalize_text(candidate) == _normalize_text(prompt) for candidate in candidates if candidate.strip()):
+            raise IncompleteReply("The model repeated the original text without meaningful changes.")
+
+
+def run(data, *, debug=None):
+    if not isinstance(data, dict) or data.get("provider") not in (*PORTS, "native", "comfy"):
+        raise ValueError("Select a local provider.")
+    provider = data["provider"]
+    action = data.get("action")
+    vision = None
+    if "images" in data and (provider not in ("native", "comfy") or action != "rewrite"):
+        raise ValueError("Reference images require a local GGUF or ComfyUI vision encoder.")
+    if provider == "comfy" and action in ("status", "eject"):
+        from . import native_ai
+        if action == "eject":
+            return native_ai.eject(data.get("job"), comfy=True)
+        worker = native_ai.status()
+        return worker if worker.get("device") == "Isolated TextGen" else dict(phase="Idle")
+    if provider == "native" and action in ("status", "eject"):
+        from .native_ai import status, eject
+        return status() if action == "status" else eject(data.get("job"))
+    if action not in ("models", "rank", "expand", "rewrite"):
+        raise ValueError("Unknown local AI action.")
+    try:
+        if provider == "comfy":
+            from . import comfy_ai
+            catalog = comfy_ai.discover(refresh=action == "models" and data.get("refresh") is True)
+            if action == "models":
+                return catalog
+            if action == "rank":
+                raise ValueError("ComfyUI text generation does not support ranking.")
+            models = catalog["models"]
+        elif provider == "native":
+            import folder_paths
+            from .native_ai import discover, infer
+            projectors = {}
+            catalog, paths = discover(folder_paths, projectors)
+            if action == "models":
+                return catalog
+            models = catalog["models"]
+        else:
+            models = sorted({m["id"] for m in _request(provider, "models")["data"]
+                             if isinstance(m["id"], str) and 0 < len(m["id"]) <= 512})
+            if action == "models":
+                return dict(models=models)
+
+        def complete(endpoint, body):
+            if debug is not None:
+                debug.update(provider=provider, model=body["model"], seed=body.get("seed"),
+                             messages=body.get("messages"), inputs=body.get("input"))
+            if provider == "native":
+                if "messages" in body:
+                    body["enable_thinking"] = data.get("thinking") is True
+                if vision:
+                    body["vision"] = vision
+                    if debug is not None:
+                        debug.update(images=vision["sizes"], handler=vision["handler"],
+                                     projector=vision["projector"])
+                return infer(paths[body["model"]], body, data)
+            return _request(provider, endpoint, body)
+
+        model, prompt = data.get("model"), data.get("prompt")
+        tags = data.get("tags", [])
+        if model not in models:
+            raise ValueError("Model unavailable. Discover models again.")
+        override = isinstance(data.get("system_prompt"), str) and bool(data["system_prompt"].strip())
+        if "images" in data:
+            if provider == "native":
+                from .vision import prepare
+                vision = prepare(data, paths[model], projectors)
+            if prompt == "" and not override:
+                prompt = "Create an image prompt from the attached reference images."
+                data = dict(data, prompt=prompt)
+        allow_empty = override and "images" in data and action == "rewrite"
+        if not isinstance(prompt, str) or len(prompt) > MAX_PROMPT_LENGTH or (not prompt.strip() and not allow_empty):
+            raise ValueError("Enter a prompt of up to 8192 characters.")
+        if not isinstance(tags, list) or len(tags) > 32 or any(
+                not isinstance(t, str) or not 0 < len(t) <= 128 for t in tags):
+            raise ValueError("Invalid suggestion list.")
+        start = time.monotonic()
+        if action == "rank":
+            if not tags:
+                raise ValueError("Add candidate tags before ranking.")
+            rows = complete("embeddings", dict(model=model, input=[prompt, *tags],
+                                                          encoding_format="float"))["data"]
+            rows = sorted(rows, key=lambda r: r["index"])
+            if [r["index"] for r in rows] != list(range(len(tags) + 1)):
+                raise ValueError("Missing embedding results.")
+            query, *vectors = [_unit(r["embedding"]) for r in rows]
+            if any(len(v) != len(query) for v in vectors):
+                raise ValueError("Embedding sizes differ.")
+            scores = [round(sum(a*b for a, b in zip(query, v)), 4) for v in vectors]
+            return dict(scores=scores, dimensions=len(query))
+        side = data.get("side")
+        if side not in ("positive", "negative"):
+            raise ValueError("Choose a prompt side.")
+        count = data.get("runs", 1)
+        if type(count) is not int or not 1 <= count <= 8:
+            raise ValueError("Choose 1–8 runs.")
+
+        def batch(params):
+            runs = []
+            for i in range(count):
+                seed = (params.get("seed", 0) + i) % 2147483648
+                messages = _build_messages(data, dict(params, seed=seed))
+                runs.append(dict(seed=seed, messages=messages))
+            return runs
+
+        def replies(runs, results):
+            rows = []
+            for item, result in zip(runs, results):
+                row = {"seed": item["seed"]}
+                if debug is not None:
+                    row["debug"] = dict(debug, **item)
+                try:
+                    if provider == "comfy":
+                        text, reasoning = result["text"], result["reasoning"]
+                    else:
+                        text, reasoning = _split_reply(result["choices"][0], thinking=thinking)
+                    _validate_reply(data, text)
+                    row.update(text=text, reasoning=reasoning)
+                except (ValueError, IncompleteReply) as error:
+                    row.update(error=str(error))
+                rows.append(row)
+            return dict(results=rows)
+
+        if provider == "comfy":
+            options = comfy_ai.sampling(data)
+            messages = _build_messages(data, {**options, "temperature": options["temperature"] if options["do_sample"] else 0})
+            if debug is not None:
+                debug.update(provider=provider, model=model, seed=options.get("seed"),
+                             messages=messages, template=data.get("use_default_template", True) is True)
+            if data.get("encoder_type") not in catalog["encoder_types"]:
+                raise ValueError("Choose an installed encoder type.")
+            if count > 1:
+                runs = batch(dict(options, temperature=options["temperature"] if options["do_sample"] else 0))
+                return replies(runs, comfy_ai.infer(data, messages, options, debug=debug, runs=runs))
+            text, reasoning = comfy_ai.infer(data, messages, options, debug=debug)
+            _validate_reply(data, text)
+            return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2), tokens=None)
+        sampling = _sampling(data, provider)
+        messages = _build_messages(data, sampling)
+        thinking = data.get("thinking") is True
+        if thinking:
+            sampling["max_tokens"] += THINKING_TOKEN_BUDGET
+            if provider == "native":
+                context = data.get("context", 2048)
+                if type(context) is not int or not 512 <= context <= 32768:
+                    raise ValueError("Invalid native context.")
+                data = dict(data, context=max(context, sampling["max_tokens"] + 2048))
+        body = dict(model=model, stream=False, **sampling, messages=messages)
+        if count > 1 and provider == "native":
+            body["runs"] = batch(sampling)
+            return replies(body["runs"], complete("chat/completions", body)["results"])
+        result = complete("chat/completions", body)
+        if debug is not None and vision and result.get("vision_info"):
+            debug.update(result["vision_info"])
+        text, reasoning = _split_reply(result["choices"][0], thinking=thinking)
+        _validate_reply(data, text)
+        return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2),
+                    tokens=(result.get("usage") or {}).get("completion_tokens"))
+    except (TypeError, KeyError, AttributeError, IndexError) as exc:
+        raise ValueError("Unexpected local model response. Check the model type.") from exc
+
+
+def _sampling(data, provider):
+    values = data.get("sampling", {})
+    if not isinstance(values, dict) or type(values.get("do_sample", True)) is not bool:
+        raise ValueError("Invalid sampling settings.")
+    for key, (low, high, kind) in SAMPLING_LIMITS.items():
+        value = values.get(key, low)
+        if type(value) not in (int, kind) or not low <= value <= high:
+            raise ValueError(f"Invalid {key}. Expected {low} to {high}.")
+    maximum = values.get("max_length", DEFAULT_MAX_TOKENS)
+    if values.get("min_length", 0) >= maximum:
+        raise ValueError("Minimum length must be below maximum length.")
+    options = dict(max_tokens=maximum, temperature=values.get("temperature", DEFAULT_TEMPERATURE)
+                   if values.get("do_sample", True) else 0)
+    for key in SAMPLING_COMMON:
+        if key in values:
+            options[key] = values[key]
+    if provider == "native":
+        for key in SAMPLING_NATIVE:
+            if key in values:
+                options[key] = values[key]
+    return options
+
+def _split_reply(choice, thinking=True):
+    message = choice["message"]
+    text = message.get("content") or ""
+    if not isinstance(text, str):
+        raise ValueError("Expected a text response.")
+    parts = []
+    for key in ("reasoning_content", "reasoning", "thinking"):
+        value = message.get(key)
+        if isinstance(value, str) and value.strip():
+            parts.append(value.strip())
+            break
+    # Some chat templates supply the opening tag in the assistant prefix.
+    pattern = r"<(/?)(?:think|thinking)\s*>"
+    tags = list(re.finditer(pattern, text, re.I))
+    inside = bool(tags and tags[0][1])
+    answer, start = [], 0
+    for tag in tags:
+        if bool(tag[1]) != inside:
+            if tag[1] and not inside:
+                answer.append(text[start:tag.start()].strip())
+                start = tag.end()
+                continue
+            if not thinking and inside and not tag[1] and not text[start:tag.start()].strip():
+                start = tag.end()
+                continue
+            raise IncompleteReply("Malformed thinking tags. Try generating again.")
+        (parts if inside else answer).append(text[start:tag.start()].strip())
+        inside = not inside
+        start = tag.end()
+    answer.append(text[start:].strip())
+    final = "\n".join(filter(None, answer))
+    if inside or not final or choice.get("finish_reason") == "length":
+        raise IncompleteReply("No complete final answer. Enable Thinking in Zen or increase Max length and context.")
+    return final, "\n\n".join(dict.fromkeys(filter(None, parts)))
+
+
+_preset_lock = threading.Lock()
+
+
+def manage_presets(path, data):
+    """Manage named instructions in the current ComfyUI user profile."""
+    if not isinstance(data, dict):
+        raise ValueError("Invalid preset request.")
+    action = data.get("action")
+    if action not in ("list", "save", "update", "delete", "migrate"):
+        raise ValueError("Unknown preset action.")
+
+    def validate(name, instructions):
+        if not isinstance(name, str) or not name.strip() or len(name) > 100:
+            raise ValueError("Enter a preset name of up to 100 characters.")
+        if not isinstance(instructions, str) or not instructions.strip():
+            raise ValueError("Enter instructions.")
+        return dict(name=name.strip(), instructions=instructions.strip())
+
+    with _preset_lock:
+        store = json.loads(path.read_text(encoding="utf-8")) if path.exists() else dict(version=1, presets=[])
+        presets = store["presets"]
+        if action == "list":
+            return store
+        if action == "migrate":
+            legacy = data.get("presets")
+            if not isinstance(legacy, list) or len(legacy) > 1000:
+                raise ValueError("Invalid legacy presets.")
+            if not store.get("legacy_migrated"):
+                for value in legacy:
+                    if not isinstance(value, str) or not value.strip():
+                        continue
+                    if any(p["instructions"] == value.strip() for p in presets):
+                        continue
+                    base = value.strip()[:85]
+                    name, index = base, 2
+                    while any(p["name"] == name for p in presets):
+                        name = f"{base} ({index})"
+                        index += 1
+                    presets.append(validate(name, value))
+                store["legacy_migrated"] = True
+        else:
+            name = data.get("name")
+            old = data.get("old_name", name)
+            index = next((i for i, p in enumerate(presets) if p["name"] == old), None)
+            if action == "delete":
+                if index is None:
+                    raise ValueError("Preset no longer exists.")
+                presets.pop(index)
+            else:
+                entry = validate(name, data.get("instructions"))
+                if any(p["name"] == entry["name"] and (action == "save" or i != index)
+                       for i, p in enumerate(presets)):
+                    raise ValueError("Preset name already exists. Use Update.")
+                if action == "update":
+                    if index is None:
+                        raise ValueError("Select a preset to update.")
+                    presets[index] = entry
+                else:
+                    presets.append(entry)
+        if len(presets) > 1000:
+            raise ValueError("Maximum 1000 presets.")
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                             delete=False) as file:
+                temporary = file.name
+                json.dump(store, file, ensure_ascii=False, indent=2)
+            os.replace(temporary, path)
+        finally:
+            if temporary and os.path.exists(temporary):
+                os.unlink(temporary)
+        return store

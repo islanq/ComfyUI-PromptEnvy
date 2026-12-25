@@ -1,0 +1,11 @@
+# Copy to dangerous_python.txt only on a trusted local installation.
+# Each section after a # %% line is one approved Python snippet.
+# Anyone able to submit prompts can trigger any listed snippet.
+# %%
+2 + 3
+# %%
+import math
+radius = 3
+round(math.pi * radius ** 2, 2)
+# %%
+1 / 0

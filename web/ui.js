@@ -1,0 +1,90 @@
+const stylesheet = new URL("./ui.css", import.meta.url).href;
+
+let stylesReady;
+
+export function loadUIStyles() {
+    stylesReady ??= new Promise(resolve => {
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = stylesheet;
+        link.onload = link.onerror = resolve;
+        document.head.append(link);
+    });
+    return stylesReady;
+}
+
+export function createModal(title, className, closeLabel = "Close") {
+    const dialog = document.createElement("dialog");
+    dialog.className = "pe-modal " + className;
+    dialog.setAttribute("aria-label", title);
+    const header = document.createElement("header");
+    header.className = "pe-modal-header";
+    const heading = document.createElement("strong");
+    heading.textContent = title;
+    const close = document.createElement("button");
+    styleClose(close, closeLabel);
+    close.onclick = () => dialog.close();
+    header.append(heading, close);
+    dialog.append(header);
+    return dialog;
+}
+
+// Omit action to show an acknowledgement notice instead of a confirmation.
+export async function showPrompt({title, message, event, action, danger = false}) {
+    const anchor = event?.currentTarget;
+    const bounds = anchor?.getBoundingClientRect?.();
+    const point = event?.detail ? {x:event.clientX, y:event.clientY}
+        : bounds ? {x:bounds.left, y:bounds.bottom} : null;
+    await loadUIStyles();
+    if (anchor && !anchor.isConnected) return false;
+
+    const dialog = createModal(title, "pe-prompt-dialog");
+    const description = document.createElement("p");
+    description.id = "pe-prompt-" + crypto.randomUUID();
+    description.textContent = message;
+    dialog.setAttribute("aria-describedby", description.id);
+    const footer = document.createElement("footer");
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.textContent = action ? "Cancel" : "OK";
+    dismiss.autofocus = true;
+    dismiss.onclick = () => dialog.close();
+    footer.append(dismiss);
+    if (action) {
+        const confirm = document.createElement("button");
+        confirm.type = "button";
+        confirm.textContent = action;
+        confirm.className = danger ? "pe-button-danger" : "pe-button-primary";
+        confirm.onclick = () => dialog.close("confirmed");
+        footer.append(confirm);
+    }
+    dialog.append(description, footer);
+    // Keep the dialog inside its owning popover so showModal preserves it.
+    const owner = anchor?.closest(":popover-open, dialog[open]") ?? document.body;
+    owner.append(dialog);
+    return new Promise(resolve => {
+        dialog.addEventListener("close", () => {
+            dialog.remove();
+            resolve(dialog.returnValue === "confirmed");
+        }, {once:true});
+        dialog.showModal();
+        if (point) {
+            const {width, height} = dialog.getBoundingClientRect();
+            const left = Math.max(8, Math.min(point.x - 20, innerWidth - width - 8));
+            const below = point.y + 8;
+            const above = (bounds?.top ?? point.y) - height - 8;
+            const top = below + height <= innerHeight - 8 ? below : Math.max(8, above);
+            dialog.style.setProperty("margin", "0", "important");
+            dialog.style.setProperty("inset", top + "px auto auto " + left + "px", "important");
+        }
+    });
+}
+
+export function styleClose(close, closeLabel) {
+    loadUIStyles();
+    close.type = "button";
+    close.classList.add("pe-button-close");
+    close.setAttribute("aria-label", closeLabel);
+    close.title = closeLabel;
+    close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+}

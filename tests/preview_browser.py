@@ -1,0 +1,1816 @@
+"""Optional Chromium smoke test. Run from the repository root with Playwright installed."""
+from test_node import package
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+    page=browser.new_page()
+    page.expose_function('preview',package.preview)
+    page.expose_function('testCondition', package.test_condition)
+    page.expose_function('previewClients',package.preview_clients)
+    page.route("http://local.test/", lambda route: route.fulfill(body="<body></body>", content_type="text/html"))
+    page.goto("http://local.test/")
+    from tempfile import TemporaryDirectory
+    from promptenvy.memory import memory
+    from promptenvy.history import history
+    collections_dir = TemporaryDirectory()
+    from promptenvy.transfer import export_data, restore
+    def transfer_api(data):
+        paths = {key:Path(collections_dir.name)/key for key in ("snippets","memory","history")}
+        root = Path(collections_dir.name) / "wildcards"
+        root.mkdir(exist_ok=True)
+        if data["action"] == "restore":
+            return restore(paths, data["bundle"], root)
+        return export_data(paths, data.get("templates"), root)
+    page.expose_function("transferApi", transfer_api)
+    page.expose_function("memoryApi", lambda data: memory(Path(collections_dir.name)/"memory", data))
+    page.expose_function("collectionsApi", lambda data: history(Path(collections_dir.name)/"db", "POST", data))
+    page.route("**/promptenvy/lora-thumbnail?*", lambda route: route.fulfill(content_type="image/svg+xml",
+               body='<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"/>'))
+    page.evaluate("""() => {
+    window.app={registerExtension(ext){window.ext=ext}};
+    window.api={apiURL:path=>path, async fetchApi(url,opts){
+        if(url.endsWith("/promptenvy/setting")) {
+            window.settingRequest = JSON.parse(opts.body);
+            return {ok:true};
+        }
+        if(url.endsWith("/promptenvy/ai-presets")) {
+            const data = JSON.parse(opts.body);
+            if (data.action === "update") window.updatedPreset = data;
+            return {ok:true,json:()=>({presets:[{name:"Lighting",instructions:"Use natural lighting"}]})};
+        }
+        if(url.endsWith("/promptenvy/local-ai")) {
+            const data = JSON.parse(opts.body);
+            if (data.action === "status") return {ok:true,json:()=>window.nativeJob || {phase:"Idle"}};
+            if (data.action === "eject") {
+                window.ejected = data.job;
+                window.nativeJob = null;
+                return {ok:true,json:()=>({phase:"Idle"})};
+            }
+            (window.localCalls ??= []).push(data);
+            if (data.action === "models" && data.provider === "comfy")
+                return {ok:true,json:()=>({models:[data.refresh ? "new.safetensors" : "old.safetensors"],encoder_types:["krea2"]})};
+            if (data.independent) {
+                const i = data.sampling.seed - 321;
+                if (i === 1) return {ok:false, json:()=>({retryable:true,error:"Incomplete response"})};
+                return {ok:true, json:()=>({text:["dawn","","noon","dusk"][i], reasoning:data.thinking ? "Model notes "+i : ""})};
+            }
+            if (data.provider === "native" && data.action === "models") return {ok:true,json:()=>({
+                models:["a","b"], roots:["/models/LLM"], missing:[], entries:{
+                    a:{label:"Chat · chat.gguf",role:"Chat"}, b:{label:"Embedding · bge.gguf",role:"Embedding"}
+                }
+            })};
+            return {ok:true,json:()=>data.action === "models" ? {models:["embed","one","two"]} :
+                data.action === "rank" ? {scores:[0.1,0.8],dimensions:2} :
+                data.mode === "Alternatives" ? {reasoning:data.thinking ? "Model notes" : "",text:["dawn","noon","dusk"].join(String.fromCharCode(10))} :
+                data.sampling ? {text:"scene " + data.sampling.seed, debug:data.debug && {
+                    provider:data.provider, model:data.model, seed:data.sampling.seed,
+                    messages:[{role:"system",content:"Example system"},{role:"user",content:data.prompt}]}} :
+                {text:data.model+" portrait",seconds:1.2,tokens:2}};
+        }
+        if(url.endsWith("/promptenvy/community")) {
+            if (opts.method !== "POST") return {ok:true,json:()=>({checkpoints:["Example.safetensors"],diffusion_models:[]})};
+            const body = JSON.parse(opts.body);
+            window.communityRequest = body;
+            return {ok:true,json:()=>({model:{id:7,name:"Example"},fetched:1700000000,pages:1,
+                maxPages:20,lab:{trained:body.action==="train"?{dimensions:2,neighbors:{fog:[],mist:[],rain:[{tag:"mist",shared:0,cosine:0.88}]}}:null,documents:15,unique:3,terms:[{tag:"rain",count:3,neighbors:[{tag:"fog",shared:2,cosine:0.667}]},{tag:"fog",count:2,neighbors:[]},{tag:"mist",count:2,neighbors:[]}],loras:[{version:83,mean:0.75,images:4,recorded:3}]},matched:40,received:50,prompts:30,weighted:20,more:body.action !== "more"})};
+        }
+        if(url.endsWith("/promptenvy/transfer")) return {ok:true,json:()=>transferApi(JSON.parse(opts.body))};
+        if(url.endsWith("/promptenvy/memory")) return {ok:true,headers:{get:()=>"My%20Profile/memory.sqlite3"},json:()=>memoryApi(JSON.parse(opts.body))};
+        if(url.endsWith("/promptenvy/history")) {
+            const data=JSON.parse(opts.body);
+            if (data.action === "personal_train") return {ok:true,json:()=>({
+                documents:4, boosted:2, terms:[{tag:"rim light",count:3,preference:2,neighbors:[]}]
+            })};
+            if (data.action === "lora_versions") return {ok:true,json:()=>({83:{name:"rain.safetensors",base:""}})};
+            if (data.action === "lora_collection") {
+                const payload = await collectionsApi(data);
+                return {ok:true,json:()=>payload};
+            }
+            if (data.action === "lora_lookup") return {ok:true,json:()=>({samples:["data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="],items:[{name:data.name,
+                selected:data.index ?? -1, title:data.alias || "Matched name", provider:data.provider, notes:"Example notes", base:"Krea2"}]})};
+            if (data.action === "lora_catalog") window.catalogCalls=(window.catalogCalls||0)+1;
+            if (data.action === "lora_catalog") return {ok:true,json:()=>({items:data.names.map(name => ({
+                name, base:name.split("/")[0].split(String.fromCharCode(92))[0], preview:name.includes("v1"),
+                title:name.includes("v1")?"Golden lamp":"",author:"Ada",triggers:["lit_style"]
+            }))})};
+            if (data.words) window.myTriggers=data.words;
+            return {ok:true,json:()=>({title:"Lighting",base:"Krea2",triggers:["lit_style"],
+                training:[["sky",50]],words:window.myTriggers||[],current:{weight:0.75},
+                bases:{"Krea2/Style/light.safetensors":"Krea 2","other.pt":"SDXL"},
+                partners:[{name:"Krea2/Style/light.safetensors",weight:-0.5,uses:4,liked:3},
+                    {name:"other.pt",weight:0.5,uses:2,liked:2}]})};
+        }
+        if(url.endsWith("/promptenvy/lora-roots")) return {ok:true,json:()=>[
+            {path:"/comfy/models/loras",state:"Available"},{path:"/extra",state:"Missing"}]};
+        if(url.endsWith("/condition")) return {ok:true,json:()=>testCondition(JSON.parse(opts.body))};
+        if(url.endsWith("/models/loras")) return {ok:true,json:()=>[
+            "SDXL/Sliders/lighting.safetensors".replaceAll("/",String.fromCharCode(92)),"Krea2/Sliders/lighting_v1.safetensors",
+            "MOSS/Style/lighting.safetensors","Krea2/Style/light.safetensors",
+            ...(window.extraModels || [])]};
+        if(url.endsWith("/tokens")) return {ok:true,json:()=>JSON.parse(opts.body).texts.map(t=>({
+            tokens:t.length, chunks:Math.max(1,Math.ceil(t.length/75))
+        }))};
+        if(url.endsWith("/list")) return {ok:true,json:()=>({revision:"abc",text:"golden hour",sample:"moonlight"})};
+        if(url.endsWith("/wildcards")) return {ok:true,json:()=>["lighting"]};
+        try { const value=await preview(JSON.parse(opts.body)); return {ok:true,json:()=>value} }
+        catch(e){return {ok:false,json:()=>({error:e.message})}}
+    }};
+    window.node={comfyClass:"PromptEnvy",properties:{},widgets:Object.entries({
+      positive:"{cat|dog}",negative:"blur",seed:4,cleanup:false,locked:false,broadcast:false
+    }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){if(n==="Prompt history") window.openHistory=cb; else if(n==="Seed & cache inspector") window.inspectSeeds=cb; else window.launch=cb},setDirtyCanvas(){}};
+    }""")
+    page.expose_function("bundledTags", lambda: Path("web/autocomplete.txt").read_text())
+    page.evaluate("""() => {
+        window.prefs = {};
+        app.ui = {settings: {addSetting(s){(window.allSettings??={})[s.id]=s;window.setting=s; prefs[s.id]=s.defaultValue},
+            setSettingValue(id,value){prefs[id]=value},getSettingValue(id){return prefs[id]}}};
+        window.fetch = async (url, options) => {
+            window.lastFetch = [String(url), options.credentials];
+            if (url.hostname === "local.test") return new Response(await bundledTags());
+            if (url.hostname === "custom.test") return new Response("zebra_lines,1\\nzebra_stripes,20");
+            return new Response("<html>error</html>");
+        };
+    }""")
+    dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
+        "import.meta.url", '"https://local.test/web/dictionary.js"')
+    editor = Path("web/seeds.js").read_text().replace("export ", "") + "\n" + Path("web/local_ai.js").read_text().replace("export ", "") + "\n" + Path("web/community.js").read_text().replace("export ", "") + "\n" + Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
+    editor = Path("web/console.js").read_text().replace("export ", "") + "\n" + editor
+    for module in ("main_menu", "wildcard_search", "script_search", "textgen_outputs", "vision"):
+        editor = Path(f"web/{module}.js").read_text().replace("export ", "") + "\n" + editor
+    cache_js = Path("web/lora_cache.js").read_text().replace("export ", "")
+    editor = "const {populateCatalog, watchCatalog, editCatalog} = (()=>{\n" + cache_js + "\nreturn {populateCatalog, watchCatalog, editCatalog};})();\n" + editor
+    recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
+    library_js = Path("web/library.js").read_text().replace("export ", "")
+    history_js = "\n".join(line for line in Path("web/history.js").read_text().replace("export ", "").splitlines() if not line.startswith("import "))
+    def strip_imports(source):
+        return "\n".join(line for line in source.splitlines() if not line.startswith("import "))
+    dictionary, recipe_js, library_js = map(strip_imports, (dictionary, recipe_js, library_js))
+    dictionary = Path("web/save_notice.js").read_text().replace("export ", "") + "\n" + dictionary
+    page.add_script_tag(content=dictionary + "\n{\n" + history_js + "\nwindow.testLearned = learned; window.loadSuggestions = () => refreshLearning(app, api, console.warn);\n" + recipe_js + "\n" + library_js + "\n" + "\n".join(
+        line for line in editor.splitlines() if not line.startswith("import ")) + "\n}")
+    page.add_style_tag(content="dialog {position:absolute!important; inset:0 auto auto 0!important; margin:0!important}")
+    page.evaluate("""() => {
+        window.entries = [];
+        const original = api.fetchApi;
+        api.fetchApi = async (url, opts) => {
+            if (!url.endsWith("/snippets")) return original(url, opts);
+            const data = JSON.parse(opts.body);
+            if (data.action === "save") entries.push(data.item);
+            return {ok:true,json:()=>({items:entries})};
+        };
+        const menu = {comfyClass:"PromptEnvy", properties:{promptEnvyRecipe:"saved",promptEnvyVariables:[{name:"Hair"}]},
+            widgets:[], configure(info){info.widgets_values.forEach((v,i)=>this.widgets.filter(w=>w.serialize!==false)[i].value=v)},
+            addWidget(type,name,value,callback,options={}) {
+                const w = {name,type,value,options,callback};
+                this.widgets.push(w);
+                return w;
+            }};
+        const custom = ext.getCustomWidgets();
+        for (const key of ["positive","negative","seed","control_after_generate","cleanup","locked"])
+            menu.addWidget("text",key,null);
+        custom.PROMPTENVY_RECIPE(menu, "recipe");
+        menu.addWidget("toggle","broadcast",false);
+        menu.addWidget("text","director","Main");
+        custom.PROMPTENVY_LIBRARY(menu, "macros");
+        custom.PROMPTENVY_VARIABLES(menu, "variables");
+        custom.PROMPTENVY_SEED_SOURCE(menu, "seed_source");
+        ext.nodeCreated(menu);
+        const visible = menu.widgets.slice(2).filter(w=>!w.hidden);
+        if (visible.some(w=>!w.tooltip) || visible.map(w=>w.label).join("|") !==
+            "Seed source|Seed|Seed Control|Locked|Broadcast|Snippets|Prompt History|Seed & Cache Inspector|Resolve & Preview")
+            throw Error("Unexpected PromptEnvy control layout");
+        menu.configure({widgets_values:["cat","blur",7,"fixed",true,false,"","","Studio",true,""]});
+        const saved = menu.widgets.filter(w=>w.serialize!==false);
+        saved[7].callback(true);
+        if (saved[8].hidden) throw Error("Director hidden during broadcast");
+        if (saved[7].value !== true || saved[8].value !== "Studio" || saved[9].value !== "" ||
+            saved[6].serializeValue() !== "saved" || JSON.parse(saved[10].serializeValue()).definitions[0].name !== "Hair")
+            throw Error("Workflow values lost");
+        ext.nodeCreated(node);
+        window.condition = {comfyClass:"PromptEnvyCondition", inputs:[{name:"text",link:1}],
+            widgets:Object.entries({source:"text",operator:"whole phrase",key:"",query:"cat",text:"",
+                invert:false,true_index:5,false_index:2}).map(([name,value])=>({name,value})),
+            getInputNode:()=>node,getInputLink:()=>({origin_slot:0}),setDirtyCanvas(){},
+            addWidget(t,n,v,cb){return window.ruleButton={name:n,label:n,callback:cb}}};
+        condition.widgets.push(ext.getCustomWidgets().PROMPTENVY_HISTORY_COUNT(condition,"history_count").widget);
+        ext.nodeCreated(condition);
+        window.client = {comfyClass:"EnvyousClient", setDirtyCanvas(){}, widgets:Object.entries({
+            name:"Hair", template:"silver", mode:"Envyous Client", director:"Main", seed_mode:"inherit",seed_value:0,family:""
+        }).map(([name,value])=>({name,value}))};
+        const other = (key,value) => ({...client, widgets:client.widgets.map(w=>w.name===key?{...w,value}:w)});
+        node.graph = {_nodes:[node,client,{...client,mode:2},{...client,mode:4},
+            other("mode","Standalone"),other("director","Other")]};
+        const fetch = api.fetchApi;
+        api.fetchApi = async (url,opts) => {
+            if (!url.endsWith("/director")) return fetch(url,opts);
+            return {ok:true,json:()=>previewClients(JSON.parse(opts.body))};
+        };
+        launch();
+    }""")
+    page.evaluate("ruleButton.callback()")
+    assert page.evaluate("ruleButton.label") in ("Test · True · Index 5 · text", "Test · False · Index 2 · text")
+    page.evaluate('condition.onExecuted({promptenvy_branch:["True · Index 5 · text"]})')
+    assert page.evaluate("ruleButton.label").startswith("Last run · True")
+    assert page.evaluate("""async () => {
+        const fetch = api.fetchApi;
+        condition.widgets[0].value = "history matches";
+        api.fetchApi = async url => ({ok:url.includes("count=1"),json:()=>({count:42})});
+        const count = await ruleButton.serializeValue();
+        api.fetchApi = fetch;
+        return count;
+    }""") == "42"
+    director = page.locator(".pe-editor")
+    toggle = director.get_by_role("switch", name="Director broadcast")
+    fetch_clients = director.get_by_text("Fetch clients", exact=True)
+    assert not fetch_clients.is_visible()
+    toggle.click()
+    fetch_clients.click()
+    director.locator(".pe-client summary").click()
+    director.get_by_text("Variables", exact=True).click()
+    director.get_by_text("+ Add variable").click()
+    director.get_by_label("Variable name").fill("Light")
+    director.get_by_label("Variable template").fill("gold")
+    director.get_by_label("Hair client template").fill("{{Light}}")
+    page.wait_for_function("document.querySelector('.pe-vars span').textContent === 'gold'")
+    director.locator(".pe-vars").get_by_text("Lock", exact=True).click()
+    assert director.locator(".pe-vars").get_by_text("Reroll").is_disabled()
+    mem = page.locator(".pe-memory")
+    page.locator('[data-action=memory]').click()
+    mem.get_by_label("Memory name").fill("Light set")
+    mem.get_by_text("Save variables", exact=True).click()
+    mem.get_by_text("Restore variables", exact=True).wait_for()
+    mem.get_by_text("Done").click()
+    director.locator(".pe-vars").get_by_text("Unlock", exact=True).click()
+    page.locator('[data-action=memory]').click()
+    page.once("dialog", lambda confirm: confirm.accept())
+    mem.get_by_text("Restore variables", exact=True).click()
+    page.wait_for_selector(".pe-memory", state="detached")
+    assert director.locator(".pe-vars").get_by_text("Reroll").is_disabled()
+    fetch_clients.click()
+    page.wait_for_function("document.querySelector('.pe-client textarea[readonly]').value === 'gold'")
+    director.locator(".pe-mappings summary").click()
+    director.get_by_text("+ Add mapping").click()
+    director.get_by_label("Logical LoRA name").fill("Lighting")
+    director.get_by_label("Mapping family").fill("Krea2")
+    director.get_by_label("LoRA path", exact=True).fill("krea sli light")
+    director.get_by_label("LoRA matches").select_option("Krea2/Sliders/lighting_v1.safetensors")
+    director.get_by_label("Mapping weight").fill("0.6")
+    director.get_by_label("Hair target family").fill("Krea2")
+    director.get_by_label("Hair client template").fill("{{Light}}, {{LoRA.Lighting}}")
+    page.wait_for_function("document.querySelector('.pe-client textarea[readonly]').value === 'gold, <lora:Krea2/Sliders/lighting_v1.safetensors:0.6>'")
+    director.get_by_text("Save templates", exact=True).click()
+    assert page.evaluate('client.widgets[1].value === "{{Light}}, {{LoRA.Lighting}}" && client.widgets[6].value === "Krea2" && node.properties.promptEnvyVariables[0].locked === "gold"')
+    page.evaluate("launch()")
+    assert director.locator(".pe-client").count() == 1
+    assert director.get_by_label("Mapping family").input_value() == "Krea2"
+    toggle.click()
+    assert not director.locator(".pe-client").is_visible()
+    director.get_by_text("Close", exact=True).click()
+    page.evaluate("""() => {
+        delete node.graph;
+        launch();
+    }""")
+    page.set_default_timeout(3000)
+    def click(action): page.locator('[data-action='+action+']').click()
+    out=page.locator('textarea').nth(1)
+    page.wait_for_selector('[data-action=lock]:enabled')
+    click("memory")
+    mem = page.locator(".pe-memory")
+    mem.get_by_label("Memory name").fill("Test note")
+    mem.get_by_label("Temporary snippet").fill("misty forest")
+    mem.get_by_text("Save snippet", exact=True).click()
+    mem.get_by_text("Saved to session.").wait_for()
+    mem.locator("input").first.fill("Film")
+    mem.get_by_text("Copy to project").click()
+    mem.get_by_text("Saved to project.").wait_for()
+    page.get_by_text("Saved to My Profile/memory.sqlite3", exact=True).wait_for()
+    mem.get_by_text("Copy to global").click()
+    mem.get_by_text("Saved to global.").wait_for()
+    mem.get_by_label("Memory scope").select_option("session")
+    mem.get_by_text("Save preview", exact=True).click()
+    mem.get_by_text("Restore preview").wait_for()
+    mem.get_by_text("Done").click()
+    page.wait_for_selector(".pe-memory", state="detached")
+    saved_output = out.input_value()
+    out.fill("temporary edit")
+    click("memory")
+    page.once("dialog", lambda confirm: confirm.accept())
+    mem.get_by_text("Restore preview", exact=True).click()
+    page.wait_for_selector(".pe-memory", state="detached")
+    assert out.input_value() == saved_output
+    import json
+    click("transfer")
+    transfer = page.locator(".pe-transfer")
+    with page.expect_download() as exported:
+        transfer.get_by_text("Download profile backup").click()
+    backup_file = exported.value.path()
+    bundle = json.loads(backup_file.read_text())
+    assert bundle["kind"] == "backup" and "browser" in bundle
+    bundle["browser"]["pairs"] = [dict(name="Travel", positive="sea", negative="haze")]
+    bundle["browser"]["recipes"] = [["Travel", json.dumps({"steps":[{"type":"dedupe"}]})]]
+    bundle["browser"]["preferences"]["Wildcards.Watch"] = True
+    upload_bundle = transfer.locator('input[type="file"]')
+    upload_bundle.set_input_files({"name":"restore.json", "mimeType":"application/json", "buffer":json.dumps(bundle).encode()})
+    transfer.get_by_text("Merge backup", exact=True).click()
+    transfer.get_by_text("Backup merged.", exact=False).wait_for()
+    assert not page.evaluate("prefs['PromptEnvy.Wildcards.Watch']")
+    assert page.evaluate("JSON.parse(localStorage.getItem('PromptEnvy.recipes.v1'))[0][0]") == "Travel"
+    page.evaluate("localStorage.removeItem('PromptEnvy.recipes.v1');localStorage.removeItem('promptenvy.pairs.v1')")
+    with page.expect_download() as portable:
+        transfer.get_by_text("Export prompt bundle", exact=True).click()
+    draft = json.loads(portable.value.path().read_text())
+    assert draft["kind"] == "prompt" and "browser" not in draft
+    transfer.get_by_text("Done").click()
+    transfer.wait_for(state="detached")
+    editor = page.locator("dialog")
+    def centered():
+        box = editor.bounding_box()
+        for axis, size in (("x", "width"), ("y", "height")):
+            assert abs(2 * box[axis] + box[size] - page.viewport_size[size]) < 2
+    centered()
+    page.wait_for_selector('output[data-level=ok]')
+    before_check = out.input_value()
+    out.fill("day, night, (fog:0.4), (fog:1.2), blur")
+    click("critique")
+    review = page.locator(".pe-critique")
+    review.get_by_text("Opposing tags").wait_for()
+    review.get_by_text("Both positive and negative").wait_for()
+    review.get_by_text("Different weights").wait_for()
+    review.get_by_text("positive · (fog:1.2)").click()
+    assert out.evaluate("el => el.value.slice(el.selectionStart, el.selectionEnd)") == "(fog:1.2)"
+    assert out.input_value() == "day, night, (fog:0.4), (fog:1.2), blur"
+    out.fill(before_check)
+    out.fill("a" * 76)
+    page.wait_for_selector('output[data-level=over]')
+    page.evaluate("""() => {
+        prefs["PromptEnvy.Tokens.Encoder"]="Qwen 3.5";
+        document.dispatchEvent(new Event("promptenvy-encoder"));
+    }""")
+    page.get_by_text("Qwen 3.5 76 tokens", exact=True).wait_for()
+    page.evaluate("""() => {
+        prefs["PromptEnvy.Tokens.Budget"]=64;
+        document.dispatchEvent(new Event("promptenvy-encoder"));
+    }""")
+    page.wait_for_selector('output[data-level=over]')
+    assert page.locator('output[data-level=over]').inner_text() == "Qwen 3.5 76 / 64"
+    click("expand")
+    assert editor.bounding_box()["width"] > 1100
+    click("expand")
+    click("lists")
+    page.get_by_role("button", name="Test draft").click()
+    page.get_by_text("Seed 4 · moonlight").wait_for()
+    page.locator(".pe-lists header button").click()
+    page.wait_for_selector(".pe-lists", state="detached")
+    page.locator("summary").last.click()
+    editor.evaluate("el => el.style.width='900px'")
+    click("close")
+    page.wait_for_selector("dialog", state="detached")
+    # Drive the watch endpoint with real files. Shorten only its poll timer.
+    from promptenvy.wildcard_editor import edit_list
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        light = root / "lighting.txt"
+        light.write_text("day")
+        page.expose_function("diskWatch", lambda version, name: package.watch_wildcards(version, name, root))
+        page.expose_function("diskEdit", lambda data: edit_list(data, root))
+        page.evaluate("""() => {
+            window.oldApi = api.fetchApi;
+            window.oldTimer = window.setTimeout;
+            window.setTimeout = (fn, ms, ...args) => oldTimer(fn, ms === 3000 ? 100 : ms, ...args);
+            prefs["PromptEnvy.Wildcards.Watch"] = true;
+            window.polls = 0;
+            api.fetchApi = async (url, opts) => {
+                if (url.includes("/wildcards/watch?")) {
+                    polls++;
+                    const params = new URLSearchParams(url.split("?")[1]);
+                    const state = await diskWatch(params.get("version"),params.get("name"));
+                    return {ok:true,json:()=>state};
+                }
+                if (url.endsWith("/list")) return {ok:true,json:()=>diskEdit(JSON.parse(opts.body))};
+                return oldApi(url, opts);
+            };
+            launch();
+        }""")
+        page.wait_for_selector('[data-action=lock]:enabled')
+        preview_before = out.input_value()
+        click("lists")
+        draft = page.get_by_label("List contents")
+        page.wait_for_function("document.querySelector('.pe-wildcards textarea')?.value === 'day'")
+        light.write_text("night")
+        (root / "sky.json").write_text('["blue"]')
+        page.wait_for_function("document.querySelector('.pe-wildcards textarea').value === 'night'")
+        page.wait_for_selector('.pe-wildcards option[value=sky]', state="attached")
+        draft.fill("unsaved")
+        light.write_text("dusk")
+        page.get_by_text("File changed on disk", exact=False).wait_for()
+        assert draft.input_value() == "unsaved"
+        assert page.get_by_text("Save shared list").is_disabled()
+        light.unlink()
+        page.get_by_text("File removed", exact=False).wait_for()
+        assert draft.input_value() == "unsaved"
+        light.write_text("dawn")
+        page.once("dialog", lambda confirm: confirm.accept())
+        page.get_by_text("Reload from disk").click()
+        page.wait_for_function("document.querySelector('.pe-wildcards textarea').value === 'dawn'")
+        page.locator(".pe-wildcards header button").click()
+        assert out.input_value() == preview_before
+        click("close")
+        page.wait_for_selector("dialog", state="detached")
+        polls = page.evaluate("polls")
+        page.wait_for_timeout(250)
+        assert polls == page.evaluate("polls")
+        page.evaluate("""() => {
+            api.fetchApi = oldApi;
+            window.setTimeout = oldTimer;
+            prefs["PromptEnvy.Wildcards.Watch"] = false;
+        }""")
+    page.evaluate("""() => {
+        const key = "PromptEnvy.editor.layout.v1";
+        const layout = JSON.parse(localStorage.getItem(key));
+        window.savedLayout = {...layout, inset:"20px auto auto 12px"};
+        localStorage.setItem(key,JSON.stringify(savedLayout));
+        prefs["PromptEnvy.Windows.RememberSize"] = false;
+        launch();
+    }""")
+    assert editor.evaluate("el => !el.style.width && el.style.left === '12px'")
+    click("close")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("""() => {
+        localStorage.setItem("PromptEnvy.editor.layout.v1",JSON.stringify(savedLayout));
+        prefs["PromptEnvy.Windows.RememberSize"] = true;
+        prefs["PromptEnvy.Windows.RememberPlacement"] = false;
+        launch();
+    }""")
+    assert editor.evaluate("el => !el.style.inset")
+    page.evaluate('prefs["PromptEnvy.Windows.RememberPlacement"] = true')
+    assert editor.bounding_box()["width"] == 900
+    assert not page.locator("details").last.evaluate("el => el.open")
+    page.locator("summary").last.click()
+    template = page.locator("textarea").first
+    def slide(handle, distance):
+        rect = handle.bounding_box()
+        x, y = rect["x"] + rect["width"]/2, rect["y"] + rect["height"]/2
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + distance, y, steps=5)
+        page.mouse.up()
+
+    divider = page.locator(".pe-editor .pe-grip").first
+    original_width = template.bounding_box()["width"]
+    slide(divider, 90)
+    assert template.bounding_box()["width"] > original_width + 65
+    assert page.locator("textarea").nth(2).bounding_box()["width"] == template.bounding_box()["width"]
+    divider.dblclick()
+    assert abs(template.bounding_box()["width"] - original_width) < 2
+    template.fill("(cat:1.7), mist, blur")
+    click("recipe")
+    recipe = page.locator(".pe-recipes")
+    for kind in ("ban", "weights"):
+        recipe.get_by_label("Cleanup step").select_option(kind)
+        recipe.get_by_role("button", name="Add step").click()
+    recipe.get_by_label("Tags to remove").fill("mist, blur")
+    recipe.get_by_label("Always keep").fill("MIST, sky")
+    recipe.get_by_label("Target weight").fill("1.2")
+    recipe.get_by_text("Final · (cat:1.2), mist").wait_for()
+    recipe.get_by_role("button", name="Close").click()
+    recipe.wait_for(state="detached")
+    template.fill("blue_sky, blue_sky, cloud")
+    click("recipe")
+    recipe = page.locator(".pe-recipes")
+    recipe.get_by_label("Cleanup step").select_option("dedupe")
+    recipe.get_by_role("button", name="Add step").click()
+    recipe.get_by_label("Cleanup step").select_option("underscores")
+    recipe.get_by_role("button", name="Add step").click()
+    recipe.get_by_text("Final · blue sky, cloud").wait_for()
+    recipe.get_by_title("Move up").last.click()
+    assert "Underscores" in recipe.locator(".steps article").first.inner_text()
+    cards = recipe.locator(".steps article")
+    cards.first.drag_to(cards.last)
+    assert "duplicate" in cards.first.inner_text()
+    cards.last.locator("input").uncheck()
+    recipe.get_by_text("Final · blue_sky, cloud").wait_for()
+    cards.last.locator("input").check()
+    recipe.get_by_text("Final · blue sky, cloud").wait_for()
+    recipe.get_by_label("Recipe name").fill("Sky")
+    recipe.get_by_role("button", name="Save", exact=True).click()
+    with page.expect_download() as exported:
+        recipe.get_by_role("button", name="Export JSON").click()
+    recipe.locator("input[type=file]").set_input_files(exported.value.path())
+    recipe.get_by_text("Final · blue sky, cloud").wait_for()
+    assert not recipe.get_by_role("button", name="Apply recipe").count()
+    recipe.get_by_role("button", name="New recipe").click()
+    recipe.get_by_label("Cleanup step").select_option("replace")
+    recipe.get_by_role("button", name="Add step").click()
+    recipe.get_by_label("Find", exact=True).fill("cloud")
+    recipe.get_by_label("Replace with").fill("blue_sky")
+    recipe.get_by_label("Recipe name").fill("Swap")
+    recipe.get_by_role("button", name="Save", exact=True).click()
+    recipe.get_by_role("button", name="New bundle").click()
+    for label in ["Swap", "Sky"]:
+        recipe.get_by_label("Bundle recipe").select_option(label)
+        recipe.get_by_role("button", name="Add recipe").click()
+    recipe.get_by_text("Final · blue sky", exact=True).wait_for()
+    recipe.get_by_title("Move up").last.click()
+    recipe.get_by_text("Final · blue sky, blue_sky", exact=True).wait_for()
+    recipe.get_by_title("Move down").first.click()
+    assert recipe.locator("footer select").input_value() == "positive"
+    recipe.get_by_placeholder("Bundle name").fill("Bundle draft")
+    recipe.get_by_role("button", name="Save", exact=True).click()
+    page.once("dialog", lambda d: d.accept("Swap then clean"))
+    recipe.get_by_role("button", name="Rename").click()
+    assert recipe.get_by_label("Bundle name").input_value() == "Swap then clean"
+    recipe.get_by_label("Saved recipes").select_option("Swap")
+    page.once("dialog", lambda d: d.accept("Replace"))
+    recipe.get_by_role("button", name="Rename").click()
+    recipe.get_by_label("Saved recipes").select_option("Swap then clean")
+    assert "Replace" in recipe.locator(".steps article").first.inner_text()
+    recipe.get_by_role("button", name="Close").click()
+    recipe.wait_for(state="detached")
+    assert page.locator('[data-action="cleanup"]').is_hidden()
+    assert page.get_by_label("positive cleanup").input_value() == ""
+    page.locator("summary").first.click()
+    page.get_by_label("positive cleanup").select_option(label="Bundle · Swap then clean")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "blue sky"
+    page.get_by_label("Apply cleanup", exact=True).uncheck()
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() != "blue sky"
+    page.get_by_label("Apply cleanup", exact=True).check()
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "blue sky"
+    assert page.get_by_label("negative cleanup").input_value() == ""
+    assert not page.locator("details").first.evaluate("el=>el.open")
+    page.locator("summary").first.click()
+    page.get_by_label("positive cleanup").select_option(label="Recipe · Sky")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    chips = page.locator("details").first.locator(".pe-chip")
+    assert chips.count() == 2
+    assert out.input_value() == "blue sky"
+    chips.first.get_by_title("Pause Bundle · Swap then clean").click()
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "blue sky, cloud"
+    chips.first.get_by_title("Resume Bundle · Swap then clean").click()
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "blue sky"
+    chips.first.drag_to(chips.last)
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert "Recipe · Sky" in chips.first.inner_text()
+    assert out.input_value() == "blue sky, blue sky"
+    chips.last.get_by_role("button", name="Remove Bundle · Swap then clean").click()
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "blue sky, cloud"
+    template.fill("portrait, ")
+    click("library")
+    library = page.locator(".pe-library")
+    library.wait_for()
+    box = library.bounding_box()
+    page.mouse.move(box["x"] + box["width"] - 4, box["y"] + box["height"] - 4)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] + 86, box["y"] + box["height"] + 26, steps=5)
+    page.mouse.up()
+    assert library.bounding_box()["width"] > box["width"] + 40
+    start_left = library.bounding_box()["x"]
+    slide(library.locator("header strong"), 40)
+    assert library.bounding_box()["x"] > start_left + 30
+    before = page.get_by_label("Snippet text").bounding_box()["width"]
+    slide(library.locator(".pe-grip"), -72)
+    assert page.get_by_label("Snippet text").bounding_box()["width"] > before + 50
+    saved_width = library.bounding_box()["width"]
+    saved_column = page.get_by_label("Snippet text").bounding_box()["width"]
+    library.locator("header button").click()
+    library.wait_for(state="detached")
+    click("library")
+    assert abs(library.bounding_box()["width"] - saved_width) < 2
+    assert abs(page.get_by_label("Snippet text").bounding_box()["width"] - saved_column) < 2
+    page.get_by_label("Snippet name").fill("studio")
+    page.get_by_label("Snippet text").fill("soft light")
+    page.get_by_role("button", name="Save snippet").click()
+    page.get_by_role("button", name="Insert macro").click()
+    assert template.input_value() == "portrait, {{@studio}}"
+    click("resolve")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "portrait, soft light"
+    page.evaluate("""async () => {
+        entries.push({name:"private",text:"not referenced"});
+        const test = {...node, addWidget(){return {}}, widgets:[
+            {name:"positive",value:"{{@studio}}"}, {name:"negative",value:""}, {name:"locked",value:false}]};
+        const {widget}=ext.getCustomWidgets().PROMPTENVY_LIBRARY(test,"macros");
+        window.snapshot=await widget.serializeValue();
+    }""")
+    assert page.evaluate("snapshot") == '{"studio":"soft light"}'
+    page.wait_for_selector(".pe-library", state="detached")
+    click("close")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("launch()")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    title = page.locator("header strong")
+    handle = title.bounding_box()
+    x, y = handle["x"] + 10, handle["y"] + 10
+    start = editor.bounding_box()
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 100, y + 35)
+    page.mouse.up()
+    moved = editor.bounding_box()
+    assert abs(moved["x"] - start["x"] - 100) < 1
+    assert abs(moved["y"] - start["y"] - 35) < 1
+    page.set_viewport_size({"width": 880, "height": 640})
+    page.wait_for_function("() => document.querySelector('dialog').getBoundingClientRect().right <= innerWidth")
+    title.dblclick()
+    centered()
+    out.fill('edited')
+    click('reroll')
+    click('undo')
+    assert out.input_value()=='edited'
+    click('redo')
+    assert out.input_value() in ('cat','dog')
+    click('undo')
+    click('lock')
+    assert page.evaluate('node.widgets[0].value==="edited" && node.widgets[4].value')
+    page.wait_for_selector('dialog',state='detached')
+    page.evaluate('node.widgets[0].value="edited, <lora:manual:0.8>"; launch()')
+    assert page.get_by_label("positive template", exact=True).input_value() == "edited, <lora:manual:0.8>"
+    page.get_by_label("Weight manual", exact=True).wait_for()
+    click('restore')
+    assert page.evaluate('node.widgets[0].value==="{cat|dog}" && !node.widgets[4].value')
+    page.wait_for_selector('dialog',state='detached')
+    page.evaluate('node.widgets[0].value="<lora:manual:0.8>"; launch()')
+    page.get_by_label("Weight manual", exact=True).wait_for()
+    page.wait_for_selector('[data-action=lock]:enabled')
+    panel = page.locator(".pe-lora-panel").first
+    box = panel.bounding_box()
+    x, y = box["x"] + box["width"] - 4, box["y"] + box["height"] - 4
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x, y + 120, steps=8)
+    page.mouse.up()
+    assert panel.bounding_box()["height"] > box["height"] + 60
+    click("close")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate('node.widgets[0].value="__missing__"; launch()')
+    page.get_by_text("Unknown or unsafe",exact=False).wait_for()
+    assert page.locator('[data-action=lock]').is_disabled()
+    template = page.locator("textarea").first
+    template.fill("{round(rand.float(2,4))}")
+    template.evaluate("f => f.setSelectionRange(18,18)")
+    page.wait_for_function("document.querySelectorAll('.pe-pair-active.pe-depth-1').length === 2")
+    template.evaluate("f => f.setSelectionRange(7,7)")
+    page.wait_for_function("document.querySelectorAll('.pe-pair-active.pe-depth-0').length === 2")
+    template.fill("cat __lighting__ " * 80)
+    assert template.evaluate("""field => {
+        const layer = field.previousElementSibling;
+        return field.clientWidth === layer.clientWidth &&
+            Math.abs(field.scrollHeight - layer.scrollHeight) < 3;
+    }""")
+    template.evaluate("field => field.scrollTop = 120")
+    page.wait_for_function("() => document.querySelector('.pe-code div').scrollTop === 120")
+    template.fill("__lig")
+    template.press("Tab")
+    assert template.input_value() == "__lighting__, "
+    assert page.locator(".pe-token-2").first.inner_text() == "__lighting__"
+    click("resolve")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    out.fill("cat")
+    out.select_text()
+    out.press("Control+ArrowUp")
+    assert out.input_value() == "(cat:1.1)"
+    out.press("Control+ArrowDown")
+    assert out.input_value() == "(cat:1)"
+    page.evaluate("""async () => {
+        const original = api.fetchApi;
+        prefs["PromptEnvy.History.Learning"] = 50;
+        api.fetchApi = async () => ({ok:true, json:()=>({entries:[
+            {positive:"portrait, soft light", negative:"blur", rating:5, context:{models:["Krea2/base.safetensors"]}},
+            {positive:"portrait, weak light", negative:"", rating:1},
+        ]})});
+        await loadSuggestions();
+        api.fetchApi = original;
+    }""")
+    template.fill("portrait")
+    page.get_by_label("Suggestions for positive").click()
+    ideas = page.locator(".pe-recommendations")
+    ideas.get_by_text("1 run · 1 liked · with portrait", exact=True).wait_for()
+    assert not ideas.get_by_text("weak light").count()
+    page.evaluate('prefs["PromptEnvy.Community.CivitaiKey"]="test-prefill"')
+    ideas.get_by_text("Community", exact=True).click()
+    community = page.locator(".pe-community")
+    assert community.get_by_label("Optional Civitai API key").input_value() == "test-prefill"
+    community.get_by_label("Optional Civitai API key").fill("")
+    page.evaluate('prefs["PromptEnvy.Community.CivitaiKey"]=""')
+    community.get_by_label("Community model").select_option(label="Example.safetensors")
+    assert page.evaluate("window.communityRequest === undefined")
+    community.get_by_text("Look up model").click()
+    community.get_by_text("40 distinct matching images", exact=False).wait_for()
+    community.get_by_text("0.67 fog", exact=False).wait_for()
+    assert page.evaluate("communityRequest") == dict(action="lookup", kind="checkpoints", name="Example.safetensors", rating="PG")
+    community.get_by_text("Train on CPU").click()
+    community.get_by_text("0.88 mist", exact=False).wait_for()
+    graph = community.get_by_role("group", name="Connected tags")
+    graph.get_by_role("button", name="mist").click()
+    assert community.get_by_label("Explore tag").input_value() == "2"
+    community.get_by_role("button", name="Back", exact=True).click()
+    community.get_by_label("Graph connections").select_option(label="Overlap")
+    graph.get_by_role("button", name="fog").wait_for()
+    community.get_by_text("Collect 5 pages").click()
+    page.wait_for_function("communityRequest.action === 'more' && communityRequest.version === 7")
+    community.get_by_label("Maximum rating").select_option("R")
+    assert community.get_by_text("Next page").is_disabled()
+    community.get_by_label("Optional Civitai API key").fill("fake-test-only")
+    community.get_by_text("Look up model").click()
+    page.wait_for_function("communityRequest.rating === 'R' && communityRequest.token === 'fake-test-only'")
+    community.get_by_role("button", name="Use for suggestions").click()
+    community.wait_for(state="detached")
+    ideas.get_by_text("Frequency 3/15 tag sets").wait_for()
+    ideas.get_by_text("mean 0.75 from 3", exact=False).wait_for()
+    ideas.get_by_text("Community", exact=True).click()
+    assert community.get_by_label("Maximum rating").input_value() == "R"
+    assert community.get_by_label("Optional Civitai API key").input_value() == ""
+    community.get_by_text("Done").click()
+    ideas.get_by_role("button", name="Done").click()
+    page.evaluate('prefs["PromptEnvy.History.Learning"] = 0')
+    template.fill("rain, fo")
+    page.locator('.pe-suggestions button[title*="Overlap 0.67"]').wait_for()
+    template.press("Escape")
+    page.evaluate('prefs["PromptEnvy.History.Learning"] = 50')
+    template.fill("portrait")
+    page.get_by_label("Suggestions for positive").click()
+    ideas.get_by_text("Disable community").click()
+    ideas.get_by_role("button", name="soft light").click()
+    assert template.input_value() == "portrait, soft light"
+    page.evaluate("""async () => {
+        prefs["PromptEnvy.History.Learning"] = 0;
+        await loadSuggestions();
+    }""")
+    page.get_by_label("Suggestions for positive").click()
+    ideas.get_by_text("Personal · Train from history").click()
+    ideas.get_by_role("button", name="Train personal").click()
+    ideas.get_by_text("Personal frequency 3/4 tag sets", exact=False).wait_for()
+    ideas.get_by_role("button", name="Done").click()
+    template.fill("portrait, ri")
+    page.locator('.pe-suggestions button[title*="Personal frequency"]').wait_for()
+    template.press("Escape")
+    page.get_by_label("Suggestions for positive").click()
+    ideas.get_by_text("Personal · 4 tag sets", exact=False).click()
+    ideas.get_by_role("button", name="Forget personal").click()
+    ideas.get_by_text("Personal · Train from history").wait_for()
+    ideas.get_by_role("button", name="Done").click()
+    page.get_by_label("Suggestions for positive").click()
+    ideas.get_by_text("Local AI", exact=True).click()
+    ai = page.locator(".pe-ai")
+    assert ai.get_by_label("AI provider").input_value() == "native"
+    ai.get_by_label("Embedding model", exact=True).select_option(index=1)
+    assert ai.get_by_label("Embedding model", exact=True).input_value() == "b"
+    page.evaluate("window.nativeJob = {job:'test-id',model:'test.gguf',phase:'Loading',device:'CPU',seconds:9}")
+    ai.get_by_text("Native AI: test.gguf · Loading · CPU · 9s").wait_for()
+    ai.get_by_text("Force eject").click()
+    page.wait_for_function("window.ejected === 'test-id'")
+    ai.get_by_label("Chat model", exact=True).select_option(index=1)
+    assert ai.get_by_label("Chat model", exact=True).input_value() == "a"
+    ai.get_by_label("GGUF device").select_option("Partial GPU")
+    ai.get_by_label("Partial GPU layers").fill("12")
+    ai.get_by_label("Candidate tags").fill("fog, rain")
+    ai.get_by_text("Rank tags").click()
+    assert page.evaluate("localCalls.at(-1).layers === 12 && localCalls.at(-1).model === 'b'")
+    ai.get_by_label("AI provider").select_option("ollama")
+    ai.get_by_text("Discover models", exact=True).click()
+    ai.get_by_label("Embedding model", exact=True).select_option("embed")
+    ai.get_by_label("Candidate tags").fill("rain, fog")
+    ai.get_by_text("Rank tags").click()
+    assert ai.get_by_label("Candidate tags").input_value() == "fog, rain"
+    ai.get_by_label("Chat model", exact=True).select_option("one")
+    ai.get_by_label("Compare model", exact=True).select_option("two")
+    ai.get_by_text("Expand prompt").click()
+    ai.get_by_text("Replace template").nth(1).wait_for()
+    assert template.input_value() == "portrait, ri"
+    assert page.evaluate("localCalls.slice(-2).every(c=>c.tags.join() === 'fog,rain')")
+    ai.get_by_text("Replace template").nth(1).click()
+    assert template.input_value() == "two portrait"
+    template.evaluate("el=>{el.focus();el.setSelectionRange(4,12)}")
+    toolbar = page.locator(".pe-rewrite:visible")
+    toolbar.get_by_text("Rewrite", exact=True).click()
+    toolbar.get_by_text("Replace", exact=True).wait_for()
+    assert page.evaluate("localCalls.at(-1).prompt === 'portrait' && !('before' in localCalls.at(-1)) && !('after' in localCalls.at(-1))")
+    toolbar.get_by_text("Regenerate").click()
+    toolbar.get_by_text("Replace", exact=True).click()
+    assert template.input_value() == "two one portrait"
+    template.press("Control+z")
+    assert template.input_value() == "two portrait"
+    template.evaluate("el=>el.setSelectionRange(0,3)")
+    toolbar.get_by_text("Custom", exact=True).click()
+    toolbar.get_by_placeholder("Describe the edit").fill("Use natural lighting")
+    toolbar.get_by_text("Save", exact=True).click()
+    toolbar.get_by_text("Run", exact=True).click()
+    toolbar.get_by_text("Append", exact=True).click()
+    assert page.evaluate("localCalls.at(-1).instructions === 'Use natural lighting'")
+    assert template.input_value() == "two, one portrait portrait"
+    template.evaluate("el=>{el.focus();el.setSelectionRange(0,3)}")
+    toolbar.get_by_text("Zen", exact=True).click()
+    zen = toolbar.locator(".pe-zen-body")
+    assert zen.get_by_label("Selected text").input_value() == "two"
+    grip = toolbar.locator(".pe-zen-grip")
+    box = grip.bounding_box()
+    page.mouse.move(box["x"]+30,box["y"]+12)
+    page.mouse.down()
+    page.mouse.move(box["x"]+100,box["y"]+12,steps=5)
+    page.mouse.up()
+    assert grip.bounding_box()["x"] > box["x"] + 50
+    toolbar.evaluate("el => Object.assign(el.style, {width:'690px',height:'480px'})")
+    toolbar.get_by_text("Compact", exact=True).click()
+    assert toolbar.bounding_box()["width"] < 500
+    toolbar.get_by_text("Zen", exact=True).click()
+    assert toolbar.bounding_box()["width"] == 690 and toolbar.bounding_box()["height"] == 480
+    toolbar.get_by_text("Cancel", exact=True).click()
+    template.evaluate("el=>{el.focus();el.setSelectionRange(0,0);el.setSelectionRange(0,3)}")
+    toolbar.get_by_text("Zen", exact=True).click()
+    assert toolbar.bounding_box()["width"] == 690 and toolbar.bounding_box()["height"] == 480
+    grip.dblclick()
+    def move_and_resize(window):
+        box = window.bounding_box()
+        assert box["x"] > 0 and box["y"] > 0
+        page.mouse.move(box["x"] + 50, box["y"] + 24)
+        page.mouse.down()
+        page.mouse.move(box["x"] + 100, box["y"] + 52)
+        page.mouse.up()
+        moved = window.bounding_box()
+        assert moved["x"] > box["x"] + 40 and moved["y"] > box["y"] + 20
+        x, y = moved["x"] + moved["width"] - 5, moved["y"] + moved["height"] - 5
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x - 90, y - 60, steps=5)
+        page.mouse.up()
+        resized = window.bounding_box()
+        assert resized["width"] < moved["width"] - 70 and resized["height"] < moved["height"] - 40
+        return resized
+
+    update = zen.get_by_role("button", name="Update preset", exact=True)
+    update.click()
+    popup = toolbar.locator(".pe-update-preset")
+    preset_box = move_and_resize(popup)
+    popup.get_by_text("Cancel", exact=True).click()
+    popup.wait_for(state="detached")
+    assert page.evaluate("!window.updatedPreset")
+    update.click()
+    assert popup.bounding_box() == preset_box
+    popup.get_by_role("button", name="Update preset").click()
+    page.wait_for_function("window.updatedPreset?.name === 'Lighting'")
+    toolbar.get_by_role("button", name="Model", exact=True).click()
+    toolbar.get_by_role("button", name="Discover", exact=True).click()
+    assert page.evaluate("localCalls.at(-1).refresh")
+    zen.locator("[data-engine]").select_option("comfy")
+    encoder = zen.get_by_label("Native text encoder")
+    encoder.select_option("old.safetensors")
+    zen.get_by_role("button", name="Discover", exact=True).click()
+    encoder.locator("option[value='new.safetensors']").wait_for(state="attached", timeout=3000)
+    assert encoder.input_value() == "" and "old.safetensors" not in encoder.inner_text()
+    zen.locator("[data-engine]").select_option("local")
+    toolbar.get_by_role("button", name="Model", exact=True).click()
+    search = toolbar.get_by_label("Search rewrite model", exact=True)
+    search.fill("ne o")
+    search.press("Enter")
+    zen.get_by_label("Include surrounding text").check()
+    zen.get_by_label("Runs", exact=True).fill("2")
+    zen.get_by_label("AI seed").fill("123")
+    zen.get_by_text("Generate", exact=True).click()
+    page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2")
+    assert page.evaluate("localCalls.slice(-2).map(c=>c.sampling.seed).join() === '123,124'")
+    assert page.evaluate("localCalls.at(-1).include_context && localCalls.at(-1).after === ', one portrait portrait'")
+    toolbar.get_by_text("Debug", exact=True).click()
+    trace = toolbar.locator("pre").inner_text()
+    assert "Seed 123" in trace and "Seed 124" in trace and "Example system" in trace
+    debug = toolbar.locator(".pe-model-debug")
+    resized = move_and_resize(debug)
+    toolbar.get_by_text("Close debug", exact=True).click()
+    toolbar.get_by_text("Debug", exact=True).click()
+    assert debug.bounding_box() == resized
+    toolbar.get_by_text("Close debug", exact=True).click()
+    zen.get_by_label("Include surrounding text").uncheck()
+    zen.get_by_text("scene 124", exact=True).hover()
+    final = zen.get_by_label("Final result")
+    assert final.input_value() == "scene 124"
+    zen.get_by_text("scene 124", exact=True).click()
+    zen.get_by_text("scene 123", exact=True).hover()
+    assert final.input_value() == "scene 123"
+    grip.hover()
+    assert final.input_value() == "scene 124"
+    zen.get_by_label("Random", exact=True).check()
+    zen.get_by_text("Regenerate", exact=True).click()
+    page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2 && localCalls.at(-1).sampling.seed !== 124")
+    start = int(zen.get_by_label("AI seed").input_value())
+    assert start >= 0 and page.evaluate("localCalls.slice(-2).map(c=>c.sampling.seed)") == [start,(start+1)%2147483648]
+    zen.get_by_label("AI seed").fill("321")
+    zen.get_by_label("Runs", exact=True).fill("4")
+    zen.get_by_label("Thinking", exact=True).check()
+    zen.get_by_label("Rewrite template").select_option("Alternatives")
+    zen.get_by_text("Generate", exact=True).click()
+    zen.get_by_text("Model thinking").click()
+    assert zen.get_by_text("Model notes 0").is_visible()
+    assert page.evaluate("localCalls.slice(-4).map(c=>c.sampling.seed).join() === '321,322,323,324'")
+    zen.get_by_text("dusk", exact=True).hover()
+    assert zen.get_by_label("Final result").input_value() == "dusk"
+    assert zen.get_by_text("Model notes 3").is_visible()
+    zen.get_by_text("noon", exact=True).click()
+    grip.hover()
+    assert final.input_value() == "noon"
+    assert zen.get_by_text("Model notes 2").is_visible()
+    zen.get_by_text("Replace", exact=True).click()
+    assert template.input_value() == "noon, one portrait portrait"
+    template.fill("")
+    page.evaluate("""localStorage.setItem("PromptEnvy.Rewrite.model", JSON.stringify({
+        provider:"native",model:"a", label:"Chat · chat.gguf"}))""")
+    template.locator("xpath=ancestor::label[1]").get_by_text("Vision", exact=True).click()
+    assert zen.get_by_label("Rewrite template").input_value() == "Describe image"
+    import base64
+    png = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
+    zen.locator("input[type=file]").set_input_files([
+        dict(name="test.png", mimeType="image/png", buffer=base64.b64decode(png))] * 2)
+    zen.get_by_text("Remove 2").click(timeout=3000)
+    zen.get_by_label("Vision handler").select_option("qwen3")
+    zen.get_by_label("Vision backend").select_option("jamepeng")
+    zen.get_by_label("Runs", exact=True).fill("1")
+    zen.get_by_text("Generate", exact=True).click()
+    page.wait_for_function("localCalls.at(-1).images?.length === 1", timeout=3000)
+    assert page.evaluate("localCalls.at(-1).vision_handler === 'qwen3' && localCalls.at(-1).vision_backend === 'jamepeng'")
+    assert page.evaluate("localCalls.at(-1).prompt === '' && localCalls.at(-1).images[0].startsWith('/9j/')")
+    zen.get_by_text("Replace", exact=True).click()
+    assert template.input_value().startswith("scene ")
+    template.fill("")
+    template.locator("xpath=ancestor::label[1]").get_by_text("Vision", exact=True).click()
+    zen.locator("[data-engine]").select_option("comfy")
+    zen.get_by_label("Native text encoder").select_option("old.safetensors")
+    assert zen.get_by_label("Vision projector").is_hidden()
+    assert zen.get_by_label("Vision backend").is_hidden()
+    zen.locator("input[type=file]").set_input_files(dict(name="test.png", mimeType="image/png", buffer=base64.b64decode(png)))
+    zen.get_by_text("Remove 1").wait_for(timeout=3000)
+    zen.get_by_text("Generate", exact=True).click()
+    page.wait_for_function("localCalls.at(-1).provider === 'comfy' && localCalls.at(-1).images?.length === 1", timeout=3000)
+    assert page.evaluate("!('projector' in localCalls.at(-1)) && localCalls.at(-1).encoder_type === 'krea2'")
+    zen.get_by_text("Replace", exact=True).click()
+    assert template.input_value().startswith("scene ")
+    template.fill("portrait, <lora:lighting")
+    matches = page.locator(".pe-lora-search .pe-suggestions button")
+    matches.first.wait_for()
+    assert matches.count() == 3
+    template.fill("portrait, <lora:sli sdx light")
+    page.wait_for_function("document.querySelectorAll('.pe-lora-search .pe-suggestions button').length === 1")
+    assert matches.first.inner_text() == r"SDXL\Sliders\lighting.safetensors"
+    template.fill("portrait, <lora:LiGhT sli KREA")
+    page.wait_for_function("document.querySelectorAll('.pe-lora-search .pe-suggestions button').length === 1")
+    template.press("Tab")
+    path = "Krea2/Sliders/lighting_v1.safetensors"
+    assert template.input_value() == f"portrait, <lora:{path}:1.0>, "
+    page.get_by_role("button", name="+ lit_style", exact=True).click()
+    assert template.input_value().endswith(">, lit_style, ")
+    info = page.get_by_label("LoRA info " + path)
+    info.click()
+    details = page.locator(".pe-lora-info")
+    assert "Krea2" in details.inner_text()
+    details.get_by_label("Personal triggers").fill("sunbeams")
+    details.get_by_text("Save triggers").click()
+    details.get_by_role("button", name="sunbeams").click()
+    assert "sunbeams, lit_style" in template.input_value()
+    info.click()
+    details.get_by_text("Use weight 0.75").click()
+    assert ":0.75>" in template.input_value()
+    info.click()
+    details.get_by_text("Potential mismatch", exact=False).wait_for()
+    assert not details.get_by_role("button", name="+ other.pt", exact=False).count()
+    details.get_by_text("3 liked / 4 runs", exact=False).click()
+    assert "<lora:Krea2/Style/light.safetensors:-0.5>" in template.input_value()
+    template.fill(f"portrait, <lora:{path}:1.0>, ")
+    page.get_by_label("Add LoRA to positive").click()
+    search = page.get_by_label("Search LoRAs")
+    folders = page.locator(".pe-lora-search details")
+    folders.locator("summary").click()
+    folders.get_by_text("1. /comfy/models/loras · Available").wait_for()
+    folders.get_by_text("2. /extra · Missing").wait_for()
+    folders.get_by_label("Additional LoRA folders").fill("relative")
+    folders.get_by_text("Download lora_paths.txt").click()
+    assert "absolute paths" in folders.inner_text()
+    folders.get_by_label("Additional LoRA folders").fill("D:/LoRA collection\n/mnt/extra")
+    with page.expect_download() as paths:
+        folders.get_by_text("Download lora_paths.txt").click()
+    assert paths.value.path().read_text().splitlines() == ["D:/LoRA collection", "/mnt/extra"]
+    folders.get_by_text("Refresh folders and search").click()
+    folders.locator("summary").click()
+    search.fill("moss light")
+    matches.first.click()
+    assert template.input_value().endswith("<lora:MOSS/Style/lighting.safetensors:1.0>, ")
+    page.get_by_label("Increase " + path).click()
+    weight = page.get_by_label("Weight " + path)
+    assert weight.input_value() == "1.1"
+    weight.fill("-0.45")
+    weight.press("Enter")
+    page.get_by_label("Move down " + path).click()
+    assert template.input_value().endswith(f"<lora:{path}:-0.45>, ")
+    page.get_by_label("Disable " + path).click()
+    click("resolve")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert out.input_value() == "portrait, <lora:MOSS/Style/lighting.safetensors:1.0>, "
+    click("save")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("launch()")
+    page.wait_for_selector('[data-action=lock]:enabled')
+    assert path not in out.input_value()
+    page.get_by_label("Enable " + path).click()
+    assert weight.input_value() == "-0.45"
+    template.fill("sky, <lora-off:Krea2/Style/light.safetensors:-0.7>")
+    def browse():
+        page.get_by_label("Add LoRA to positive").click()
+        page.get_by_text("Browse LoRAs", exact=True).click()
+        dialog = page.locator(".pe-catalog")
+        dialog.get_by_text("Golden lamp").first.wait_for()
+        return dialog
+    page.evaluate("""window.extraModels = Array.from({length:25}, (_, i) =>
+        "Other/Sliders/" + "long_path_".repeat(6) + i + (i%2 ? "_v1" : "") + ".safetensors")""")
+    catalog = browse()
+    cards = catalog.locator("article")
+    assert cards.count() == 24
+    cards.first.get_by_text("Details", exact=True).click()
+    lookup_panel = catalog.locator(".pe-match")
+    lookup_panel.get_by_text("Look up", exact=True).click()
+    lookup_panel.get_by_text("Example notes", exact=True).wait_for()
+    lookup_panel.get_by_role("button", name="Sample 1").click()
+    lookup_panel.get_by_text("Thumbnail updated.", exact=True).wait_for()
+    lookup_panel.get_by_text("Edit", exact=True).click()
+    lookup_panel.get_by_label("Display name").fill("Custom light")
+    lookup_panel.get_by_text("Save", exact=True).click()
+    lookup_panel.get_by_text("Name saved.", exact=True).wait_for()
+    lookup_panel.get_by_text("Done", exact=True).click()
+    assert cards.first.locator("b").inner_text() == "Custom light"
+    catalog.get_by_text("Refresh", exact=True).click()
+    cards.first.get_by_text("Details", exact=True).wait_for()
+    for width, height in [(1000, 680), (440, 550)]:
+        page.set_viewport_size({"width":width, "height":height})
+        assert cards.evaluate_all("""rows => rows.every(card => {
+            const box = card.getBoundingClientRect();
+            return ["figure", "b", "footer button:last-child"].every(selector => {
+                const el = card.querySelector(selector);
+                const r = el.getBoundingClientRect();
+                return r.height > 0 && r.top >= box.top && r.bottom <= box.bottom &&
+                    r.left >= box.left && r.right <= box.right &&
+                    (selector !== "b" || el.textContent.trim().length > 0);
+            });
+        })"""), "LoRA card clipped a preview, name or action"
+    cards.last.get_by_text("Add", exact=True).scroll_into_view_if_needed()
+    assert cards.last.get_by_text("Add", exact=True).is_enabled()
+    page.set_viewport_size({"width":1280,"height":720})
+    catalog.get_by_label("Model family").select_option("Krea2")
+    assert catalog.locator("article").count() == 2
+    catalog.get_by_label("Search LoRA catalog").fill("lit_style sli ada gold")
+    assert catalog.locator("article").count() == 1
+    page.wait_for_function("document.querySelector('.pe-catalog img')?.naturalWidth === 120")
+    catalog.get_by_label("Favorite " + path).click()
+    catalog.locator("button[aria-pressed=true]").wait_for()
+    catalog.get_by_text("Add", exact=True).click()
+    catalog.locator("summary").click()
+    catalog.get_by_label("Stack name").fill("Lighting")
+    catalog.get_by_text("Save current stack").click()
+    catalog.get_by_text("Stack saved.").wait_for()
+    catalog.get_by_text("Done").click()
+    template.fill("portrait")
+    count = page.evaluate("catalogCalls")
+    catalog = browse()
+    assert page.evaluate("catalogCalls") == count
+    catalog.get_by_label("Favorites").check()
+    assert catalog.locator("article").count() == 1
+    assert catalog.locator("details").evaluate("el => el.open")
+    catalog.get_by_label("Saved stacks").select_option("Lighting")
+    catalog.get_by_text("Append stack").click()
+    catalog.get_by_text("Done").click()
+    assert template.input_value() == f"portrait, <lora-off:Krea2/Style/light.safetensors:-0.7>, <lora:{path}:1.0>"
+    collections_dir.cleanup()
+    template.fill("sky, <lora:z:1>, cat, <lora:a:0.7>")
+    page.get_by_text("Sort LoRAs A–Z").click()
+    assert template.input_value() == "sky, <lora:a:0.7>, cat, <lora:z:1>"
+    page.get_by_role("button", name="Remove a", exact=True).click()
+    assert template.input_value() == "sky, cat, <lora:z:1>"
+    template.fill("<lora:style:1> (cat:1.3)\n# note")
+    assert page.locator(".pe-code").first.locator(".pe-token-1").count() == 1
+    assert page.locator(".pe-token-0").count() == 1
+    assert page.locator('[data-action=lock]').is_disabled()
+    click("save")
+    assert page.evaluate('node.widgets[0].value.startsWith("<lora:") && !node.widgets[4].value')
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("""() => {
+        const field = document.createElement("textarea");
+        document.body.append(field);
+        node.widgets[0].inputEl = field;
+        field.oninput = () => node.widgets[0].value = field.value;
+        ext.nodeCreated(node);
+        api.fetchApi = () => new Promise(resolve => window.finishLoad = () =>
+            resolve({ok:true,json:()=>["lighting","style/night","atmospheric_details_bright"]}));
+    }""")
+    field = page.locator("textarea")
+    field.press_sequentially("__")
+    page.get_by_text("Loading wildcards…").wait_for()
+    page.evaluate("finishLoad()")
+    page.get_by_text("__lighting__").wait_for()
+    field.press("ArrowDown")
+    field.press("Enter")
+    assert page.evaluate('node.widgets[0].value === "__style/night__"')
+    field.fill("__lighting__, __at d brigh__")
+    field.press("Enter")
+    assert field.input_value() == "__lighting__, __atmospheric_details_bright__"
+    field.fill("__style/night__")
+    field.press_sequentially(", __LIG")
+    page.get_by_text("__lighting__").click()
+    assert field.input_value() == "__style/night__, __lighting__, "
+    field.blur()
+    page.evaluate("api.fetchApi = async () => ({ok:false})")
+    field.fill("__")
+    page.get_by_text("Wildcard list unavailable", exact=False).wait_for()
+    field.press("Escape")
+    assert not page.locator(".pe-suggestions").count()
+    # Ordinary completions work even when wildcard discovery is unavailable.
+    menu = page.locator(".pe-suggestions button")
+    field.fill("portrait, so")
+    assert menu.first.inner_text() == "soft window light"
+    field.press("Tab")
+    assert field.input_value() == "portrait, soft window light, "
+    field.fill("landscape, so")
+    assert menu.first.inner_text() == "soft morning mist"
+    field.press("Enter")
+    assert field.input_value() == "landscape, so\n"
+    field.fill("portrait, soft window light, so")
+    assert "soft window light" not in menu.all_inner_texts()
+    field.fill("portrait, ")
+    field.press("Control+Space")
+    assert menu.first.inner_text() == "soft window light"
+    field.press("Escape")
+    field.fill("<lora:krea sli light")
+    assert menu.first.inner_text() == path
+    field.press("Escape")
+    for literal in ("{{so", "(so", "# so", "s"):
+        field.fill(literal)
+        assert not menu.count()
+    field.fill("ed")
+    assert menu.first.inner_text() == "edited"  # Learned from Lock preview.
+    field.press("Escape")
+    page.evaluate("""() => {
+        const other = document.createElement("textarea");
+        document.body.append(other);
+        ext.nodeCreated({...node, addWidget(){}, widgets:[{name:"positive", inputEl:other}]});
+    }""")
+    page.locator("textarea").last.fill("ed")
+    assert not menu.count()
+    page.evaluate("launch()")
+    negative = page.locator("dialog textarea").nth(2)
+    negative.fill("jp")
+    assert menu.first.inner_text() == "jpeg artifacts"
+    negative.press("Tab")
+    assert negative.input_value() == "jpeg artifacts, "
+    negative.fill("ed")
+    assert not menu.count()
+    page.evaluate("""() => {
+        window.events = new EventTarget();
+        api.addEventListener = events.addEventListener.bind(events);
+        api.apiURL = path => path;
+        ext.setup();
+        const source = {id:8, comfyClass:"EnvySeed", widgets:[],
+            addWidget(type,name,value,callback,options={}) {
+                const w = {type,name,value,callback,options};
+                this.widgets.push(w);
+                return w;
+            }};
+        source.addWidget("text","identity","Main");
+        const number = source.addWidget("number","seed",-1);
+        source.graph = app.rootGraph = {_nodes:[source]};
+        ext.nodeCreated(source);
+        const last = source.widgets.at(-1);
+        for (const seed of [0, 421727002165313, 72]) {
+            events.dispatchEvent(new CustomEvent("promptenvy-seeds",
+                {detail:{draws:[{id:"8",identity:"Main",seed}]}}));
+            if (last.disabled || last.label !== "♻️ " + seed || number.value !== -1)
+                throw Error("Missing broadcast draw");
+        }
+        last.callback();
+        if (!last.disabled || number.value !== 72) throw Error("Did not lock last draw");
+        delete app.rootGraph;
+        const savedFetch = api.fetchApi;
+        api.fetchApi = async (url,opts) => {
+            if (url !== "/promptenvy/setting") return savedFetch(url,opts);
+            window.settingRequest = JSON.parse(opts.body);
+            return {ok:true};
+        };
+        const id = "PromptEnvy.LoRAs.DisplayLoaded";
+        const log = ext.getCustomWidgets().PROMPTENVY_LOG_LORAS({
+            addWidget:()=>({options:{}})
+        }, "display_loras").widget;
+        window.settingRequest = null;
+        allSettings[id].onChange(false);
+        if (settingRequest) throw Error("Announced startup setting");
+        for (const enabled of [true,false]) {
+            prefs[id] = enabled;
+            allSettings[id].onChange(enabled);
+            if (settingRequest.key !== "DisplayLoaded" || settingRequest.enabled !== enabled ||
+                log.serializeValue() !== enabled) throw Error("LoRA setting not forwarded");
+        }
+        api.fetchApi = savedFetch;
+    }""")
+    page.evaluate("inspectSeeds()")
+    inspector = page.locator(".pe-inspector")
+    inspector.get_by_text("Start monitoring", exact=True).click()
+    page.evaluate("""() => {
+        window.realApi = api.fetchApi;
+        const history = {};
+        api.fetchApi = async url => ({ok:true,json:()=>history});
+        window.runInspected = (id, color, seed) => {
+            const graph = {
+                1:{class_type:"PromptEnvy", inputs:{seed:7,broadcast:true,variables:JSON.stringify({values:{Hair:color}})}},
+                2:{class_type:"EnvyousClient", inputs:{mode:"Envyous Client",name:"Upscale",seed_mode:"derived",
+                    template:"{{Hair}}", snapshot:JSON.stringify({text:color,seed})}},
+                3:{class_type:"KSampler",inputs:{seed:["2",1]}},
+                4:{class_type:"KSampler",inputs:{seed:8}},
+                5:{class_type:"Unused",inputs:{secret:"never display this"}}
+            };
+            history[id]={prompt:[0,id,graph]};
+            function send(type, data={}) {
+                events.dispatchEvent(new CustomEvent(type,{detail:{prompt_id:id,...data}}));
+            }
+            send("execution_start");
+            send("execution_cached",{nodes:["4"]});
+            send("executing",{node:"2"});
+            events.dispatchEvent(new CustomEvent("executing",{detail:"3"}));
+            send("execution_success");
+        };
+        runInspected("jobA","blue",15);
+    }""")
+    inspector.get_by_text("No baseline").first.wait_for()
+    page.evaluate('runInspected("jobB","green",9007199254740991)')
+    inspector.get_by_text("9007199254740991 ← #2", exact=True).wait_for()
+    rows = inspector.locator("tbody tr")
+    assert "Started" in rows.nth(1).inner_text() and "{{Hair}}" in rows.nth(1).inner_text()
+    assert "upstream #2" in rows.nth(2).inner_text() and "previous seed 15" in rows.nth(2).inner_text()
+    assert "Cached" in rows.nth(3).inner_text() and "Unchanged" in rows.nth(3).inner_text()
+    assert "Unknown" in rows.nth(4).inner_text() and "never display this" not in inspector.inner_text()
+    inspector.get_by_label("Show nodes").select_option(label="Changed")
+    assert rows.count() == 3
+    inspector.get_by_label("Inspected run").select_option("jobA")
+    assert rows.count() == 0
+    inspector.get_by_text("Stop monitoring").click()
+    inspector.get_by_text("Clear", exact=True).click()
+    inspector.get_by_text("Close", exact=True).click()
+    page.evaluate("api.fetchApi = realApi")
+    negative.focus()
+    negative.fill("long ha")
+    page.get_by_text("long_hair", exact=True).wait_for()
+    negative.press("Tab")
+    assert negative.input_value() == "long_hair, "
+    negative.fill("long_hair, long_ha")
+    assert "long_hair" not in menu.all_inner_texts()
+    page.evaluate("setting.onChange('https://custom.test/tags.txt')")
+    negative.fill("zebra_")
+    page.get_by_text("zebra_stripes", exact=True).wait_for()
+    assert menu.first.inner_text() == "zebra_stripes"
+    assert page.evaluate("lastFetch") == ["https://custom.test/tags.txt", "omit"]
+    negative.fill("long ha")
+    assert "long_hair" not in menu.all_inner_texts()
+    page.evaluate("setting.onChange('https://invalid.test')")
+    page.get_by_text("long_hair", exact=True).wait_for()
+    page.evaluate("setting.onChange('')")
+    page.wait_for_function("source === '' && active.size > 0")
+    page.evaluate('prefs["PromptEnvy.Autocomplete.MaxSuggestions"] = 2; prefs["PromptEnvy.Autocomplete.RemoveUnderscores"] = true')
+    negative.fill("lo")
+    assert menu.count() == 2
+    page.evaluate('prefs["PromptEnvy.Autocomplete.MaxSuggestions"] = 15')
+    negative.fill("bl")
+    assert menu.count() == 15
+    negative.fill("long ha, portrait")
+    negative.evaluate("el => {el.setSelectionRange(7,7); el.dispatchEvent(new Event('input'))}")
+    page.get_by_text("long hair", exact=True).click()
+    assert negative.input_value() == "long hair, portrait"
+    assert negative.evaluate("el => el.selectionStart") == len("long hair, ")
+    negative.fill("long_ha")
+    negative.press("Tab")
+    assert negative.input_value() == "long hair, "
+    click("dictionary")
+    page.get_by_label("Search bundled tags").fill("long ha")
+    page.locator(".pe-picks").get_by_text("long hair", exact=True).click()
+    custom = page.locator("#pe-words")
+    assert custom.input_value() == "long_hair"
+    custom.fill("long_hair\nlong hair\nlofty_studio\nMy_Custom_Phrase")
+    page.get_by_text("Save dictionary", exact=True).click()
+    page.wait_for_selector("#pe-words", state="detached")
+    assert page.evaluate("prefs['PromptEnvy.Autocomplete.PersonalWords']") == "long_hair, lofty_studio, My_Custom_Phrase"
+    negative.fill("lo")
+    assert menu.all_inner_texts()[:2] == ["long hair", "lofty studio"]
+    assert menu.all_inner_texts().count("long hair") == 1
+    negative.fill("my cu")
+    assert menu.first.inner_text() == "My Custom Phrase"
+    negative.press("Tab")
+    assert negative.input_value() == "My Custom Phrase, "
+    page.evaluate('prefs["PromptEnvy.Autocomplete.RemoveUnderscores"] = false')
+    negative.fill("my_cu")
+    assert menu.first.inner_text() == "My_Custom_Phrase"
+    negative.press("Tab")
+    assert negative.input_value() == "My_Custom_Phrase, "
+    click("dictionary")
+    assert "lofty_studio" in custom.input_value()
+    custom.fill("")
+    page.get_by_text("Save dictionary", exact=True).click()
+    page.wait_for_selector("#pe-words", state="detached")
+    negative.fill("lo")
+    assert "lofty_studio" not in menu.all_inner_texts()
+    page.evaluate("document.querySelector('dialog').close()")
+    page.wait_for_selector("dialog", state="detached")
+    from tempfile import TemporaryDirectory
+    from promptenvy.memory import memory
+    from promptenvy.history import history
+    with TemporaryDirectory() as tmp:
+        db = Path(tmp) / "history.sqlite3"
+        page.route("**/view?*", lambda route: route.fulfill(status=404) if "missing.png" in route.request.url
+                   else route.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"/>'))
+        page.expose_function("storage", lambda method, data: history(db, method, data))
+        result = package.PromptEnvy().generate("{quartzite|quartzite}", "blur", 72, False, False, unique_id="1")
+        page.evaluate("""ui => {
+            window.output = ui;
+            api.fetchApi = async (url, opts) => {
+                if (url.endsWith("/tokens")) return {ok:!window.noTokenizer,
+                    json:()=>JSON.parse(opts.body).texts.map(t=>({tokens:t.split(" ").length}))};
+                if (url === "/history/job") return {ok:true,json:()=>({job:{
+                    prompt:[0,"job",{
+                        1:{inputs:{broadcast:true,variables:JSON.stringify({
+                            definitions:[{name:"Light",template:"{gold|red}",roll:3}],
+                            values:{Light:"gold"},family:"XL",
+                            mappings:[{name:"Mood",family:"XL",path:"mood.safetensors",weight:0.6}]
+                        })}}, 2:{inputs:{ckpt_name:"base.safetensors"}},
+                        10:{class_type:"EnvyousClient",inputs:{mode:"Envyous Client",director:"Main",
+                            name:"Hair",template:"{{Light}} hair",family:"Flux",seed_mode:"fixed",seed_value:128,
+                            snapshot:JSON.stringify({text:"gold hair",seed:128})}},
+                        11:{inputs:{text:["10",0],clip:["2",1]}},
+                        3:{inputs:{model:["2",0],lora_name:"light.safetensors"}},
+                        4:{inputs:{text:["1",0],model:["6",0],clip:["7",0]}},
+                        7:{inputs:{clip:["8",0]}},
+                        8:{inputs:{clip_name1:"clip_l.safetensors",clip_name2:"t5.safetensors"}},
+                        9:{inputs:{clip_name:"unused.safetensors"}},
+                        6:{class_type:"PromptEnvyApplyLoRAs",inputs:{model:["3",0],lora_stack:["1",3]}},
+                        5:{inputs:{ckpt_name:"other.safetensors"}}
+                    }],
+                    outputs:{1:output,6:{promptenvy_applied:["Krea/skin.safetensors"]},4:{images:[{type:"output",filename:"a & b.png",subfolder:"Feb"},
+                        {type:"output",filename:"missing.png"},{type:"temp",filename:"preview.png"}]},5:{images:[{type:"output",filename:"other.png"}]}}
+                }})};
+                const data = opts.body ? JSON.parse(opts.body) : Object.fromEntries(new URL(url, "http://test").searchParams);
+                const payload = await storage(opts.method || "GET", data);
+                if (data.action === "context") window.contextSaved = payload.updated;
+                return {ok:true,json:()=>payload};
+            };
+            node.onExecuted(output);
+        }""", result["ui"])
+        assert not db.exists()
+        page.evaluate("""() => {
+            prefs["PromptEnvy.History.Record"]=true;
+            prefs["PromptEnvy.History.Learning"]=100;
+            node.onExecuted(output);
+            node.onExecuted(output);
+            const detail = {prompt_id:"job", output};
+            events.dispatchEvent(new CustomEvent("executed", {detail}));
+            events.dispatchEvent(new CustomEvent("execution_success", {detail}));
+        }""")
+
+        page.wait_for_function("() => window.contextSaved", timeout=4000)
+        page.evaluate("openHistory()")
+        page.get_by_text("Positive · quartzite").wait_for()
+        assert page.locator("article").count() == 1
+        card = page.locator("article")
+        assert "base.safetensors" in card.inner_text() and "light.safetensors" in card.inner_text()
+        assert "Krea/skin.safetensors" in card.inner_text()
+        assert "CLIP · " in card.inner_text() and "clip_l.safetensors, t5.safetensors" in card.inner_text()
+        assert "unused.safetensors" not in card.inner_text()
+        assert "Embedded · base.safetensors" in card.inner_text()
+        assert "other.safetensors" not in card.inner_text()
+        assert card.locator("a").count() == 1
+        assert "filename=a+%26+b.png" in card.locator("a").get_attribute("href")
+        page.get_by_role("button", name="Compare", exact=True).click()
+        assert "quartzite" in page.locator("aside").inner_text()
+        panel = page.locator("aside")
+        page.wait_for_function("document.querySelector('aside img')?.naturalWidth === 2048")
+        panel.get_by_label("Next image").click()
+        panel.get_by_text("Preview unavailable").wait_for()
+        assert "2/2" in card.locator("figcaption").inner_text()
+        panel.get_by_label("Previous image").click()
+        assert "a & b.png" in panel.locator("figcaption").inner_text()
+        card.get_by_role("checkbox", name="Favorite", exact=True).check()
+        page.get_by_label("Rating").select_option("5")
+        page.get_by_label("Tags", exact=True).fill("crystal")
+        page.get_by_role("button", name="Save", exact=True).click()
+        page.get_by_text("Saved", exact=True).wait_for()
+        card.locator("summary").click()
+        assert "gold hair" in card.inner_text()
+        page.evaluate("node.graph={_nodes:[node]}; node.widgets[2].value=999")
+        card.get_by_text("Restore snapshot").click()
+        page.get_by_text("Expected one active client",exact=False).wait_for()
+        assert page.evaluate("node.widgets[2].value===999")
+        page.evaluate("node.graph._nodes.push(client)")
+        card.get_by_label("Lock all recorded variable values").check()
+        page.once("dialog", lambda d: d.accept())
+        card.get_by_text("Restore snapshot").click()
+        assert page.evaluate("""node.widgets[2].value===72 && node.widgets[5].value &&
+            node.properties.promptEnvyVariables[0].roll===3 && node.properties.promptEnvyVariables[0].locked==="gold" &&
+            node.properties.promptEnvyMappings[0].weight===0.6 && node.properties.promptEnvyFamily==="XL" &&
+            client.widgets[1].value==="{{Light}} hair" && client.widgets[4].value==="fixed" &&
+            client.widgets[5].value===128 && client.widgets[6].value==="Flux" """)
+        page.evaluate("delete node.graph; node.widgets[5].value=false; openHistory()")
+        page.get_by_role("button", name="Use exact text").click()
+        assert page.evaluate('node.widgets[0].value==="quartzite" && node.widgets[4].value')
+        page.locator("textarea").first.fill("quar")
+        assert menu.first.inner_text() == "quartzite"
+        page.evaluate("openHistory()")
+        page.get_by_role("button", name="Reroll").click()
+        assert page.evaluate('node.widgets[2].value===73 && !node.widgets[4].value')
+        page.evaluate("openHistory()")
+        page.once("dialog", lambda d: d.accept())
+        page.get_by_role("button", name="Delete").click()
+        page.get_by_text("No matching prompts.").wait_for()
+        page.locator(".pe-history input[type=file]").set_input_files({
+            "name": "test.csv", "mimeType": "text/csv", "buffer": b'positive,seed\nclouds,43'})
+        page.get_by_text("Positive · clouds").wait_for()
+        import json
+        records = [dict(positive=f"test{i}",rating=3+i,seed=17,context={"images":[{"filename":f"{i}.png"}]}) for i in (1,2)]
+        page.locator(".pe-history input[type=file]").set_input_files({
+            "name":"images.json","mimeType":"application/json","buffer":json.dumps(records).encode()})
+        page.get_by_text("Positive · test2").wait_for()
+        for i in (0,1):
+            page.locator("article").nth(i).get_by_text("Compare", exact=True).click()
+        assert panel.locator("img").count() == 2
+        panel.get_by_text("Prefer A", exact=True).click()
+        panel.get_by_text("Preferred prompt · A").wait_for()
+        assert history(db, "GET", {})["entries"][0]["preferred"]
+        page.wait_for_function("""() => {
+            const scores = {};
+            testLearned(app, "positive", new Set(), (tag, score) => scores[tag] = score);
+            return scores.test2 > scores.test1;
+        }""", timeout=3000)
+        panel.get_by_text("Prefer B", exact=True).click()
+        panel.get_by_text("Preferred prompt · B").wait_for()
+        panel.get_by_text("Clear preference").click()
+        panel.get_by_text("No preference", exact=True).wait_for()
+        assert not any(row["preferred"] for row in history(db, "GET", {})["entries"])
+        left, right = [el.bounding_box() for el in panel.locator("img").all()]
+        assert left["x"] < right["x"] and left["y"] == right["y"]
+        assert left["width"] < 400
+        page.set_viewport_size({"width":480,"height":720})
+        assert panel.locator("img").last.bounding_box()["y"] > panel.locator("img").first.bounding_box()["y"]
+        page.set_viewport_size({"width":1280,"height":720})
+        panel.get_by_text("Remove from comparison").first.click()
+        page.locator("article").last.get_by_text("Compare", exact=True).click()
+        panel.get_by_text("No saved image").wait_for()
+        assert "Different seeds" in panel.inner_text()
+        assert not panel.get_by_text("Prefer A", exact=True).count()
+        missing_run = history(db, "GET", {})["entries"][1]["run"]
+        history(db, "POST", dict(action="context", run=missing_run,
+                                 context={"images":[{"filename":"missing.png"}]}))
+        def check_header(window):
+            assert window.evaluate("""el => {
+                const bar = el.querySelector(".pe-history-bar");
+                const top = bar.getBoundingClientRect().top;
+                el.scrollTop = el.scrollHeight;
+                const pinned = el.scrollTop > 0 && Math.abs(bar.getBoundingClientRect().top-top) < 2;
+                el.scrollTop = 0;
+                return pinned;
+            }""")
+        check_header(page.locator(".pe-history"))
+        page.get_by_role("button", name="Dashboard", exact=True).click()
+        dash = page.locator(".pe-dashboard")
+        dash.locator(".stats").wait_for(timeout=4000)
+        check_header(dash)
+        assert dash.locator(".stats b").first.inner_text() == "3"
+        assert dash.locator(".days button").count() == 30
+        dash.locator(".pe-cloud").get_by_text("test2").click()
+        assert "5.0 ★" in dash.locator(".pe-cloud + small").inner_text()
+        dash.locator(".pe-calendar button:enabled").last.click()
+        assert "3 runs" in dash.locator(".pe-calendar + small").inner_text()
+        assert dash.locator("progress").count() == 4
+        assert dash.locator(".pe-showcase a").count() == 2
+        assert "filename=2.png" in dash.locator(".pe-showcase a").first.get_attribute("href")
+        assert "5 ★" in dash.locator(".pe-showcase a").first.inner_text()
+        dash.locator(".pe-showcase a").last.scroll_into_view_if_needed()
+        dash.locator(".pe-showcase").get_by_text("Image unavailable", exact=False).wait_for(timeout=4000)
+        dash.evaluate("el=>el.scrollTop=0")
+        bounds = dash.bounding_box()
+        page.mouse.move(bounds["x"]+bounds["width"]-4, bounds["y"]+bounds["height"]-4)
+        page.mouse.down()
+        page.mouse.move(bounds["x"]+bounds["width"]-120, bounds["y"]+bounds["height"]-85, steps=8)
+        page.mouse.up()
+        assert dash.bounding_box()["width"] < bounds["width"] - 50
+        width = dash.bounding_box()["width"]
+        dash.get_by_role("button", name="Close").click()
+        page.locator("article").first.get_by_text("Explore wording").click()
+        draft = dash.get_by_label("Wording draft")
+        assert draft.input_value() == "test2"
+        assert abs(dash.bounding_box()["width"] - width) < 2
+        draft.fill("sun, sun, trees")
+        dash.get_by_text("Find alternatives").click()
+        dash.get_by_text("Save 1 token", exact=False).wait_for(timeout=3000)
+        dash.get_by_text("Try in draft").click()
+        assert draft.input_value() == "sun, trees"
+        page.evaluate("window.noTokenizer = true")
+        draft.fill("moon, moon")
+        dash.get_by_text("Find alternatives").click()
+        dash.get_by_text("Token counts unavailable", exact=False).wait_for(timeout=3000)
+        page.evaluate("window.noTokenizer = false")
+        dash.get_by_label("Dashboard period").select_option("7")
+        dash.locator(".days button").last.wait_for()
+        assert dash.locator(".days button").count() == 7
+        dash.locator(".days button").last.click()
+        assert "3 runs" in dash.locator(".days + small").inner_text()
+        dash.get_by_label("Prompt side").select_option("negative")
+        dash.locator(".stats").wait_for()
+        assert "clouds" not in dash.inner_text()
+        assert not dash.locator(".pe-cloud button").count()
+        assert dash.locator(".pe-showcase a").count() == 2
+        dash.get_by_label("Rank by").select_option("likes")
+        dash.locator(".stats").wait_for()
+        page.set_viewport_size({"width":420,"height":720})
+        assert dash.evaluate("el=>el.scrollWidth <= el.clientWidth")
+        dash.get_by_role("button", name="Close").click()
+        page.set_viewport_size({"width":1280,"height":720})
+        with page.expect_download() as export:
+            page.get_by_text("Export all JSON").click()
+        assert '"clouds"' in export.value.path().read_text()
+        page.locator(".pe-history header button").click()
+        page.wait_for_selector("dialog", state="detached")
+        page.evaluate("""() => {
+            const fetch = api.fetchApi;
+            api.fetchApi = async (url, opts) => {
+                if (url.endsWith("/resolve")) {
+                    const result = await preview(JSON.parse(opts.body));
+                    return {ok:true, json:()=>result};
+                }
+                return fetch(url, opts);
+            };
+            launch();
+        }""")
+        page.get_by_label("positive template").fill("sun, sun, trees")
+        click("resolve")
+        review = page.locator(".pe-wording-review")
+        page.get_by_label("Check positive wording in preview").click(timeout=4000)
+        review.get_by_text("Remove repeated tags", exact=False).wait_for(timeout=4000)
+        assert page.locator(".pe-wording-mark").count() == 1
+        review.get_by_text("Remove repeated tags", exact=False).click()
+        assert page.get_by_label("positive preview").input_value() == "sun, trees"
+        assert page.get_by_label("positive template").input_value() == "sun, sun, trees"
+        click("undo")
+        assert page.get_by_label("positive preview").input_value() == "sun, sun, trees"
+        page.get_by_label("Check positive wording in template").click()
+        review.get_by_text("Dismiss").click()
+        assert not page.locator(".pe-wording-mark").count()
+        history(db, "POST", dict(action="import", filename="phrases.json", content=json.dumps([
+            {"positive":"early morning light, river, forest"}, {"positive":"dawn, river, forest"}])))
+        draft = page.get_by_label("positive template")
+        draft.fill("early morning light, river")
+        check = page.get_by_label("Check positive wording in template")
+        check.click()
+        review.get_by_text("Prefer", exact=True).click(timeout=4000)
+        review.get_by_text("Preferred wording").wait_for(timeout=4000)
+        review.get_by_text("Hide", exact=True).click()
+        review.get_by_text("No repeated tags", exact=False).wait_for(timeout=4000)
+        review.get_by_text("Vocabulary").click()
+        vocab = page.locator(".pe-vocab")
+        rules = vocab.get_by_label("Saved rules")
+        rules.select_option(index=0, timeout=4000)
+        assert vocab.get_by_label("Alternative phrase").input_value() == "dawn"
+        vocab.get_by_label("Preference", exact=True).select_option("synonym")
+        vocab.get_by_text("Save rule").click()
+        rules.locator("option").filter(has_text="positive · synonym").wait_for(state="attached",timeout=4000)
+        with page.expect_download() as backup:
+            vocab.get_by_text("Export JSON").click()
+        rules.select_option(index=0)
+        vocab.get_by_text("Remove rule").click()
+        vocab.get_by_text("0 saved rules", exact=False).wait_for(timeout=4000)
+        vocab.locator("input[type=file]").set_input_files({"name":"vocab.json","mimeType":"application/json",
+            "buffer":backup.value.path().read_bytes()})
+        vocab.get_by_text("Imported 1.", exact=False).wait_for(timeout=4000)
+        vocab.get_by_label("Original phrase").fill("boy")
+        vocab.get_by_label("Alternative phrase").fill("man")
+        vocab.get_by_label("Preference", exact=True).select_option("prefer")
+        vocab.get_by_text("Save rule").click()
+        vocab.get_by_text("2 saved rules", exact=False).wait_for()
+        vocab.get_by_text("Close").click()
+        review.get_by_text("Personal synonym").wait_for(timeout=4000)
+        review.get_by_text("early morning light → dawn", exact=False).click(timeout=4000)
+        assert draft.input_value() == "dawn, river"
+        draft.fill("There was a boy")
+        page.locator(".pe-suggestions").get_by_text("man", exact=True).wait_for()
+        draft.press("Tab")
+        assert draft.input_value() == "There was a man"
+        draft.fill("There was a boy working on a car, cowboy, __boy__")
+        assert page.locator(".pe-wording-mark").all_text_contents() == ["boy"]
+        draft.fill("There was a boy working on a car")
+        click("resolve")
+        page.wait_for_function("document.querySelectorAll('.pe-wording-mark').length === 2")
+        page.get_by_label("Check positive wording in preview").click()
+        review.get_by_text("boy → man", exact=False).click()
+        assert page.get_by_label("positive preview").input_value() == "There was a man working on a car"
+        draft.fill("dawn, river")
+        assert page.locator('[data-action=lock]').is_disabled()
+        page.evaluate("""() => {
+            const fetch = api.fetchApi;
+            api.fetchApi = async (url, opts) => {
+                if (url.endsWith("/history") && opts.method === "POST") {
+                    await new Promise(resolve => window.releaseWording = resolve);
+                }
+                return fetch(url, opts);
+            };
+        }""")
+        check.click()
+        page.wait_for_function("!!window.releaseWording", timeout=3000)
+        draft.fill("new text")
+        page.evaluate("releaseWording()")
+        assert not review.is_visible()
+        assert draft.input_value() == "new text"
+        click("close")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("""() => {
+        window.originalPreviewApi = api.fetchApi;
+        node.id = 1;
+        node.inputs = [{name:"seed",link:12}];
+        window.probeSeed = 71;
+        window.hooks = 0;
+        window.externalWidget = {name:"seed",value:1};
+        node.getInputNode = () => ({widgets:[externalWidget,{afterQueued(){hooks++}}]});
+        app.graphToPrompt = async () => ({output:{
+            1:{inputs:{seed:["2",0]}},2:{class_type:"DemoSeed",inputs:{seed:probeSeed}},
+            3:{class_type:"SaveImage",inputs:{}}}});
+        api.fetchApi = async (url, opts) => {
+            if (url === "/prompt") {
+                const {prompt} = JSON.parse(opts.body);
+                if (prompt[3] || !prompt[2]) throw Error("Bad preview scope");
+                window.probeId = Object.keys(prompt).find(k => k.startsWith("envy_preview_"));
+                return {ok:true,json:()=>({prompt_id:"probe"})};
+            }
+            if (url === "/history/probe") return {ok:true,json:()=>({probe:{outputs:{
+                [probeId]:{envy_preview:[JSON.stringify({positive:"connected",negative:"",seed:probeSeed})]}
+            }}})};
+            return originalPreviewApi(url,opts);
+        };
+        launch();
+    }""")
+    page.get_by_text("External Seed: pending").wait_for()
+    click("resolve")
+    page.get_by_text("Current external seed: 71", exact=True).wait_for()
+    click("resolve")
+    page.get_by_text("likely FIXED", exact=False).wait_for()
+    page.evaluate("probeSeed=72")
+    click("reroll")
+    page.get_by_text("possibly randomized", exact=False).wait_for()
+    assert page.evaluate("hooks") == 3
+    assert page.evaluate("externalWidget.value") == 72
+    assert page.get_by_label("positive preview").input_value() == "connected"
+    click("close")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("""() => {
+        api.fetchApi = originalPreviewApi;
+        node.inputs = [];
+        window.seedA = {id:2,comfyClass:"EnvySeed",widgets:[{name:"identity",value:"A"},{name:"seed",value:20}]};
+        window.seedB = {id:3,comfyClass:"EnvySeed",widgets:[{name:"identity",value:"B"},{name:"seed",value:30}]};
+        node.graph = {_nodes:[node,seedA,seedB]};
+        launch();
+    }""")
+    page.get_by_text("External Seed: 20").wait_for()
+    page.get_by_label("Seed source").select_option(index=2)
+    assert page.get_by_label("Broadcast seed").input_value() == "30"
+    page.get_by_text("Randomize each time", exact=False).click()
+    assert page.evaluate("seedB.widgets[1].value") == -1
+    click("resolve")
+    page.wait_for_selector("[data-action=resolve]:enabled")
+    last = int(page.locator(".pe-editor header span").first.inner_text().split(": ")[1].split(" ·")[0])
+    page.get_by_text("Use Last Seed", exact=False).click()
+    assert page.evaluate("seedB.widgets[1].value") == last
+    page.get_by_text("New Fixed Random Seed", exact=False).click()
+    assert page.evaluate("seedB.widgets[1].value >= 0 && seedA.widgets[1].value === 20")
+    click("close")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("node.graph={_nodes:[node]}")
+    page.evaluate("node.inputs=[{link:0}]; launch()")
+    assert page.locator('[data-action=resolve]').is_enabled()
+    assert page.locator('[data-action=library]').is_enabled()
+    page.get_by_label("positive template").fill("{{caption}}, {{@studio}}")
+    page.get_by_label("positive cleanup").select_option(label="Bundle · Swap then clean")
+    page.get_by_label("positive cleanup").select_option(label="Recipe · Sky")
+    page.get_by_label("negative cleanup").select_option(label="Recipe · Replace")
+    click("save")
+    assert page.evaluate('node.widgets[0].value === "{{caption}}, {{@studio}}"')
+    import json
+    plan = json.loads(page.evaluate("node.properties.promptEnvyRecipe"))
+    assert [s["type"] for s in plan["positive"]] == ["replace", "dedupe", "underscores", "dedupe", "underscores"]
+    assert [s["type"] for s in plan["negative"]] == ["replace"]
+    assert package.PromptEnvy().generate("cloud, blue_sky", "cloud", 4, True, False,
+        recipe=json.dumps(plan))[:2] == ("blue sky", "blue_sky")
+    page.wait_for_selector("dialog", state="detached")
+    page.evaluate("launch()")
+    assert page.locator("details").first.locator(".pe-chip").count() == 2
+    page.get_by_title("Pause Recipe · Sky").click()
+    click("save")
+    page.wait_for_selector("dialog", state="detached")
+    assert len(json.loads(page.evaluate("node.properties.promptEnvyRecipe"))["positive"]) == 3
+    page.evaluate("launch()")
+    page.get_by_title("Resume Recipe · Sky").click()
+    assert page.locator(".pe-chip.pe-paused").count() == 0
+    page.get_by_label("positive cleanup").select_option("off")
+    assert not page.locator("details").first.locator(".pe-chip").count()
+    assert page.locator("details").last.locator(".pe-chip").count() == 1
+    click("pairs")
+    pairs = page.locator(".pe-pairs")
+    pairs.get_by_label("Pair name").fill("Studio")
+    pairs.get_by_text("Save current templates").click()
+    with page.expect_download() as export:
+        pairs.get_by_text("Export all").click()
+    data = json.loads(export.value.path().read_text())
+    assert data[0]["positive"] == "{{caption}}, {{@studio}}"
+    upload = pairs.locator("input[type=file]")
+    def import_pairs(records):
+        upload.set_input_files({"name":"pairs.json", "mimeType":"application/json",
+                                "buffer":json.dumps(records).encode()})
+    other = {"name":"Outdoor", "positive":"forest\n__lighting__", "negative":"rain"}
+    import_pairs([other, {"name":"broken"}])
+    pairs.get_by_text("Invalid prompt pair file.").wait_for()
+    assert pairs.locator("option").count() == 2
+    import_pairs(data + [other])
+    pairs.get_by_text("Imported 1. Skipped 1 duplicate names.").wait_for()
+    assert pairs.get_by_label("Pair negative").input_value() == "rain"
+    pairs.get_by_text("Replace both templates").click()
+    assert page.get_by_label("positive template").input_value() == other["positive"]
+    assert page.get_by_label("negative template").input_value() == "rain"
+    assert page.locator("details").last.locator(".pe-chip").count() == 1
+    click("pairs")
+    pairs.get_by_label("Saved pairs").select_option("Studio")
+    pairs.get_by_text("Replace both templates").click()
+    assert page.get_by_label("positive template").input_value() == data[0]["positive"]
+    # Exercise actual PNG chunks and EXIF in the editor, without uploading files.
+    from io import BytesIO
+    from PIL import Image
+    from PIL.PngImagePlugin import PngInfo
+    import base64
+    image = Image.new("RGB", (8, 8))
+    panel = page.locator(".pe-image-import")
+    def drop(fmt, **options):
+        stream = BytesIO()
+        image.save(stream, fmt, **options)
+        page.locator('[data-action=import-image]').evaluate("""(button, encoded) => {
+            const dt = new DataTransfer();
+            dt.items.add(new File([Uint8Array.from(atob(encoded), c=>c.charCodeAt(0))], "sample"));
+            button.closest("dialog").dispatchEvent(new DragEvent("drop", {dataTransfer:dt,bubbles:true}));
+        }""", base64.b64encode(stream.getvalue()).decode())
+        panel.wait_for()
+    def dismiss(text="Cancel"):
+        panel.get_by_text(text, exact=True).click()
+        panel.wait_for(state="detached")
+    png = PngInfo()
+    png.add_text("parameters", "forest\nNegative prompt: haze\nSteps: 25")
+    stream = BytesIO()
+    image.save(stream, "PNG", pnginfo=png)
+    click("import-image")
+    with page.expect_file_chooser() as chooser:
+        panel.get_by_text("Choose image").click()
+    chooser.value.set_files({"name":"test.png","mimeType":"image/png","buffer":stream.getvalue()})
+    panel.get_by_label("Prompt source").wait_for()
+    assert panel.get_by_label("Imported negative").input_value() == "haze"
+    dismiss()
+    drop("PNG")
+    panel.get_by_text("No supported prompt", exact=False).wait_for()
+    dismiss()
+    info = PngInfo()
+    info.add_itxt("promptenvy", json.dumps({"tiles":[{"positive":"sky","negative":"fog"},
+        {"positive":"海","negative":"","templates":{"positive":"__sea__","negative":"rain"}}]}, ensure_ascii=False), zip=True)
+    drop("PNG", pnginfo=info)
+    panel.get_by_label("Prompt source").select_option(label="Tile 2 · resolved")
+    assert panel.locator("textarea").first.input_value() == "海"
+    panel.get_by_label("Prompt source").select_option(label="Tile 2 · templates")
+    assert panel.locator("textarea").first.input_value() == "__sea__"
+    dismiss()
+    assert page.get_by_label("positive template").input_value() == data[0]["positive"]
+    exif = Image.Exif()
+    exif[0x0110] = "prompt:" + json.dumps({"1":{"class_type":"KSampler","inputs":{"positive":["2",0],"negative":["3",0]}},
+        "2":{"class_type":"CLIPTextEncode","inputs":{"text":"beach"}},
+        "3":{"class_type":"CLIPTextEncode","inputs":{"text":"clouds"}}})
+    drop("WEBP", exif=exif)
+    panel.get_by_label("Prompt source").wait_for()
+    assert panel.get_by_label("Imported negative").input_value() == "clouds"
+    dismiss("Apply to templates")
+    assert page.get_by_label("positive template").input_value() == "beach"
+    exif = Image.Exif()
+    exif[0x8769] = {0x9286:b"UNICODE\0" + "猫\nNegative prompt: blur\nSteps: 20, Seed: 5".encode("utf-16-be")}
+    drop("JPEG", exif=exif)
+    panel.get_by_label("Prompt source").wait_for()
+    panel.locator("[type=checkbox]").last.uncheck()
+    dismiss("Apply to templates")
+    assert page.get_by_label("positive template").input_value() == "猫"
+    assert page.get_by_label("negative template").input_value() == "clouds"
+    workflow = PngInfo()
+    workflow.add(b"comf", b"workflow\0" + json.dumps(json.dumps({"nodes":[{"type":"Custom","note":"river"}]})).encode())
+    positive = page.get_by_label("positive template")
+    positive.fill("a  view")
+    positive.evaluate("el => el.setSelectionRange(2,2)")
+    for action, expected in [("Insert selection at cursor","a river view"),
+                             ("Replace prompt with selected text","river"),
+                             ("Append prompt with selected text","river river")]:
+        drop("PNG",pnginfo=workflow)
+        panel.locator("summary").click()
+        code = panel.get_by_label("Embedded workflow JSON")
+        assert '\n  "nodes"' in code.input_value()
+        code.evaluate("el=>{const i=el.value.indexOf('river');el.focus();el.setSelectionRange(i,i+5)}")
+        dismiss(action)
+        assert positive.input_value() == expected
+    print("Browser checks passed")
+    browser.close()

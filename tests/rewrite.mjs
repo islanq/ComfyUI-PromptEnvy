@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {protectRewrite} from "../web/local_ai.js";
+
+const text = "forest, (mist:1.2) {rain|{{Weather}}} __sky_blue__ <lora:sun:0.8>, dawn";
+const result = protectRewrite(text, 0, text.length);
+assert.equal(result.prompt, "forest, @@PE0@@ @@PE1@@ @@PE2@@ @@PE3@@, dawn");
+assert.equal(result.restore(result.prompt.replace("forest", "woods")), text.replace("forest", "woods"));
+for (const bad of ["mist", result.prompt + " @@PE0@@", result.prompt + " (extra)", result.prompt.replace("PE0", "PE1")])
+    assert.throws(() => result.restore(bad));
+assert.throws(() => protectRewrite(text, 10, 14));
+assert.throws(() => protectRewrite(text, 0, 10));
+assert.equal(protectRewrite(text, 0, 6).restore("woods"), "woods");

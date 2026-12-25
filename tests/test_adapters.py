@@ -1,0 +1,73 @@
+import sys
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import patch
+
+from test_node import package
+from test_director import client, emit
+from promptenvy.director import prepare
+
+
+class AdapterTests(TestCase):
+    def setUp(self):
+        self.source = package.NODE_CLASS_MAPPINGS["EnvyLoadAdapter"]().load
+        self.unpack = package.NODE_CLASS_MAPPINGS["EnvyAdaptationLoader"]().unpack
+        self.base, = self.source("main", "clip")
+
+        def apply(model, clip, name, strength, clip_strength):
+            return model + f"/{name}:{strength}", None if clip is None else clip + f"/{name}:{clip_strength}"
+
+        nodes = SimpleNamespace(LoraLoader=lambda: SimpleNamespace(load_lora=apply),
+                                CLIPTextEncode=lambda: SimpleNamespace(encode=lambda clip, text: ((clip, text),)))
+        folders = SimpleNamespace(get_filename_list=lambda _: ["a.pt", "b.pt"])
+        mocks = patch.dict(sys.modules, nodes=nodes, folder_paths=folders)
+        mocks.start()
+        self.addCleanup(mocks.stop)
+
+    def test_broadcast_and_overrides(self):
+        prompt = {
+            "main": {"class_type": "PromptEnvy", "inputs": dict(seed=6, broadcast=True, adapter=["base", 0])},
+            "1": client("Detail", "eyes, <lora:b:0.2:0.7>, <lora-off:a:1>"),
+            "2": client("Upscale", "skin, <lora:b:1>", adapter=["custom", 0]),
+            "3": client("Text", "text only"),
+            "4": client("Solo", "solo", mode="Standalone"),
+        }
+        for key in ("1", "2", "4"):
+            prompt["load" + key] = dict(class_type="EnvyAdaptationLoader", inputs={"adapter": [key, 4]})
+        prepare({"prompt": prompt})
+        self.assertNotIn("adapter", prompt["3"]["inputs"])
+        self.assertNotIn("adapter", prompt["4"]["inputs"])
+        sources = {"base": self.base, "custom": self.source("other", "other clip")[0]}
+        for key in ("1", "2"):
+            fields = prompt[key]["inputs"]
+            fields["adapter"] = sources[fields["adapter"][0]]
+        primary = package.PromptEnvy().generate("sky, <lora:a:0.5>", "blur, <lora-off:b:1>",
+                                                6, False, False, adapter=self.base)[6]
+        self.assertEqual(self.unpack(primary), ("main/a.pt:0.5", "clip/a.pt:0.5", ("clip/a.pt:0.5", "sky")))
+        self.assertEqual(self.unpack(primary, "negative")[2], ("clip/a.pt:0.5", "blur"))
+        self.assertEqual(self.unpack(emit(prompt["1"])[-1]),
+                         ("main/b.pt:0.2", "clip/b.pt:0.7", ("clip/b.pt:0.7", "eyes")))
+        self.assertEqual(self.unpack(emit(prompt["2"])[-1], "negative"),
+                         ("other/b.pt:1.0", "other clip/b.pt:1.0", ("other clip/b.pt:1.0", "skin")))
+        self.assertEqual(self.unpack(self.base), ("main", "clip", None))
+
+    def test_chaining_and_model_only(self):
+        generate = package.PromptEnvy().generate
+        first = generate("old, <lora:a:1>", "", 0, False, True, adapter=self.base)[6]
+        chain, = self.source("second", adapter=first)
+        second = generate("new", "<lora:b:0.3>", 0, False, True, adapter=chain)[6]
+        with patch("promptenvy.loras.announce") as log:
+            loaded = self.unpack(second, unique_id="4")
+            log.assert_not_called()
+            logged = self.unpack(second, unique_id="4", display_loras=True)
+            self.assertEqual(logged["ui"]["promptenvy_load_log"], [call.args[0] for call in log.call_args_list])
+            self.assertEqual([call.args[0] for call in log.call_args_list],
+                             ["loaded: a.pt:1.0", "loaded: b.pt:0.3"])
+        self.assertEqual(loaded["ui"]["promptenvy_applied"], ["a.pt", "b.pt"])
+        self.assertEqual(loaded["result"][0], "second/a.pt:1.0/b.pt:0.3")
+        self.assertEqual(loaded["result"][2], ("clip/a.pt:1.0/b.pt:0.3", "new"))
+        self.assertEqual(self.unpack(first, "negative")[2], ("clip/a.pt:1.0", ""))
+        model_only = generate("<lora:a:1>", "", 0, False, False, adapter=self.source("raw")[0])[6]
+        self.assertEqual(self.unpack(model_only), ("raw/a.pt:1.0", None, None))
+        with self.assertRaisesRegex(ValueError, "EnvyLoad Adapter"):
+            self.unpack(None)
