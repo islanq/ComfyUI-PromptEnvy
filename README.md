@@ -437,6 +437,8 @@ Use **Model → Discover** to rescan local model folders or request a fresh mode
 
 Choose a template such as **Cinematic**, **Prompt tags** or **Natural language**, or type your own instructions. **Save preset** stores instructions in your ComfyUI profile under `PromptEnvy/ai_presets.json` by default. Instructions support multiple lines without a PromptEnvy character cap. Model context and server request limits still apply.
 
+**Save system prompt** writes the custom system prompt to `PromptEnvy/ai_system_prompt.txt` in the active ComfyUI profile by default. Zen shows the full path after saving. The previous saved copy is kept as `ai_system_prompt.txt.bak`. An existing browser-stored prompt appears as a draft until you save it to the profile.
+
 **Debug** shows the latest batch of model inputs, including system instructions, protected placeholders and any surrounding text you enabled. It shows messages before backend chat formatting and tokenization. The debug view stays in memory for this editor session.
 
 Click **Generate** or press Ctrl+Enter in the instructions box. **Alternatives** requests at least three versions. Hover over a choice to preview it and click to keep it selected. Moving away from the choices restores the selected result.

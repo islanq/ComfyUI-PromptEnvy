@@ -21,6 +21,26 @@ class LocalAITests(TestCase):
         request["system_prompt"] = ""
         self.assertTrue(local_ai._build_messages(request, {})[0]["content"].startswith(local_ai.AI_ROLE))
 
+    def test_system_prompt_file_and_backup(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "ai_system_prompt.txt"
+            backup = path.with_suffix(".txt.bak")
+            load = {"action": "load"}
+            self.assertIsNone(local_ai.manage_system_prompt(path, load)["prompt"])
+            self.assertFalse(path.exists())
+            original = "First line\nKeep unicode: café"
+            local_ai.manage_system_prompt(path, {"action": "save", "prompt": original})
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+            self.assertFalse(backup.exists())
+            local_ai.manage_system_prompt(path, {"action": "save", "prompt": ""})
+            self.assertEqual(local_ai.manage_system_prompt(path, load)["prompt"], "")
+            self.assertEqual(backup.read_text(encoding="utf-8"), original)
+            with self.assertRaises(ValueError):
+                local_ai.manage_system_prompt(path, {"action": "save", "prompt": None})
+
     def test_loopback(self):
         calls = []
 

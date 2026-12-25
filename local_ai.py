@@ -388,6 +388,25 @@ def _split_reply(choice, thinking=True):
 _preset_lock = threading.Lock()
 
 
+def manage_system_prompt(path, data):
+    """Read or save Zen's system prompt in the active ComfyUI profile."""
+    if not isinstance(data, dict):
+        raise ValueError("Invalid system prompt request.")
+    if data.get("action") == "load":
+        if path.is_symlink():
+            raise ValueError("System prompt file cannot be a symlink.")
+        try:
+            return {"prompt": path.read_bytes().decode("utf-8")}
+        except FileNotFoundError:
+            return {"prompt": None}
+    if data.get("action") != "save" or not isinstance(data.get("prompt"), str):
+        raise ValueError("System prompt must be text.")
+    from .user_files import write_config
+    prompt = data["prompt"]
+    write_config(path, prompt.encode("utf-8"))
+    return {"prompt": prompt}
+
+
 def manage_presets(path, data):
     """Manage named instructions in the current ComfyUI user profile."""
     if not isinstance(data, dict):

@@ -320,6 +320,8 @@ dialog.pe-library .pe-button-close {
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-body {display:flex;flex-direction:column;gap:9px;margin-top:10px}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-body textarea {height:clamp(70px,11dvh,160px);padding:12px;line-height:1.55}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-body textarea:nth-of-type(2) {height:clamp(95px,16dvh,240px);border-color:#52bc90}
+.pe-zen-body [data-system-location] {overflow-wrap:anywhere}
+.pe-zen-body [data-system-location]:empty {display:none}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-caption,:is(.pe-editor,.pe-quick-prompt) .pe-zen-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-caption > :last-child {margin-left:auto;max-width:70%}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-caption small {opacity:.75}

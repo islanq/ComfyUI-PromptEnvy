@@ -1,5 +1,9 @@
 // A manual popover stays visible above modal editors, even when a save closes one.
 let notice, timer;
+export function saveLocation(response) {
+    return decodeURIComponent(response.headers?.get?.("X-PromptEnvy-Location") || "your ComfyUI user profile");
+}
+
 export function savedAt(destination) {
     if (typeof document === "undefined") return;
     if (!notice) {
@@ -9,7 +13,7 @@ export function savedAt(destination) {
         notice.style.cssText = "position:fixed;inset:auto 16px 16px auto;margin:0;max-width:min(560px,85vw);padding:12px 16px;background:#15251e;color:#e1f9ee;border:1px solid #508766;border-radius:8px;overflow-wrap:anywhere;white-space:pre-line;pointer-events:none;font:14px/1.5 system-ui;z-index:2147483647";
     }
     notice.textContent = typeof destination === "string" ? destination :
-        "Saved to " + decodeURIComponent(destination.headers?.get?.("X-PromptEnvy-Location") || "your ComfyUI user profile");
+        "Saved to " + saveLocation(destination);
     document.body.append(notice);
     notice.showPopover?.();
     clearTimeout(timer);

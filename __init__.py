@@ -465,6 +465,20 @@ else:
 
     import sqlite3
 
+    @PromptServer.instance.routes.post("/promptenvy/system-prompt")
+    async def system_prompt_request(request):
+        from .local_ai import manage_system_prompt
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
+        try:
+            path = database(PromptServer.instance.user_manager, request, "ai_system_prompt").with_suffix(".txt")
+            result = await asyncio.to_thread(manage_system_prompt, path, await request.json())
+            return storage_response(result, path)
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except OSError:
+            return web.json_response({"error": "Could not access the system prompt file."}, status=500)
+
     @PromptServer.instance.routes.post("/promptenvy/ai-presets")
     async def ai_presets_request(request):
         from .local_ai import manage_presets

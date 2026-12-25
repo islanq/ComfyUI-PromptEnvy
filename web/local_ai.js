@@ -2,7 +2,7 @@ import {createModal, loadUIStyles, styleClose} from "./ui.js";
 import {stashSelection} from "./stash.js";
 import {modelOption, pathOption, updatePathTooltip} from "./model_paths.js";
 import { referencePanel, visionTemplates } from "./vision.js";
-import { savedAt } from "./save_notice.js";
+import { savedAt, saveLocation } from "./save_notice.js";
 // Keep only the current batch in the open editor. Never log prompt text.
 function modelDebug(anchor, editorLayout) {
     const button = document.createElement("button");
@@ -260,6 +260,63 @@ function readRewrite(key) {
     catch { return rewriteMemory[key]; }
 }
 
+function editSystemPrompt(api, zen) {
+    const field = zen.querySelector('[aria-label="System prompt"]');
+    const notice = zen.querySelector("[data-system-location]");
+    const save = zen.querySelector("[data-save-system]");
+    const reset = zen.querySelector("[data-reset-system]");
+    field.value = readRewrite("systemPrompt") ?? "";
+    let revision = 0, loading = true;
+    field.addEventListener("input", () => {
+        revision++;
+        notice.textContent = "";
+    });
+
+    async function request(body) {
+        const response = await api.fetchApi("/promptenvy/system-prompt", {
+            method:"POST", headers:{"Content-Type":"application/json"},
+            body:JSON.stringify(body), signal:AbortSignal.timeout(15000),
+        });
+        const data = await response.json();
+        if (!response.ok) throw Error(data.error || "Could not access the system prompt file.");
+        return {response, prompt:data.prompt};
+    }
+
+    request({action:"load"}).then(({response, prompt}) => {
+        if (!zen.isConnected || revision) return;
+        if (prompt != null) {
+            field.value = prompt;
+            notice.textContent = "Saved in " + saveLocation(response);
+        } else if (field.value) {
+            notice.textContent = "This draft came from browser storage. Save it to your ComfyUI profile.";
+        }
+    }).catch(error => {
+        if (zen.isConnected && !revision) notice.textContent = error.message;
+    }).finally(() => { loading = false; });
+
+    async function persist(prompt, restore = false) {
+        revision++;
+        save.disabled = reset.disabled = field.readOnly = true;
+        notice.textContent = "Saving…";
+        try {
+            const {response} = await request({action:"save", prompt});
+            try { localStorage.removeItem("PromptEnvy.Rewrite.systemPrompt"); } catch {}
+            if (!zen.isConnected) return;
+            field.value = prompt;
+            notice.textContent = (restore ? "Default restored. " : "") + "Saved to " + saveLocation(response);
+            savedAt(response);
+        } catch (error) {
+            notice.textContent = error.message;
+        } finally {
+            save.disabled = reset.disabled = field.readOnly = false;
+        }
+    }
+
+    save.onclick = () => persist(field.value);
+    reset.onclick = () => persist("", true);
+    return {field, loading:() => loading && !revision};
+}
+
 export function protectRewrite(text, start, end) {
     const parts = [], stack = [];
     let cursor = start, prompt = "", left;
@@ -387,26 +444,12 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 <button type="button" data-save-system>Save system prompt</button>
                 <button type="button" data-reset-system>Restore default</button>
                 <small>Replaces Zen’s default system message. The model still receives your editing instructions and selected text.</small>
+                <p data-system-location role="status"></p>
             </details>
             <div class="pe-zen-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><button data-generate>Generate</button>
             <button disabled>Append</button><button disabled>Replace</button><span style="flex:1 1 auto"></span><button>Save preset</button></div>`;
-        const systemPrompt = zen.querySelector('[aria-label="System prompt"]');
-        systemPrompt.value = readRewrite("systemPrompt") ?? "";
-        function saveSystemPrompt() {
-            const key = "PromptEnvy.Rewrite.systemPrompt";
-            try {
-                localStorage.setItem(key, JSON.stringify(systemPrompt.value));
-                status.textContent = "System prompt saved in browser local storage · " + key;
-            } catch {
-                status.textContent = "Could not save the system prompt. Check browser storage.";
-            }
-        }
-        zen.querySelector("[data-save-system]").onclick = saveSystemPrompt;
-        zen.querySelector("[data-reset-system]").onclick = () => {
-            systemPrompt.value = "";
-            saveSystemPrompt();
-        };
         panel.append(zen);
+        const systemSettings = editSystemPrompt(api, zen);
         const engineRow = document.createElement("div");
         engineRow.style.cssText = "display:flex;gap:8px;align-items:center;flex-wrap:wrap";
         engineRow.innerHTML = '<label>Inference engine <select data-engine><option value="local">PromptEnvy Local AI</option><option value="comfy">ComfyUI Text Generation</option></select></label>' +
@@ -476,7 +519,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         };
         cancelOverride.onclick = () => { warning.hidden = true; };
         enableOverride.onclick = () => setSystemOverride(true);
-        zen.systemPrompt = () => systemToggle.checked ? systemPrompt.value : undefined;
+        zen.systemPrompt = () => systemToggle.checked ? systemSettings.field.value : undefined;
+        zen.systemPromptLoading = () => systemToggle.checked && systemSettings.loading();
         const rescan = document.createElement("button");
         rescan.textContent = "Discover";
         rescan.title = "Rescan ComfyUI text encoder folders";
@@ -1141,6 +1185,10 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     for (const button of [rewrite, expand, condense, alternatives]) button.onclick = () => generate(button.textContent);
 
     function generate(mode) {
+        if (zen?.systemPromptLoading()) {
+            status.textContent = "Loading the custom system prompt. Try again shortly.";
+            return;
+        }
         const comfy = zen?.engine?.value === "comfy";
         const config = comfy ? zen.comfyConfig() : readRewrite("model");
         if (!config) {
