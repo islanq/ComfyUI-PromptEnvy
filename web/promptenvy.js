@@ -59,6 +59,12 @@ function apply(node, values, original, transaction = true) {
     node.setDirtyCanvas(true, true);
 }
 
+function copyDirectorRows(rows) {
+    // ComfyUI can wrap workflow properties in proxies. Copy the flat settings
+    // records into plain objects so the editor can edit them independently.
+    return Array.isArray(rows) ? rows.map(row => ({...row})) : [];
+}
+
 function attachDirector(dialog, node, button, getSeed, splitRow, signal, onChange) {
     const toggle = button("broadcast"), fetchClients = button("fetch");
     const setting = widget(node, "broadcast");
@@ -70,7 +76,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, signal, onChang
         ["PromptEnvy", "EnvyousClient"].includes(n.comfyClass) && ![2, 4].includes(n.mode) &&
         group(n) === group(node));
     let enabled = !!setting?.value, rows = [], revision = 0, timer;
-    const variables = structuredClone(node.properties.promptEnvyVariables || []);
+    const variables = copyDirectorRows(node.properties.promptEnvyVariables);
     const panel = document.createElement("details");
     panel.className = "pe-variables";
     panel.innerHTML = `<summary title="Define shared values once and reuse them in prompts and clients with {{Name}}.">Variables</summary><div class="pe-vars"></div>
@@ -118,7 +124,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, signal, onChang
         changed();
     };
     draw();
-    const mappings = structuredClone(node.properties.promptEnvyMappings || []);
+    const mappings = copyDirectorRows(node.properties.promptEnvyMappings);
     const mappingPanel = document.createElement("details");
     mappingPanel.className = "pe-variables pe-mappings";
     mappingPanel.innerHTML = `<summary>LoRA mappings</summary>
@@ -310,14 +316,14 @@ function attachDirector(dialog, node, button, getSeed, splitRow, signal, onChang
     fetchClients.onclick = discover;
     sync();
     return {preview, clients: () => enabled ? rows.map(row => row.client) : [], definitions: config, restoreVariables(items) {
-        variables.splice(0, variables.length, ...structuredClone(items));
+        variables.splice(0, variables.length, ...copyDirectorRows(items));
         draw();
         panel.open = true;
         changed();
     }, save() {
         if (!enabled) return;
-        node.properties.promptEnvyVariables = structuredClone(variables);
-        node.properties.promptEnvyMappings = structuredClone(mappings);
+        node.properties.promptEnvyVariables = copyDirectorRows(variables);
+        node.properties.promptEnvyMappings = copyDirectorRows(mappings);
         node.properties.promptEnvyFamily = defaultFamily.value.trim();
         const changed = rows.filter(row => row.input.value !== row.original ||
             row.target.value.trim() !== (value(row.client, "family") || ""));
