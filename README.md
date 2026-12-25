@@ -811,6 +811,7 @@ Try `krea sli light` or `light KREA sli`. Every fragment must occur somewhere in
 
 - Select with ↑ or ↓. Click or press **Tab** to insert `<lora:Krea2/Sliders/lighting.safetensors:1.0>, `. **Enter** omits the comma. The original relative path, separators, extension and underscores are preserved.
 - Each simple `<lora:path:weight>` tag gets a row under its template. Click the name to disable or re-enable. Type a weight or use **−** and **+** for 0.1 steps. Negative weights are allowed.
+- Select one or more LoRA loaders on the canvas, right-click one of them, and choose **Copy LoRA tags** to paste their names and strengths into a prompt. Standard loaders and rgthree Power LoRA Loader are supported. Separate model and CLIP strengths use two values, and disabled LoRAs use `<lora-off:...>`. Connected values that are only known when queued are skipped.
 - Drag the bottom-right corner of the LoRA controls to adjust the panel height. After **Lock preview**, editing the node text directly brings that side’s edited text into the left template on reopening. **Restore templates** still recovers the original pair.
 - Use **↑** and **↓** to swap tags, **Sort LoRAs A–Z** to order by filename, or **×** to remove one. Reordering swaps only the tags, leaving surrounding words in their original positions.
 - **Save templates** retains disabled entries as `<lora-off:path:weight>`. **Resolve** omits them. **Lock preview** uses the literal preview. Manually locking an unresolved template also passes through its literal markers.
