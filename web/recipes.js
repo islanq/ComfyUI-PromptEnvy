@@ -1,6 +1,8 @@
 import { downloadFile } from "./save_notice.js";
+import {createModal, loadUIStyles} from "./ui.js";
 const operations = {
     spacing: ["Normalize spacing"],
+    template_spacing: ["Trim and normalize spaces · keep line breaks"],
     dedupe: ["Remove duplicate tags"],
     weights: ["Normalize weights", "Target weight (blank keeps existing values)"],
     clamp: ["Clamp weights", "Minimum", "Maximum"],
@@ -202,7 +204,85 @@ export function recipeSelectors(dialog, source, assignments, changed) {
     dialog.addEventListener("close", () => document.removeEventListener("promptenvy-recipes", refresh), {once:true});
 }
 
-export function openRecipes(api, enableDragging, sample, connected = false) {
+export async function cleanBeforePreview(api, text, plan, dryRun = false, signal = AbortSignal.timeout(10000)) {
+    const response = await api.fetchApi("/promptenvy/pre-preview", {
+        method:"POST", headers:{"Content-Type":"application/json"}, signal,
+        body:JSON.stringify({positive:text.positive ?? "", negative:text.negative ?? "",
+            recipe:JSON.stringify(plan), dryRun}),
+    });
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || "Could not run pre-preview cleanup.");
+    return result;
+}
+
+export async function openPrePreviewSettings(api, enableDragging, saved, sample, apply) {
+    await loadUIStyles();
+    if (document.querySelector(".pe-pre-preview[open]")) return;
+    const dialog = createModal("Pre-preview cleanup", "pe-pre-preview");
+    dialog.insertAdjacentHTML("beforeend", `<p>Clean the template text before wildcard, script and seed resolution. Assign a recipe or bundle to either prompt.</p>
+        <label>Positive template <select></select></label>
+        <label>Negative template <select></select></label>
+        <p role="status"></p>
+        <footer>
+            <button type="button" data-manage>Manage recipes</button>
+            <button class="pe-button-primary" type="button" data-save>Save settings</button>
+        </footer>`);
+    const sides = ["positive", "negative"];
+    const [positive, negative] = dialog.querySelectorAll("select");
+    const selects = {positive, negative};
+    const status = dialog.querySelector("[role=status]");
+    const choices = {};
+    let draft = {...saved};
+
+    function refresh() {
+        const options = [null, {title:"Trim and normalize spaces", steps:[{type:"template_spacing"}]}];
+        try {
+            for (const [name, raw] of readRecipes()) {
+                const entry = JSON.parse(raw);
+                const steps = flattenRecipe(entry);
+                if (steps.length) options.push({title:(entry.parts ? "Bundle · " : "Recipe · ") + name, steps});
+            }
+        } catch {
+            status.textContent = "Could not read saved recipes. Built-in spacing cleanup is still available.";
+        }
+        for (const side of sides) {
+            choices[side] = options.slice();
+            const current = draft[side];
+            let selected = current?.steps?.length ? options.findIndex(item =>
+                item?.title === current.title && JSON.stringify(item.steps) === JSON.stringify(current.steps)) : 0;
+            if (selected < 0) {
+                selected = choices[side].length;
+                choices[side].push(current);
+            }
+            selects[side].replaceChildren(...choices[side].map((item, i) =>
+                new Option(item ? item.title + (i >= options.length ? " · Workflow copy" : "") : "Off", i)));
+            selects[side].value = String(selected);
+        }
+    }
+    for (const side of sides) selects[side].onchange = () => {
+        draft[side] = choices[side][selects[side].value];
+    };
+    dialog.querySelector("[data-manage]").onclick = () =>
+        openRecipes(api, enableDragging, sample, false, {prePreview:true});
+    dialog.querySelector("[data-save]").onclick = () => {
+        if (apply(draft) === false) {
+            status.textContent = "This node is no longer in the workflow.";
+            return;
+        }
+        dialog.close();
+    };
+    document.addEventListener("promptenvy-recipes", refresh);
+    dialog.addEventListener("close", () => {
+        document.removeEventListener("promptenvy-recipes", refresh);
+        dialog.remove();
+    }, {once:true});
+    refresh();
+    document.body.append(dialog);
+    dialog.showModal();
+    enableDragging(dialog);
+}
+
+export function openRecipes(api, enableDragging, sample, connected = false, {prePreview = false} = {}) {
     const dialog = document.createElement("dialog");
     dialog.className = "pe-recipes";
     dialog.innerHTML = `
@@ -239,7 +319,7 @@ export function openRecipes(api, enableDragging, sample, connected = false) {
     <button>Import JSON</button><input type="file" accept=".json" hidden><button>Export JSON</button></nav>
     <main><section><b class="mode"></b><div class="row"><select aria-label="Cleanup step"></select>
     <button>Add step</button></div><div class="steps"></div></section>
-    <section><b>Dry run</b> · <small>Resolved prompt and each change</small><div class="trace"></div></section></main>
+    <section><b>Dry run</b> · <small>${prePreview ? "Template before resolution and each change" : "Resolved prompt and each change"}</small><div class="trace"></div></section></main>
     <div role="status"></div>
     <footer><button>New recipe</button><button>New bundle</button>
     <small>Chain saved items in each prompt header.</small><select aria-label="Dry run sample"><option value="positive">Test positive</option>
@@ -287,17 +367,22 @@ export function openRecipes(api, enableDragging, sample, connected = false) {
             trace.textContent = "Limit exceeded. Use at most 24 enabled recipe steps in total.";
             return;
         }
-        trace.textContent = "Resolving…";
+        trace.textContent = prePreview ? "Cleaning template…" : "Resolving…";
         timer = setTimeout(async () => {
             try {
                 const pair = await sample();
-                const response = await api.fetchApi("/promptenvy/resolve", {
-                    method:"POST", headers:{"Content-Type":"application/json"},
-                    body:JSON.stringify({...pair, cleanup:true, dryRun:true, recipe:JSON.stringify({positive:[], negative:[], [side.value]: pipeline})}),
-                });
-                const result = await response.json();
+                const plan = {positive:[], negative:[], [side.value]:pipeline};
+                let result;
+                if (prePreview) result = await cleanBeforePreview(api, pair, plan, true);
+                else {
+                    const response = await api.fetchApi("/promptenvy/resolve", {
+                        method:"POST", headers:{"Content-Type":"application/json"},
+                        body:JSON.stringify({...pair, cleanup:true, dryRun:true, recipe:JSON.stringify(plan)}),
+                    });
+                    result = await response.json();
+                    if (!response.ok) throw new Error(result.error || "Dry run failed");
+                }
                 if (ticket !== version) return;
-                if (!response.ok) throw new Error(result.error || "Dry run failed");
                 trace.replaceChildren();
                 const values = result.trace[side.value];
                 values.forEach((value, i) => {

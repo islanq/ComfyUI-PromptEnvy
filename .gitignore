@@ -242,5 +242,7 @@ __marimo__/
 # misc
 krea2_tags.csv
 
+/temp_share/
+
 # Private development notes
 /CHECKLIST.md

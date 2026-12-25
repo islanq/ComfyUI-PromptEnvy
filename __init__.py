@@ -151,6 +151,25 @@ class EnvyGo(EnvyTrigger):
         return {"required": {"source": ("*", {"forceInput": True})}}
 
 
+class EnvyThief:
+    CATEGORY = "PromptEnvy"
+    DESCRIPTION = "Pass a connected value through when a downstream node runs."
+    RETURN_TYPES = ("*",)
+    RETURN_NAMES = ("value",)
+    FUNCTION = "transmit"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"optional": {"source": ("*", {"forceInput": True})}}
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, input_types):
+        return True
+
+    def transmit(self, source=None):
+        return (source,)
+
+
 class EnvyTriggerOutput(EnvyTrigger):
     # Only the explicitly submitted branch gets an execution target.
     CATEGORY = "_promptenvy"
@@ -176,7 +195,7 @@ class SeedPreview(PromptEnvy):
         return {"ui": {"envy_preview": [metadata]}, "result": ()}
 
 
-NODE_CLASS_MAPPINGS = {"EnvyGo": EnvyGo, "EnvyTrigger": EnvyTrigger, "EnvyTriggerOutput": EnvyTriggerOutput,
+NODE_CLASS_MAPPINGS = {"EnvyThief": EnvyThief, "EnvyGo": EnvyGo, "EnvyTrigger": EnvyTrigger, "EnvyTriggerOutput": EnvyTriggerOutput,
                        "EnvyLoadImageURL": EnvyLoadImageURL,
                        "EnvySeedRepeater": EnvySeedRepeater, "EnvyInfo": EnvyInfo,
                        "EnvySeed": EnvySeed, "PromptEnvySeedPreview": SeedPreview,
@@ -184,7 +203,7 @@ NODE_CLASS_MAPPINGS = {"EnvyGo": EnvyGo, "EnvyTrigger": EnvyTrigger, "EnvyTrigge
                        "EnvyLoadAdapter": adapters.EnvyLoadAdapter,
                        "EnvyAdaptationLoader": adapters.EnvyAdaptationLoader,
                        "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
-NODE_DISPLAY_NAME_MAPPINGS = {"EnvyGo": "Envy GO", "EnvyLoadImageURL": "Envy Load Image URL",
+NODE_DISPLAY_NAME_MAPPINGS = {"EnvyThief": "Envy Thief", "EnvyGo": "Envy GO", "EnvyLoadImageURL": "Envy Load Image URL",
                               "EnvySeedRepeater": "EnvySeed Repeater", "EnvyInfo": "EnvyInfo",
                               "EnvySeed": "EnvySeed", "PromptEnvySeedPreview": "PromptEnvy Preview (internal)",
                               "EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",
@@ -417,6 +436,14 @@ else:
         from .script_civitai import last_response
         return web.json_response(last_response(), headers={"Cache-Control": "no-store"})
 
+    @PromptServer.instance.routes.post("/promptenvy/pre-preview")
+    async def pre_preview_cleanup(request):
+        try:
+            result = await asyncio.to_thread(recipes.clean_templates, await request.json())
+            return web.json_response(result)
+        except ValueError as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+
     @PromptServer.instance.routes.post("/promptenvy/resolve")
     async def resolve_preview(request):
         try:
@@ -586,6 +613,20 @@ else:
             return web.json_response({"error": str(exc)}, status=400)
         except (OSError, sqlite3.Error):
             return web.json_response({"error": "Image archive storage unavailable"}, status=500)
+
+    @PromptServer.instance.routes.get("/promptenvy/inspector")
+    @PromptServer.instance.routes.post("/promptenvy/inspector")
+    async def prompt_inspector(request):
+        from .inspector_storage import diagnostics
+        try:
+            path = database(PromptServer.instance.user_manager, request, "inspector")
+            data = dict(request.query) if request.method == "GET" else await request.json()
+            result = await asyncio.to_thread(diagnostics, path, request.method, data)
+            return storage_response(result, path)
+        except (ValueError, TypeError) as exc:
+            return web.json_response({"error": str(exc)}, status=400)
+        except (OSError, sqlite3.Error):
+            return web.json_response({"error": "Inspector storage unavailable"}, status=500)
 
     @PromptServer.instance.routes.get("/promptenvy/history")
     @PromptServer.instance.routes.post("/promptenvy/history")

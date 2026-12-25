@@ -296,7 +296,7 @@ export function protectRewrite(text, start, end) {
     return {prompt, restore, protected:parts.length > 0};
 }
 
-export function attachRewrite(dialog, templates, fields, api, checkpoint, count, editorLayout, scriptSettings) {
+export function attachRewrite(dialog, templates, fields, api, checkpoint, count, editorLayout, scriptSettings, {quick = false} = {}) {
     const panel = document.createElement("div");
     panel.className = "pe-rewrite";
     panel.popover = "auto";
@@ -374,7 +374,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             <div class="pe-zen-caption"><strong>Selected text</strong><small></small></div>
             <textarea readonly aria-label="Selected text"></textarea>
             <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-context>
-                Include surrounding text (up to 240 characters per side)</label>
+                Send surrounding text to the model (up to 240 characters per side)</label>
             <div class="pe-zen-caption"><strong>Final result</strong><small aria-live="polite"></small></div>
             <textarea readonly aria-label="Final result" placeholder="Choose a template or describe your edit, then generate."></textarea>
             <div hidden><b>Choices</b> · Hover to preview, click to select<div class="pe-zen-options"></div></div>
@@ -386,7 +386,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 <textarea aria-label="System prompt" placeholder="You are an expert image generation prompt editor."></textarea>
                 <button type="button" data-save-system>Save system prompt</button>
                 <button type="button" data-reset-system>Restore default</button>
-                <small>Replaces the system message and disables Zen’s built-in instructions. Your selected text and any explicit editing instructions are still sent.</small>
+                <small>Replaces Zen’s default system message. The model still receives your editing instructions and selected text.</small>
             </details>
             <div class="pe-zen-actions" style="display:flex;align-items:center;flex-wrap:wrap;gap:6px"><button data-generate>Generate</button>
             <button disabled>Append</button><button disabled>Replace</button><span style="flex:1 1 auto"></span><button>Save preset</button></div>`;
@@ -455,7 +455,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         systemEditor.hidden = !systemToggle.checked;
         const warning = document.createElement("div");
         warning.hidden = true;
-        warning.innerHTML = '<p role="status">Editing the system prompt is not recommended for most users. A custom prompt replaces Zen’s built-in instructions.</p>' +
+        warning.innerHTML = '<p role="status">Editing the system prompt is not recommended for most users. A custom prompt replaces Zen’s default system message.</p>' +
             '<div class="pe-zen-row"><button type="button">Cancel</button><button type="button">Enable</button></div>';
         systemEditor.before(warning);
         const [cancelOverride, enableOverride] = warning.querySelectorAll("button");
@@ -543,11 +543,12 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const [contextLabel, tokens] = zen.querySelectorAll("small");
         const contextual = document.createElement("div");
         contextual.style.cssText = "display:flex;gap:10px;align-items:center;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap";
-        contextual.innerHTML = '<label style="display:inline-flex;flex-direction:row;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" style="width:auto;flex:0 0 auto;margin:0"> Contextual finalized view</label>' +
+        contextual.innerHTML = '<label style="display:inline-flex;flex-direction:row;align-items:center;gap:6px;white-space:nowrap"><input type="checkbox" style="width:auto;flex:0 0 auto;margin:0"> Show surrounding text in the result</label>' +
             '<label>Before: <input type="number" min="0" max="8192" step="25" style="width:5em" aria-label="Characters before"></label>' +
             '<label>After: <input type="number" min="0" max="8192" step="25" style="width:5em" aria-label="Characters after"></label>';
         const [contextualToggle, beforeLength, afterLength] = contextual.querySelectorAll("input");
-        const savedView = readRewrite("contextualView") || {};
+        const viewKey = quick ? "quickContextualView" : "contextualView";
+        const savedView = readRewrite(viewKey) || {};
         contextualToggle.checked = savedView.enabled === true;
         beforeLength.value = savedView.before ?? 240;
         afterLength.value = savedView.after ?? 240;
@@ -595,7 +596,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             );
         }
         function changeContextual() {
-            saveRewrite("contextualView", {enabled:contextualToggle.checked,
+            saveRewrite(viewKey, {enabled:contextualToggle.checked,
                 before:lengthValue(beforeLength), after:lengthValue(afterLength)});
             const review = active?.review;
             renderContextual(review?.choices[review.displayed ?? review.selected]);
@@ -817,9 +818,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             panel.classList.add("pe-launch");
             grip.firstChild.textContent = "Launch · " + picker.selectedOptions[0].text;
             zenButton.textContent = "Open Zen";
-            contextualToggle.checked = true;
+            if (!quick) contextualToggle.checked = true;
             for (const el of [source.previousElementSibling, source, contextual.previousElementSibling,
-                    contextualOutput, list.parentElement, thinking, generateButton.parentElement])
+                    ...(quick ? [contextual] : []), output, contextualOutput, list.parentElement, thinking, generateButton.parentElement])
                 el.dataset.launchVisible = "";
             generateButton.click();
         };
@@ -892,13 +893,14 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen?.launch(choice.value);
     };
     dialog.addEventListener("close", close);
-    function select(field, side, preview, allowEmpty = false) {
+    function select(field, side, preview, {allowEmpty = false, range = [field.selectionStart, field.selectionEnd]} = {}) {
         if (document.activeElement !== field || field.readOnly || field.disabled || !dialog.open) return;
         const original = field.value;
-        const raw = original.slice(field.selectionStart, field.selectionEnd);
-        if (!raw.trim() && !allowEmpty) return close();
-        const start = field.selectionStart + raw.length - raw.trimStart().length;
-        const end = start + raw.trim().length;
+        const raw = original.slice(...range);
+        const text = raw.trim();
+        if (!text && !allowEmpty) return close();
+        const start = range[0] + raw.length - raw.trimStart().length;
+        const end = start + text.length;
         if (active?.field === field && active.start === start && active.end === end && panel.matches(":popover-open")) return;
         controller?.abort();
         leaveZen();
@@ -912,22 +914,38 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         position();
     }
     for (const [side, template] of Object.entries(templates)) {
-        for (const field of [template, fields[side]]) {
+        for (const field of [template, fields[side]].filter(Boolean)) {
             const launch = document.createElement("button");
             launch.type = "button";
             launch.className = "pe-check";
-            launch.textContent = "Vision";
-            launch.title = "Open Zen at the cursor or with the selected text";
+            launch.textContent = quick ? "Local AI" : "Vision";
+            launch.title = quick ? "Open Zen with the selected text or the full prompt" :
+                "Open Zen at the cursor or with the selected text";
+            const selectionRange = () => [field.selectionStart, field.selectionEnd];
+            let pressedSelection;
+            launch.onpointerdown = event => {
+                if (event.button === 0) pressedSelection = {value:field.value, range:selectionRange()};
+            };
+            launch.onpointercancel = () => { pressedSelection = null; };
+            launch.onmousedown = event => {
+                if (event.button === 0) event.preventDefault();
+            };
             launch.onclick = e => {
                 e.preventDefault();
+                let range = e.detail && pressedSelection?.value === field.value ? pressedSelection.range : selectionRange();
+                pressedSelection = null;
+                if (quick && range[0] === range[1]) range = [0, field.value.length];
                 field.focus();
-                select(field, side, field !== template, true);
-                if (active && !zen) zenButton.click();
-                const refs = zen?.querySelector("details:has([data-strip])");
-                if (refs) refs.open = true;
+                select(field, side, field !== template, {allowEmpty:true, range});
+                if (active?.field === field && !zen) zenButton.click();
+                if (!quick) {
+                    const refs = zen?.querySelector("details:has([data-strip])");
+                    if (refs) refs.open = true;
+                }
             };
-            field.closest("label")?.querySelector("output")?.before(launch);
-            const show = () => select(field, side, field !== template);
+            if (quick) field.previousElementSibling.append(launch);
+            else field.closest("label")?.querySelector("output")?.before(launch);
+            const show = () => { if (!zen) select(field, side, field !== template); };
             let dragging = false;
             field.addEventListener("pointerdown", event => {
                 if (event.button !== 0) return;

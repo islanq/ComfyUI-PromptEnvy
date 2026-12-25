@@ -49,8 +49,12 @@ export function triggerBranch(output, id) {
 
 export function triggers(app, api) {
     const graph = () => app.rootGraph ?? app.graph;
-    const nodes = () => graph()._nodes.filter(n => n.comfyClass === "EnvyTrigger");
-    const identity = n => String(n.widgets.find(w => w.name === "trigger_id")?.value ?? "").trim() || String(n.id);
+    const nodes = () => graph()._nodes.filter(n => ["EnvyTrigger", "EnvyGo"].includes(n.comfyClass));
+    const identity = node => {
+        const id = node.comfyClass === "EnvyGo" ? node.properties?.trigger_id :
+            node.widgets?.find(widget => widget.name === "trigger_id")?.value;
+        return String(id ?? "").trim() || String(node.id);
+    };
     async function queue(node) {
         if (node.graph !== graph()) throw Error("Place EnvyTrigger in the root workflow.");
         // Let ComfyUI associate the partial run and its UI events with the real output.
@@ -75,7 +79,7 @@ export function triggers(app, api) {
         ids: () => nodes().map(identity),
         async run(id, {center = false, overlay} = {}) {
             const matches = nodes().filter(n => identity(n) === String(id));
-            if (matches.length !== 1) throw Error("Expected one EnvyTrigger with ID " + id);
+            if (matches.length !== 1) throw Error("Expected one EnvyTrigger or Envy GO with ID " + id);
             const [node] = matches;
             const result = await queue(node);
             const canvas = app.canvas;
@@ -86,6 +90,7 @@ export function triggers(app, api) {
         },
         attach(node) {
             const go = node.comfyClass === "EnvyGo";
+            if (go) node.addProperty("trigger_id", "", "string");
             let submitting = false;
             let button;
             const execute = async () => {
@@ -105,6 +110,8 @@ export function triggers(app, api) {
                 node.addWidget("button", go ? "GO" : "Queue branch", null, execute, {serialize:false});
                 return;
             }
+            node.color = "transparent";
+            node.bgcolor = "transparent";
             button = document.createElement("button");
             button.type = "button";
             button.textContent = "GO!";
@@ -112,10 +119,10 @@ export function triggers(app, api) {
             const face = document.createElement("div");
             face.className = "pe-go-face";
             face.innerHTML = `<style>
-                .pe-go-face {display:grid;place-items:center;width:100%;height:100%}
+                .pe-go-face {display:grid;place-items:center;width:100%;height:100%;pointer-events:none}
                 .pe-go-face button {
                     width:min(120px, calc(100% - 12px));aspect-ratio:1;box-sizing:border-box;
-                    border:5px solid transparent;border-radius:50%;padding:0;cursor:pointer;
+                    border:5px solid transparent;border-radius:50%;padding:0;cursor:pointer;pointer-events:auto;
                     background:
                         radial-gradient(ellipse at 36% 21%, #c6ff9955, transparent 48%) padding-box,
                         radial-gradient(circle at 45% 32%, #5d9e25 20%, #3c741a 68%, #18370d 100%) padding-box,

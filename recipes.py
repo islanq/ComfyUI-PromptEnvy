@@ -25,6 +25,17 @@ def spacing(text, a, b):
     return ", ".join(re.sub(r"\s+", " ", tag) for tag in split_tags(text))
 
 
+@step("template_spacing")
+def template_spacing(text, a, b):
+    """Normalize horizontal spacing while preserving line breaks and fenced code."""
+    return re.sub(
+        r"(?P<fence>```[\s\S]*?(?:```|\Z))|(?P<edge>^[ \t]+|[ \t]+(?=\r?$))|[ \t]+",
+        lambda match: match[0] if match["fence"] else "" if match["edge"] else " ",
+        text,
+        flags=re.MULTILINE,
+    ).strip("\r\n")
+
+
 @step("comments")
 def comments(text, a, b):
     return "".join(line for line in text.splitlines(True) if not line.lstrip().startswith("#"))
@@ -132,6 +143,21 @@ def parse(raw):
                     or any(not isinstance(item.get(k, ""), str) for k in ("a", "b"))):
                 raise ValueError("Invalid cleanup step")
     return recipe
+
+
+def clean_templates(data):
+    if not isinstance(data, dict) or any(
+        not isinstance(data.get(side), str) or len(data[side]) > LIMIT
+        for side in ("positive", "negative")
+    ):
+        raise ValueError("Expected positive and negative prompts within the text limit")
+    plan = parse(data.get("recipe"))
+    trace = {side: [] for side in plan} if data.get("dryRun") is True else None
+    result = {side: run(data[side], steps, trace[side] if trace is not None else None)
+              for side, steps in plan.items()}
+    if trace is not None:
+        result["trace"] = trace
+    return result
 
 
 def run(text, steps, trace=None):

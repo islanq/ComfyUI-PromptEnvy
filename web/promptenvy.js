@@ -1,4 +1,4 @@
-import {styleClose} from "./ui.js";
+import {createModal, loadUIStyles, styleClose} from "./ui.js";
 import {attachStash, stashConfirmSetting} from "./stash.js";
 import {modelPathSetting, modelPathModes, setModelPathMode} from "./model_paths.js";
 import { triggers } from "./trigger.js";
@@ -28,7 +28,7 @@ import { phraseMatches, loadWording, personalControls, personalIndex, setupHisto
 
 import { macroData, openPairs, openLibrary, insertSnippet } from "./library.js";
 
-import { openRecipes, recipeSelectors } from "./recipes.js";
+import { cleanBeforePreview, openPrePreviewSettings, openRecipes, recipeSelectors } from "./recipes.js";
 
 const names = ["positive", "negative"];
 const widget = (node, name) => node.widgets.find(w => w.name === name);
@@ -59,7 +59,7 @@ function apply(node, values, original, transaction = true) {
     node.setDirtyCanvas(true, true);
 }
 
-function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
+function attachDirector(dialog, node, button, getSeed, splitRow, signal, onChange) {
     const toggle = button("broadcast"), fetchClients = button("fetch");
     const setting = widget(node, "broadcast");
     const main = dialog.querySelector("main");
@@ -218,6 +218,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, onChange) {
                 seed_mode:externalSeed(client) ? "fixed" : value(client, "seed_mode"), seed_value:broadcastValue(client) ?? value(client, "seed_value")}));
             try {
                 const response = await api.fetchApi("/promptenvy/director", {method:"POST",
+                    signal:AbortSignal.any([signal, AbortSignal.timeout(30000)]),
                     headers:{"Content-Type":"application/json"}, body:JSON.stringify({seed:getSeed(), clients, variables:config()})});
                 const result = await response.json();
                 if (current !== revision) return;
@@ -402,20 +403,63 @@ function splitColumns(dialog, library) {
     return splitRow;
 }
 
+function openThiefReadout(node) {
+    const slot = node.inputs?.findIndex(input => input.name === "source") ?? -1;
+    const source = slot >= 0 ? node.getInputNode(slot) : null;
+    const link = source ? node.getInputLink?.(slot) ?? node.graph?.links?.[node.inputs[slot].link] : null;
+    const dialog = createModal("Envy Thief · Node data", "pe-thief-readout");
+    dialog.style.width = "min(640px,92vw)";
+    const output = document.createElement("pre");
+    output.style.cssText = "margin:0;max-height:65dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text";
+    const privateName = /password|secret|api[_\s-]*key|authorization|access[_\s-]*token|credential/i;
+    if (source) {
+        const widgets = (source.widgets ?? []).filter(widget => widget.type !== "button").map(widget => ({
+            name: widget.name,
+            value: privateName.test(widget.name) ? "[hidden]" : widget.value,
+        }));
+        const snapshot = {
+            thief: node.properties?.["Name or ID"] || String(node.id),
+            source: {id:source.id, title:source.title, type:source.comfyClass ?? source.type},
+            connectedOutput: link?.origin_slot ?? null,
+            widgets,
+            inputs: (source.inputs ?? []).map(({name, type, link}) => ({name, type, link})),
+            outputs: (source.outputs ?? []).map(({name, type, links}) => ({name, type, links})),
+        };
+        const seen = new WeakSet();
+        output.textContent = JSON.stringify(snapshot, (key, value) => {
+            if (privateName.test(key)) return "[hidden]";
+            if (typeof value === "bigint") return String(value);
+            if (value && typeof value === "object") {
+                if (seen.has(value)) return "[repeated reference]";
+                seen.add(value);
+            }
+            return value;
+        }, 2);
+    } else {
+        output.textContent = "Connect a node output to the thief’s source input.";
+    }
+    dialog.append(output);
+    dialog.addEventListener("close", () => dialog.remove(), {once:true});
+    document.body.append(dialog);
+    dialog.showModal();
+}
+
 function enableDragging(dialog) {
     if (dialog.className !== "pe-editor" && !dialog.matches(".pe-catalog,.pe-history,.pe-library")) {
         editorLayout(dialog, "PromptEnvy." + [...dialog.classList].join(".") + ".layout.v1", false);
     }
     if (dialog.classList.contains("pe-catalog")) editorLayout(dialog, "PromptEnvy.catalog.layout.v1");
     if (dialog.classList.contains("pe-history")) {
-        editorLayout(dialog, dialog.classList.contains("pe-dashboard") ? "PromptEnvy.dashboard.layout.v1" : "PromptEnvy.history.layout.v1");
+        const name = dialog.classList.contains("pe-cache-dashboard") ? "cacheDashboard" :
+            dialog.classList.contains("pe-dashboard") ? "dashboard" : "history";
+        editorLayout(dialog, "PromptEnvy." + name + ".layout.v1");
     }
     if (dialog.classList.contains("pe-library")) {
         editorLayout(dialog, dialog.classList.contains("pe-pairs") ? "PromptEnvy.pairs.layout.v1" : "PromptEnvy.library.layout.v1");
         splitColumns(dialog, true);
     }
     const header = dialog.querySelector("header");
-    if (dialog.matches(".pe-memory,.pe-transfer,.pe-wildcards,.pe-recipes")) {
+    if (dialog.matches(".pe-memory,.pe-transfer,.pe-wildcards,.pe-recipes,.pe-vocab,.pe-critique")) {
         styleClose(header.querySelector("button"), "Close " + header.querySelector("strong").textContent);
     }
     header.title = "Drag to move · Double-click to center";
@@ -1410,9 +1454,262 @@ async function browseLists(editor, seed) {
     } catch { busy(false); status.textContent = "Could not load wildcard lists."; }
 }
 
-function openEditor(node) {
-    if (document.querySelector("dialog.pe-editor[open]")) return;
-    const dialog = document.createElement("dialog");
+const canvasPromptSelections = new WeakMap();
+
+function trackCanvasPromptSelection(node, name, field) {
+    if (!(field instanceof HTMLTextAreaElement)) return;
+    function remember() {
+        canvasPromptSelections.set(node, {name, field, value:field.value,
+            start:field.selectionStart, end:field.selectionEnd});
+    }
+    for (const event of ["focus", "select", "selectionchange", "input", "pointerup", "keyup"])
+        field.addEventListener(event, () => {
+            if (document.activeElement === field) remember();
+        });
+    field.addEventListener("blur", () => {
+        if (field.selectionStart !== field.selectionEnd) remember();
+    });
+}
+
+function canvasPromptSelection(node) {
+    const saved = canvasPromptSelections.get(node);
+    if (!saved) return null;
+    const {name, field} = saved;
+    const current = widget(node, name);
+    if (!current || current.hidden || field.disabled || field.readOnly ||
+            node.inputs?.some(input => input.name === name && input.link != null)) return null;
+    const focused = document.activeElement === field;
+    const value = focused ? field.value : saved.value;
+    const start = focused ? field.selectionStart : saved.start;
+    const end = focused ? field.selectionEnd : saved.end;
+    const original = String(current.value ?? "");
+    if (start >= end || end > value.length || original.replace(/\r\n?/g, "\n") !== value) return null;
+
+    // The DOM normalizes CRLF to LF. Map its selection back to the stored prompt.
+    function storedOffset(offset) {
+        for (const match of original.matchAll(/\r\n/g)) {
+            if (match.index >= offset) break;
+            offset++;
+        }
+        return offset;
+    }
+    return {name, original, start:storedOffset(start), end:storedOffset(end)};
+}
+
+async function openPromptInput(node) {
+    let selection = canvasPromptSelection(node);
+    await loadUIStyles();
+    if (!node.graph || document.querySelector("dialog:is(.pe-quick-prompt,.pe-editor)[open]")) return;
+
+    const panel = createModal("Edit prompt", "pe-quick-prompt");
+    const form = document.createElement("form");
+    form.innerHTML = `<div class="pe-quick-fields"></div>
+        <p role="status"></p>
+        <footer>
+            <button type="button" data-preview>Save &amp; open preview</button>
+            <button class="pe-button-primary" type="submit">Save prompt</button>
+        </footer>`;
+    panel.append(form);
+
+    const fields = form.querySelector(".pe-quick-fields");
+    const status = form.querySelector("[role=status]");
+    const save = form.querySelector('[type="submit"]');
+    const hasLink = name => node.inputs?.some(input => input.name === name && input.link != null);
+    const drafts = [];
+    if (selection && (widget(node, selection.name)?.value !== selection.original || hasLink(selection.name))) selection = null;
+    for (const name of selection ? [selection.name] : names) {
+        const current = widget(node, name);
+        if (!current || (name === "negative" && current.hidden)) continue;
+        const group = document.createElement("div");
+        group.className = "pe-quick-field";
+        const heading = document.createElement("div");
+        heading.className = "pe-quick-field-heading";
+        const label = document.createElement("label");
+        label.htmlFor = "pe-quick-" + name;
+        label.textContent = (name === "positive" ? "Positive prompt" : "Negative prompt") +
+            (selection ? " · Selected text" : "");
+        const text = document.createElement("textarea");
+        text.id = label.htmlFor;
+        const original = String(current.value ?? "");
+        text.value = selection ? original.slice(selection.start, selection.end) : original;
+        text.spellcheck = false;
+        text.readOnly = !!hasLink(name);
+        if (text.readOnly) label.append(" · Connected input");
+        heading.append(label);
+        group.append(heading, text);
+        fields.append(group);
+        if (!text.readOnly) autocomplete(text, node, name);
+        drafts.push({name, current, text, original, initial:text.value});
+    }
+    if (!drafts.length) return;
+    const editable = drafts.filter(({text}) => !text.readOnly);
+    save.disabled = !editable.length;
+    if (editable.length) {
+        const templates = Object.fromEntries(editable.map(({name, text}) => [name, text]));
+        attachRewrite(panel, templates, {}, api, undefined,
+            (text, choices) => wordingCounts(api, app, text, choices), editorLayout, app.ui.settings, {quick:true});
+    }
+    if (widget(node, "locked")?.value)
+        status.textContent = "This node is locked. Saved text will be used literally until you unlock it.";
+    else if (save.disabled)
+        status.textContent = "Edit the connected prompt at its source.";
+
+    function saveChanges() {
+        const edits = drafts.filter(({text, initial}) => !text.readOnly && text.value !== initial);
+        if (!node.graph) {
+            status.textContent = "This node is no longer in the workflow.";
+            return false;
+        }
+        if (edits.some(({name, current, original}) =>
+                hasLink(name) || widget(node, name) !== current || String(current.value ?? "") !== original)) {
+            status.textContent = "The node’s prompt or connection changed. Close and reopen this editor.";
+            return false;
+        }
+        if (edits.length) {
+            const graph = node.graph;
+            graph.beforeChange?.();
+            try {
+                delete node.properties.promptEnvyApiSources;
+                for (const {current, text, original} of edits) {
+                    const value = selection
+                        ? original.slice(0, selection.start) + text.value + original.slice(selection.end)
+                        : text.value;
+                    current.value = value;
+                    current.callback?.(value, app.canvas, node);
+                }
+            } finally {
+                graph.afterChange?.();
+            }
+            node.setDirtyCanvas?.(true, true);
+        }
+        return true;
+    }
+
+    form.onsubmit = event => {
+        event.preventDefault();
+        if (saveChanges()) panel.close();
+    };
+    form.querySelector("[data-preview]").onclick = () => {
+        if (!saveChanges()) return;
+        panel.close();
+        openEditor(node);
+    };
+    panel.addEventListener("close", () => panel.remove(), {once:true});
+    document.body.append(panel);
+    panel.showModal();
+    enableDragging(panel);
+    (drafts.find(({text}) => !text.readOnly) || drafts[0]).text.focus();
+}
+
+function previewTemplateSource(node, original = node.properties.promptEnvyOriginal) {
+    const source = (widget(node, "locked").value && original) ? { ...original } : Object.fromEntries(
+        [...names, "seed", "cleanup", "locked"].map(key => [key, widget(node, key)?.value])
+    );
+    // A direct edit made after Lock preview belongs in the next template draft.
+    // Keep the original pair untouched for Restore templates.
+    if (original && widget(node, "locked").value) {
+        const baseline = node.properties.promptEnvyLockedText;
+        for (const key of names) {
+            const text = widget(node, key).value;
+            if (baseline ? baseline[key] !== text : /<lora(?:-off)?:/i.test(text)) source[key] = text;
+        }
+    }
+    source.recipe ??= node.properties.promptEnvyRecipe || "";
+    return source;
+}
+
+function configurePrePreview(node) {
+    const saved = node.properties.promptEnvyPrePreview ?? {};
+    return openPrePreviewSettings(api, enableDragging, saved, () => previewTemplateSource(node), plan => {
+        if (!node.graph) return false;
+        const graph = node.graph;
+        graph.beforeChange?.();
+        if (names.some(side => plan[side]?.steps?.length)) node.properties.promptEnvyPrePreview = plan;
+        else delete node.properties.promptEnvyPrePreview;
+        graph.afterChange?.();
+        node.setDirtyCanvas?.(true, true);
+        return true;
+    });
+}
+
+let activePreview;
+
+function releasePreview(session) {
+    if (activePreview === session) activePreview = undefined;
+    session.controller.abort();
+    if (session.dialog?.open) session.dialog.close();
+}
+
+function waitForPreview(signal, run) {
+    signal.throwIfAborted();
+    let abort;
+    return new Promise((resolve, reject) => {
+        abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, {once:true});
+        Promise.resolve().then(() => {
+            signal.throwIfAborted();
+            return run();
+        }).then(resolve, reject);
+    }).finally(() => signal.removeEventListener("abort", abort));
+}
+
+async function openEditor(node) {
+    if (activePreview) {
+        const {node: owner, graph, dialog} = activePreview;
+        if (owner.graph === graph && (!graph._nodes || graph._nodes.includes(owner)) && (!dialog || dialog.open)) return;
+        releasePreview(activePreview);
+    }
+    const graph = node.graph;
+    if (!graph) return;
+    const session = activePreview = {node, graph, controller:new AbortController()};
+    try {
+        await renderEditor(session);
+    } catch (error) {
+        if (!session.controller.signal.aborted) {
+            releasePreview(session);
+            envyWarn("Could not open Resolve & Preview", error);
+            app.extensionManager?.toast?.add({severity:"warn", summary:"Could not open Resolve & Preview",
+                detail:error.message, life:7000});
+        }
+    } finally {
+        if (!session.dialog?.open) releasePreview(session);
+    }
+}
+
+async function renderEditor(session) {
+    const {node, graph, controller} = session;
+    let original = node.properties.promptEnvyOriginal;
+    let source = previewTemplateSource(node, original);
+    const configured = node.properties.promptEnvyPrePreview;
+    const plan = Object.fromEntries(names.map(side => [side,
+        node.inputs?.some(input => input.name === side && input.link != null) ? [] : configured?.[side]?.steps ?? [],
+    ]));
+    let cleanupNote = "";
+    if (names.some(side => plan[side].length)) {
+        try {
+            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
+            const result = await waitForPreview(signal, () => cleanBeforePreview(api, source, plan, false, signal));
+            if (controller.signal.aborted || node.graph !== graph) return;
+            original = node.properties.promptEnvyOriginal;
+            const latest = previewTemplateSource(node, original);
+            if (names.some(side => latest[side] !== source[side])) {
+                source = latest;
+                cleanupNote = "The node text changed while cleaning. Reopen preview to clean the new text.";
+            } else {
+                const changed = names.filter(side => plan[side].length && latest[side] !== result[side]);
+                for (const side of changed) latest[side] = result[side];
+                source = latest;
+                cleanupNote = changed.length ? "Pre-preview cleanup applied to " + changed.join(" and ") + "." :
+                    "Pre-preview cleanup made no changes.";
+            }
+        } catch (error) {
+            if (controller.signal.aborted || node.graph !== graph) return;
+            original = node.properties.promptEnvyOriginal;
+            source = previewTemplateSource(node, original);
+            cleanupNote = "Pre-preview cleanup failed. " + error.message;
+        }
+    }
+    const dialog = session.dialog = document.createElement("dialog");
     dialog.className = "pe-editor";
     dialog.innerHTML = `
     <style>
@@ -1448,39 +1745,7 @@ function openEditor(node) {
     .pe-editor .pe-code textarea::selection {background:#5896ff66;color:transparent}
     .pe-editor button.pe-check {padding:1px 5px;font-size:11px;margin-left:5px}
     .pe-editor .pe-wording-mark {text-decoration:underline dotted #53c59b 2px;text-underline-offset:3px}
-    .pe-editor .pe-rewrite button {padding:5px 8px;margin:2px}
-    .pe-editor .pe-rewrite p {white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
-    .pe-editor .pe-rewrite.pe-zen {inset:0;margin:auto;
-        max-height:92dvh!important;max-width:96vw;resize:both;min-width:min(360px,90vw);padding:18px}
-    .pe-editor .pe-zen::backdrop {background:#05080988}
-    .pe-editor .pe-zen [hidden], .pe-editor .pe-zen [data-rewrites] {display:none!important}
-    .pe-editor .pe-zen-grip {display:block;position:sticky;top:0;z-index:2;background:var(--comfy-menu-bg,#222);font-size:17px;font-weight:650;cursor:move;touch-action:none;user-select:none;padding:6px 20px 6px 0}
-    .pe-editor .pe-zen-row {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0}
-    .pe-editor .pe-zen-row label {display:flex;align-items:center;gap:6px}
-    .pe-editor .pe-zen-row input[type=number] {width:6em;padding:5px}
-    .pe-editor .pe-zen-row:first-child input[type=number] {width:9em}
-    .pe-editor .pe-zen-options-panel details {min-height:0;height:auto;flex:none}
-    .pe-editor details.pe-thinking[open] {min-height:0;flex:none}
-    .pe-editor details.pe-thinking[hidden] {display:none}
-    .pe-editor .pe-thinking summary {cursor:pointer;font-weight:600}
-    .pe-editor .pe-thinking div {white-space:pre-wrap;overflow-wrap:anywhere;max-height:22dvh;overflow:auto;opacity:.85;padding:8px}
-    .pe-editor .pe-zen-body {display:flex;flex-direction:column;gap:9px;margin-top:10px}
-    .pe-editor .pe-zen-body textarea {height:clamp(70px,11dvh,160px);padding:12px;line-height:1.55}
-    .pe-editor .pe-zen-body textarea:nth-of-type(2) {height:clamp(95px,16dvh,240px);border-color:#52bc90}
-    .pe-editor .pe-zen-caption,.pe-editor .pe-zen-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-    .pe-editor .pe-zen-caption > :last-child {margin-left:auto;max-width:70%}
-    .pe-editor .pe-zen-caption small {opacity:.75}
-    .pe-editor .pe-zen-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));margin-top:5px}
-    .pe-editor .pe-zen-options button {white-space:pre-wrap;text-align:left;max-height:110px;overflow:auto;overflow-wrap:anywhere}
-    .pe-editor .pe-zen-options button::before {content:attr(data-choice);display:block;font-size:11px;opacity:.8;margin-bottom:5px}
-    .pe-editor .pe-zen-options button[data-preview=true] {outline:1px solid #76bfff}
-    .pe-editor .pe-zen-options button[aria-pressed=true] {border-color:#52bc90;background:#52bc9026}
-    .pe-editor .pe-zen-actions {position:sticky;bottom:0;padding:6px 0;background:var(--comfy-menu-bg,#222)}
-    .pe-editor .pe-zen-actions button:nth-child(3) {margin-left:auto}
-    .pe-editor .pe-zen-actions button:last-child {background:#96e5b9;color:#103c2b}
-    .pe-editor .pe-rewrite, .pe-editor .pe-wording-review {position:fixed;inset:auto;margin:0;width:min(360px,94vw);box-sizing:border-box;
-        padding:12px;background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8887;
-        border-radius:12px;overflow:auto;box-shadow:0 10px 32px #0005;font:14px/1.5 system-ui}
+
     .pe-editor .pe-wording-review button:first-child {float:right;padding:4px 8px}
     .pe-editor .pe-wording-review > button:not(:first-child):not([data-vocab]) {width:100%;text-align:left;margin-top:8px;white-space:normal;overflow-wrap:anywhere}
     .pe-editor .pe-word-actions button {padding:3px 8px;margin:4px 6px 0 0;font-size:12px}
@@ -1606,8 +1871,11 @@ function openEditor(node) {
     <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast" title="Link clients by Director name and show shared variables and LoRA mappings.">Director broadcast</button><span></span><button data-action="import-image">Import image</button><button data-action="dictionary">Dictionary</button><button data-action="transfer">Transfer</button><button data-action="memory">Memory</button><button data-action="history" aria-label="Prompt history" title="Prompt history"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H20v18H7.5A2.5 2.5 0 0 1 5 17.5z"/><path d="M5 5v13M9 6h7M9 10h7M9 14h5"/></svg></button><button data-action="pairs">Pairs</button><button data-action="library" title="Save and insert snippets or reusable macros.">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
     <main></main><div class="pe-client-status" aria-live="polite" hidden></div>
     <div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><p role="status"></p>
+    <button data-action="stop-waiting" type="button" hidden title="Return to editing. Submitted ComfyUI jobs may continue.">Stop waiting</button>
     <button data-action="critique">Check prompts</button></div>
+    <small data-pre-preview-note hidden></small>
     <footer><button data-action="recipe" title="Create and test recipes or bundles. Add them to each prompt using its cleanup menu.">Manage recipes</button>
+    <button data-action="pre-preview" title="Choose cleanup to apply before the next preview opens">Pre-preview cleanup</button>
     <label hidden title="Apply both cleanup chains. Turn off to bypass them without deleting any steps."><input type="checkbox" data-action="cleanup"> Apply cleanup</label>
     <button data-action="api-debug">API debug</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
     <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
@@ -1634,6 +1902,10 @@ function openEditor(node) {
     };
     button("expand").before(textSize);
     const status = dialog.querySelector("p");
+    const cleanupStatus = dialog.querySelector("[data-pre-preview-note]");
+    cleanupStatus.textContent = cleanupNote;
+    cleanupStatus.hidden = !cleanupNote;
+    button("pre-preview").onclick = () => configurePrePreview(node);
     const triggerGroup = dialog.querySelector("[data-triggers]");
     const triggerId = triggerGroup.querySelector("select");
     const execute = button("execute");
@@ -1653,23 +1925,9 @@ function openEditor(node) {
             status.textContent = error.message || String(error);
         } finally {
             submitting = false;
-            execute.disabled = busy;
+            execute.disabled = Boolean(resolution);
         }
     };
-    const original = node.properties.promptEnvyOriginal;
-    const source = (widget(node, "locked").value && original) ? { ...original } : Object.fromEntries(
-        [...names, "seed", "cleanup", "locked"].map(key => [key, widget(node, key)?.value])
-    );
-    // A direct edit made after Lock preview belongs in the next template draft.
-    // Keep the original pair untouched for Restore templates.
-    if (original && widget(node, "locked").value) {
-        const baseline = node.properties.promptEnvyLockedText;
-        for (const key of names) {
-            const text = widget(node, key).value;
-            if (baseline ? baseline[key] !== text : /<lora(?:-off)?:/i.test(text)) source[key] = text;
-        }
-    }
-    source.recipe ??= node.properties.promptEnvyRecipe || "";
     let activeSide = "positive";
     const fields = {}, templates = {}, repaint = {};
     const loraSizes = new ResizeObserver(entries => {
@@ -1709,7 +1967,7 @@ function openEditor(node) {
         addLora.before(suggestions);
         suggestions.onclick = event => {
             event.preventDefault();
-            if (busy) return;
+            if (resolution) return;
             const context = recommendationModel(node, template);
             const used = new Set([template.value, valid ? output.value : ""].join(",").split(/[,\n]/)
                 .map(t => normalize(t.trim())));
@@ -1729,7 +1987,11 @@ function openEditor(node) {
         dialog.querySelector("main").append(panel);
     }
     document.body.append(dialog);
-    dialog.onclose = () => { loraSizes.disconnect(); dialog.remove(); };
+    dialog.onclose = () => {
+        releasePreview(session);
+        loraSizes.disconnect();
+        dialog.remove();
+    };
     button("close").onclick = () => dialog.close();
     button("restore").hidden = !original;
     button("restore").onclick = () => {
@@ -1767,7 +2029,7 @@ function openEditor(node) {
     const connected = node.inputs?.some(input => input.link != null && input.name !== "adapter");
     const connectedHint = "Resolve or Reroll queues the connected prompt inputs only.";
     const count = liveCounts(dialog);
-    let busy = false;
+    let resolution;
     let valid = false;
     const past = [], future = [];
     const checkPrompts = attachCritique(dialog, templates, fields, () => valid, enableDragging);
@@ -1782,6 +2044,8 @@ function openEditor(node) {
     let apiSources = [];
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     function refresh() {
+        const busy = Boolean(resolution);
+        button("stop-waiting").hidden = !busy;
         for (const select of dialog.querySelectorAll(".pe-plan,.pe-chip button")) select.disabled = busy;
         for (const panel of dialog.querySelectorAll(".pe-lora-panel,.pe-lora-add")) panel.inert = busy;
         checkPrompts();
@@ -1836,7 +2100,7 @@ function openEditor(node) {
         else resolve(seed, true, keep);
     });
     let variableTimer, variableRevision = 0;
-    const director = attachDirector(dialog, node, button, () => seed, splitRow, () => {
+    const director = attachDirector(dialog, node, button, () => seed, splitRow, controller.signal, () => {
         variableRevision++;
         valid = false;
         past.length = future.length = 0;
@@ -1844,7 +2108,7 @@ function openEditor(node) {
         clearTimeout(variableTimer);
         function update() {
             if (!dialog.open || connected) return;
-            if (busy) variableTimer = setTimeout(update, 100);
+            if (resolution) variableTimer = setTimeout(update, 100);
             else resolve(seed, true);
         }
         variableTimer = setTimeout(update, 350);
@@ -1899,28 +2163,33 @@ function openEditor(node) {
         dialog.close();
     };
     async function resolve(nextSeed, initial = false, keep = {}) {
+        if (resolution || !dialog.open || controller.signal.aborted) return;
         const revision = variableRevision;
-        busy = true;
-        refresh();
-        status.textContent = "Resolving…";
+        resolution = new AbortController();
+        const signal = AbortSignal.any([controller.signal, resolution.signal, AbortSignal.timeout(180000)]);
         try {
-            const draft = {...source, locked:false, broadcast:true, variables:JSON.stringify(director.definitions()),
-                seed:nextSeed, macros:await macroData(api, {...source, locked:false})};
-            let result;
-            const clients = initial ? [] : director.clients().filter(needsSeedJob);
-            if (connected || clients.length) {
-                status.textContent = "Waiting for connected inputs…";
-                result = await queuePreview(app, api, node, draft, clients);
-                nextSeed = result.seed;
-            } else {
+            refresh();
+            status.textContent = "Resolving…";
+            const result = await waitForPreview(signal, async () => {
+                const draft = {...source, locked:false, broadcast:true, variables:JSON.stringify(director.definitions()),
+                    seed:nextSeed, macros:await macroData(api, {...source, locked:false})};
+                signal.throwIfAborted();
+                const clients = initial ? [] : director.clients().filter(needsSeedJob);
+                if (connected || clients.length) {
+                    status.textContent = "Waiting for connected inputs…";
+                    const result = await queuePreview(app, api, node, draft, clients, signal);
+                    nextSeed = result.seed;
+                    return result;
+                }
                 const response = await api.fetchApi("/promptenvy/resolve", {
-                    method:"POST", headers:{"Content-Type":"application/json"},
+                    method:"POST", headers:{"Content-Type":"application/json"}, signal,
                     body:JSON.stringify({...draft, includePicks:true, variables:director.definitions()}),
                 });
-                result = await response.json();
-                if (!response.ok) throw new Error(result.error || "Resolution failed");
-            }
-            if (revision !== variableRevision) return;
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Resolution failed.");
+                return result;
+            });
+            if (signal.aborted || !dialog.open || revision !== variableRevision) return;
             if (externalSeed(node) && !initial) {
                 behavior = observed === undefined ? "" : observed === nextSeed ? " · likely FIXED" : " · changed, possibly randomized";
                 observed = nextSeed;
@@ -1934,12 +2203,17 @@ function openEditor(node) {
                 ...selected, ...apiSources.filter(r => r.side in keep)
             ] });
         } catch (error) {
-            status.textContent = error.message;
+            if (dialog.open && !controller.signal.aborted)
+                status.textContent = error.name === "TimeoutError" ? "Resolve timed out. Check the ComfyUI queue or console and try again." : error.message;
         } finally {
-            busy = false;
-            refresh();
+            resolution = undefined;
+            if (dialog.open) refresh();
         }
     }
+    button("stop-waiting").onclick = () => {
+        clearTimeout(variableTimer);
+        resolution?.abort(new Error("Stopped waiting. You can resolve again."));
+    };
     function requestSeed(reroll) {
         clearTimeout(variableTimer);
         const drawn = new Set([seedSource(node)]);
@@ -2200,6 +2474,13 @@ function setupPromptMenu(node) {
         if (field.options) field.options.tooltip = tooltip;
     }
 
+    const menu = node.getExtraMenuOptions;
+    node.getExtraMenuOptions = function(canvas, options) {
+        const result = menu?.call(this, canvas, options);
+        options.push({content:"Pre-preview cleanup…", callback:() => configurePrePreview(node)});
+        return result;
+    };
+
     // Before this layout, the Snippets placeholder and Broadcast occupied
     // each other's slots. Only Broadcast can contain a boolean.
     const serialized = node.widgets.filter(w => w.serialize !== false);
@@ -2368,7 +2649,7 @@ app.registerExtension({
             });
         }
         setupHistory(app, api, warn, toggleChanged);
-        setupInspector(api, settings, toggleChanged);
+        setupInspector(api, settings, toggleChanged, app);
         for (const key of [monitorSetting, sizeSetting, placementSetting, logSetting, forceSetting, watchId, spacesId, "PromptEnvy.History.Record"]) {
             toggleStates.set(key, settings.getSettingValue(key));
         }
@@ -2385,6 +2666,52 @@ app.registerExtension({
         configure(app.ui.settings.getSettingValue(id), warn);
     },
     nodeCreated(node) {
+        if (node.comfyClass === "EnvyThief") {
+            node.addProperty("Name or ID", "", "string");
+            node.addProperty("Appearance", "Thief", "enum", {values:["Thief", "Cat"]});
+            if (!node.addDOMWidget) return;
+            node.color = "transparent";
+            node.bgcolor = "transparent";
+            const left = new URL("./assets/envy-thief.svg", import.meta.url).href;
+            const right = new URL("./assets/envy-thief-right.svg", import.meta.url).href;
+            const face = document.createElement("div");
+            face.style.cssText = "display:grid;place-items:center;height:100%;pointer-events:none";
+            const look = document.createElement("button");
+            look.type = "button";
+            look.setAttribute("aria-label", "Switch thief gaze");
+            look.style.cssText = "display:block;height:100%;max-width:100%;aspect-ratio:800/1544;border:0;padding:0;background:transparent;cursor:pointer;pointer-events:auto";
+            const image = document.createElement("img");
+            const cat = new URL("./assets/envy-cat.svg", import.meta.url).href;
+            image.alt = "";
+            image.draggable = false;
+            image.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;pointer-events:none";
+            let lookingRight = false;
+            function updateAppearance(appearance = node.properties.Appearance) {
+                const isCat = appearance === "Cat";
+                image.src = isCat ? cat : lookingRight ? right : left;
+                look.style.aspectRatio = isCat ? "544 / 972" : "800 / 1544";
+                look.setAttribute("aria-label", isCat ? "Inspect connected node with cat" : "Switch thief gaze and inspect connected node");
+            }
+            const onPropertyChanged = node.onPropertyChanged;
+            node.onPropertyChanged = function(name, value, previous) {
+                const result = onPropertyChanged?.call(this, name, value, previous);
+                if (result !== false && name === "Appearance") updateAppearance(value);
+                return result;
+            };
+            updateAppearance();
+            look.onclick = () => {
+                if (node.properties.Appearance !== "Cat") lookingRight = !lookingRight;
+                updateAppearance();
+                openThiefReadout(node);
+            };
+            look.append(image);
+            face.append(look);
+            node.addDOMWidget("Thief", "image", face, {
+                serialize:false, getMinHeight:() => 224, getMaxHeight:() => 224,
+            });
+            node.setSize(node.computeSize());
+            return;
+        }
         if (["EnvyTrigger", "EnvyGo"].includes(node.comfyClass)) return triggers(app, api).attach(node);
         if (node.comfyClass === "EnvyInfo") {
             node.addWidget("button", "API debug", null, () => openApiDebug(api, enableDragging), {serialize:false});
@@ -2404,10 +2731,17 @@ app.registerExtension({
         }
         if (node.comfyClass === "PromptEnvyCondition") return attachCondition(node);
         if (node.comfyClass !== "PromptEnvy") return;
+        const removed = node.onRemoved;
+        node.onRemoved = function(...args) {
+            if (activePreview?.node === node) releasePreview(activePreview);
+            return removed?.apply(this, args);
+        };
         for (const key of names) {
             const w = widget(node, key);
             const el = w?.inputEl ?? w?.element;
-            autocomplete(el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea"), node, key);
+            const field = el instanceof HTMLTextAreaElement ? el : el?.querySelector?.("textarea");
+            autocomplete(field, node, key);
+            trackCanvasPromptSelection(node, key, field);
         }
         attachHistory(node, app, api, apply, enableDragging);
         const recorded = node.onExecuted;
@@ -2415,7 +2749,8 @@ app.registerExtension({
             for (const picks of message?.promptenvy_picks || []) rememberPicks(api, picks);
             return recorded?.call(this, message, ...args);
         };
-        node.addWidget("button", "Seed & cache inspector", null, () => openInspector(enableDragging), {serialize:false});
+        node.addWidget("button", "Seed & cache inspector", null, () => openInspector(enableDragging, api, app), {serialize:false});
+        node.addWidget("button", "Edit Prompt", null, () => openPromptInput(node), {serialize:false, tooltip:"Edit the node’s text without opening Resolve & Preview."});
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
         setupPromptMenu(node);
         layoutSeeds(node);
