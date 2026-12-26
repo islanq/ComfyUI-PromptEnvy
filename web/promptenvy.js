@@ -2750,7 +2750,7 @@ app.registerExtension({
         configure(app.ui.settings.getSettingValue(id), warn);
     },
     nodeCreated(node) {
-        if (["EnvyThiefWidget", "EnvyThiefKSampler"].includes(node.comfyClass)) return setupThiefReceiver(node);
+        if (["EnvyThiefWidget", "EnvyThiefKSampler", "EnvyThiefReceiver", "EnvyThiefReadWidget"].includes(node.comfyClass)) return setupThiefReceiver(node);
         if (node.comfyClass === "EnvyThief") {
             node.addProperty("Name or ID", "", "string");
             node.addProperty("Appearance", "Thief", "enum", {values:["Thief", "Cat"]});

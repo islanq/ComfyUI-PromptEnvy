@@ -1,0 +1,21 @@
+/* Name and type stay on one compact row in canvas widget readers. */
+.pe-thief-reader {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 82px;
+    gap: 6px;
+    height: 28px;
+    color: var(--input-text, #eee);
+    font: 12px system-ui;
+}
+.pe-thief-reader :is(input, select) {
+    box-sizing: border-box;
+    min-width: 0;
+    height: 28px;
+    border: 1px solid var(--border-color, #555);
+    border-radius: 5px;
+    padding: 3px 6px;
+    background: var(--comfy-input-bg, #202326);
+    color: inherit;
+    font: inherit;
+}
+.pe-thief-reader :is(input, select):focus-visible { outline: 2px solid #75e2ab; }

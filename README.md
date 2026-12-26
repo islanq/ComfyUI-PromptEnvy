@@ -1070,8 +1070,13 @@ Uncheck **Move to trigger on execute** to keep the current canvas view when exec
 
 ## Envy Thief receivers
 
-Connect Envy Thief to the node whose widgets you want to read. Set the Thief's **Name or ID** in its properties. Add **Envy Thief · Widget** or **Envy Thief · KSampler** and enter that name or the Thief's canvas node ID. An optional **source** connection from the Thief takes priority.
+Connect Envy Thief to the node whose widgets you want to read. Set the Thief's **Name or ID** in its properties. Add **Envy Thief · Receiver** and enter that name or its canvas node ID. An optional **source** connection from the Thief takes priority.
 
-**Widget** reads the exact **widget_name** and converts it to the selected INT, FLOAT, STRING, BOOLEAN, or JSON type. JSON returns JSON text as a string. **KSampler** exposes seed, steps, CFG, sampler name, scheduler, and denoise as separate outputs.
+Connect the receiver's **data** output to any number of small readers:
 
-Receivers capture the visible widget values when the workflow is queued. A connected widget can display a stored value that differs from its upstream input. Reading a snapshot leaves the watched node passive. Save the workflow with these receivers to preserve their settings.
+- **Envy Thief · Widget** has a single **widget name / type** row and one typed output. Choose INT, FLOAT, STRING, BOOLEAN, or JSON; JSON returns JSON text as a string.
+- **Envy Thief · KSampler** exposes seed, steps, CFG, sampler name, scheduler, and denoise as separate outputs.
+
+Only the receiver selects a Thief. Readers share its snapshot and require no duplicate source configuration. The earlier combined nodes remain supported as legacy nodes in existing workflows.
+
+Receivers capture the visible widget values when the workflow is queued. A connected widget can display a stored value that differs from its upstream input. Reading a snapshot leaves the watched node passive. Save the workflow to preserve the receiver and reader settings.

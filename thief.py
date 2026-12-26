@@ -45,6 +45,7 @@ def values(snapshot):
 
 
 class ThiefWidget:
+    DEPRECATED = True
     CATEGORY = "PromptEnvy"
     FUNCTION = "read"
     RETURN_TYPES = ("*",)
@@ -96,3 +97,49 @@ class ThiefKSampler(ThiefWidget):
             if name not in widgets:
                 raise ValueError(f"The Thief source has no widget named '{name}'")
         return tuple(convert(widgets[name], kind) for name, kind in zip(names, kinds))
+
+
+class ThiefReceiver(ThiefWidget):
+    DEPRECATED = False
+    RETURN_TYPES = ("ENVY_THIEF_SNAPSHOT",)
+    RETURN_NAMES = ("data",)
+    DESCRIPTION = "Passively receive the widget snapshot from a named or connected Envy Thief. Connect data to any number of readers."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "thief": ("STRING", {"default": "", "tooltip": "Thief Name or ID, or its canvas node number. A source connection takes priority."}),
+            "snapshot": ("STRING", {"default": ""}),
+        }, "optional": {"source": ("*", {"forceInput": True, "lazy": True})}}
+
+    def read(self, thief, snapshot, source=None):
+        values(snapshot)  # Report an invalid/missing source at the receiver.
+        return (snapshot,)
+
+
+class ThiefReadWidget(ThiefWidget):
+    DEPRECATED = False
+    DESCRIPTION = "Read and convert one named widget from an Envy Thief receiver's data output."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "data": ("ENVY_THIEF_SNAPSHOT", {"forceInput": True}),
+            "widget_name": ("STRING", {"default": "steps"}),
+            "data_type": (["INT", "FLOAT", "STRING", "BOOLEAN", "JSON"],),
+        }}
+
+    def read(self, data, widget_name, data_type):
+        return super().read("", widget_name, data_type, data)
+
+
+class ThiefReadKSampler(ThiefKSampler):
+    DEPRECATED = False
+    DESCRIPTION = "Extract seed, steps, CFG, sampler, scheduler, and denoise from a Thief receiver."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"data": ("ENVY_THIEF_SNAPSHOT", {"forceInput": True})}}
+
+    def read(self, data):
+        return super().read("", data)

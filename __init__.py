@@ -8,7 +8,7 @@ import time
 
 from .seeds import EnvySeed, EnvySeedRepeater
 from .generation_info import EnvyInfo
-from .thief import ThiefWidget, ThiefKSampler
+from .thief import ThiefWidget, ThiefKSampler, ThiefReceiver, ThiefReadWidget, ThiefReadKSampler
 from .image_url import EnvyLoadImageURL
 from .wildcard_readers import wildcard_files, wildcard_signature, wildcard_roots
 from .engine import WILDCARDS, resolve
@@ -198,6 +198,8 @@ class SeedPreview(PromptEnvy):
 
 NODE_CLASS_MAPPINGS = {"EnvyThief": EnvyThief, "EnvyGo": EnvyGo, "EnvyTrigger": EnvyTrigger, "EnvyTriggerOutput": EnvyTriggerOutput,
                        "EnvyThiefWidget": ThiefWidget, "EnvyThiefKSampler": ThiefKSampler,
+                       "EnvyThiefReceiver": ThiefReceiver, "EnvyThiefReadWidget": ThiefReadWidget,
+                       "EnvyThiefReadKSampler": ThiefReadKSampler,
                        "EnvyLoadImageURL": EnvyLoadImageURL,
                        "EnvySeedRepeater": EnvySeedRepeater, "EnvyInfo": EnvyInfo,
                        "EnvySeed": EnvySeed, "PromptEnvySeedPreview": SeedPreview,
@@ -206,7 +208,9 @@ NODE_CLASS_MAPPINGS = {"EnvyThief": EnvyThief, "EnvyGo": EnvyGo, "EnvyTrigger": 
                        "EnvyAdaptationLoader": adapters.EnvyAdaptationLoader,
                        "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
 NODE_DISPLAY_NAME_MAPPINGS = {"EnvyThief": "Envy Thief", "EnvyGo": "Envy GO", "EnvyLoadImageURL": "Envy Load Image URL",
-                              "EnvyThiefWidget": "Envy Thief · Widget", "EnvyThiefKSampler": "Envy Thief · KSampler",
+                              "EnvyThiefWidget": "Envy Thief · Widget (legacy)", "EnvyThiefKSampler": "Envy Thief · KSampler (legacy)",
+                              "EnvyThiefReceiver": "Envy Thief · Receiver", "EnvyThiefReadWidget": "Envy Thief · Widget",
+                              "EnvyThiefReadKSampler": "Envy Thief · KSampler",
                               "EnvySeedRepeater": "EnvySeed Repeater", "EnvyInfo": "EnvyInfo",
                               "EnvySeed": "EnvySeed", "PromptEnvySeedPreview": "PromptEnvy Preview (internal)",
                               "EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",

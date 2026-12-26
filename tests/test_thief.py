@@ -2,7 +2,7 @@ import json
 from unittest import TestCase
 
 from test_node import package
-from promptenvy.thief import ThiefWidget, ThiefKSampler, convert
+from promptenvy.thief import ThiefWidget, ThiefKSampler, ThiefReceiver, ThiefReadWidget, ThiefReadKSampler, convert
 
 
 class ThiefTests(TestCase):
@@ -18,6 +18,24 @@ class ThiefTests(TestCase):
             ThiefWidget().read("2812", "missing", "STRING", snapshot)
         with self.assertRaisesRegex(ValueError, "missing thief"):
             ThiefWidget().read("2812", "steps", "INT", '{"error":"missing thief"}')
+
+    def test_one_receiver_feeds_multiple_readers(self):
+        widgets = dict(seed=859921107085279, steps="10", cfg="1.5", sampler_name="linear/euler",
+                       scheduler="simple", denoise=1, bongmath=True)
+        snapshot = json.dumps({"widgets": [{"name": key, "value": value} for key, value in widgets.items()]})
+        data, = ThiefReceiver().read("Main", snapshot)
+        self.assertEqual(ThiefReadWidget().read(data, "steps", "INT"), (10,))
+        self.assertEqual(ThiefReadWidget().read(data, "bongmath", "BOOLEAN"), (True,))
+        self.assertEqual(ThiefReadKSampler().read(data),
+                         (859921107085279, 10, 1.5, "linear/euler", "simple", 1.0))
+        widgets["steps"] = "20"
+        updated = json.dumps({"widgets": [{"name": key, "value": value} for key, value in widgets.items()]})
+        data, = ThiefReceiver().read("Main", updated)
+        self.assertEqual(ThiefReadWidget().read(data, "steps", "INT"), (20,))
+        with self.assertRaisesRegex(ValueError, "no widget"):
+            ThiefReadWidget().read(data, "missing", "INT")
+        with self.assertRaisesRegex(ValueError, "missing thief"):
+            ThiefReceiver().read("Main", '{"error":"missing thief"}')
 
     def test_conversions_preserve_integer_precision(self):
         self.assertEqual(convert("859921107085279", "INT"), 859921107085279)

@@ -22,3 +22,18 @@ reader.widgets[2].callback();
 assert.equal(reader.outputs[0].type, "STRING");
 reader.getInputNode = () => watched;
 assert.match(JSON.parse(thiefSnapshot(reader)).error, /Connect Envy Thief/);
+
+// The receiver owns source lookup and hides the snapshot implementation detail.
+const receiver = {comfyClass:"EnvyThiefReceiver", graph:{_nodes:[thief]},
+    widgets:[{name:"thief",value:"Pass 1"}, {name:"snapshot",value:""}]};
+setupThiefReceiver(receiver);
+assert.equal(receiver.widgets[1].hidden, true);
+assert.equal(JSON.parse(receiver.widgets[1].serializeValue()).widgets[0].value, 20);
+const single = {comfyClass:"EnvyThiefReadWidget", outputs:[{type:"*"}],
+    widgets:[{name:"widget_name",value:"cfg"},{name:"data_type",value:"FLOAT"}]};
+setupThiefReceiver(single);
+assert.equal(single.outputs[0].type, "FLOAT");
+assert.equal(single.outputs[0].name, "cfg");
+single.widgets[1].value = "JSON";
+single.widgets[1].callback();
+assert.equal(single.outputs[0].type, "STRING");
