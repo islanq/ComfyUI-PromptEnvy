@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
-from .lora_browser import _path, _revision, _jpeg, describe, ensure_matches
+from .lora_browser import _path, _revision, _jpeg, describe, ensure_matches, set_original_url
 
 
 IMAGE_HOSTS = {"image.civitai.com", "image.civitai.red", "blobs-b2.civitai.com", "blobs-b2.civitai.red"}
@@ -110,7 +110,11 @@ def lookup(db, folders, data):
     key = (name, json.dumps(revision))
     provider = data.get("provider")
     if provider == "edit":
-        alias = data.get("alias")
+        if "original_url" in data:
+            set_original_url(db, name, key[1], data["original_url"])
+        alias = data.get("alias", None)
+        if alias is None:
+            return describe(db, folders, [name])
         if not isinstance(alias, str) or len(alias) > 180:
             raise ValueError("Enter a display name up to 180 characters")
         if alias.strip():

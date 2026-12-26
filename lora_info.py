@@ -128,12 +128,18 @@ def recommendations(db, name, files):
 def inspect_lora(db, data, folders):
     requested = data.get("name")
     files = folders.get_filename_list("loras")
-    name = resolve_stack([(requested, 1, 1)], files)[0][0]
+    resolved = resolve_stack([(requested, 1, 1)], files)
+    if not resolved:
+        raise ValueError("LoRA file unavailable")
+    name = resolved[0][0]
     file = folders.get_full_path("loras", name)
     if not file or not Path(file).is_file():
         raise ValueError("LoRA file unavailable")
     key = name.replace("\\", "/")
     db.execute("CREATE TABLE IF NOT EXISTS lora_words (name TEXT PRIMARY KEY, words TEXT NOT NULL)")
+    if "original_url" in data:
+        from .lora_browser import set_original_url, _revision
+        return {"original_url": set_original_url(db, name, json.dumps(_revision(Path(file))), data["original_url"])}
     if "words" in data:
         words = data["words"]
         if not isinstance(words, list) or len(words) > 32 or not all(_plain(w) for w in words):
@@ -146,6 +152,8 @@ def inspect_lora(db, data, folders):
         return {"words": words}
     row = db.execute("SELECT words FROM lora_words WHERE name=?", (key,)).fetchone()
     result = metadata(Path(file))
+    from .lora_browser import describe
+    result["original_url"] = describe(db, folders, [name])["items"][0]["original_url"]
     result["words"] = json.loads(row[0]) if row else []
     if not data.get("hints"):
         result.update(recommendations(db, key, files))

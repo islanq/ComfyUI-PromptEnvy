@@ -272,6 +272,14 @@ class LoRATests(TestCase):
             request("edit", alias="Custom")
             self.assertEqual(request()["title"], "Custom")
             self.assertEqual(request()["original"], "Published")
+            original_url = "https://civitai.com/models/12?modelVersionId=83"
+            self.assertEqual(request("edit", original_url=original_url)["original_url"], original_url)
+            self.assertEqual(request()["original_url"], original_url)
+            with self.assertRaises(ValueError):
+                request("edit", original_url="javascript:alert(1)")
+            self.assertEqual(request()["original_url"], original_url)
+            self.assertEqual(request("edit", original_url="")["original_url"], "")
+            request("edit", original_url=original_url)
             fetch.side_effect = [json.dumps(version), ValueError("HTTP 403"), ValueError("HTTP 403")]
             failed = request("civitai.com")
             self.assertIn("HTTP 403", failed["sampleStatus"])

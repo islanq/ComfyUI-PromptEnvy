@@ -67,9 +67,27 @@ def _revision(path):
 
 
 def ensure_matches(db):
+    db.execute("CREATE TABLE IF NOT EXISTS lora_urls (name TEXT PRIMARY KEY, revision TEXT, url TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS lora_aliases (name TEXT PRIMARY KEY, revision TEXT, alias TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS lora_samples (name TEXT PRIMARY KEY, revision TEXT, images TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS lora_matches (name TEXT PRIMARY KEY, revision TEXT, payload TEXT)")
+
+
+def set_original_url(db, name, revision, value):
+    from urllib.parse import urlsplit
+    if not isinstance(value, str) or len(value) > 4096:
+        raise ValueError("Enter an HTTP or HTTPS original URL up to 4096 characters")
+    value = value.strip()
+    parts = urlsplit(value)
+    if value and (parts.scheme not in ("http", "https") or not parts.hostname or parts.username or parts.password
+                  or any(char.isspace() or ord(char) < 32 for char in value)):
+        raise ValueError("Enter a valid HTTP or HTTPS original URL")
+    ensure_matches(db)
+    if value:
+        db.execute("INSERT OR REPLACE INTO lora_urls VALUES (?,?,?)", (name, revision, value))
+    else:
+        db.execute("DELETE FROM lora_urls WHERE name=?", (name,))
+    return value
 
 
 def describe(db, folders, names):
@@ -95,6 +113,9 @@ def describe(db, folders, names):
                            (name, json.dumps(revisions[0]))).fetchone()
         if alias:
             item.update(original=item["title"], title=alias[0])
+        url = db.execute("SELECT url FROM lora_urls WHERE name=? AND revision=?",
+                         (name, json.dumps(revisions[0]))).fetchone()
+        item["original_url"] = url[0] if url else ""
         items.append(item)
     return {"items": items}
 

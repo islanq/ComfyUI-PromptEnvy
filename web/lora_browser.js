@@ -187,6 +187,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         panel.className = "pe-match";
         panel.innerHTML = `<nav><strong></strong><button class="edit">Edit</button><button>Done</button></nav>
             <form hidden><input aria-label="Display name" maxlength="180" placeholder="Automatic name">
+            <input type="url" aria-label="Original URL" placeholder="https://…" maxlength="4096">
             <button>Save</button> <button type="button">Cancel</button>
             <div>Leave blank to restore the automatic name.</div></form>
             <small></small><section class="samples"></section><p style="white-space:pre-wrap"></p>
@@ -202,16 +203,18 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         const edit = panel.querySelector(".edit");
         const form = panel.querySelector("form");
         const alias = form.querySelector("input");
+        const originalUrl = form.querySelector('[aria-label="Original URL"]');
         const gallery = panel.querySelector(".samples");
         let samples = [];
         edit.onclick = () => {
             form.hidden = false;
             alias.value = item.title || "";
+            originalUrl.value = item.original_url || "";
             alias.select();
         };
         form.onsubmit = event => {
             event.preventDefault();
-            run("edit", {alias:alias.value});
+            run("edit", {alias:alias.value, original_url:originalUrl.value});
         };
         form.querySelector("button[type=button]").onclick = () => { form.hidden = true; };
         function showSamples() {
@@ -241,6 +244,16 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
             panel.querySelector("strong").textContent = item.title || item.path;
             panel.querySelector("small").textContent = [item.path, item.original, item.embedded, item.provider,
                 item.digest].filter(Boolean).join(" · ");
+            panel.querySelector("[data-original-url]")?.remove();
+            if (item.original_url) {
+                const link = document.createElement("a");
+                link.dataset.originalUrl = "";
+                link.href = item.original_url;
+                link.textContent = "Original URL · " + item.original_url;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                notes.before(link);
+            }
             notes.textContent = item.notes || (item.provider ? "No notes provided." : "");
             showSamples();
             clear.hidden = !item.provider;

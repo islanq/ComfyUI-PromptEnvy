@@ -223,14 +223,14 @@ export function loraSearch(field, api, limit, trigger, enableDragging) {
     };
 }
 
-async function readLora(api, name, {words, hints} = {}) {
+async function readLora(api, name, {words, hints, original_url} = {}) {
     const response = await api.fetchApi("/promptenvy/history", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"lora_info", name, words, hints}), signal:AbortSignal.timeout(15000),
+        body:JSON.stringify({action:"lora_info", name, words, hints, original_url}), signal:AbortSignal.timeout(15000),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "LoRA information unavailable");
-    if (words) savedAt(response);
+    if (words || original_url !== undefined) savedAt(response);
     if (words) editCatalog(api, name, {words:result.words ?? words});
     return result;
 }
@@ -280,6 +280,24 @@ async function loraDetails(api, path, info, insert, update, context, openBrowser
     function render(data) {
         main.replaceChildren();
         dialog.querySelector("small").textContent = [data.title,data.base,data.author].filter(Boolean).join(" · ");
+        add("strong", "Original URL");
+        const url = add("input", "");
+        url.type = "url";
+        url.setAttribute("aria-label", "Original URL");
+        url.placeholder = "https://…";
+        url.value = data.original_url || "";
+        const saveUrl = add("button", "Save original URL");
+        saveUrl.onclick = async () => {
+            saveUrl.disabled = true;
+            try {
+                const result = await readLora(api, path, {original_url:url.value});
+                data.original_url = result.original_url;
+                url.value = result.original_url;
+                editCatalog(api, path, {original_url:result.original_url});
+                status.textContent = "Original URL saved.";
+            } catch (error) { status.textContent = error.message; }
+            finally { saveUrl.disabled = false; }
+        };
         add("strong", "Trigger words");
         if (!data.triggers.length) add("small", "No declared trigger words found.");
         for (const word of data.triggers) action(word, () => insert(word));
