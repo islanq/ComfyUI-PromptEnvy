@@ -324,6 +324,38 @@ class LoRATests(TestCase):
             path.write_bytes(b"new model")
             self.assertNotIn("provider", request())
 
+    def test_lookup_resolves_prompt_names_to_registered_path(self):
+        import hashlib
+        import json
+        from promptenvy.history import history
+        with TemporaryDirectory() as tmp, patch("promptenvy.lora_lookup._fetch") as fetch:
+            path = Path(tmp) / "model.safetensors"
+            path.write_bytes(b"model")
+            canonical = r"Krea2\Style\model.safetensors"
+            folders = Mock()
+            folders.get_filename_list.return_value = [canonical]
+            folders.get_full_path.side_effect = lambda category, name: str(path) if name == canonical else None
+            version = dict(id=83, modelId=12, model=dict(name="Published"), description="Notes",
+                           files=[dict(hashes=dict(SHA256=hashlib.sha256(b"model").hexdigest()))],
+                           trainedWords=["remote trigger"], images=[])
+            fetch.return_value = json.dumps(version)
+            with patch.dict(sys.modules, folder_paths=folders):
+                for name in (canonical, "Krea2/Style/model.safetensors", "Krea2/Style/model", "model.safetensors", "MODEL"):
+                    result = history(Path(tmp)/"db", "POST", dict(action="lora_lookup", name=name, provider="civitai.com"))
+                    item = result["items"][0]
+                    self.assertEqual(item["name"], canonical)
+                    self.assertEqual(item["original_url"], "https://civitai.com/models/12?modelVersionId=83")
+                    self.assertEqual(item["triggers"], ["remote trigger"])
+                info = history(Path(tmp)/"db", "POST", dict(action="lora_info", name="model"))
+                self.assertEqual(info["triggers"], ["remote trigger"])
+                self.assertEqual(info["original_url"], item["original_url"])
+                fetch.reset_mock()
+                folders.get_filename_list.return_value = [canonical, r"Other\model.safetensors"]
+                for name in ("model", "missing", "../model", r"C:\model.safetensors"):
+                    with self.assertRaises(ValueError):
+                        history(Path(tmp)/"db", "POST", dict(action="lora_lookup", name=name, provider="civitai.com"))
+                fetch.assert_not_called()
+
     def test_sample_redirects(self):
         from urllib.request import Request
         from promptenvy.lora_lookup import SampleRedirect

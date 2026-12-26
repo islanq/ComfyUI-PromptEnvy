@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 from .lora_info import _words
-from .lora_browser import _path, _revision, _jpeg, describe, ensure_matches, set_original_url, set_personal_notes
+from .lora_browser import _name, _path, _revision, _jpeg, describe, ensure_matches, set_original_url, set_personal_notes
 
 
 IMAGE_HOSTS = {"image.civitai.com", "image.civitai.red", "blobs-b2.civitai.com", "blobs-b2.civitai.red"}
@@ -109,8 +109,9 @@ def _match(provider, digest, repo):
 
 
 def lookup(db, folders, data):
-    name = data.get("name")
-    path = _path(folders, name, folders.get_filename_list("loras"))
+    known = folders.get_filename_list("loras")
+    name = _name(data.get("name"), known)
+    path = _path(folders, name, known)
     if not path or not path.is_file():
         raise ValueError("Unknown LoRA")
     ensure_matches(db)

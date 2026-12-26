@@ -9,9 +9,17 @@ from .lora_info import metadata, _words
 from .loras import TAG
 
 
-def _path(folders, name, known):
-    if (not isinstance(name, str) or name not in known or PureWindowsPath(name).anchor
+def _name(name, known):
+    if (not isinstance(name, str) or PureWindowsPath(name).anchor
             or ".." in PureWindowsPath(name).parts):
+        return None
+    from .lora_catalog import match_name
+    return match_name(name, known)
+
+
+def _path(folders, name, known):
+    name = _name(name, known)
+    if name is None:
         return None
     path = folders.get_full_path("loras", name)
     return Path(path) if path else None
@@ -106,7 +114,8 @@ def describe(db, folders, names):
     known = set(folders.get_filename_list("loras"))
     db.execute("CREATE TABLE IF NOT EXISTS lora_words (name TEXT PRIMARY KEY, words TEXT NOT NULL)")
     items = []
-    for name in names:
+    for requested in names:
+        name = _name(requested, known)
         path = _path(folders, name, known)
         if not path:
             continue
