@@ -72,7 +72,7 @@ def roots(folders):
     return result
 
 
-def extract(positive, negative):
+def extract(positive, negative, *, tags=None):
     stack = []
 
     def clean(text):
@@ -82,6 +82,8 @@ def extract(positive, negative):
                 clip = float(match["clip"] or match["weight"])
                 if weight or clip:
                     stack.append((match["name"], weight, clip))
+                    if tags is not None:
+                        tags.append(match[0])
             return ""
 
         stripped = TAG.sub(remove, text)

@@ -298,7 +298,7 @@ function attachDirector(dialog, node, button, getSeed, getPositive, splitRow, si
             panel.className = "pe-client";
             panel.innerHTML = `<summary><b></b><small></small></summary>
                 <div class="pe-vars"><div>Target family <input list="pe-family-options" placeholder="Use default"></div></div>
-                <section><label>Template<textarea></textarea></label>
+                <section><label>Template <button type="button" class="pe-check pe-lora-add">+ LoRA</button><textarea></textarea></label>
                 <label>Resolved preview<textarea readonly></textarea></label></section>`;
             const name = value(client, "name");
             panel.querySelector("b").textContent = name || "Unnamed client";
@@ -312,7 +312,9 @@ function attachDirector(dialog, node, button, getSeed, getPositive, splitRow, si
             input.value = old && old.input.value !== old.original ? old.input.value : original;
             panel.open = !!old?.panel.open;
             input.setAttribute("aria-label", name + " client template");
-            input.title = "Insert the resolved Director prompt with {{" + group(node) + ".prompt}}";
+            input.title = ["prompt", "text", "loras"].map(field => "{{" + group(node) + "." + field + "}}").join(" · ");
+            panel.querySelector(".pe-lora-add").setAttribute("aria-label", "Add LoRA to " + name);
+            autocomplete(input, client, "positive", null, true);
             output.setAttribute("aria-label", name + " client preview");
             input.oninput = () => preview(300);
             seedEditor(client, panel, () => preview());
@@ -818,7 +820,8 @@ function autocomplete(field, node, side, beforeWording, wildcardOnly = false) {
     if (!(field instanceof HTMLTextAreaElement) || connectedFields.has(field)) return;
     connectedFields.add(field);
     const trigger = field.closest("label")?.querySelector(".pe-lora-add");
-    const suggestLora = wordingOnly || wildcardOnly ? () => false : loraSearch(field, api, suggestionLimit, trigger, enableDragging);
+    const showLoras = !wordingOnly && (!wildcardOnly || node?.comfyClass === "EnvyousClient");
+    const suggestLora = showLoras ? loraSearch(field, api, suggestionLimit, trigger, enableDragging) : () => false;
     const menu = document.createElement("div");
     menu.className = "pe-suggestions";
     menu.style.cssText = "position:fixed;z-index:2147483647;background:var(--comfy-menu-bg,#222);" +

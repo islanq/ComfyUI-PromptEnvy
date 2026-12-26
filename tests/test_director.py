@@ -134,6 +134,20 @@ class DirectorTests(TestCase):
         data["clients"][0]["template"] = "{{Main.prompt}}"
         self.assertIn("{{Detail Pass.prompt}}", preview_clients(data)[0]["error"])
 
+    def test_broadcaster_text_and_lora_references(self):
+        positive = "forest, <lora:one:1:0.5>, <lora-off:skip:1>, mist, <lora:two:-0.4>"
+        text = client("Text", "{{Main.text}}")
+        loras = client("LoRAs", "{{Main.loras}}")
+        graph = {"1": {"class_type": "PromptEnvy", "inputs": {"seed": 23}}, "2": text, "3": loras}
+        prepare({"prompt": graph})
+        expected = ("forest, mist", "<lora:one:1:0.5>, <lora:two:-0.4>")
+        for node, result in zip((text, loras), expected):
+            self.assertEqual(node["inputs"]["director_prompt"], ["1", 0])
+            node["inputs"]["director_prompt"] = positive
+            self.assertEqual(emit(node)[0], result)
+        preview = preview_clients(dict(seed=23, director_prompt=positive, clients=[text["inputs"], loras["inputs"]]))
+        self.assertEqual(tuple(row["text"] for row in preview), expected)
+
     def test_lora_mapping_named_prompt_keeps_its_namespace(self):
         mapping = dict(name="prompt", family="Krea2", path="style.safetensors", weight=1)
         result = preview_clients(dict(seed=23, clients=[client("Upscale", "{{LoRA.prompt}}")["inputs"]],

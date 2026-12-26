@@ -251,6 +251,11 @@ def prepare(data, *, preview=False, broadcaster_prompt=None):
                 groups[group][name.strip()].append(fields)
 
     memo = {}
+    broadcast_fields = {}
+    if broadcaster_prompt is not None:
+        tags = []
+        _, text, _ = extract(broadcaster_prompt, "", tags=tags)
+        broadcast_fields = {"prompt": broadcaster_prompt, "text": text, "loras": ", ".join(tags)}
 
     def shared(group, name, trail=()):
         if not group or len(directors[group]) != 1:
@@ -275,7 +280,7 @@ def prepare(data, *, preview=False, broadcaster_prompt=None):
             template = _literal(fields, "template")
             values = {ref: shared(group, ref, (*trail, name))[0]
                       for ref in dict.fromkeys(VARIABLE.findall(without_comments(template)))}
-            broadcaster = {group: broadcaster_prompt} if broadcaster_prompt is not None else None
+            broadcaster = {(group, field): text for field, text in broadcast_fields.items()}
             memo[key] = resolve(template, seed, values, broadcaster=broadcaster), seed
         return memo[key]
 
@@ -307,8 +312,8 @@ def prepare(data, *, preview=False, broadcaster_prompt=None):
             if not standalone and isinstance(fields.get("name"), str) and len(groups[group][fields["name"].strip()]) != 1:
                 fields["snapshot"] = json.dumps(dict(error="Expected exactly one client named " + fields["name"]))
                 continue
-            references = {name for peer in peers if isinstance(peer.get("template"), str)
-                          for name in BROADCAST_PROMPT.findall(without_comments(peer["template"]))}
+            references = {match["broadcaster"] for peer in peers if isinstance(peer.get("template"), str)
+                          for match in BROADCAST_PROMPT.finditer(without_comments(peer["template"]))}
             if references:
                 if standalone or references != {group}:
                     fields["snapshot"] = json.dumps(dict(

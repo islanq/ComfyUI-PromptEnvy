@@ -11,8 +11,9 @@ from .microscript import CALL, Script
 WILDCARDS = Path(__file__).parent / "wildcards"
 DISABLED_LORA = re.compile(r"<lora-off:[^:<>\r\n]+:[+-]?(?:\d+(?:\.\d*)?|\.\d+)>", re.I)
 TOKEN = re.compile(r"(?i:<lora:[^<>{}\r\n]+\.(?:safetensors|ckpt|pt|bin|pth):[+-]?[\d.]+>)|__(?P<wildcard>[\w./-]+?)__|\{")
-# Keep the existing logical LoRA name {{LoRA.prompt}} in its own namespace.
-BROADCAST_PROMPT = re.compile(r"\{\{(?!(?i:lora\.prompt)\}\})(?P<broadcaster>[^{}\r\n]+)\.(?i:prompt)\}\}")
+# Keep all {{LoRA.*}} references in the logical mapping namespace.
+BROADCAST_PROMPT = re.compile(
+    r"\{\{(?!(?i:lora\.(?:prompt|text|loras))\}\})(?P<broadcaster>[^{}\r\n]+)\.(?P<broadcast_field>(?i:prompt|text|loras))\}\}")
 EXPANSION = re.compile(native_snippets.PATTERN + r"|\$\{|" + BROADCAST_PROMPT.pattern + "|" + TOKEN.pattern)
 GROUP_TOKEN = re.compile(native_snippets.PATTERN + r"|[{}|]")
 VARIABLE = re.compile(r"\{\{([A-Za-z_]\w*)\}\}")
@@ -155,7 +156,7 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
                 yield "literal", match[0]
             elif (name := match["broadcaster"]) is not None:
                 # Broadcast text has already been resolved, including any scripts.
-                yield "literal", broadcaster[name] if broadcaster is not None and name in broadcaster else match[0]
+                yield "literal", (broadcaster or {}).get((name, match["broadcast_field"].lower()), match[0])
             elif match["wildcard"]:
                 yield "wildcard", match["wildcard"]
             else:
