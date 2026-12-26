@@ -1,13 +1,9 @@
+@import "./tokens.css";
 @import "./lora_browser.css";
 @import "./history.css";
 @import "./thief.css";
 
 dialog.pe-modal {
-    --pe-surface: var(--comfy-menu-bg, #17191b);
-    --pe-control: var(--comfy-input-bg, #202326);
-    --pe-text: var(--input-text, #eee);
-    --pe-border: var(--border-color, #555);
-    --pe-focus: #75e2ab;
     position: fixed !important;
     inset: 0 !important;
     margin: auto !important;
@@ -37,7 +33,7 @@ dialog.pe-modal {
 .pe-modal :is(button, textarea) {
     box-sizing: border-box;
     border: 1px solid var(--pe-border);
-    border-radius: 7px;
+    border-radius: var(--pe-radius);
     background: var(--pe-control);
     color: inherit;
 }
@@ -55,6 +51,110 @@ dialog.pe-modal {
 .pe-modal :is(button, textarea):focus-visible {
     outline: 2px solid var(--pe-focus);
     outline-offset: 2px;
+}
+
+/* A large resizable window with a header, rows of controls and a footer. */
+dialog.pe-modal.pe-panel {
+    width: min(980px, 92vw);
+    height: min(670px, 88dvh);
+    min-width: min(360px, 95vw);
+    min-height: min(380px, 90dvh);
+    max-height: 94dvh;
+    padding: 18px;
+    overflow: auto;
+    resize: both;
+    border-radius: 14px;
+    box-shadow: 0 16px 70px #0005;
+    font: 14px system-ui;
+}
+
+.pe-panel[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.pe-panel::backdrop {
+    background: #0008;
+}
+
+.pe-panel :is(.pe-modal-header, footer) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--pe-gap);
+}
+
+.pe-panel .pe-modal-header {
+    min-height: auto;
+}
+
+.pe-panel strong {
+    font-size: 18px;
+}
+
+.pe-panel .pe-modal-header strong::before {
+    content: "";
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 9px;
+    border-radius: 50%;
+    background: var(--pe-brand);
+}
+
+.pe-panel button {
+    padding: 8px 14px;
+    border-color: var(--pe-control-border);
+}
+
+.pe-panel button:hover {
+    border-color: var(--pe-accent);
+}
+
+.pe-panel button:disabled {
+    opacity: .45;
+}
+
+.pe-panel .pe-modal-header .pe-button-close {
+    width: 32px;
+    height: 32px;
+    margin: 0 0 0 auto;
+}
+
+.pe-panel label {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-width: 0;
+    font-size: 13px;
+}
+
+.pe-panel textarea {
+    display: block;
+    width: 100%;
+    height: 15vh;
+    margin-top: 7px;
+    padding: 10px;
+    resize: vertical;
+    border-color: var(--pe-field-border);
+    font: 14px/1.5 monospace;
+}
+
+.pe-panel textarea:focus {
+    outline: 2px solid var(--pe-accent);
+    outline-offset: 0;
+}
+
+.pe-panel p {
+    margin: 0;
+    font-size: 13px;
+    opacity: .84;
+    overflow-wrap: anywhere;
+}
+
+.pe-panel footer {
+    padding-top: 12px;
+    border-top: 1px solid var(--pe-divider);
 }
 
 dialog.pe-modal.pe-pre-preview {
@@ -216,13 +316,13 @@ dialog.pe-image-import > details > summary:focus-visible {outline:2px solid curr
     height: 34px;
     margin-inline-start: 4px;
     padding: 0;
-    color: #f87171;
+    color: var(--pe-close);
     background: transparent;
     border-color: transparent;
 }
 
 .pe-modal .pe-button-close:hover {
-    background: #e34d4d22;
+    background: var(--pe-close-hover);
 }
 
 .pe-button-close svg {
@@ -236,14 +336,14 @@ dialog.pe-image-import > details > summary:focus-visible {outline:2px solid curr
 
 .pe-modal .pe-button-primary {
     color: #fff;
-    background: #206447;
-    border-color: #398864;
+    background: var(--pe-primary);
+    border-color: var(--pe-primary-border);
 }
 
 .pe-modal .pe-button-danger {
     color: #fff;
-    background: #9b363b;
-    border-color: #be5257;
+    background: var(--pe-danger);
+    border-color: var(--pe-danger-border);
 }
 
 .pe-modal :is(.pe-button-primary, .pe-button-danger):hover:not(:disabled) {

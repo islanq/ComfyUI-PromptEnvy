@@ -29,6 +29,14 @@ export function createModal(title, className, closeLabel = "Close") {
     return dialog;
 }
 
+// Show a window that removes itself when closed.
+export function openModal(dialog, enableDragging) {
+    dialog.addEventListener("close", () => dialog.remove(), {once:true});
+    document.body.append(dialog);
+    dialog.showModal();
+    enableDragging(dialog);
+}
+
 // Omit action to show an acknowledgement notice instead of a confirmation.
 export async function showPrompt({title, message, event, action, danger = false}) {
     const anchor = event?.currentTarget;
