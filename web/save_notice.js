@@ -24,3 +24,11 @@ export function downloadFile(link) {
     link.click();
     savedAt("Check your browser’s downloads for " + link.download);
 }
+
+export function downloadJSON(data, filename, indent) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, indent)], {type:"application/json"}));
+    link.download = filename;
+    downloadFile(link);
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}

@@ -3,8 +3,8 @@ dialog.pe-history {position:fixed!important;inset:0!important;margin:auto!import
     width:min(740px,92vw);height:fit-content;max-width:96vw;max-height:94dvh;overflow:auto;box-sizing:border-box;
     background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8886;
     font:14px/1.5 system-ui;padding:20px;border-radius:14px}
-.pe-history .pe-history-bar {position:sticky;top:-20px;z-index:2;background:var(--comfy-menu-bg,#222);
-    margin:-20px -20px 0;padding:20px 20px 12px;border-bottom:1px solid #8885;
+.pe-history .pe-history-bar {position:sticky;top:0;z-index:2;background:var(--comfy-menu-bg,#222);
+    margin:0 -16px;padding:0 16px 12px;border-bottom:1px solid #8885;
     max-height:55%;overflow:auto;box-sizing:border-box}
 .pe-history header,.pe-history form,.pe-history footer,.pe-history .controls {
     display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -31,6 +31,10 @@ dialog.pe-history {position:fixed!important;inset:0!important;margin:auto!import
 .pe-history article {border-top:1px solid #8886;padding:14px 0}
 .pe-history p {white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto;margin:8px 0}
 .pe-history .controls {margin-top:10px}
+.pe-history aside > section {grid-column:1/-1}
+.pe-history .pe-run-context {overflow-wrap:anywhere}
+.pe-personal {flex:none;max-height:45%;overflow:auto}
+.pe-personal summary {cursor:pointer}
 
 dialog.pe-dashboard {width:min(960px,94vw);height:min(850px,90dvh);--accent:#52bd94}
 .pe-dashboard .grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:12px}

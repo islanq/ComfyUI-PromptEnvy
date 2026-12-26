@@ -2,7 +2,7 @@ import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
 import { autocomplete } from "./autocomplete.js";
 import { openEditor } from "./editor.js";
-import { wordingCounts } from "./history.js";
+import { wordingCounts } from "./history_store.js";
 import { attachRewrite } from "./local_ai.js";
 import { names, widget } from "./prompt_node.js";
 import { createModal, loadUIStyles } from "./ui.js";

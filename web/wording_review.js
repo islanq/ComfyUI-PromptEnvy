@@ -1,7 +1,9 @@
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
 import { autocomplete, highlight } from "./autocomplete.js";
-import { loadWording, openVocabulary, phraseMatches, preferenceButtons, wordingCounts, wordingOptions } from "./history.js";
+import { wordingCounts, wordingOptions } from "./history_store.js";
+import { openVocabulary, preferenceButtons } from "./vocabulary.js";
+import { loadWording, phraseMatches } from "./wording_store.js";
 import { attachRewrite } from "./local_ai.js";
 import { editorLayout, enableDragging } from "./windows.js";
 

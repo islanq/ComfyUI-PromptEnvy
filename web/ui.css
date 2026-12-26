@@ -497,6 +497,11 @@ dialog.pe-image-import > details > summary:focus-visible {outline:2px solid curr
     border-color: var(--pe-primary-border);
 }
 
+.pe-modal .pe-button-accept {
+    color: var(--pe-accept-text) !important;
+    background: var(--pe-accept) !important;
+}
+
 .pe-modal .pe-button-danger {
     color: #fff;
     background: var(--pe-danger);
@@ -559,12 +564,7 @@ dialog.pe-dictionary[open] {
     margin: 0;
 }
 .pe-dictionary footer { justify-content: flex-end; }
-dialog.pe-library .pe-button-close {
-    color: #f87171;
-    padding: 0;
-    border-color: transparent;
-    background: transparent;
-}
+
 
 .pe-quick-field-heading { display:flex;align-items:center;justify-content:space-between;gap:8px }
 .pe-quick-field-heading button { padding:4px 8px; }
@@ -615,7 +615,6 @@ dialog.pe-library .pe-button-close {
     padding:12px;background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8887;
     border-radius:12px;overflow:auto;box-shadow:0 10px 32px #0005;font:14px/1.5 system-ui}
 
-:is(.pe-recipes,.pe-vocab) header button.pe-button-close,
 :is(.pe-editor,.pe-quick-prompt) .pe-rewrite button.pe-button-close {
     margin: 0 0 0 auto;
     width: 32px;

@@ -14,6 +14,8 @@ dialog:is([class^="pe-"], [class*=" pe-"]) {
     --pe-close-hover: #e34d4d22;
     --pe-primary: #206447;
     --pe-primary-border: #398864;
+    --pe-accept: #96e5b9;
+    --pe-accept-text: #103c2b;
     --pe-danger: #9b363b;
     --pe-danger-border: #be5257;
     --pe-radius: 7px;

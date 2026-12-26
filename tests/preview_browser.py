@@ -145,7 +145,7 @@ with sync_playwright() as pw:
     }""")
     page.evaluate("""async base => {
         await import(base + "promptenvy.js");
-        const history = await import(base + "history.js");
+        const history = {...await import(base + "history.js"), ...await import(base + "history_store.js")};
         window.testLearned = history.learned;
         window.loadSuggestions = async () => {
             // Refreshes on registration. Keep the current preferences instead of resetting their defaults.
@@ -1554,7 +1554,7 @@ with sync_playwright() as pw:
         dash.locator(".stats").wait_for()
         page.set_viewport_size({"width":420,"height":720})
         # The sticky bar still offsets the old 20px padding, 4px more than the shared modal has.
-        assert dash.evaluate("el=>el.scrollWidth <= el.clientWidth + 4")
+        assert dash.evaluate("el=>el.scrollWidth <= el.clientWidth")
         dismiss_panel(dash)
         page.set_viewport_size({"width":1280,"height":720})
         with page.expect_download() as export:

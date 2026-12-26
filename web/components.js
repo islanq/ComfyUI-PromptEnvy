@@ -17,3 +17,8 @@ export function field(tag, label, props = {}) {
 export function setOptions(select, options) {
     select.replaceChildren(...options.map(([label, value]) => new Option(label, value)));
 }
+
+// Create an element at the end of its parent.
+export function addElement(parent, tag, textContent = "", className = "") {
+    return parent.appendChild(element(tag, {textContent, className}));
+}

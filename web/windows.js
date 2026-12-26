@@ -1,6 +1,5 @@
 // Dragging, saved size and position, and adjustable columns for PromptEnvy windows.
 import { app } from "../../scripts/app.js";
-import { styleClose } from "./ui.js";
 
 export const sizeSetting = "PromptEnvy.Windows.RememberSize";
 export const placementSetting = "PromptEnvy.Windows.RememberPlacement";
@@ -119,9 +118,6 @@ export function enableDragging(dialog) {
         splitColumns(dialog, true);
     }
     const header = dialog.querySelector("header");
-    if (dialog.matches(".pe-wildcards,.pe-recipes,.pe-vocab")) {
-        styleClose(header.querySelector("button"), "Close " + header.querySelector("strong").textContent);
-    }
     header.title = "Drag to move · Double-click to center";
     let drag = null;
 

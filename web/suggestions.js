@@ -1,7 +1,7 @@
 // Tag suggestions from history, Community collections and the dictionaries. Keep DOM code in autocomplete.js and suggestions_panel.js.
 import { app } from "../../scripts/app.js";
 import { matches, normalize, personalMatches } from "./dictionary.js";
-import { learned, personalIndex } from "./history.js";
+import { learned, personalIndex } from "./history_store.js";
 import { blendSuggestions, familyCheck, inputTags, modelContext } from "./recommendations.js";
 
 // Keep learned tags scoped to one node and the lifetime of this page.

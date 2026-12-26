@@ -1,15 +1,16 @@
-const stylesheet = new URL("./ui.css", import.meta.url).href;
+// Panel sizes follow the shared rules so they win.
+const stylesheets = ["ui.css", "panels.css"];
 
 let stylesReady, promptCount = 0;
 
 export function loadUIStyles() {
-    stylesReady ??= new Promise(resolve => {
+    stylesReady ??= Promise.all(stylesheets.map(name => new Promise(resolve => {
         const link = document.createElement("link");
         link.rel = "stylesheet";
-        link.href = stylesheet;
+        link.href = new URL(name, import.meta.url).href;
         link.onload = link.onerror = resolve;
         document.head.append(link);
-    });
+    })));
     return stylesReady;
 }
 

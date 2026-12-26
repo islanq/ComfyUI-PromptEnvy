@@ -1,5 +1,5 @@
 // Prompt bundles and profile backups. Keep DOM code in transfer.js.
-import { recipeEntries } from "./recipes.js";
+import { recipeEntries } from "./recipe_store.js";
 
 const recipeStore = "PromptEnvy.recipes.v1";
 const pairStore = "promptenvy.pairs.v1";
