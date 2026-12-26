@@ -353,7 +353,7 @@ export function protectRewrite(text, start, end) {
     return {prompt, restore, protected:parts.length > 0};
 }
 
-export function attachRewrite(dialog, templates, fields, api, checkpoint, count, editorLayout, scriptSettings, {quick = false} = {}) {
+export function attachRewrite(dialog, templates, fields, api, checkpoint, count, editorLayout, scriptSettings, {quick = false, surrounding = {}} = {}) {
     const panel = document.createElement("div");
     panel.className = "pe-rewrite";
     panel.popover = "auto";
@@ -593,7 +593,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const [contextualToggle, beforeLength, afterLength] = contextual.querySelectorAll("input");
         const viewKey = quick ? "quickContextualView" : "contextualView";
         const savedView = readRewrite(viewKey) || {};
-        contextualToggle.checked = savedView.enabled === true;
+        contextualToggle.checked = savedView.enabled !== false;
         beforeLength.value = savedView.before ?? 240;
         afterLength.value = savedView.after ?? 240;
         const contextualOutput = document.createElement("div");
@@ -619,8 +619,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             }
             contextualOutput.replaceChildren();
             if (!enabled || value == null || !active) return;
-            const before = active.original.slice(0, active.start);
-            const after = active.original.slice(active.end);
+            const context = surrounding[active.side] || {};
+            const before = (context.before || "") + active.original.slice(0, active.start);
+            const after = active.original.slice(active.end) + (context.after || "");
             const left = lengthValue(beforeLength), right = lengthValue(afterLength);
             // Keep character budgets, but never show a word cut by the outer preview boundary.
             let prefix = left ? before.slice(-left) : "";
@@ -882,7 +883,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             panel.classList.add("pe-launch");
             grip.firstChild.textContent = "Launch · " + picker.selectedOptions[0].text;
             zenButton.textContent = "Open Zen";
-            if (!quick) contextualToggle.checked = true;
+            contextualToggle.checked = true;
             for (const el of [source.previousElementSibling, source, contextual.previousElementSibling,
                     ...(quick ? [contextual] : []), output, contextualOutput, list.parentElement, thinking, generateButton.parentElement])
                 el.dataset.launchVisible = "";
@@ -1145,8 +1146,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 if (!response.ok && !data.retryable) {
                     const error = data.error || "Local request failed.";
                     debug.add({...data, error}, payload, response.status);
-                    failures.push(error);
-                    break;
+                    failures.push("Run " + (i + 1) + " · " + error);
+                    continue;
                 }
                 for (const [index, row] of (batch && data.results || [data]).entries()) {
                     try {

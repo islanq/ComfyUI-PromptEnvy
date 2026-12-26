@@ -30,6 +30,8 @@ with sync_playwright() as pw:
             if(body.action==='status')return Response.json({phase:'Idle'});
             if(body.action==='rewrite') {
                 calls.push(body);
+                if(window.failNext){window.failNext=false;return Response.json({error:"One run failed"},{status:500});}
+                if(body.runs>1)return Response.json({results:Array.from({length:body.runs},(_,i)=>({text:"choice "+(i+1),seed:i}))});
                 return Response.json({text:body.prompt.replace('new','polished')});
             }
             return Response.json({models:[]});
@@ -37,7 +39,7 @@ with sync_playwright() as pw:
         const dialog=document.querySelector('dialog');
         window.working=dialog.querySelector('textarea');
         attachRewrite(dialog,{positive:working},{},api,undefined,
-            async()=>({counts:null}),()=>()=>{},{},{quick:true});
+            async()=>({counts:null}),()=>()=>{},{},{quick:true,surrounding:{positive:{before:"outer ",after:" tail"}}});
         dialog.showModal();
     }''')
     working = page.get_by_label("Working prompt")
@@ -69,6 +71,24 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Generate",exact=True).click()
     expect(result).to_have_value("polished subject")
     assert page.evaluate("calls.at(-1).prompt") == "new subject"
+    projection = page.get_by_role("region",name="Contextual finalized result")
+    expect(projection).to_be_visible()
+    expect(projection).to_have_text("outer before polished subject after tail")
+    expect(projection.locator("span")).to_have_text("polished subject")
+    page.get_by_label("Runs",exact=True).fill("3")
+    page.evaluate("window.failNext=true")
+    page.get_by_role("button",name="Regenerate",exact=True).click()
+    expect(page.locator(".pe-zen-options button")).to_have_count(2)
+    assert len(page.evaluate("calls")) == 4
+    expect(source).to_be_enabled()
+    page.evaluate("localStorage.setItem('PromptEnvy.Rewrite.model',JSON.stringify({provider:'native',model:'fake',label:'Fake'}))")
+    page.get_by_role("button",name="Regenerate",exact=True).click()
+    expect(page.locator(".pe-zen-options button")).to_have_count(3)
+    assert page.evaluate("calls.at(-1).runs") == 3
+    page.locator(".pe-zen-options button").nth(2).hover()
+    expect(projection.locator("span")).to_have_text("choice 3")
+    page.evaluate("localStorage.setItem('PromptEnvy.Rewrite.model',JSON.stringify({provider:'ollama',model:'fake',label:'Fake'}))")
+    page.get_by_label("Runs",exact=True).fill("1")
     source.fill("new <lora:test:0.7>")
     expect(result).to_have_value("")
     expect(page.get_by_role("button",name="Replace",exact=True).first).to_be_disabled()
@@ -93,4 +113,4 @@ with sync_playwright() as pw:
     expect(page.locator('.pe-rewrite > small[role="status"]')).to_have_text("Prompt changed. Select the text again.")
     assert not errors, errors
     browser.close()
-print("Zen selection draft checks passed: manual apply/undo, cancel, compact reopen, edited AI input, syntax protection, stale-result reset, deletion, outside-edit guard.")
+print("Zen selection draft checks passed: manual apply/undo, cancel, compact reopen, edited AI input, syntax protection, stale-result reset, deletion, outside-edit guard, contextual projection, sequential failure recovery, native three-run batch and hover preview.")

@@ -1589,7 +1589,9 @@ async function openPromptInput(node) {
     if (editable.length) {
         const templates = Object.fromEntries(editable.map(({name, text}) => [name, text]));
         attachRewrite(panel, templates, {}, api, undefined,
-            (text, choices) => wordingCounts(api, app, text, choices), editorLayout, app.ui.settings, {quick:true});
+            (text, choices) => wordingCounts(api, app, text, choices), editorLayout, app.ui.settings, {quick:true,
+                surrounding:selection ? {[selection.name]:{before:selection.original.slice(0, selection.start),
+                    after:selection.original.slice(selection.end)}} : {}});
     }
     if (widget(node, "locked")?.value)
         status.textContent = "This node is locked. Saved text will be used literally until you unlock it.";
