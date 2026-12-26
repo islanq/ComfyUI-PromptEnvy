@@ -42,9 +42,9 @@ function serializeSnapshot(data) {
     } catch { return JSON.stringify({error:"A Thief source contains widget values that cannot be saved as JSON."}); }
 }
 
-export function thiefSnapshot(node, rootGraph = node.graph?.rootGraph ?? node.graph) {
+export function thiefSnapshot(node, rootGraph = node.graph?.rootGraph ?? node.graph, inputName = "source") {
     const fail = error => JSON.stringify({error});
-    const slot = node.inputs?.findIndex(input => input.name === "source" && input.link != null) ?? -1;
+    const slot = node.inputs?.findIndex(input => input.name === inputName && input.link != null) ?? -1;
     let thief = slot < 0 ? null : node.getInputNode?.(slot);
     if (slot < 0) {
         const name = String(field(node, "thief")?.value ?? "").trim();
@@ -82,6 +82,20 @@ function hide(widget) {
 }
 
 export function setupThiefReceiver(node, rootGraph = () => node.graph?.rootGraph ?? node.graph, enableDragging) {
+    if (node.comfyClass === "EnvyThiefReadWidget") {
+        const snapshot = field(node, "snapshot");
+        if (snapshot) {
+            hide(snapshot);
+            snapshot.serializeValue = () => {
+                const slot = node.inputs?.findIndex(input =>
+                    input.name === "data" && input.link != null) ?? -1;
+                const source = slot < 0 ? null : node.getInputNode?.(slot);
+                return source?.comfyClass === "EnvyThief"
+                    ? thiefSnapshot(node, rootGraph(), "data")
+                    : "";
+            };
+        }
+    }
     if (node.comfyClass === "EnvyThiefReceiver") {
         const snapshot = field(node, "snapshot");
         hide(snapshot);

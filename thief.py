@@ -166,12 +166,19 @@ class ThiefReadWidget(ThiefWidget):
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "data": ("ENVY_THIEF_SNAPSHOT", {"forceInput": True}),
+            "data": ("ENVY_THIEF_SNAPSHOT", {"forceInput": True, "lazy": True}),
             "widget_name": ("STRING", {"default": "steps"}),
             "data_type": (["INT", "FLOAT", "STRING", "BOOLEAN", "JSON"],),
-        }, "optional": {"rules": ("STRING", {"default": ""})}}
+        }, "optional": {
+            "rules": ("STRING", {"default": ""}),
+            "snapshot": ("STRING", {"default": ""}),
+        }}
 
-    def read(self, data, widget_name, data_type, rules=""):
+    def check_lazy_status(self, data=None, snapshot="", **kwargs):
+        return ["data"] if not snapshot and data is None else []
+
+    def read(self, widget_name, data_type, data=None, rules="", snapshot=""):
+        data = snapshot or data
         try:
             config = json.loads(rules or "{}")
             if not isinstance(config, dict):
