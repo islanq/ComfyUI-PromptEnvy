@@ -1,8 +1,8 @@
-// The frame of Resolve & Preview: title bar, prompt panels, status line and actions.
-import { button, element, field } from "./components.js";
+// The frame of Resolve & Preview: title bar, tools, prompt panels, status line and preview actions.
+import { button, element, field, toolbar } from "./components.js";
 import { names } from "./prompt_node.js";
+import { styleClose } from "./ui.js";
 
-const historyIcon = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H20v18H7.5A2.5 2.5 0 0 1 5 17.5z"/><path d="M5 5v13M9 6h7M9 10h7M9 14h5"/></svg>`;
 const textSizeKey = "PromptEnvy.editor.textSize";
 
 export function editorFrame() {
@@ -12,21 +12,40 @@ export function editorFrame() {
         control.dataset.action = name;
         return actions[name] = control;
     }
-    const dialog = element("dialog", {className:"pe-modal pe-panel pe-editor"});
+    const dialog = element("dialog", {className:"pe-modal pe-panel pe-editor", ariaLabel:"Resolve & Preview"});
     const seedLabel = element("span");
     const broadcast = action("broadcast", "Director broadcast", "Link clients by Director name and show shared variables and LoRA mappings.");
     broadcast.setAttribute("role", "switch");
-    const history = action("history", "", "Prompt history", {ariaLabel:"Prompt history", innerHTML:historyIcon});
+    const close = action("close", "");
+    styleClose(close, "Close Resolve & Preview");
     const header = element("header", {className:"pe-modal-header"}, element("strong", {textContent:"PromptEnvy"}),
-        broadcast, seedLabel,
-        action("import-image", "Import image"), action("dictionary", "Dictionary"), action("transfer", "Transfer"),
-        action("memory", "Memory"), history, action("pairs", "Pairs"),
-        action("library", "Library", "Save and insert snippets or reusable macros."), action("lists", "Wildcards"),
-        textSizeSelect(dialog), action("expand", "Focus"), action("close", "Close"));
+        seedLabel, textSizeSelect(dialog), action("expand", "Focus"), close);
+    const tools = toolbar("Prompt tools", {
+        "Insert":[
+            action("library", "Library", "Save and insert snippets or reusable macros."),
+            action("pairs", "Pairs", "Save and load positive and negative prompts together."),
+            action("lists", "Wildcards", "Browse, test and edit wildcard lists."),
+            action("dictionary", "Dictionary", "Edit your personal tag suggestions."),
+            action("import-image", "Import image", "Read prompts from an image."),
+        ],
+        "Saved work":[
+            action("history", "History", "Prompt history"),
+            action("memory", "Memory", "Save and restore snippets, variables and previews."),
+            action("stash", "Stash", "Reuse text you set aside."),
+            action("transfer", "Transfer", "Export or import prompts and profile backups."),
+        ],
+        "Cleanup and checks":[
+            action("recipe", "Manage recipes", "Create and test recipes or bundles. Add them to each prompt using its cleanup menu."),
+            action("pre-preview", "Pre-preview cleanup", "Choose cleanup to apply before the next preview opens"),
+            action("critique", "Check prompts"),
+            action("api-debug", "API debug"),
+        ],
+        "Director":[broadcast],
+    });
 
     const status = element("p");
     status.setAttribute("role", "status");
-    const clientStatus = element("div", {className:"pe-client-status", hidden:true});
+    const clientStatus = element("span", {className:"pe-client-status"});
     clientStatus.setAttribute("aria-live", "polite");
     const cleanupNote = element("small", {hidden:true});
     cleanupNote.dataset.prePreviewNote = "";
@@ -42,20 +61,20 @@ export function editorFrame() {
         element("label", {}, moveToTrigger, "Move to trigger on execute"));
     triggers.dataset.triggers = "";
 
-    dialog.append(header, element("main"), clientStatus,
+    dialog.append(header, tools, element("main"),
+        element("div", {className:"pe-client-bar", hidden:true}, clientStatus, action("fetch", "Fetch clients")),
         element("div", {className:"pe-editor-status"}, status,
-            action("stop-waiting", "Stop waiting", "Return to editing. Submitted ComfyUI jobs may continue.", {hidden:true}),
-            action("critique", "Check prompts")),
+            action("stop-waiting", "Stop waiting", "Return to editing. Submitted ComfyUI jobs may continue.", {hidden:true})),
         cleanupNote,
         element("footer", {},
-            action("recipe", "Manage recipes", "Create and test recipes or bundles. Add them to each prompt using its cleanup menu."),
-            action("pre-preview", "Pre-preview cleanup", "Choose cleanup to apply before the next preview opens"),
+            action("undo", "Undo"), action("redo", "Redo"),
             element("label", {hidden:true, title:"Apply both cleanup chains. Turn off to bypass them without deleting any steps."}, cleanup, " Apply cleanup"),
-            action("api-debug", "API debug"), action("resolve", "Resolve"), action("reroll", "Reroll"),
-            action("undo", "Undo"), action("redo", "Redo"), action("save", "Save templates"),
-            action("fetch", "Fetch clients", "", {hidden:true}), action("restore", "Restore templates"),
-            triggers, action("lock", "Lock preview", "", {className:"pe-button-accept"})));
-    return {dialog, actions, status, cleanupNote, seedLabel, triggers, triggerId, moveToTrigger};
+            triggers,
+            element("div", {className:"pe-editor-finish"},
+                action("restore", "Restore templates"), action("save", "Save templates"),
+                action("resolve", "Resolve"), action("reroll", "Reroll"),
+                action("lock", "Lock preview", "", {className:"pe-button-accept"}))));
+    return {dialog, tools, actions, status, cleanupNote, seedLabel, triggers, triggerId, moveToTrigger};
 }
 
 function textSizeSelect(dialog) {
@@ -74,7 +93,7 @@ function textSizeSelect(dialog) {
 
 // A template and its editable preview, side by side.
 export function promptPanel(side) {
-    const meter = () => element("output", {title:"Standard CLIP-L · 75 text tokens plus start and end per chunk"});
+    const meter = () => element("output", {ariaLive:"off", title:"Standard CLIP-L · 75 text tokens plus start and end per chunk"});
     const template = field("textarea", side + " template", {id:"pe-template-" + side});
     const preview = field("textarea", side + " preview");
     const suggest = button("Suggestions", null, {className:"pe-check", ariaLabel:"Suggestions for " + side});

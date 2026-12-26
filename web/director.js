@@ -10,7 +10,7 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
     const toggle = button("broadcast"), fetchClients = button("fetch");
     const setting = widget(node, "broadcast");
     const main = dialog.querySelector("main");
-    const message = dialog.querySelector(".pe-client-status");
+    const message = dialog.querySelector(".pe-client-status"), clientBar = dialog.querySelector(".pe-client-bar");
     const value = (n, key) => widget(n, key)?.value;
     let enabled = !!setting?.value, rows = [], revision = 0, timer;
     const variables = copyDirectorRows(node.properties.promptEnvyVariables);
@@ -254,7 +254,7 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
         toggle.setAttribute("aria-checked", String(enabled));
         if (enabled) main.append(panel, mappingPanel);
         else { panel.remove(); mappingPanel.remove(); }
-        fetchClients.hidden = message.hidden = !enabled;
+        clientBar.hidden = !enabled;
         for (const row of rows) row.panel.hidden = !enabled;
         if (enabled) discover();
         else preview();

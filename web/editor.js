@@ -61,6 +61,8 @@ export function configurePrePreview(node, editor) {
     }});
 }
 
+const usableWhileResolving = new Set(["broadcast", "dictionary", "history", "stash", "lists", "expand", "close", "stop-waiting"]);
+
 let activePreview;
 
 function releasePreview(session) {
@@ -103,7 +105,7 @@ async function renderEditor(session) {
     await loadUIStyles();
     if (controller.signal.aborted || node.graph !== graph) return;
     const {original, source, note} = opening;
-    const {dialog, actions, status, cleanupNote, seedLabel, triggers, triggerId, moveToTrigger} = editorFrame();
+    const {dialog, tools, actions, status, cleanupNote, seedLabel, triggers, triggerId, moveToTrigger} = editorFrame();
     session.dialog = dialog;
     const button = name => actions[name];
     cleanupNote.textContent = note;
@@ -205,7 +207,7 @@ async function renderEditor(session) {
         director.preview();
         refresh();
     });
-    dialog.querySelector("header").after(seedBar);
+    tools.after(seedBar);
     button("pairs").onclick = () => openPairs(enableDragging, templates);
     button("library").onclick = () => openLibrary(api, enableDragging, (key, value, append) => {
         templates[key].closest("details").open = true;
@@ -218,7 +220,7 @@ async function renderEditor(session) {
     const connected = node.inputs?.some(input => input.link != null && input.name !== "adapter");
     const connectedHint = "Resolve or Reroll queues the connected prompt inputs only.";
     const count = liveCounts(dialog);
-    let resolution;
+    let resolution, interrupted;
     let valid = false;
     let hasResolvedPositive = false;
     const history = previewHistory();
@@ -228,17 +230,28 @@ async function renderEditor(session) {
         refresh();
     }
     const refreshWording = editorWording(dialog, templates, fields, checkpointPreview);
-    attachStash(dialog, seedBar, templates, fields, checkpointPreview, enableDragging, app.ui.settings);
+    attachStash(dialog, button("stash"), templates, fields, checkpointPreview, enableDragging, app.ui.settings);
     let apiSources = [];
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
     const current = () => ({...snapshot(), api_sources:apiSources});
+    // Resolving disables the focused control. Give focus back afterwards unless the user moved on.
+    function keepFocus(busy) {
+        if (busy) {
+            if (interrupted || !dialog.contains(document.activeElement)) return;
+            interrupted = document.activeElement;
+            document.addEventListener("pointerdown", () => { interrupted = undefined; }, {capture:true, once:true});
+        } else {
+            if (interrupted?.isConnected && document.activeElement === document.body) interrupted.focus({preventScroll:true});
+            interrupted = undefined;
+        }
+    }
     function refresh() {
         const busy = Boolean(resolution);
+        if (busy) keepFocus(true);
         button("stop-waiting").hidden = !busy;
         for (const select of dialog.querySelectorAll(".pe-plan,.pe-chip button")) select.disabled = busy;
         for (const panel of dialog.querySelectorAll(".pe-lora-panel,.pe-lora-add")) panel.inert = busy;
         checkPrompts();
-        button("critique").disabled = button("transfer").disabled = button("memory").disabled = button("import-image").disabled = button("pairs").disabled = button("library").disabled = busy;
         queueMicrotask(count);
         for (const area of dialog.querySelectorAll("[data-seed-editor]")) area.inert = busy;
         const wired = node.inputs?.some(p => p.name === "seed" && p.link != null);
@@ -253,13 +266,14 @@ async function renderEditor(session) {
         templates.negative.closest("details").hidden = widget(node, "negative")?.hidden === true
             && !templates.negative.value.trim() && !(valid && fields.negative.value.trim());
         refreshWording();
-        for (const el of dialog.querySelectorAll("footer button")) el.disabled = busy;
+        for (const [name, control] of Object.entries(actions)) {
+            if (!usableWhileResolving.has(name)) control.disabled = busy;
+        }
         execute.disabled = busy || submitting;
-        button("cleanup").disabled = busy;
-        button("resolve").disabled = button("reroll").disabled = busy;
         button("lock").disabled = busy || !valid;
         button("undo").disabled = busy || !history.canUndo;
         button("redo").disabled = busy || !history.canRedo;
+        if (!busy) keepFocus(false);
     }
     function show(state) {
         apiSources = state.api_sources ?? [];

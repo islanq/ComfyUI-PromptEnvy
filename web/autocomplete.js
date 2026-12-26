@@ -1,3 +1,4 @@
+import { markChoice } from "./components.js";
 import { api } from "../../scripts/api.js";
 import { envyWarn } from "./console.js";
 import { normalize } from "./dictionary.js";
@@ -72,6 +73,9 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     const suggestLora = showLoras ? loraSearch(field, api, suggestionLimit, trigger, enableDragging) : () => false;
     const menu = document.createElement("div");
     menu.className = "pe-suggestions";
+    menu.role = "listbox";
+    menu.ariaLabel = "Suggestions";
+    field.setAttribute("aria-autocomplete", "list");
     menu.style.cssText = "position:fixed;z-index:2147483647;background:var(--comfy-menu-bg,#222);" +
         "color:var(--input-text,#eee);padding:6px;border:1px solid #888;border-radius:8px;" +
         "max-width:90vw;max-height:35vh;overflow:auto;font:13px monospace";
@@ -80,6 +84,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         scriptRequest++;
         menu.remove();
         menu.replaceChildren();
+        field.removeAttribute("aria-activedescendant");
     }
     function position() {
         const rect = field.getBoundingClientRect();
@@ -94,6 +99,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
             button.style.background = n === index ? "#28744e" : "transparent";
             button.style.color = n === index ? "white" : "inherit";
         });
+        markChoice(field, options, index);
         options[index].scrollIntoView({block: "nearest"});
     }
     async function load() {

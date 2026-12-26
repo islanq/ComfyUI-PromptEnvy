@@ -24,7 +24,7 @@ export async function openPairs(enableDragging, templates) {
         return {message:"Pair deleted."};
     }));
     const file = element("input", {type:"file", accept:".json", hidden:true, onchange:importFile});
-    const download = button("Export all", () => {
+    const download = button("Export JSON", () => {
         try { downloadJSON(readPairs(), "promptenvy-pairs.json"); }
         catch (error) { status.textContent = error.message; }
     });

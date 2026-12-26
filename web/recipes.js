@@ -141,8 +141,8 @@ export async function openRecipes(api, enableDragging, sample, connected = false
             ondragover:event => event.preventDefault(),
             ondrop:event => { event.preventDefault(); move(drag, index); drag = undefined; },
         }, element("div", {className:"row"}, element("label", {}, enabled, " " + title),
-            button("↑", () => move(index, index - 1), {title:"Move up", disabled:!index}),
-            button("↓", () => move(index, index + 1), {title:"Move down", disabled:index === items.length - 1}),
+            button("↑", () => move(index, index - 1), {title:"Move up", ariaLabel:"Move up", disabled:!index}),
+            button("↓", () => move(index, index + 1), {title:"Move down", ariaLabel:"Move down", disabled:index === items.length - 1}),
             button("Remove", () => { items.splice(index, 1); render(); })),
         ...draft.parts ? [element("small", {textContent:item.steps.map(step => operations[step.type][0]).join(" → ")})] : [],
         ...labels.map((label, i) => ruleField(item, label, i ? "b" : "a")));

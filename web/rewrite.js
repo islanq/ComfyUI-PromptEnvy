@@ -10,12 +10,12 @@ import { referencePanel, visionTemplates } from "./vision.js";
 import { contextPreview, systemPromptControls, zenControls } from "./zen_controls.js";
 
 export function attachRewrite(dialog, templates, fields, api, checkpoint, count, editorLayout, scriptSettings, {quick = false, surrounding = {}} = {}) {
-    const panel = element("div", {className:"pe-rewrite", popover:"auto"});
+    const panel = element("div", {className:"pe-rewrite", popover:"auto", role:"dialog", ariaLabel:"Selection tools"});
     panel.innerHTML = '<button>Rewrite</button><button>Expand</button><button>Condense</button>' +
         '<button>Alternatives</button><button>Custom</button><button>Model</button><button>Cancel</button>' +
         '<div hidden><select aria-label="Rewrite provider"></select><button>Discover</button>' +
         '<select aria-label="Rewrite model"></select></div>' +
-        '<div hidden><textarea placeholder="Describe the edit"></textarea>' +
+        '<div hidden><textarea aria-label="Describe the edit" placeholder="Describe the edit"></textarea>' +
         '<select aria-label="Saved instructions"></select><button>Save</button><button>Remove</button><button>Run</button></div>' +
         '<small role="status"></small><div data-rewrites></div>';
     dialog.append(panel);

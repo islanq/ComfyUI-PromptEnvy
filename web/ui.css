@@ -48,7 +48,7 @@ dialog.pe-modal {
     cursor: default;
 }
 
-.pe-modal :is(button, textarea):focus-visible {
+.pe-modal :is(button, textarea, input, select, summary):focus-visible {
     outline: 2px solid var(--pe-focus);
     outline-offset: 2px;
 }
@@ -354,20 +354,6 @@ dialog.pe-modal.pe-api-debug {
     padding: 8px;
     resize: none;
     font: 13px/1.5 monospace;
-}
-
-.pe-seed-bar {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.pe-seed-bar > :first-child {
-    flex: 1;
-}
-
-.pe-seed-bar > button {
-    margin-inline-start: auto;
 }
 
 dialog.pe-modal.pe-stash {

@@ -275,7 +275,20 @@ with sync_playwright() as pw:
     assert director.get_by_label("Mapping family").input_value() == "Krea2"
     toggle.click()
     assert not director.locator(".pe-client").is_visible()
-    director.get_by_role("button", name="Close", exact=True).click()
+    # Arrow keys move through the tools. Resolve gives focus back when it finishes.
+    focused = "document.activeElement.dataset.action"
+    page.locator("[data-action=library]").focus()
+    page.keyboard.press("ArrowRight")
+    assert page.evaluate(focused) == "pairs"
+    page.keyboard.press("End")
+    assert page.evaluate(focused) == "broadcast"
+    page.keyboard.press("ArrowRight")
+    assert page.evaluate(focused) == "library"
+    assert page.locator(".pe-toolbar button[tabindex='0']").count() == 1
+    page.locator("[data-action=resolve]").press("Enter")
+    page.wait_for_selector("[data-action=lock]:enabled")
+    assert page.evaluate(focused) == "resolve"
+    director.get_by_role("button", name="Close Resolve & Preview", exact=True).click()
     page.evaluate("""() => {
         node.graph={};
         launch();
@@ -1150,7 +1163,7 @@ with sync_playwright() as pw:
     field.press("Escape")
     assert not page.locator(".pe-suggestions").count()
     # Ordinary completions work even when wildcard discovery is unavailable.
-    menu = page.locator(".pe-suggestions button")
+    menu = page.locator(".pe-suggestions [role=option]")
     field.fill("portrait, so")
     assert menu.first.inner_text() == "soft window light"
     field.press("Tab")
@@ -1558,7 +1571,7 @@ with sync_playwright() as pw:
         dismiss_panel(dash)
         page.set_viewport_size({"width":1280,"height":720})
         with page.expect_download() as export:
-            page.get_by_text("Export all JSON").click()
+            page.get_by_text("Export JSON").click()
         assert '"clouds"' in export.value.path().read_text()
         page.locator(".pe-history header button").click()
         page.wait_for_selector("dialog", state="detached")
@@ -1747,7 +1760,7 @@ with sync_playwright() as pw:
     pairs.get_by_label("Pair name").fill("Studio")
     pairs.get_by_text("Save current templates").click()
     with page.expect_download() as export:
-        pairs.get_by_text("Export all").click()
+        pairs.get_by_text("Export JSON").click()
     data = json.loads(export.value.path().read_text())
     assert data[0]["positive"] == "{{caption}}, {{@studio}}"
     upload = pairs.locator("input[type=file]")

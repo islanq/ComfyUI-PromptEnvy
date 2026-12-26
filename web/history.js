@@ -106,7 +106,7 @@ async function openHistory(node, app, api, apply, enableDragging, warn) {
         element("form", {onsubmit:event => { event.preventDefault(); load(); }}, search,
             element("label", {}, favorites, " Favorites only"), element("button", {textContent:"Search"})),
         element("div", {className:"controls"}, button("Import file", () => file.click()),
-            button("Export all JSON", exportAll), button("Dashboard", () => openDashboard(api, enableDragging, app)), file)),
+            button("Export JSON", exportAll), button("Dashboard", () => openDashboard(api, enableDragging, app)), file)),
     status, compared, main, element("footer", {}, back, next));
 
     async function load(start = 0) {
@@ -142,7 +142,7 @@ async function openHistory(node, app, api, apply, enableDragging, warn) {
             index = (i + images.length) % images.length;
             const {filename} = images[index];
             link.href = historyImageUrl(api, images[index]);
-            link.title = "Open original · " + filename;
+            link.title = link.ariaLabel = "Open original · " + filename;
             const img = element("img", {alt:filename, loading:"lazy", decoding:"async",
                 onerror:() => img.replaceWith("Preview unavailable")});
             link.replaceChildren(img);

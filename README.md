@@ -81,7 +81,7 @@ Checkpoint MODEL + CLIP → EnvyLoad Adapter → PromptEnvy → EnvyAdaptation -
 
 Give a **PromptEnvy** node a unique `director` name (default `Main`). Set its seed control to fixed for repeatable previews. Add **Envyous Client** nodes anywhere in the same graph, with matching director names. No cable to the director is needed.
 1. Open **Resolve & Preview** and turn on **Director broadcast** beside the PromptEnvy title. The switch updates the node immediately. Enable it on just one director per group, including when reopening an older workflow.
-2. Eligible clients appear automatically. **Fetch clients** beside **Save templates** refreshes the list while retaining drafts for clients still present. Standalone, muted, bypassed and other groups’ clients are excluded.
+2. Eligible clients appear automatically. **Fetch clients** beside the client count refreshes the list while retaining drafts for clients still present. Standalone, muted, bypassed and other groups’ clients are excluded.
 3. Expand a client below **Negative prompt** to edit its template and preview its seed and resolved text. **Save templates** or **Lock preview** saves the client templates alongside the main prompts. Locking only freezes the main prompts. Closing discards template drafts.
 
 Turning broadcast off hides the rows and stops directing that group. Switch clients to Standalone if they need to run without a broadcasting director. Legacy API prompts that omit the broadcast field retain the previous behavior.
@@ -336,7 +336,7 @@ The browser includes referenced definitions with each queue request. These can a
 
 In **Resolve & Preview → Pairs**, enter a name and choose **Save current templates** to capture both editor templates together. Saving an existing name asks before replacing it. Select a saved pair to review both sides, then choose **Replace both templates**. An empty side clears that template. The seed and cleanup chains stay unchanged. Resolve again to refresh the preview or choose **Save templates** to update the node.
 
-Pairs are local to this browser and server address. **Export all** downloads a JSON array with `name`, `positive` and `negative` strings per pair. **Import JSON** accepts up to 8 MiB, skips duplicate names and rejects the whole file if any entry is invalid. Wildcard and macro references remain in the text. Transfer the referenced lists and snippets separately.
+Pairs are local to this browser and server address. **Export JSON** downloads a JSON array with `name`, `positive` and `negative` strings per pair. **Import JSON** accepts up to 8 MiB, skips duplicate names and rejects the whole file if any entry is invalid. Wildcard and macro references remain in the text. Transfer the referenced lists and snippets separately.
 
 ### Check prompts
 
@@ -620,6 +620,8 @@ Rules live in the current ComfyUI user's history database. **Export JSON** downl
 Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. The Library has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
 
 The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus** temporarily expands the window.
+
+The tools sit in four groups: insert, saved work, cleanup and checks, and Director. Tab enters the row once, then the arrow keys, Home and End move between buttons. Actions on the current preview stay at the bottom.
 
 ### Token counter
 

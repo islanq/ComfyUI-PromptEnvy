@@ -90,7 +90,7 @@ export function nativeMonitor(panel, api, anchor, reposition) {
         const flip = button("‹ ›", () => {
             saveRewrite("engine", readRewrite("engine") === "comfy" ? "local" : "comfy");
             refresh();
-        }, {title:"Switch between Local AI and ComfyUI TextGen"});
+        }, {title:"Switch between Local AI and ComfyUI TextGen", ariaLabel:"Switch between Local AI and ComfyUI TextGen"});
         flip.dataset.switch = "";
         bar.append(flip);
     }

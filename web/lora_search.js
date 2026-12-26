@@ -1,4 +1,4 @@
-import { button, element, field as labeled } from "./components.js";
+import { button, element, field as labeled, markChoice } from "./components.js";
 import { browseLoras } from "./lora_browser.js";
 import { freshLoraIndex, loraIndex } from "./lora_store.js";
 import { downloadFile } from "./save_notice.js";
@@ -45,8 +45,8 @@ function folderPanel(api, refresh) {
 export function loraSearch(field, api, limit, trigger, enableDragging) {
     const search = labeled("input", "Search LoRAs", {type:"search", placeholder:"Search folders and files · krea sli light",
         oninput:() => { if (session) render(session.query = search.value); }, onkeydown:keys});
-    const list = element("div", {className:"pe-suggestions"});
-    const menu = element("div", {className:"pe-lora-search", popover:"auto"}, search, list);
+    const list = element("div", {className:"pe-suggestions", role:"listbox", ariaLabel:"Matching LoRAs"});
+    const menu = element("div", {className:"pe-lora-search", popover:"auto", role:"dialog", ariaLabel:"Add LoRA"}, search, list);
     const folders = trigger && folderPanel(api, () => { if (session) render(session.query); });
     if (folders) {
         menu.prepend(button("Browse LoRAs", () => {
@@ -67,6 +67,8 @@ export function loraSearch(field, api, limit, trigger, enableDragging) {
         if (e.newState === "closed") {
             session = null;
             list.replaceChildren();
+            field.removeAttribute("aria-activedescendant");
+            search.removeAttribute("aria-activedescendant");
         }
     };
     function select(i) {
@@ -75,6 +77,7 @@ export function loraSearch(field, api, limit, trigger, enableDragging) {
         Array.from(rows).forEach((row, n) => {
             row.classList.toggle("pe-selected", n === selected);
         });
+        markChoice(session.inline ? field : search, rows, selected);
         rows[selected].scrollIntoView({block:"nearest"});
     }
     function insert(path, comma) {

@@ -3,10 +3,6 @@
     cursor: grabbing;
 }
 
-.pe-editor button[data-action=lock] {
-    margin-left: auto;
-}
-
 .pe-editor section {
     display: grid;
     grid-template-columns: repeat(auto-fit,minmax(min(290px,100%),1fr));
@@ -149,25 +145,56 @@ dialog.pe-editor.expanded {
     margin-right: 0;
 }
 
-.pe-editor [data-action="history"] {
-    width: 36px;
-    min-width: 36px;
-    padding: 7px;
-    display: grid;
-    place-items: center;
+.pe-editor .pe-modal-header span {
+    margin-right: auto;
 }
 
-.pe-editor [data-action="history"] svg {
-    width: 18px;
-    height: 18px;
-    display: block;
+.pe-editor .pe-modal-header select {
+    padding: 7px;
+    border: 1px solid var(--pe-control-border);
+    border-radius: var(--pe-radius);
+    background: var(--pe-control);
+    color: inherit;
+}
+
+.pe-editor .pe-modal-header .pe-button-close {
+    margin-left: 0;
+}
+
+.pe-editor .pe-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+}
+
+.pe-editor .pe-toolbar > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.pe-editor .pe-toolbar button {
+    padding: 5px 9px;
+    font-size: 13px;
+}
+
+.pe-editor .pe-editor-finish {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--pe-gap);
+    margin-left: auto;
+}
+
+.pe-editor .pe-client-bar:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: var(--pe-gap);
 }
 
 .pe-editor button[role=switch] {
     display: flex;
     align-items: center;
     gap: 7px;
-    margin-right: auto;
     padding: 5px 8px;
     border: 0;
     background: transparent;

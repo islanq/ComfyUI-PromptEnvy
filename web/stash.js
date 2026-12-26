@@ -2,16 +2,13 @@ import { button, element, field as labelled } from "./components.js";
 import { loadStash, saveStash, stashConfirmSetting } from "./stash_store.js";
 import { createModal, loadUIStyles, openModal, showPrompt } from "./ui.js";
 
-export function attachStash(editor, row, templates, previews, checkpoint, drag, settings) {
+export function attachStash(editor, trigger, templates, previews, checkpoint, drag, settings) {
     const fields = new Set([...Object.values(templates), ...Object.values(previews)]);
     let target = templates.positive;
     editor.addEventListener("focusin", event => {
         if (fields.has(event.target)) target = event.target;
     });
-    // Keep Stash in the seed row even when the seed controls redraw.
-    const bar = element("div", {className:"pe-seed-bar"});
-    row.before(bar);
-    bar.append(row, button("Stash", open));
+    trigger.onclick = open;
 
     const stylesReady = loadUIStyles();
     async function open() {
