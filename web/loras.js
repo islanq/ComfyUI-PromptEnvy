@@ -298,6 +298,41 @@ async function loraDetails(api, path, info, insert, update, context, openBrowser
             } catch (error) { status.textContent = error.message; }
             finally { saveUrl.disabled = false; }
         };
+        const lookupRow = add("div", "");
+        lookupRow.className = "pe-original-lookup";
+        const provider = document.createElement("select");
+        provider.setAttribute("aria-label", "Original URL lookup provider");
+        for (const name of ["civitai.com", "civitai.red", "huggingface.co"]) provider.add(new Option(name, name));
+        const repo = document.createElement("input");
+        repo.setAttribute("aria-label", "Original URL Hugging Face repository");
+        repo.placeholder = "owner/repository";
+        repo.hidden = true;
+        provider.onchange = () => { repo.hidden = provider.value !== "huggingface.co"; };
+        const lookup = document.createElement("button");
+        lookup.type = "button";
+        lookup.textContent = "Lookup URL";
+        lookup.title = "Find an exact SHA-256 match at the selected provider and save its original URL";
+        lookup.onclick = async () => {
+            lookup.disabled = saveUrl.disabled = provider.disabled = repo.disabled = true;
+            status.textContent = "Looking up this file's SHA-256…";
+            try {
+                const response = await api.fetchApi("/promptenvy/history", {
+                    method:"POST", headers:{"Content-Type":"application/json"},
+                    body:JSON.stringify({action:"lora_lookup", name:path, provider:provider.value, repo:repo.value.trim()}),
+                    signal:AbortSignal.timeout(90000),
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "LoRA lookup failed");
+                const item = result.items?.[0];
+                if (!item?.original_url) throw new Error("The provider returned no original URL.");
+                savedAt(response);
+                data.original_url = url.value = item.original_url;
+                editCatalog(api, path, item);
+                status.textContent = "Original URL found and saved.";
+            } catch (error) { status.textContent = error.message; }
+            finally { lookup.disabled = saveUrl.disabled = provider.disabled = repo.disabled = false; }
+        };
+        lookupRow.append(provider, repo, lookup);
         add("strong", "Trigger words");
         if (!data.triggers.length) add("small", "No declared trigger words found.");
         for (const word of data.triggers) action(word, () => insert(word));

@@ -38,3 +38,5 @@
     .pe-match form {margin:8px 0}
 
 .pe-catalog .pe-card-icon {min-width:30px;padding-inline:5px;text-align:center}
+
+.pe-lora-info .pe-original-lookup {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}

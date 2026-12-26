@@ -243,7 +243,7 @@ class LoRATests(TestCase):
             path.with_suffix(".civitai.info").write_text('{"model":{"name":"Friendly"}}')
             self.assertEqual(request()["title"], "Friendly")
             fetch.assert_not_called()
-            version = dict(id=83, model=dict(name="Published"), files=[dict(hashes=dict(SHA256=digest.upper()))],
+            version = dict(id=83, modelId=12, model=dict(name="Published"), files=[dict(hashes=dict(SHA256=digest.upper()))],
                            description="<p>Soft focus</p>", images=[dict(url="https://image.civitai.com/test")])
             image = BytesIO()
             Image.new("RGB", (10, 10)).save(image, "PNG")
@@ -259,6 +259,7 @@ class LoRATests(TestCase):
                 self.assertEqual(matches[83]["name"], path.name)
             self.assertTrue(item["cover"].startswith("data:image/jpeg;base64,"))
             self.assertEqual(item["notes"], "Soft focus")
+            self.assertEqual(item["original_url"], "https://civitai.com/models/12?modelVersionId=83")
             self.assertEqual(request()["title"], "Published")
             samples = request("samples")
             self.assertEqual(len(samples), 2)
@@ -286,7 +287,9 @@ class LoRATests(TestCase):
             self.assertEqual(request("samples"), samples)
             version.update(description="", modelId=12, images=[])
             fetch.side_effect = [json.dumps(version), b'{"id":12,"description":"Model notes"}']
-            self.assertEqual(request("civitai.red")["notes"], "Model notes")
+            red = request("civitai.red")
+            self.assertEqual(red["notes"], "Model notes")
+            self.assertEqual(red["original_url"], "https://civitai.red/models/12?modelVersionId=83")
             version["files"] = []
             fetch.side_effect = [json.dumps(version)]
             with self.assertRaises(ValueError):
@@ -297,7 +300,10 @@ class LoRATests(TestCase):
             self.assertEqual(request("edit", alias="")["title"], "Friendly")
             model = dict(sha="a"*40, siblings=[dict(rfilename="x", lfs=dict(sha256=digest))])
             fetch.side_effect = [json.dumps(model), b"README"]
-            self.assertEqual(request("huggingface.co")["notes"], "README")
+            hf = request("huggingface.co")
+            self.assertEqual(hf["notes"], "README")
+            self.assertEqual(hf["original_url"], "https://huggingface.co/studio/model")
+            self.assertEqual(request()["original_url"], hf["original_url"])
             path.write_bytes(b"new model")
             self.assertNotIn("provider", request())
 
