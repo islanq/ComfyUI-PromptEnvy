@@ -1,6 +1,6 @@
 const stylesheet = new URL("./ui.css", import.meta.url).href;
 
-let stylesReady;
+let stylesReady, promptCount = 0;
 
 export function loadUIStyles() {
     stylesReady ??= new Promise(resolve => {
@@ -40,7 +40,7 @@ export async function showPrompt({title, message, event, action, danger = false}
 
     const dialog = createModal(title, "pe-prompt-dialog");
     const description = document.createElement("p");
-    description.id = "pe-prompt-" + crypto.randomUUID();
+    description.id = "pe-prompt-" + ++promptCount;
     description.textContent = message;
     dialog.setAttribute("aria-describedby", description.id);
     const footer = document.createElement("footer");
