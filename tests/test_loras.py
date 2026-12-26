@@ -49,9 +49,11 @@ class LoRATests(TestCase):
         with patch.dict(sys.modules, folder_paths=folders,
                         nodes=SimpleNamespace(LoraLoader=lambda: SimpleNamespace(load_lora=load))):
             stack = [(r"A\light", .5, .7), ("B/light.safetensors", -1, 0)]
-            with self.assertRaises(ValueError):
-                node.apply_stack([], stack + [("missing", 1, 1)], [])
-            load.assert_not_called()
+            with self.assertLogs(level="WARNING") as warnings:
+                self.assertEqual(node.apply_stack([], stack + [("missing", 1, 1)], []), ([.5, -1], [.7, 0]))
+            self.assertIn("missing", warnings.output[0])
+            self.assertIn("removing", warnings.output[0])
+            load.reset_mock()
             self.assertEqual(node.apply_stack([], stack, []), ([.5, -1], [.7, 0]))
             self.assertEqual(load.call_args_list[0].args[2], "A/light.safetensors")
             self.assertEqual(node.apply_stack([], stack), ([.5, -1], None))
@@ -60,11 +62,24 @@ class LoRATests(TestCase):
             self.assertEqual(info["ui"]["promptenvy_applied"], ["A/light.safetensors", "B/light.safetensors"])
 
     def test_invalid_and_ambiguous(self):
-        for name in ("light", "../light", "/tmp/light", r"C:\light"):
+        for name in ("../light", "/tmp/light", r"C:\light"):
             with self.assertRaises(ValueError):
                 loras.resolve_stack([(name, 1, 1)], ["light.pt", "light.safetensors"])
         with self.assertRaises(ValueError):
             loras.resolve_stack([("light.pt", float("nan"), 1)], ["light.pt"])
+
+    def test_disappeared_file_is_skipped_but_corrupt_file_is_not(self):
+        folders = SimpleNamespace(get_filename_list=lambda _: ["gone.safetensors", "ok.safetensors"])
+        load = Mock(side_effect=[FileNotFoundError("gone"), ("patched", "clip")])
+        with patch.dict(sys.modules, folder_paths=folders,
+                        nodes=SimpleNamespace(LoraLoader=lambda: SimpleNamespace(load_lora=load))):
+            with self.assertLogs(level="WARNING"):
+                result = loras.ApplyLoRAs().apply_stack("model", [("gone.safetensors", 1, 1), ("ok.safetensors", 1, 1)], "clip", unique_id="1")
+            self.assertEqual(result["result"], ("patched", "clip"))
+            self.assertEqual(result["ui"]["promptenvy_applied"], ["ok.safetensors"])
+            load.side_effect = RuntimeError("corrupt weights")
+            with self.assertRaisesRegex(RuntimeError, "corrupt weights"):
+                loras.ApplyLoRAs().apply_stack("model", [("ok.safetensors", 1, 1)], "clip")
 
     def test_registered_folders(self):
         with TemporaryDirectory() as tmp:
@@ -298,8 +313,8 @@ class LoRACatalogTests(TestCase):
         names = ["Krea2/lighting.safetensors"]
         self.assertEqual(loras.resolve_stack([("lighting", .7, .5)], names),
                          [(names[0], .7, .5)])
-        with self.assertRaisesRegex(ValueError, "ambiguous"):
-            loras.resolve_stack([("lighting", 1, 1)], names + ["SDXL/lighting.safetensors"])
+        with self.assertLogs(level="WARNING"):
+            self.assertEqual(loras.resolve_stack([("lighting", 1, 1)], names + ["SDXL/lighting.safetensors"]), [])
 
     def test_scan_and_reconcile(self):
         from promptenvy import lora_catalog

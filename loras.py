@@ -1,5 +1,5 @@
 """ComfyUI LoRA discovery, stack extraction and application."""
-from .console_output import PREFIX, announce
+from .console_output import PREFIX, announce, caution
 from collections import OrderedDict
 import logging
 import math
@@ -111,7 +111,8 @@ def resolve_stack(stack, files):
             continue
         resolved = match_name(name, files)
         if resolved is None:
-            raise ValueError(f"Missing or ambiguous LoRA '{name}'. Choose the full path with + LoRA.")
+            caution(f"Could not find a unique LoRA '{name}', removing from this run.".replace("\n", " ").replace("\r", " "))
+            continue
         result.append((resolved, model, clip))
     return result
 
@@ -140,8 +141,12 @@ class ApplyLoRAs:
         for name, strength, clip_strength in entries:
             if not strength and (clip is None or not clip_strength):
                 continue
+            try:
+                model, clip = loader.load_lora(model, clip, name, strength, clip_strength if clip is not None else 0)
+            except FileNotFoundError:
+                caution(f"Could not find LoRA '{name}', removing from this run.".replace("\n", " ").replace("\r", " "))
+                continue
             applied.append(name)
-            model, clip = loader.load_lora(model, clip, name, strength, clip_strength if clip is not None else 0)
             if display_loras is True:
                 message = f"loaded: {name!s}:{strength}".replace("\n", " ").replace("\r", " ")
                 announce(message)
