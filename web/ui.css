@@ -372,3 +372,7 @@ dialog.pe-library .pe-button-close {
 :is(.pe-editor,.pe-quick-prompt) .pe-launch .pe-zen-options { grid-template-columns:1fr; }
 :is(.pe-editor,.pe-quick-prompt) .pe-launch .pe-zen-options button { min-height:5em; max-height:16em; }
 .pe-pre-preview label[hidden] {display:none!important}
+
+/* Keep client actions in the label row, out of the textarea's growing grid row. */
+.pe-editor .pe-client-caption {display:flex;align-items:center;gap:5px;min-height:18px}
+.pe-editor .pe-client-caption .pe-lora-add {flex:none;align-self:center;width:auto;height:auto;min-height:0}

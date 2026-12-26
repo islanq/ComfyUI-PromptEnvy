@@ -300,7 +300,7 @@ function attachDirector(dialog, node, button, getSeed, getPositive, splitRow, si
             panel.className = "pe-client";
             panel.innerHTML = `<summary><b></b><small></small></summary>
                 <div class="pe-vars"><div>Target family <input list="pe-family-options" placeholder="Use default"></div></div>
-                <section><label>Template <button type="button" class="pe-check pe-lora-add">+ LoRA</button><textarea></textarea></label>
+                <section><label><span class="pe-client-caption">Template <button type="button" class="pe-check pe-lora-add">+ LoRA</button></span><textarea></textarea></label>
                 <label>Resolved preview<textarea readonly></textarea></label></section>`;
             const name = value(client, "name");
             panel.querySelector("b").textContent = name || "Unnamed client";
