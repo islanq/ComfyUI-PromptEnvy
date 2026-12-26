@@ -101,6 +101,7 @@ with sync_playwright() as pw:
     expect(result).to_have_value("")
     page.evaluate(send, "misty @@PE0@@ hills @@PE")
     expect(result).to_have_value("misty <lora:test:0.7> hills ")
+    expect(projection.locator("span")).to_have_text("misty <lora:test:0.7> hills ")
     page.evaluate(send, "<think>planning")
     expect(result).to_have_value("Thinking…\n\nplanning")
     page.evaluate(send, "<think>planning</think>\nfoggy")
@@ -110,7 +111,7 @@ with sync_playwright() as pw:
     assert page.evaluate("calls.at(-1).client_id") == "tab"
     expect(result).to_have_value("")
     expect(source).to_be_enabled()
-    expect(page.locator('.pe-rewrite > small[role="status"]')).to_have_text("Generation cancelled.")
+    expect(page.locator('.pe-zen-actions small[role="status"]')).to_have_text("Generation cancelled.")
     page.evaluate(send, "too late")
     expect(result).to_have_value("")
     page.evaluate("window.hold=false")
@@ -139,7 +140,7 @@ with sync_playwright() as pw:
     working.evaluate("el=>{el.value='changed externally'}")
     page.get_by_role("button",name="Apply text",exact=True).click()
     expect(working).to_have_value("changed externally")
-    expect(page.locator('.pe-rewrite > small[role="status"]')).to_have_text("Prompt changed. Select the text again.")
+    expect(page.locator('.pe-zen-actions small[role="status"]')).to_have_text("Prompt changed. Select the text again.")
     assert not errors, errors
     browser.close()
 print("Zen selection draft checks passed: manual apply/undo, cancel, compact reopen, edited AI input, syntax protection, stale-result reset, deletion, outside-edit guard, contextual projection, sequential failure recovery, native three-run batch and hover preview.")

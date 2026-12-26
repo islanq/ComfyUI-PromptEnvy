@@ -1,14 +1,17 @@
 """Zen reference images. Only normalized in-memory images cross the worker boundary."""
 import base64
+from functools import lru_cache
 from io import BytesIO
+import json
 from os.path import commonprefix
 import re
 import struct
 
 MAX_IMAGES = 4
+VISUAL = re.compile(r"(?:^|\.)(?:visual|vision_tower|vision_model|vision_encoder|vision_transformer)(?:\.|$)")
 # Projector types and the model architectures they feed. Other types share the architecture's name.
 PROJECTS_TO = {"qwen2vl_merger": ("qwen2vl",), "qwen2.5vl_merger": ("qwen2vl",),
-               "qwen3vl_merger": ("qwen3vl", "qwen3vlmoe", "qwen35", "qwen35moe")}
+               "qwen3vl_merger": ("qwen3vl", "qwen3vlmoe"), "qwen35_merger": ("qwen35", "qwen35moe")}
 
 
 def normalize(raw, edge):
@@ -46,7 +49,7 @@ def gguf_info(path):
             return [value(item) for _ in range(count)]
         return read(formats[kind])[0]
 
-    kind = width = None
+    kind = width = deepstack = None
     try:
         with path.open("rb") as stream:
             if stream.read(4) != b"GGUF":
@@ -59,10 +62,15 @@ def gguf_info(path):
                     kind = item
                 elif key == "clip.vision.projection_dim" or key == f"{kind}.embedding_length":
                     width = item
-                if kind and width:
+                elif key.endswith("is_deepstack_layers"):
+                    deepstack = any(item)
+                if kind and width and not kind.endswith("_merger"):
                     break
     except (OSError, struct.error, KeyError):
         return None, None
+    if kind == "qwen3vl_merger" and deepstack is False:
+        # Qwen3.5 projectors declare the Qwen3-VL type, but have no deepstack layers.
+        kind = "qwen35_merger"
     return kind, width
 
 
@@ -81,6 +89,37 @@ def match_projector(model, projectors):
                                            _shared_name(model, projectors[k])))
     # Older projectors do not declare a matching width.
     return unknown[0] if len(unknown) == 1 else None
+
+
+def abilities(path, projectors):
+    """Whether a local model can write text, and whether it can see images now or with a projector."""
+    if path.is_dir():
+        try:
+            names = json.loads((path / "config.json").read_text(encoding="utf-8")).get("architectures") or []
+        except (OSError, ValueError, AttributeError):
+            names = []
+        return dict(writes=not names or any(str(n).endswith("CausalLM") for n in names), vision="")
+    kind, width = gguf_info(path)
+    writes = kind is None or bool(width) and not kind.startswith(("t5", "bert", "nomic"))
+    sees = any(kind in kinds for kinds in PROJECTS_TO.values())
+    if writes and match_projector(path, projectors):
+        return dict(writes=True, vision="ready")
+    return dict(writes=writes, vision="projector" if sees else "")
+
+
+def encoder_abilities(path):
+    """The same for a ComfyUI text encoder. Unreadable formats are assumed to write text."""
+    try:
+        return _encoder_abilities(path, path.stat().st_mtime_ns)
+    except (OSError, ValueError):
+        return dict(writes=True, vision="")
+
+
+@lru_cache(maxsize=256)
+def _encoder_abilities(path, modified):
+    names = _tensor_names(path)
+    writes = any(re.search(r"(?:^|\.)(?:model|language_model)\.layers\.\d+\.", name) for name in names)
+    return dict(writes=writes, vision="ready" if writes and any(map(VISUAL.search, names)) else "")
 
 
 def _shared_name(model, projector):
@@ -125,9 +164,8 @@ def prepare_images(data):
     return urls, sizes
 
 
-def inspect_weights(path):
-    """Read just the safetensors header. Presence of vision keys is not proof of compatibility."""
-    import json
+def _tensor_names(path):
+    """Read just the safetensors header."""
     with path.open("rb") as stream:
         size = int.from_bytes(stream.read(8), "little")
         if not 2 <= size <= 32 * 1024 * 1024:
@@ -135,8 +173,12 @@ def inspect_weights(path):
         header = json.loads(stream.read(size))
     if not isinstance(header, dict):
         raise ValueError("invalid tensor map")
-    visual = re.compile(r"(?:^|\.)(?:visual|vision_tower|vision_model|vision_encoder|vision_transformer)(?:\.|$)")
-    count = sum(bool(visual.search(key)) for key in header)
+    return list(header)
+
+
+def inspect_weights(path):
+    """Presence of vision keys is not proof of compatibility."""
+    count = sum(bool(VISUAL.search(key)) for key in _tensor_names(path))
     missing = [group[0] for group in (("config.json",), ("tokenizer.json", "tokenizer.model"),
                ("preprocessor_config.json", "processor_config.json", "image_processor_config.json"))
                if not any((path.parent / name).is_file() for name in group)]

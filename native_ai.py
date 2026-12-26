@@ -19,6 +19,7 @@ import threading
 
 if __package__:
     from .user_files import config_path, write_config
+    from .vision import gguf_info
 else:
     # Windows embedded Python can omit the script directory from sys.path.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -193,6 +194,19 @@ def _vision_handler(vision, layers, thinking=False):
     return handler(verbose=False, **options)
 
 
+def _set_thinking(model, thinking):
+    """Set a chat template's own thinking switch, which create_chat_completion cannot pass on."""
+    template = model.metadata.get("tokenizer.chat_template", "")
+    if "enable_thinking" not in template:
+        return
+    from llama_cpp import llama_chat_format as formats
+    eos, bos = (model.detokenize([token], special=True).decode() if token != -1 else ""
+                for token in (model.token_eos(), model.token_bos()))
+    formatter = formats.Jinja2ChatFormatter(template, eos, bos, stop_token_ids=[model.token_eos()])
+    model.chat_handler = formats.chat_formatter_to_chat_completion_handler(
+        lambda **kwargs: formatter(enable_thinking=thinking, **kwargs))
+
+
 def _each_run(body, generate):
     runs = body.get("runs")
     if not runs:
@@ -211,7 +225,8 @@ def _gguf(path, body, context, layers):
     """Load a GGUF and return a function that answers requests with it."""
     _stage("Importing llama-cpp-python")
     vision = body.get("vision")
-    root = _vision_root(vision) if vision else None
+    # Qwen3.5 text also needs the newer private build when one is configured.
+    root = _vision_root(vision or dict(handler=body.get("family")))
     llama_cpp = _load_llama(bool(layers), root)
     if layers and not llama_cpp.llama_supports_gpu_offload():
         raise ValueError("GPU offload unavailable. Check the GPU backend and driver or set GPU layers to 0.")
@@ -248,6 +263,8 @@ def _gguf(path, body, context, layers):
             from llama_cpp.llama import LogitsProcessorList, MinTokensLogitsProcessor
             options["logits_processor"] = LogitsProcessorList([
                 MinTokensLogitsProcessor(body["min_length"], model.token_eos())])
+        if not vision:
+            _set_thinking(model, body.get("enable_thinking", False))
         # Reusing the previous prompt's cache can change the result of a fixed seed.
         model.reset()
         if body.get("stream"):
@@ -382,6 +399,8 @@ def infer(path, body, options):
     if (type(context) is not int or not 512 <= context <= 32768 or
             type(layers) is not int or not -1 <= layers <= 256):
         raise ValueError("Use 512–32768 context tokens and -1 to 256 GPU layers.")
+    if "vision" not in body and (gguf_info(path)[0] or "").startswith("qwen35"):
+        body = dict(body, family="qwen35")
     return _launch(path, body, context, layers)
 
 

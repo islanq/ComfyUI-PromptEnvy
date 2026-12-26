@@ -195,7 +195,10 @@ def run(data, *, debug=None):
             from . import comfy_ai
             catalog = comfy_ai.discover(refresh=action == "models" and data.get("refresh") is True)
             if action == "models":
-                return catalog
+                from pathlib import Path
+                from .vision import encoder_abilities
+                return dict(catalog, details={name: encoder_abilities(Path(path))
+                                              for name, path in catalog.get("paths", {}).items() if path})
             if action == "rank":
                 raise ValueError("ComfyUI text generation does not support ranking.")
             models = catalog["models"]
@@ -205,6 +208,9 @@ def run(data, *, debug=None):
             projectors = {}
             catalog, paths = discover(folder_paths, projectors)
             if action == "models":
+                from .vision import abilities
+                for key, entry in catalog["entries"].items():
+                    entry.update(abilities(paths[key], projectors))
                 return catalog
             models = catalog["models"]
         else:

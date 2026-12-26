@@ -60,7 +60,10 @@ class VisionTests(TestCase):
             data = b"GGUF" + struct.pack("<IQQ", 3, 0, len(fields))
             for key, value in fields.items():
                 data += text(key.replace("__", "."))
-                data += struct.pack("<I", 8) + text(value) if isinstance(value, str) else struct.pack("<II", 4, value)
+                if isinstance(value, list):
+                    data += struct.pack("<IIQ", 9, 7, len(value)) + bytes(value)
+                else:
+                    data += struct.pack("<I", 8) + text(value) if isinstance(value, str) else struct.pack("<II", 4, value)
             path = root / name
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(data)
@@ -69,8 +72,9 @@ class VisionTests(TestCase):
         def model(name, kind, width):
             return gguf(name, general__architecture=kind, **{kind + "__embedding_length": width})
 
-        def projector(name, kind, width):
-            return gguf(name, general__architecture="clip", clip__vision__projection_dim=width, clip__projector_type=kind)
+        def projector(name, kind, width, deepstack=True):
+            return gguf(name, general__architecture="clip", clip__vision__projection_dim=width, clip__projector_type=kind,
+                        clip__vision__is_deepstack_layers=[False, deepstack])
 
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -86,6 +90,10 @@ class VisionTests(TestCase):
             found["beside"] = projector("chat/mmproj.gguf", "qwen3vl_merger", 2560)
             self.assertEqual(vision.match_projector(small, found), "beside")
             self.assertEqual(vision.match_projector(large, found), "large")
+            newer = model("chat/Qwen3.5-9B.gguf", "qwen35", 4096)
+            found["newer"] = projector("chat/mmproj-9B.gguf", "qwen3vl_merger", 4096, deepstack=False)
+            self.assertEqual(vision.match_projector(newer, found), "newer")
+            self.assertEqual(vision.match_projector(large, found), "large")
             # The only projector in a shared folder may belong to another model.
             shared = model("chat/Llama.gguf", "llama", 4096)
             only = {"beside": found["beside"]}
@@ -93,6 +101,12 @@ class VisionTests(TestCase):
             self.assertIsNone(vision.match_projector(large, only))
             only["old"] = projector("chat/mmproj-old.gguf", "mlp", 768)
             self.assertEqual(vision.match_projector(shared, only), "old")
+            self.assertEqual(vision.abilities(small, found), dict(writes=True, vision="ready"))
+            self.assertEqual(vision.abilities(large, only), dict(writes=True, vision="ready"))
+            del only["old"]
+            self.assertEqual(vision.abilities(large, only), dict(writes=True, vision="projector"))
+            self.assertEqual(vision.abilities(llama, only), dict(writes=True, vision=""))
+            self.assertFalse(vision.abilities(model("t5.gguf", "t5encoder", 4096), only)["writes"])
             # Renamed models are still recognized by their architecture.
             renamed = model("chat/mine.gguf", "qwen3vl", 2560)
             result = vision.prepare(dict(images=self.images), renamed, found)
@@ -153,9 +167,29 @@ class VisionTests(TestCase):
                 self.assertEqual(native_ai._vision_root(dict(handler="qwen35")), root)
                 self.assertIsNone(native_ai._vision_root(dict(handler="qwen3", backend="default")))
                 self.assertIsNone(native_ai._vision_root(dict(handler="qwen25")))
+                self.assertIsNone(native_ai._vision_root(dict(handler=None)))
                 with self.assertRaises(ValueError):
                     vision.prepare(dict(images=self.images, vision_backend=str(root)),
                                    Path("chat.gguf"), {"p":Path("mmproj.gguf")})
+
+    def test_qwen35_text(self):
+        body = dict(messages=[])
+        for name, family in (("qwen35", "qwen35"), ("qwen35moe", "qwen35"), ("qwen3", None), (None, None)):
+            with patch.object(native_ai, "gguf_info", return_value=(name, 1)), \
+                 patch.object(native_ai, "_launch") as launch:
+                native_ai.infer(Path("chat.gguf"), body, {})
+            self.assertEqual(launch.call_args.args[1].get("family"), family)
+
+        formats = SimpleNamespace(Jinja2ChatFormatter=Mock(), chat_formatter_to_chat_completion_handler=lambda f: f)
+        model = Mock(metadata={"tokenizer.chat_template":"{{ enable_thinking }}"}, chat_handler=None)
+        with patch.dict("sys.modules", llama_cpp=SimpleNamespace(llama_chat_format=formats)):
+            for thinking in (True, False):
+                native_ai._set_thinking(model, thinking)
+                model.chat_handler(messages=[])
+                formats.Jinja2ChatFormatter.return_value.assert_called_with(enable_thinking=thinking, messages=[])
+            plain = Mock(metadata={}, chat_handler=None)
+            native_ai._set_thinking(plain, False)
+            self.assertIsNone(plain.chat_handler)
 
     def test_inspect_weights(self):
         with TemporaryDirectory() as tmp:
@@ -164,6 +198,7 @@ class VisionTests(TestCase):
             file.write_bytes(len(header).to_bytes(8, "little") + header + b"unused")
             (file.parent / "tokenizer.json").touch()
             self.assertEqual(vision.inspect_weights(file), (1, ["config.json", "preprocessor_config.json"]))
+            self.assertEqual(vision.encoder_abilities(file), dict(writes=True, vision="ready"))
             file.write_bytes((2**40).to_bytes(8, "little"))
             with self.assertRaises(ValueError):
                 vision.inspect_weights(file)

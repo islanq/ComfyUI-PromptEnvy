@@ -13,6 +13,7 @@ from promptenvy import native_ai, script_settings
 BACKEND = """
 import os, time
 class Llama:
+    metadata = {}
     def __init__(self, **kwargs):
         pass
     def reset(self):

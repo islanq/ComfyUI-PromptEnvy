@@ -1,8 +1,7 @@
 import { button, element, field, setOptions } from "./components.js";
-import { providers } from "./local_ai.js";
-import { gpuPicker, modelDebug, modelSearch, nativeMonitor, thinkingBox } from "./model_controls.js";
-import { modelOption, pathOption } from "./model_paths.js";
-import { generateLocalAI, protectRewrite, readRewrite, requestLocalAI, saveRewrite } from "./rewrite_store.js";
+import { modelDebug, nativeMonitor, thinkingBox } from "./model_controls.js";
+import { modelPicker } from "./model_picker.js";
+import { generateLocalAI, protectRewrite, readRewrite, saveRewrite } from "./rewrite_store.js";
 import { savedAt } from "./save_notice.js";
 import { stashSelection } from "./stash_store.js";
 import { createModal, movableGrip, styleClose } from "./ui.js";
@@ -13,41 +12,76 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     const panel = element("div", {className:"pe-rewrite", popover:"auto", role:"dialog", ariaLabel:"Selection tools"});
     panel.innerHTML = '<button>Rewrite</button><button>Expand</button><button>Condense</button>' +
         '<button>Alternatives</button><button>Custom</button><button>Model</button><button>Cancel</button>' +
-        '<div hidden><select aria-label="Rewrite provider"></select><button>Discover</button>' +
-        '<select aria-label="Rewrite model"></select></div>' +
         '<div hidden><textarea aria-label="Describe the edit" placeholder="Describe the edit"></textarea>' +
         '<select aria-label="Saved instructions"></select><button>Save</button><button>Remove</button><button>Run</button></div>' +
         '<small role="status"></small><div data-rewrites></div>';
     dialog.append(panel);
-    const [settings, custom] = panel.querySelectorAll("div");
-    const [provider, model, presets] = panel.querySelectorAll("select");
-    setOptions(provider, providers);
+    const custom = panel.querySelector("div"), presets = panel.querySelector("select");
     const instructions = custom.querySelector("textarea");
     const status = panel.querySelector("small"), results = panel.querySelector("[data-rewrites]");
-    const [rewrite, expand, condense, alternatives, edit, setup, cancel, discover, save, remove, run] = panel.querySelectorAll("button");
+    const [rewrite, expand, condense, alternatives, edit, setup, cancel, save, remove, run] = panel.querySelectorAll("button");
     const debug = modelDebug(cancel, editorLayout);
     const live = element("p");
     let active, controller;
     const refreshMonitor = nativeMonitor(panel, api, status, () => { if (active) position(); });
+    const models = modelPicker(api, () => {
+        setup.textContent = models.summary();
+        zen?.syncProvider();
+        zen?.syncReferences?.();
+        refreshMonitor();
+    });
+    const modelBar = element("div", {className:"pe-model-bar"}, setup, panel.querySelector(".pe-monitor"));
+    setup.title = "Choose a model";
+    setup.setAttribute("aria-expanded", "false");
+    function showModels(open) {
+        models.toggle(open);
+        setup.setAttribute("aria-expanded", String(!models.box.hidden));
+        position();
+    }
+    setup.onclick = () => showModels();
+    models.box.addEventListener("dismiss", () => { showModels(false); setup.focus(); });
+    models.options.append(button("Use for scripts", useForScripts,
+        {title:"Save this model as the default for local script calls"}));
+    custom.before(modelBar, models.box);
+    async function useForScripts({target}) {
+        const config = models.config();
+        const comfy = config?.provider === "comfy";
+        if (!config || (!comfy && (config.provider !== "native" || !/\.gguf\b/i.test(config.label)))) {
+            status.textContent = "Select a ComfyUI text encoder or a GGUF chat model first.";
+            return;
+        }
+        const defaults = comfy ? {TextModel:config.model, EncoderType:config.encoder_type} :
+            {GGUFModel:config.model, GGUFLayers:config.layers ?? 0};
+        target.disabled = true;
+        try {
+            for (const [key, value] of Object.entries(defaults))
+                await scriptSettings.setSettingValue("PromptEnvy.Scripts." + key, value);
+            status.textContent = "Saved default for " + (comfy ? "local.textGen" : "local.ggufGen");
+            savedAt("Saved in the active ComfyUI profile · comfy.settings.json · PromptEnvy.Scripts");
+        } catch (error) { status.textContent = error.message; }
+        finally { target.disabled = false; }
+    }
     function position() {
-        if (zen) return;
+        if (zen || !active) return;
         const box = active.field.getBoundingClientRect();
         panel.style.left = Math.max(4, Math.min(box.left, innerWidth - panel.offsetWidth - 6)) + "px";
         panel.style.top = Math.max(4, Math.min(box.bottom + 4, innerHeight - panel.offsetHeight - 8)) + "px";
     }
     const zenButton = button("Zen", toggleZen, {title:"Open the full rewrite workspace"});
-    setup.before(zenButton);
+    cancel.before(zenButton);
     let zen;
     function leaveZen() {
         if (!zen) return;
         // Disconnect before the shared popover returns to compact dimensions.
         zen.stopLayout();
         panel.style.width = panel.style.height = "";
+        cancel.before(zenButton, debug.open);
+        results.before(status);
         panel.querySelector(".pe-zen-grip").remove();
         for (const key of ["margin","inset","position"]) panel.style.removeProperty(key);
         zen.remove();
         zen = null;
-        setup.hidden = false;
+        showModels(false);
         refreshMonitor();
         panel.classList.remove("pe-zen", "pe-launch");
         zenButton.textContent = "Zen";
@@ -56,7 +90,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     function toggleZen() {
         if (zen && panel.classList.contains("pe-launch")) {
             panel.classList.remove("pe-launch");
-            panel.querySelector(".pe-zen-grip").firstChild.textContent = "Zen - 🤖 Local AI Enhancement";
+            panel.querySelector(".pe-zen-grip").firstChild.textContent = "🧘 Zen";
             zenButton.textContent = "Compact";
             zen.render();
             return;
@@ -75,116 +109,41 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen = document.createElement("div");
         zen.className = "pe-zen-body";
         zen.innerHTML = `
-            <div class="pe-zen-caption"><strong>Selected text</strong><small></small></div>
+            <div class="pe-zen-columns">
+            <div class="pe-zen-input">
+            <div class="pe-zen-caption"><strong>Your text</strong><small></small></div>
             <textarea aria-label="Selected text"></textarea>
-            <label class="pe-zen-option"><input type="checkbox" data-context>
-                Send surrounding text to the model (up to 240 characters per side)</label>
-            <div class="pe-zen-caption"><strong>Final result</strong><small aria-live="polite"></small></div>
-            <textarea readonly aria-label="Final result" placeholder="Choose a template or describe your edit, then generate."></textarea>
-            <div hidden><b>Choices</b> · Hover to preview, click to select<div class="pe-zen-options"></div></div>
-            <div class="pe-zen-caption"><strong>Instructions</strong>
+            <label class="pe-zen-option" title="Sends up to 240 characters on each side for context"><input type="checkbox" data-context>
+                Let the model read the text around it</label>
+            <div class="pe-zen-instructions"><div class="pe-zen-caption"><strong>Instructions</strong>
             <select aria-label="Rewrite template"></select></div>
             <textarea aria-label="Custom instructions" placeholder="Describe your changes…"></textarea>
+            <div class="pe-zen-presets"></div></div></div>
+            <div class="pe-zen-output">
+            <div class="pe-zen-caption"><strong>Result</strong><small aria-live="polite"></small></div>
+            <textarea readonly aria-label="Final result" placeholder="Choose a template or describe your edit, then generate."></textarea>
+            <div hidden><small>Choices · hover to preview, click to select</small><div class="pe-zen-options"></div></div></div></div>
             <div class="pe-zen-actions"><button data-generate>Generate</button>
-            <button disabled>Append</button><button disabled>Replace</button><span class="pe-zen-gap"></span><button>Save preset</button></div>`;
+            <button disabled>Append</button><button disabled>Replace</button></div>`;
         panel.append(zen);
-        const engine = element("select", {onchange:() => {
-            if (active.pending) { engine.value = readRewrite("engine") || "local"; return; }
-            saveRewrite("engine", engine.value);
-            syncEngine();
-        }});
-        engine.dataset.engine = "";
-        setOptions(engine, [["PromptEnvy Local AI", "local"], ["ComfyUI Text Generation", "comfy"]]);
-        const saveEncoder = () => {
-            saveRewrite("comfyModel", {provider:"comfy", model:nativeModel.value, encoder_type:encoderType.value});
-            refreshMonitor();
-        };
-        const nativeModel = field("select", "Native text encoder", {onchange:saveEncoder});
-        const encoderType = field("select", "Encoder type", {onchange:saveEncoder});
-        const encoder = element("label", {className:"pe-zen-encoder"}, "Model ", nativeModel);
-        const encoderKind = element("label", {}, "Encoder type ", encoderType);
-        const rescan = button("Discover", () => { if (!active.pending) syncEngine(true); }, {title:"Rescan ComfyUI text encoder folders"});
-        const use = button("Use for scripts", useForScripts,
-            {title:"Save the selected TextGen or GGUF model as your default for local script calls"});
-        const engineRow = element("div", {className:"pe-zen-engine"},
-            element("label", {}, "Inference engine ", engine), encoder, encoderKind, rescan, use);
-        zen.prepend(engineRow);
-        const resetEncoderSearch = modelSearch(nativeModel);
-        nativeModel.previousElementSibling.placeholder = "Search encoders · qwen 4b";
-        async function useForScripts() {
-            const comfy = engine.value === "comfy";
-            const config = comfy ? zen.comfyConfig() : readRewrite("model");
-            if (!config?.model || (!comfy && (config.provider !== "native" || !/\.gguf\b/i.test(config.label)))) {
-                status.textContent = "Select a ComfyUI text encoder or a GGUF chat model first.";
-                return;
-            }
-            const defaults = comfy ? {TextModel:config.model, EncoderType:config.encoder_type} :
-                {GGUFModel:config.model, GGUFLayers:config.layers ?? 0};
-            use.disabled = true;
-            try {
-                for (const [key, value] of Object.entries(defaults))
-                    await scriptSettings.setSettingValue("PromptEnvy.Scripts." + key, value);
-                status.textContent = "Saved default for " + (comfy ? "local.textGen" : "local.ggufGen");
-                savedAt("Saved in the active ComfyUI profile · comfy.settings.json · PromptEnvy.Scripts");
-            } catch (error) { status.textContent = error.message; }
-            finally { use.disabled = false; }
-        }
-        zen.engine = engine;
-        engine.value = readRewrite("engine") === "comfy" ? "comfy" : "local";
+        zen.models = models;
         zenControls(panel, zen);
         systemPromptControls(api, zen);
-        let scan = 0;
-        async function syncEngine(refresh = false) {
-            const revision = ++scan;
-            const workspace = zen;
-            const comfy = engine.value === "comfy";
-            encoder.hidden = encoderKind.hidden = rescan.hidden = !comfy;
-            setup.hidden = comfy;
-            if (comfy) settings.hidden = true;
-            zen.syncProvider();
-            refreshMonitor();
-            if (!comfy) return;
-            rescan.disabled = nativeModel.disabled = encoderType.disabled = true;
-            if (refresh) status.textContent = "Scanning text encoders…";
-            try {
-                const response = await requestLocalAI(api, {provider:"comfy", action:"models", refresh}, {cache:"no-store"});
-                const catalog = await debug.response(response);
-                if (revision !== scan || zen !== workspace || engine.value !== "comfy") return;
-                if (!response.ok) throw Error(catalog.error || "Native discovery failed.");
-                zen.comfyCatalog = catalog;
-                const config = readRewrite("comfyModel") || {};
-                resetEncoderSearch();
-                nativeModel.replaceChildren(new Option("Choose a text encoder",""), ...catalog.models.map(v => pathOption(v.split(/[\\/]/).pop(), v, catalog.paths?.[v] || v)));
-                setOptions(encoderType, catalog.encoder_types.map(type => [type, type]));
-                nativeModel.value = catalog.models.includes(config.model) ? config.model : "";
-                if (refresh && config.model && !nativeModel.value) saveRewrite("comfyModel", {...config, model:""});
-                if (refresh) status.textContent = catalog.models.length + " text encoders found.";
-                encoderType.value = catalog.encoder_types.includes(config.encoder_type) ? config.encoder_type :
-                    (catalog.encoder_types.includes("krea2") ? "krea2" : catalog.encoder_types[0]);
-                nativeModel.disabled = encoderType.disabled = false;
-                zen.syncProvider();
-                refreshMonitor();
-            } catch (error) {
-                if (revision === scan && zen === workspace) {
-                    debug.add({error:error.message}, {provider:"comfy", action:"models"});
-                    status.textContent = error.message;
-                }
-            } finally {
-                if (revision === scan) rescan.disabled = false;
-            }
-        }
-        zen.comfyConfig = () => nativeModel.disabled || !nativeModel.value ? null :
-            ({provider:"comfy",model:nativeModel.value,encoder_type:encoderType.value,...zen.nativeOptions()});
-        const ready = syncEngine();
-        const [source, output, command] = zen.querySelectorAll("textarea");
-        const [contextLabel, tokens] = zen.querySelectorAll("small");
+        models.sync();
+        // Other sources are listed when the picker opens, since their server may be off.
+        const provider = models.config()?.provider ?? "native";
+        const ready = ["native", "comfy"].includes(provider) ? models.load() : undefined;
+        const [source, command, output] = [".pe-zen-input", ".pe-zen-instructions", ".pe-zen-output"]
+            .map(section => zen.querySelector(section + " > textarea"));
+        const [contextLabel, tokens] = zen.querySelectorAll(".pe-zen-caption small");
         const contextual = contextPreview(output, quick ? "quickContextualView" : "contextualView", surrounding, () => {
             const review = active?.review;
             contextual.render(review?.choices[review.displayed ?? review.selected], active);
         });
         contextual.render(null);
-
-        const [generateButton, append, replace, savePreset] = zen.querySelectorAll(".pe-zen-actions button");
+        if (!quick) contextual.row.dataset.launchHidden = "";
+        const [generateButton, append, replace] = zen.querySelectorAll(".pe-zen-actions button");
+        append.before(status);
         const picker = zen.querySelector('select[aria-label="Rewrite template"]');
         const list = zen.querySelector(".pe-zen-options");
         const thinking = thinkingBox("");
@@ -246,31 +205,34 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 status.textContent = "Could not save default instruction. Check browser storage.";
             }
         }, {title:"Use these instructions for future text selections in Zen on this browser."});
-        picker.after(makeDefault);
         command.oninput = () => {
             picker.value = "Custom";
             generateButton.textContent = "Generate";
         };
-        zen.references = referencePanel(zen, engineRow, api, picker, active.start === active.end);
+        zen.references = referencePanel(zen, zen.querySelector(".pe-zen-instructions"), api, picker, active.start === active.end, models);
         zen.refreshPresets = () => {
             const previous = picker.value;
             populateSaved();
             if ([...picker.options].some(option => option.value === previous)) picker.value = previous;
             else picker.value = "Custom";
+            choosePreset();
         };
         const updatePreset = button("Update preset", replacePreset);
         const deletePreset = button("Delete preset", async () => {
             if (!active.pending) await editPreset("delete", selectedPreset, command.value);
         }, {className:"pe-button-danger"});
-        savePreset.after(updatePreset, deletePreset);
-        let selectedPreset = picker.value.startsWith("saved:") ? picker.value.slice(6) : "";
-        picker.addEventListener("change", () => {
-            selectedPreset = picker.value.startsWith("saved:") ? picker.value.slice(6) : "";
-        });
-        zen.selectPreset = name => { picker.value = "saved:" + name; selectedPreset = name; };
-        savePreset.onclick = () => {
+        const savePreset = button("Save preset", () => {
             if (!active.pending) editPreset("save", "", command.value);
+        });
+        zen.querySelector(".pe-zen-presets").append(savePreset, updatePreset, deletePreset, makeDefault);
+        let selectedPreset;
+        const choosePreset = () => {
+            selectedPreset = picker.value.startsWith("saved:") ? picker.value.slice(6) : "";
+            deletePreset.hidden = !selectedPreset;
         };
+        choosePreset();
+        picker.addEventListener("change", choosePreset);
+        zen.selectPreset = name => { picker.value = "saved:" + name; choosePreset(); };
         function replacePreset() {
             if (active.pending) return;
             if (!command.value.trim()) { command.focus(); return; }
@@ -373,35 +335,33 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         styleClose(exit, "Close Zen");
         exit.onpointerdown = event => event.stopPropagation();
         exit.onclick = close;
-        grip.append(exit);
+        grip.append(zenButton, debug.open, exit);
         zen.showLive = text => {
             output.value = text;
-            output.scrollTop = output.scrollHeight;
+            contextual.render(text, active);
+            for (const box of [output, contextual.view]) box.scrollTop = box.scrollHeight;
         };
         zen.launch = async value => {
             const workspace = zen;
             picker.value = value;
-            picker.onchange();
+            picker.dispatchEvent(new Event("change"));
             if (!picker.value || picker.value === "Custom") return;
-            if (engine.value === "comfy") await ready;
+            if (models.usesComfy()) await ready;
             if (workspace !== zen || !active) return;
-            if (engine.value === "comfy" ? !zen.comfyConfig() : !readRewrite("model")) {
+            if (!models.config()) {
                 status.textContent = "Choose a model in Zen first.";
-                return;
+                return showModels(true);
             }
             panel.classList.add("pe-launch");
             grip.firstChild.textContent = "Launch · " + picker.selectedOptions[0].text;
             zenButton.textContent = "Open Zen";
             contextual.enabled.checked = true;
-            for (const el of [source.previousElementSibling, source, contextual.row.previousElementSibling,
-                    ...(quick ? [contextual.row] : []), output, contextual.view, list.parentElement, thinking, generateButton.parentElement])
-                el.dataset.launchVisible = "";
             generateButton.click();
         };
         zen.render();
         zen.stopLayout = editorLayout(panel, "PromptEnvy.zen.layout.v1", false);
         zen.keepVisible();
-        if (zen.engine.value !== "comfy" && !readRewrite("model")) setup.click();
+        if (!models.config()) showModels(true);
     }
     function applySelection(value, append = false, signal) {
         if (!active) return;
@@ -490,9 +450,10 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         leaveZen();
         debug.reset();
         active = {field, side, preview, original, start, end};
-        settings.hidden = custom.hidden = true;
+        custom.hidden = true;
+        showModels(false);
+        models.sync();
         status.textContent = "";
-        setup.title = readRewrite("model")?.label || "Choose a local chat model";
         results.replaceChildren();
         panel.showPopover();
         position();
@@ -620,17 +581,14 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     }
     async function request(body, use, runs = 1, preview) {
         controller?.abort();
-        const scanning = body.action === "models";
-        if (!scanning) debug.reset();
+        debug.reset();
         const current = controller = new AbortController();
         active.pending = true;
-        if (!scanning) {
-            active.review = null;
-            live.textContent = "";
-            results.replaceChildren(live, button("Cancel", stopGenerating));
-        }
+        active.review = null;
+        live.textContent = "";
+        results.replaceChildren(live, button("Cancel", stopGenerating));
         zen?.render();
-        status.textContent = scanning ? "Scanning models…" : "Waiting for local AI…";
+        status.textContent = "Waiting for local AI…";
         position();
         let pending = body;
         const showText = text => {
@@ -648,8 +606,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                     seed:(body.sampling.seed + i) % 2147483648}} : body;
                 pending = payload;
                 if (runs > 1) status.textContent = batch ? "Generating " + runs + " choices…" : "Generating " + (i+1) + " of " + runs + "…";
-                const response = await (scanning ? requestLocalAI(api, {...payload, debug:true}, {cache:"no-store", signal:current.signal}) :
-                    generateLocalAI(api, {...payload, runs:batch ? runs : 1, debug:true}, showText, {cache:"no-store", signal:current.signal}));
+                const response = await generateLocalAI(api, {...payload, runs:batch ? runs : 1, debug:true}, showText,
+                    {cache:"no-store", signal:current.signal});
                 const data = await debug.response(response);
                 if (current.signal.aborted) return;
                 if (!response.ok && !data.retryable) {
@@ -669,8 +627,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                     }
                 }
             }
-            if (!scanning || failures.length) status.textContent = failures.join(" ");
-            if (!scanning && !failures.length && active.review && new Set(active.review.choices).size < active.review.choices.length)
+            status.textContent = failures.join(" ");
+            if (!failures.length && active.review && new Set(active.review.choices).size < active.review.choices.length)
                 status.textContent = "Repeated wording detected. Check Sample and try a higher temperature.";
         } catch (error) {
             if (!current.signal.aborted) {
@@ -680,54 +638,11 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         }
         if (active && !current.signal.aborted) {
             active.pending = false;
-            if (!scanning && !active.review) results.replaceChildren();
+            if (!active.review) results.replaceChildren();
             zen?.render();
             position();
         }
     }
-    const layerInput = element("input", {type:"number", max:256});
-    const gpu = element("label", {}, "GGUF ", layerInput);
-    settings.append(gpu);
-    const device = gpuPicker(layerInput, 0);
-    const clearSearch = modelSearch(model);
-    layerInput.onchange = () => {
-        const saved = readRewrite("model");
-        if (saved?.provider === "native" && model.value === saved.model)
-            saveRewrite("model", {...saved, layers:device.value()});
-    };
-    setup.onclick = () => {
-        if (zen?.engine?.value === "comfy") return;
-        settings.hidden = false;
-        provider.value = readRewrite("model")?.provider || "native";
-        discover.click();
-    };
-    provider.onchange = discover.onclick = () => {
-        gpu.hidden = provider.value !== "native";
-        device.reset(readRewrite("model")?.layers ?? 0);
-        clearSearch();
-        model.replaceChildren(new Option("Choose a chat model", ""));
-        request({action:"models", provider:provider.value, refresh:true}, data => {
-            for (const id of data.models) model.add(modelOption(data.entries?.[id], id));
-            const saved = readRewrite("model");
-            if (saved?.provider === provider.value && data.models.includes(saved.model)) model.value = saved.model;
-            else if (saved?.provider === provider.value) {
-                saveRewrite("model", null);
-                setup.title = "Choose a model";
-                refreshMonitor();
-            }
-            status.textContent = data.models.length ? data.models.length + " models found. Choose a model." : "No models found.";
-        });
-    };
-    model.onchange = () => {
-        if (!model.value) return;
-        saveRewrite("model", {provider:provider.value, model:model.value, label:model.selectedOptions[0].text,
-            layers:device.value(), context:readRewrite("model")?.context});
-        zen?.syncProvider();
-        setup.title = model.selectedOptions[0].text;
-        settings.hidden = true;
-        status.textContent = "Using " + setup.title;
-        position();
-    };
     edit.onclick = () => { custom.hidden = false; position(); instructions.focus(); };
     run.onclick = () => generate("Custom");
     for (const action of [rewrite, expand, condense, alternatives]) action.onclick = () => generate(action.textContent);
@@ -737,12 +652,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             status.textContent = "Loading the custom system prompt. Try again shortly.";
             return;
         }
-        const comfy = zen?.engine?.value === "comfy";
-        const config = comfy ? zen.comfyConfig() : readRewrite("model");
-        if (!config) {
-            if (comfy) { status.textContent = "Choose a native text encoder first."; return; }
-            return setup.click();
-        }
+        const config = models.config();
+        if (!config) return showModels(true);
+        if (config.provider === "comfy") Object.assign(config, zen?.nativeOptions());
         const {original, start, end, side} = active;
         const before = original.slice(0, start), after = original.slice(end);
         const text = active.text ?? original.slice(start, end);
@@ -750,7 +662,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         let mask;
         try { mask = protectRewrite(edited, start, start + text.length); }
         catch (error) { debug.reset(); debug.add({error:error.message}, config); status.textContent = error.message; position(); return; }
-        settings.hidden = true;
+        showModels(false);
         active.mode = mode;
         custom.hidden = !!zen || mode !== "Custom";
         const {provider, model, context, layers} = config;

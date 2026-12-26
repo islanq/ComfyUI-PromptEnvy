@@ -4,15 +4,17 @@ import { savedAt, saveLocation } from "./save_notice.js";
 import { movableGrip } from "./ui.js";
 
 export function zenControls(panel, zen) {
-    const grip = element("div", {className:"pe-zen-grip", textContent:"Zen - 🤖 Local AI Enhancement"});
+    const grip = element("div", {className:"pe-zen-grip", textContent:"🧘 Zen"});
     panel.prepend(grip);
     zen.keepVisible = movableGrip(panel, grip);
     const basic = element("div", {className:"pe-zen-row"});
-    const advanced = element("div", {className:"pe-zen-row"});
+    const advanced = element("div", {className:"pe-zen-fields"});
+    const quick = element("div", {className:"pe-zen-quick"});
     const lengths = element("small");
-    const sampling = element("details", {}, element("summary", {textContent:"Advanced sampling"}), advanced, lengths);
-    zen.querySelector(".pe-zen-actions").before(element("div", {className:"pe-zen-options-panel"}, basic, sampling));
-    const isComfy = () => zen.engine?.value === "comfy";
+    const sampling = element("details", {}, element("summary", {textContent:"Generation settings"}), basic, advanced, lengths);
+    zen.querySelector(".pe-zen-input").append(element("div", {className:"pe-zen-options-panel"}, sampling));
+    zen.querySelector("[data-generate]").after(quick);
+    const isComfy = () => zen.models.usesComfy();
     const samplingKey = () => isComfy() ? "comfySampling" : "sampling";
     const saved = readRewrite(samplingKey()) || {};
     const inputs = {};
@@ -23,9 +25,9 @@ export function zenControls(panel, zen) {
             {type:"checkbox", checked:saved[name] ?? value} :
             {type:"number", required:true, min, max, step, value:saved[name] ?? value});
         el.onchange = () => { if (el.checkValidity()) saveRewrite(samplingKey(), values()); };
-        row.append(element("label", {}, label, el));
+        row.append(el.type === "checkbox" ? element("label", {}, el, label) : element("label", {}, label, el));
     }
-    add("runs", "Runs", 1, 1, 8, 1, basic);
+    add("runs", "Runs", 1, 1, 8, 1, quick);
     add("seed", "AI seed", -1, -1, 2147483647, 1, basic);
     add("random", "Random", Number(inputs.seed.value) === -1, null, null, 1, basic);
     const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff;
@@ -37,8 +39,8 @@ export function zenControls(panel, zen) {
         saveRewrite(samplingKey(), values());
     };
     add("do_sample", "Sample", true, null, null, 1, basic);
-    add("thinking", "Thinking", false, null, null, 1, basic);
-    add("variation", "Seeded wording variation", true);
+    add("thinking", "Thinking", false, null, null, 1, quick);
+    add("variation", "Seeded wording variation", true, null, null, 1, basic);
     inputs.variation.title = "Use the AI seed to vary phrasing guidance in addition to token sampling";
     inputs.thinking.title = "Request thinking on compatible models and allow 1,536 extra output tokens";
     add("min_length", "Min length", 0, 0, 4095);
@@ -59,7 +61,7 @@ export function zenControls(panel, zen) {
     zen.nativeOptions = () => ({use_default_template:template.checked, mtp:mtp.value || "auto"});
     zen.syncProvider = () => {
         const comfy = isComfy();
-        const catalog = zen.comfyCatalog;
+        const catalog = zen.models.catalog();
         const local = readRewrite("model")?.provider === "native";
         for (const key of ["min_length","top_k","min_p","repetition_penalty"])
             inputs[key].parentElement.hidden = comfy ? key === "min_length" : !local;
@@ -206,10 +208,10 @@ export function contextPreview(output, viewKey, surrounding, changed) {
     const after = length("Characters after", saved.after ?? 240);
     const lengths = [element("label", {}, "Before: ", before), element("label", {}, "After: ", after)];
     const row = element("div", {className:"pe-zen-context"},
-        element("label", {}, enabled, " Show surrounding text in the result"), ...lengths);
+        element("label", {}, enabled, " Show surrounding text"), ...lengths);
     const view = field("div", "Contextual finalized result", {role:"region", className:"pe-zen-context-result"});
-    output.before(row);
-    output.after(view);
+    view.dataset.placeholder = output.placeholder;
+    output.after(view, row);
     const characters = input => Math.max(0, Math.min(8192, Math.trunc(Number(input.value) || 0)));
     function change() {
         saveRewrite(viewKey, {enabled:enabled.checked, before:characters(before), after:characters(after)});

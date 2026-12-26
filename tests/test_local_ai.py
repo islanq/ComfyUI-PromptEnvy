@@ -212,6 +212,7 @@ class LocalAITests(TestCase):
         with fake_llama("""
 import time
 class Llama:
+    metadata = {}
     def __init__(self, model_path, **kwargs):
         self.path = model_path
     def reset(self):
@@ -251,6 +252,7 @@ class Llama:
 
         with fake_llama("""
 class Llama:
+    metadata = {}
     def __init__(self, **kwargs):
         raise OSError("[WinError 126] missing CUDA DLL")
 """) as tmp:
