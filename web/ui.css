@@ -370,3 +370,4 @@ dialog.pe-library .pe-button-close {
 :is(.pe-editor,.pe-quick-prompt) .pe-launch .pe-zen-actions > button:nth-of-type(n+4) { display:none !important; }
 :is(.pe-editor,.pe-quick-prompt) .pe-launch .pe-zen-options { grid-template-columns:1fr; }
 :is(.pe-editor,.pe-quick-prompt) .pe-launch .pe-zen-options button { min-height:5em; max-height:16em; }
+.pe-pre-preview label[hidden] {display:none!important}

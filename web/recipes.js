@@ -215,7 +215,7 @@ export async function cleanBeforePreview(api, text, plan, dryRun = false, signal
     return result;
 }
 
-export async function openPrePreviewSettings(api, enableDragging, saved, sample, apply) {
+export async function openPrePreviewSettings(api, enableDragging, saved, sample, apply, {negative:showNegative = true, run} = {}) {
     await loadUIStyles();
     if (document.querySelector(".pe-pre-preview[open]")) return;
     const dialog = createModal("Pre-preview cleanup", "pe-pre-preview");
@@ -225,10 +225,12 @@ export async function openPrePreviewSettings(api, enableDragging, saved, sample,
         <p role="status"></p>
         <footer>
             <button type="button" data-manage>Manage recipes</button>
+            <button type="button" data-run>Run now</button>
             <button class="pe-button-primary" type="button" data-save>Save settings</button>
         </footer>`);
     const sides = ["positive", "negative"];
     const [positive, negative] = dialog.querySelectorAll("select");
+    negative.closest("label").hidden = !showNegative;
     const selects = {positive, negative};
     const status = dialog.querySelector("[role=status]");
     const choices = {};
@@ -264,6 +266,16 @@ export async function openPrePreviewSettings(api, enableDragging, saved, sample,
     };
     dialog.querySelector("[data-manage]").onclick = () =>
         openRecipes(api, enableDragging, sample, false, {prePreview:true});
+    const runNow = dialog.querySelector("[data-run]");
+    runNow.hidden = !run;
+    runNow.onclick = async () => {
+        runNow.disabled = true;
+        try {
+            await run(draft);
+            status.textContent = "Cleanup applied.";
+        } catch (error) { status.textContent = error.message; }
+        finally { runNow.disabled = false; }
+    };
     dialog.querySelector("[data-save]").onclick = () => {
         if (apply(draft) === false) {
             status.textContent = "This node is no longer in the workflow.";

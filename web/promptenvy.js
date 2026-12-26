@@ -1658,9 +1658,11 @@ function previewTemplateSource(node, original = node.properties.promptEnvyOrigin
     return source;
 }
 
-function configurePrePreview(node) {
+function configurePrePreview(node, editor) {
     const saved = node.properties.promptEnvyPrePreview ?? {};
-    return openPrePreviewSettings(api, enableDragging, saved, () => previewTemplateSource(node), plan => {
+    const sample = () => editor ? {...editor.source} : previewTemplateSource(node);
+    const negative = !widget(node, "negative")?.hidden || Boolean(sample().negative?.trim());
+    return openPrePreviewSettings(api, enableDragging, saved, sample, plan => {
         if (!node.graph) return false;
         const graph = node.graph;
         graph.beforeChange?.();
@@ -1669,7 +1671,22 @@ function configurePrePreview(node) {
         graph.afterChange?.();
         node.setDirtyCanvas?.(true, true);
         return true;
-    });
+    }, {negative, async run(plan) {
+        const original = sample();
+        const steps = Object.fromEntries(names.map(side => [side,
+            node.inputs?.some(input => input.name === side && input.link != null) ? [] : plan[side]?.steps ?? [],
+        ]));
+        const result = await cleanBeforePreview(api, original, steps);
+        if (!node.graph || (editor && !editor.dialog.open)) throw Error("The editor or node was closed.");
+        if (names.some(side => sample()[side] !== original[side])) throw Error("Prompt changed while cleaning. Try again.");
+        if (editor) {
+            for (const side of names) {
+                if (editor.templates[side].value === result[side]) continue;
+                editor.templates[side].value = result[side];
+                editor.templates[side].dispatchEvent(new Event("input", {bubbles:true}));
+            }
+        } else apply(node, {positive:result.positive, negative:result.negative}, node.properties.promptEnvyOriginal);
+    }});
 }
 
 let activePreview;
@@ -1946,10 +1963,21 @@ async function renderEditor(session) {
     const cleanupStatus = dialog.querySelector("[data-pre-preview-note]");
     cleanupStatus.textContent = cleanupNote;
     cleanupStatus.hidden = !cleanupNote;
-    button("pre-preview").onclick = () => configurePrePreview(node);
+    button("pre-preview").onclick = () => configurePrePreview(node, {dialog, source, templates});
     const triggerGroup = dialog.querySelector("[data-triggers]");
     const triggerId = triggerGroup.querySelector("select");
     const execute = button("execute");
+    const moveToTrigger = document.createElement("input");
+    moveToTrigger.type = "checkbox";
+    moveToTrigger.checked = node.properties.promptEnvyMoveToTrigger !== false;
+    const moveLabel = document.createElement("label");
+    moveLabel.append(moveToTrigger, "Move to trigger on execute");
+    triggerGroup.append(moveLabel);
+    moveToTrigger.onchange = () => {
+        node.graph?.beforeChange?.();
+        node.properties.promptEnvyMoveToTrigger = moveToTrigger.checked;
+        node.graph?.afterChange?.();
+    };
     for (const id of window.EnvyTrigger.ids()) triggerId.add(new Option(id, id));
     triggerGroup.hidden = !triggerId.options.length;
     let submitting = false;
@@ -1959,7 +1987,7 @@ async function renderEditor(session) {
         submitting = execute.disabled = true;
         try {
             const result = await window.EnvyTrigger.run(id, {
-                center:true, overlay:() => dialog.open ? dialog.getBoundingClientRect() : null,
+                center:moveToTrigger.checked, overlay:() => dialog.open ? dialog.getBoundingClientRect() : null,
             });
             status.textContent = result === false ? "Could not queue " + id : "Queued trigger " + id;
         } catch (error) {

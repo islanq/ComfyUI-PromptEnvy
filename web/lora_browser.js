@@ -26,7 +26,7 @@ function family(base) {
     return base;
 }
 
-export async function browseLoras(field, api, getIndex, enableDragging) {
+export async function browseLoras(field, api, getIndex, enableDragging, {saveStack = false} = {}) {
     await loadUIStyles();
     if (!field.isConnected || document.querySelector("dialog.pe-catalog[open]")) return;
     const dialog = createModal("LoRA browser", "pe-catalog", "Close LoRA browser");
@@ -51,6 +51,22 @@ export async function browseLoras(field, api, getIndex, enableDragging) {
     const [save, append, remove, prev, next] = dialog.querySelectorAll("details button, footer button");
     const [search, only, name] = dialog.querySelectorAll("input");
     const [filter, stacks] = dialog.querySelectorAll("select");
+    const stackPanel = dialog.querySelector("details");
+    stackPanel.open = saveStack;
+    const avoid = document.createElement("input");
+    avoid.type = "checkbox";
+    avoid.checked = true;
+    const avoidLabel = document.createElement("label");
+    avoidLabel.append(avoid, "Avoid duplicates when appending");
+    stackPanel.append(avoidLabel);
+    const loadStack = document.createElement("button");
+    loadStack.type = "button";
+    loadStack.textContent = "Load stack";
+    const rename = document.createElement("button");
+    rename.type = "button";
+    rename.textContent = "Rename stack";
+    append.before(loadStack);
+    append.after(rename);
     const status = dialog.querySelector("[role=status]");
     const grid = dialog.querySelector("main");
     const duplicates = document.createElement("button");
@@ -119,12 +135,12 @@ export async function browseLoras(field, api, getIndex, enableDragging) {
             headers:{"Content-Type":"application/json"}, body:JSON.stringify(data), signal:AbortSignal.any([abort.signal, AbortSignal.timeout(data.action === "lora_lookup" ? 90000 : 30000)])});
         const value = await response.json();
         if (!response.ok) throw new Error(value.error || "Could not load LoRA data");
-        if (data.action === "lora_lookup" || ["save", "favorite"].includes(data.operation)) savedAt(response);
+        if (data.action === "lora_lookup" || ["save", "rename", "favorite"].includes(data.operation)) savedAt(response);
         return value;
     }
     function showStack() {
         const selected = saved.find(s => s.name === stacks.value);
-        append.disabled = remove.disabled = !selected;
+        append.disabled = remove.disabled = loadStack.disabled = rename.disabled = !selected;
         dialog.querySelector("pre").textContent = selected?.tags.join("\n") || "";
     }
     async function collection(operation, changes = {}) {
@@ -133,7 +149,7 @@ export async function browseLoras(field, api, getIndex, enableDragging) {
         grid.inert = true;
         try {
             const data = await post({action:"lora_collection", operation, ...changes});
-            const selected = operation === "save" ? changes.name : stacks.value;
+            const selected = ["save", "rename"].includes(operation) ? changes.name : stacks.value;
             saved = data.stacks;
             favorites = new Set(data.favorites);
             stacks.replaceChildren(new Option("Choose a stack", ""), ...saved.map(s => new Option(s.name, s.name)));
@@ -146,7 +162,7 @@ export async function browseLoras(field, api, getIndex, enableDragging) {
     }
     function insert(values) {
         if (field.disabled || field.readOnly) return;
-        values = uniqueStackTags(values, tags());
+        if (avoid.checked) values = uniqueStackTags(values, tags());
         if (!values.length) {
             status.textContent = "These LoRAs are already in the template.";
             return;
@@ -346,9 +362,34 @@ export async function browseLoras(field, api, getIndex, enableDragging) {
     prev.onclick = () => { page--; grid.scrollTop = 0; render(); };
     next.onclick = () => { page++; grid.scrollTop = 0; render(); };
     stacks.onchange = showStack;
+    loadStack.onclick = () => {
+        const selected = saved.find(s => s.name === stacks.value);
+        if (!selected || field.disabled || field.readOnly) return;
+        const matches = tags();
+        if (!matches.length) return insert(selected.tags);
+        let text = field.value;
+        for (let i = matches.length - 1; i > 0; i--) {
+            const match = matches[i];
+            const left = text.slice(0, match.index);
+            const right = text.slice(match.index + match[0].length);
+            text = /^[ \t]*,/.test(right) ? left + right.replace(/^[ \t]*,[ \t]*/, "")
+                : left.replace(/,[ \t]*$/, "") + right;
+        }
+        const first = matches[0];
+        field.value = text.slice(0, first.index) + selected.tags.join(", ") + text.slice(first.index + first[0].length);
+        field.dispatchEvent(new Event("input", {bubbles:true}));
+        heading();
+        render();
+    };
+    rename.onclick = () => {
+        const selected = saved.find(s => s.name === stacks.value);
+        const title = name.value.trim();
+        if (!selected || !title) { status.textContent = "Enter the new stack name."; return; }
+        collection("rename", {old_name:selected.name, name:title});
+    };
     save.onclick = () => {
         const title = name.value.trim();
-        const values = uniqueStackTags(tags().map(t => t[0]));
+        const values = tags().map(t => t[0]);
         if (!title || !values.length) { status.textContent = "Enter a name and add at least one LoRA."; return; }
         const overwrite = saved.some(s => s.name === title);
         if (!overwrite || confirm("Replace stack “" + title + "”?"))
@@ -368,6 +409,7 @@ export async function browseLoras(field, api, getIndex, enableDragging) {
     document.body.append(dialog);
     dialog.showModal();
     enableDragging(dialog);
+    if (saveStack) name.focus();
     heading();
     showStack();
     collection("list");

@@ -192,7 +192,14 @@ class LoRATests(TestCase):
             self.assertEqual(change("list")["stacks"][0]["tags"], tags)
             change("save", name="Light", tags=tags[::-1], overwrite=True)
             self.assertEqual(change("list")["stacks"][0]["tags"], tags[::-1])
-            self.assertFalse(change("delete", name="Light")["stacks"])
+            change("rename", old_name="Light", name="Renamed")
+            self.assertEqual(change("list")["stacks"], [{"name":"Renamed", "tags":tags[::-1]}])
+            change("save", name="Other", tags=tags)
+            with self.assertRaises(ValueError):
+                change("rename", old_name="Renamed", name="Other")
+            self.assertEqual(len(change("list")["stacks"]), 2)
+            change("delete", name="Other")
+            self.assertFalse(change("delete", name="Renamed")["stacks"])
             self.assertFalse(change("favorite", name="folder/model.safetensors", enabled=False)["favorites"])
 
     def test_exact_lookup(self):

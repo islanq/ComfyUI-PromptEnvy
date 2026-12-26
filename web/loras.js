@@ -338,7 +338,7 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
     let listHeight;
     function draw() {
         const text = field.value;
-        const pattern = /<lora(-off)?:([^:<>\r\n]+):([+-]?(?:\d+(?:\.\d*)?|\.\d+))>/gi;
+        const pattern = /<lora(-off)?:([^:<>\r\n]+):([+-]?(?:\d+(?:\.\d*)?|\.\d+))(?::([+-]?(?:\d+(?:\.\d*)?|\.\d+)))?>/gi;
         const tags = [...text.matchAll(pattern)];
         const scroll = panel.querySelector(".pe-lora-items")?.scrollTop ?? 0;
         panel.replaceChildren();
@@ -422,14 +422,34 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
             };
             bar.append(sort);
         }
+        const strip = document.createElement("button");
+        strip.type = "button";
+        strip.className = "pe-check";
+        strip.textContent = "Strip paths";
+        strip.title = "Keep only the filename in each LoRA tag";
+        strip.onclick = event => {
+            event.preventDefault();
+            commit(text.replace(pattern, (raw, off, path, weight, clip) =>
+                "<lora" + (off || "") + ":" + path.split(/[\\/]/).pop() + ":" + weight + (clip == null ? "" : ":" + clip) + ">"));
+        };
+        const saveStack = document.createElement("button");
+        saveStack.type = "button";
+        saveStack.className = "pe-check";
+        saveStack.textContent = "Save as stack";
+        saveStack.onclick = event => {
+            event.preventDefault();
+            browseLoras(field, api, () => loraIndex(api), enableDragging, {saveStack:true});
+        };
+        bar.append(strip, saveStack);
         bar.append(toggle);
         for (const [i, tag] of tags.entries()) {
-            const [, off, path, value] = tag;
+            const [, off, path, value, clip] = tag;
+            const clipWeight = clip == null ? "" : ":" + clip;
             const row = document.createElement("div");
             row.className = "pe-lora-row";
             row.dataset.off = !!off;
             function edit(replacement, other) {
-                commit(text.replace(pattern, (raw, disabled, name, weight, offset) =>
+                commit(text.replace(pattern, (raw, disabled, name, weight, clip, offset) =>
                     offset === tag.index ? replacement : offset === other?.index ? tag[0] : raw));
             }
             function button(symbol, title, click) {
@@ -443,12 +463,12 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
                 return el;
             }
             const name = button(path, off ? "Enable" : "Disable", () =>
-                edit("<lora" + (off ? "" : "-off") + ":" + path + ":" + value + ">"));
+                edit("<lora" + (off ? "" : "-off") + ":" + path + ":" + value + clipWeight + ">"));
             name.setAttribute("aria-pressed", String(!off));
             const update = weight => {
                 if (!Number.isFinite(weight) || Math.abs(weight) >= 1e12) return draw();
                 const rounded = Number(weight.toFixed(6));
-                edit("<lora" + (off || "") + ":" + path + ":" + (Number.isInteger(rounded) ? rounded.toFixed(1) : rounded) + ">");
+                edit("<lora" + (off || "") + ":" + path + ":" + (Number.isInteger(rounded) ? rounded.toFixed(1) : rounded) + clipWeight + ">");
             };
             function insert(word, partner) {
                 if (partner) {

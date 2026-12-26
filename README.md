@@ -350,7 +350,7 @@ A small set of English phrase pairs flags possible contradictions, mixed styles 
 
 Use **Resolve & Preview → Manage recipes** to create, test, save and rename recipes and bundles. The test selector at the bottom right defaults to the positive prompt and runs the entire recipe or bundle without changing your prompts. Assign rules separately in **Resolve & Preview**.
 
-Use **Pre-preview cleanup** to clean the editable templates as the preview opens. Assign a recipe or bundle to either prompt. This runs before wildcard and script resolution. Choose **Save templates** to keep the cleaned draft on the node.
+Use **Pre-preview cleanup** to clean the editable templates as the preview opens. Assign a recipe or bundle to either prompt, or click **Run now** to apply the selected cleanup immediately. The negative selector appears when the node uses a negative prompt. This runs before wildcard and script resolution. Choose **Save templates** to keep the cleaned draft on the node.
 
 1. Create a recipe called **Replacements**. Add **Find and replace**, enter `cloud` and `blue sky`, then save.
 2. Click **New recipe** and save **Remove duplicate tags** as **Cleanup**.
@@ -851,7 +851,8 @@ In either template, choose **+ LoRA → Browse LoRAs**. Drag the header or resiz
 - Search by relative path, title, author, family or trigger phrase in any word order. Indexing starts in the background at startup. On the first scan, filenames appear first and the family dropdown becomes available when indexing completes. Closing the browser does not interrupt the scan. The latest completed catalog is cached in browser storage where available. Reopening checks for added or removed filenames. Full metadata refreshes run on startup or opening if the catalog is over a day old. The previous results stay available during refresh. The family filter groups known base model labels and keeps missing metadata under **Unknown**. A family label does not guarantee compatibility.
 - Select **★** to favorite a LoRA. Check **Favorites** to show only starred entries. **Refresh** reloads the model index and metadata.
 - Place a local image beside a model, for example `lighting.preview.png` or `lighting.jpg` next to `lighting.safetensors`. The browser supports PNG, JPEG and WebP previews up to 32 MiB and 24 megapixels. It generates thumbnails locally. Cards without usable previews still support search and insertion.
-- Expand **Reusable stacks**, name the current template's LoRAs and choose **Save current stack**. This captures up to 64 literal tags in order, including weights and disabled states. Other prompt text and trigger phrases stay out of the stack. Choose a saved stack to review its tags, then **Append stack** to add them to either template. Repeated LoRAs prompt for confirmation. Stacks reference files by name, so moving or deleting models may require updating the tags.
+- Expand **Reusable stacks**, name the current template's LoRAs and choose **Save current stack**. This captures up to 64 literal tags in order, including weights and disabled states. **Load stack** replaces the template's LoRA tags. **Append stack** adds the saved tags, with **Avoid duplicates when appending** enabled by default. To rename a selected stack, enter its new name and choose **Rename stack**. Stacks are saved in the active ComfyUI profile.
+- In the prompt editor's LoRA bar, **Strip paths** removes folders from LoRA tags and **Save as stack** opens stack management. Filenames must uniquely identify installed LoRAs when their folders are omitted.
 - Favorites and named stacks are stored in the active ComfyUI user's history database, independent of recording. They are excluded from history JSON exports.
 
 #### Friendly names and optional online lookup
@@ -1064,3 +1065,5 @@ Only a successful initialization and GPU capability check enables the new direct
 Connect any output to **source** on a root workflow EnvyTrigger. Click **Queue branch** to run its upstream dependencies with normal ComfyUI caching. Ordinary queues leave the trigger passive. Set a unique **trigger_id** or leave it blank to use the node number. Browser scripts can list IDs with `window.EnvyTrigger.ids()` and queue one with `await window.EnvyTrigger.run("detail")`.
 
 **Envy GO** runs the same branch from a large canvas button. Set its ID in node properties. In **Resolve & Preview**, choose a **Trigger ID** and click **Execute** to queue that branch.
+
+Uncheck **Move to trigger on execute** to keep the current canvas view when executing from the GUI. The choice is stored on the PromptEnvy node.

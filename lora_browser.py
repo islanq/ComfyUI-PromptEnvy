@@ -109,11 +109,18 @@ def collection(db, data):
             raise ValueError("Invalid favorite")
         sql = "INSERT OR IGNORE INTO lora_favorites VALUES (?)" if data["enabled"] else "DELETE FROM lora_favorites WHERE path=?"
         db.execute(sql, (name.replace("\\", "/"),))
-    elif op in ("save", "delete"):
+    elif op in ("save", "delete", "rename"):
         if not isinstance(name, str) or not 0 < len(name.strip()) <= 100:
             raise ValueError("Enter a stack name")
         name = name.strip()
-        if op == "delete":
+        if op == "rename":
+            old = data.get("old_name")
+            if not isinstance(old, str) or not db.execute("SELECT 1 FROM lora_stacks WHERE name=?", (old,)).fetchone():
+                raise ValueError("Stack no longer exists")
+            if old != name and db.execute("SELECT 1 FROM lora_stacks WHERE name=?", (name,)).fetchone():
+                raise ValueError("Stack name already exists")
+            db.execute("UPDATE lora_stacks SET name=? WHERE name=?", (name, old))
+        elif op == "delete":
             db.execute("DELETE FROM lora_stacks WHERE name=?", (name,))
         else:
             tags = data.get("tags")
