@@ -6,14 +6,16 @@ from tempfile import TemporaryDirectory
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 from playwright.sync_api import sync_playwright
+from browser import launch
 
 root = Path(__file__).resolve().parents[1]
 page_file = root / "standalone/PromptEnvy.html"
 reader = (root / "web/image_import.js").read_text(encoding="utf-8").split("export function attachImageImport")[0]
+reader = "".join(line for line in reader.splitlines(keepends=True) if not line.startswith("import ")).lstrip("\n")
 assert reader in page_file.read_text(encoding="utf-8"), "Run standalone/sync_reader.py"
 
 with TemporaryDirectory() as tmp, sync_playwright() as playwright:
-    browser = playwright.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+    browser = launch(playwright)
     page = browser.new_page(offline=True, permissions=["clipboard-read", "clipboard-write"])
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))

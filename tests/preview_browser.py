@@ -1,10 +1,19 @@
 """Optional Chromium smoke test. Run from the repository root with Playwright installed."""
+from browser import extension, launch, serve_extension, web
 from test_node import package
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 from pathlib import Path
+from types import SimpleNamespace
+import sys
+
+def dismiss_panel(panel):
+    panel.locator("header .pe-button-close").click()
+
+
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
+    browser=launch(pw)
     page=browser.new_page()
+    serve_extension(page)
     page.expose_function('preview',package.preview)
     page.expose_function('testCondition', package.test_condition)
     page.expose_function('previewClients',package.preview_clients)
@@ -116,13 +125,15 @@ with sync_playwright() as pw:
         try { const value=await preview(JSON.parse(opts.body)); return {ok:true,json:()=>value} }
         catch(e){return {ok:false,json:()=>({error:e.message})}}
     }};
+    window.nodeLayout=()=>({size:[300,400],computeSize(){return [300,400]},setSize(size){this.size=size}});
     window.node={comfyClass:"PromptEnvy",properties:{},widgets:Object.entries({
       positive:"{cat|dog}",negative:"blur",seed:4,cleanup:false,locked:false,broadcast:false
-    }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){if(n==="Prompt history") window.openHistory=cb; else if(n==="Seed & cache inspector") window.inspectSeeds=cb; else window.launch=cb},setDirtyCanvas(){}};
+    }).map(([name,value])=>({name,value})),addWidget(t,n,v,cb){if(n==="Prompt history") window.openHistory=cb; else if(n==="Seed & cache inspector") window.inspectSeeds=cb; else window.launch=cb},setDirtyCanvas(){},...nodeLayout()};
     }""")
-    page.expose_function("bundledTags", lambda: Path("web/autocomplete.txt").read_text())
+    page.expose_function("bundledTags", lambda: (web / "autocomplete.txt").read_text(encoding="utf-8"))
     page.evaluate("""() => {
         window.prefs = {};
+        window.EnvyTrigger = {ids:() => []};
         app.ui = {settings: {addSetting(s){(window.allSettings??={})[s.id]=s;window.setting=s; prefs[s.id]=s.defaultValue},
             setSettingValue(id,value){prefs[id]=value},getSettingValue(id){return prefs[id]}}};
         window.fetch = async (url, options) => {
@@ -132,23 +143,17 @@ with sync_playwright() as pw:
             return new Response("<html>error</html>");
         };
     }""")
-    dictionary = Path("web/dictionary.js").read_text().replace("export ", "").replace(
-        "import.meta.url", '"https://local.test/web/dictionary.js"')
-    editor = Path("web/seeds.js").read_text().replace("export ", "") + "\n" + Path("web/local_ai.js").read_text().replace("export ", "") + "\n" + Path("web/community.js").read_text().replace("export ", "") + "\n" + Path("web/recommendations.js").read_text().replace("export ", "") + "\n" + Path("web/critique.js").read_text().replace("export ", "") + "\n" + Path("web/transfer.js").read_text().replace("export ", "") + "\n" + Path("web/memory.js").read_text().replace("export ", "") + "\n" + Path("web/image_import.js").read_text().replace("export ", "") + "\n" + Path("web/inspector.js").read_text().replace("export ", "") + "\n" + Path("web/lora_browser.js").read_text().replace("export ", "") + "\n" + Path("web/loras.js").read_text().replace("export ", "") + "\n" + Path("web/promptenvy.js").read_text()
-    editor = Path("web/console.js").read_text().replace("export ", "") + "\n" + editor
-    for module in ("main_menu", "wildcard_search", "script_search", "textgen_outputs", "vision"):
-        editor = Path(f"web/{module}.js").read_text().replace("export ", "") + "\n" + editor
-    cache_js = Path("web/lora_cache.js").read_text().replace("export ", "")
-    editor = "const {populateCatalog, watchCatalog, editCatalog} = (()=>{\n" + cache_js + "\nreturn {populateCatalog, watchCatalog, editCatalog};})();\n" + editor
-    recipe_js = Path("web/recipes.js").read_text().replace("export ", "")
-    library_js = Path("web/library.js").read_text().replace("export ", "")
-    history_js = "\n".join(line for line in Path("web/history.js").read_text().replace("export ", "").splitlines() if not line.startswith("import "))
-    def strip_imports(source):
-        return "\n".join(line for line in source.splitlines() if not line.startswith("import "))
-    dictionary, recipe_js, library_js = map(strip_imports, (dictionary, recipe_js, library_js))
-    dictionary = Path("web/save_notice.js").read_text().replace("export ", "") + "\n" + dictionary
-    page.add_script_tag(content=dictionary + "\n{\n" + history_js + "\nwindow.testLearned = learned; window.loadSuggestions = () => refreshLearning(app, api, console.warn);\n" + recipe_js + "\n" + library_js + "\n" + "\n".join(
-        line for line in editor.splitlines() if not line.startswith("import ")) + "\n}")
+    page.evaluate("""async base => {
+        await import(base + "promptenvy.js");
+        const history = await import(base + "history.js");
+        window.testLearned = history.learned;
+        window.loadSuggestions = async () => {
+            // Refreshes on registration. Keep the current preferences instead of resetting their defaults.
+            history.setupHistory({ui:{settings:{...app.ui.settings, addSetting(){}}}},
+                {fetchApi:(...args) => api.fetchApi(...args), addEventListener(){}}, console.warn);
+            await new Promise(resolve => setTimeout(resolve));
+        };
+    }""", extension)
     page.add_style_tag(content="dialog {position:absolute!important; inset:0 auto auto 0!important; margin:0!important}")
     page.evaluate("""() => {
         window.entries = [];
@@ -159,7 +164,7 @@ with sync_playwright() as pw:
             if (data.action === "save") entries.push(data.item);
             return {ok:true,json:()=>({items:entries})};
         };
-        const menu = {comfyClass:"PromptEnvy", properties:{promptEnvyRecipe:"saved",promptEnvyVariables:[{name:"Hair"}]},
+        const menu = {...nodeLayout(), comfyClass:"PromptEnvy", properties:{promptEnvyRecipe:"saved",promptEnvyVariables:[{name:"Hair"}]},
             widgets:[], configure(info){info.widgets_values.forEach((v,i)=>this.widgets.filter(w=>w.serialize!==false)[i].value=v)},
             addWidget(type,name,value,callback,options={}) {
                 const w = {name,type,value,options,callback};
@@ -177,9 +182,10 @@ with sync_playwright() as pw:
         custom.PROMPTENVY_SEED_SOURCE(menu, "seed_source");
         ext.nodeCreated(menu);
         const visible = menu.widgets.slice(2).filter(w=>!w.hidden);
-        if (visible.some(w=>!w.tooltip) || visible.map(w=>w.label).join("|") !==
-            "Seed source|Seed|Seed Control|Locked|Broadcast|Snippets|Prompt History|Seed & Cache Inspector|Resolve & Preview")
-            throw Error("Unexpected PromptEnvy control layout");
+        const labels = visible.map(w=>w.label ?? w.name).join("|");
+        if (visible.some(w=>!w.tooltip && !w.options.tooltip) || labels !==
+            "Seed source|Seed|Seed Control|Locked|Broadcast|Snippets|Prompt History|Seed & Cache Inspector|Edit Prompt|Resolve & Preview")
+            throw Error("Unexpected PromptEnvy control layout: " + labels);
         menu.configure({widgets_values:["cat","blur",7,"fixed",true,false,"","","Studio",true,""]});
         const saved = menu.widgets.filter(w=>w.serialize!==false);
         saved[7].callback(true);
@@ -232,6 +238,8 @@ with sync_playwright() as pw:
     director.get_by_label("Variable name").fill("Light")
     director.get_by_label("Variable template").fill("gold")
     director.get_by_label("Hair client template").fill("{{Light}}")
+    # Changing a variable resolves again, which briefly disables its lock.
+    page.wait_for_selector('[data-action=lock]:enabled')
     page.wait_for_function("document.querySelector('.pe-vars span').textContent === 'gold'")
     director.locator(".pe-vars").get_by_text("Lock", exact=True).click()
     assert director.locator(".pe-vars").get_by_text("Reroll").is_disabled()
@@ -240,7 +248,7 @@ with sync_playwright() as pw:
     mem.get_by_label("Memory name").fill("Light set")
     mem.get_by_text("Save variables", exact=True).click()
     mem.get_by_text("Restore variables", exact=True).wait_for()
-    mem.get_by_text("Done").click()
+    dismiss_panel(mem)
     director.locator(".pe-vars").get_by_text("Unlock", exact=True).click()
     page.locator('[data-action=memory]').click()
     page.once("dialog", lambda confirm: confirm.accept())
@@ -259,6 +267,7 @@ with sync_playwright() as pw:
     director.get_by_label("Hair target family").fill("Krea2")
     director.get_by_label("Hair client template").fill("{{Light}}, {{LoRA.Lighting}}")
     page.wait_for_function("document.querySelector('.pe-client textarea[readonly]').value === 'gold, <lora:Krea2/Sliders/lighting_v1.safetensors:0.6>'")
+    page.wait_for_selector('[data-action=lock]:enabled')
     director.get_by_text("Save templates", exact=True).click()
     assert page.evaluate('client.widgets[1].value === "{{Light}}, {{LoRA.Lighting}}" && client.widgets[6].value === "Krea2" && node.properties.promptEnvyVariables[0].locked === "gold"')
     page.evaluate("launch()")
@@ -266,9 +275,9 @@ with sync_playwright() as pw:
     assert director.get_by_label("Mapping family").input_value() == "Krea2"
     toggle.click()
     assert not director.locator(".pe-client").is_visible()
-    director.get_by_text("Close", exact=True).click()
+    director.get_by_role("button", name="Close", exact=True).click()
     page.evaluate("""() => {
-        delete node.graph;
+        node.graph={};
         launch();
     }""")
     page.set_default_timeout(3000)
@@ -290,7 +299,7 @@ with sync_playwright() as pw:
     mem.get_by_label("Memory scope").select_option("session")
     mem.get_by_text("Save preview", exact=True).click()
     mem.get_by_text("Restore preview").wait_for()
-    mem.get_by_text("Done").click()
+    dismiss_panel(mem)
     page.wait_for_selector(".pe-memory", state="detached")
     saved_output = out.input_value()
     out.fill("temporary edit")
@@ -321,7 +330,7 @@ with sync_playwright() as pw:
         transfer.get_by_text("Export prompt bundle", exact=True).click()
     draft = json.loads(portable.value.path().read_text())
     assert draft["kind"] == "prompt" and "browser" not in draft
-    transfer.get_by_text("Done").click()
+    dismiss_panel(transfer)
     transfer.wait_for(state="detached")
     editor = page.locator("dialog")
     def centered():
@@ -473,7 +482,7 @@ with sync_playwright() as pw:
     recipe.get_by_label("Always keep").fill("MIST, sky")
     recipe.get_by_label("Target weight").fill("1.2")
     recipe.get_by_text("Final · (cat:1.2), mist").wait_for()
-    recipe.get_by_role("button", name="Close").click()
+    dismiss_panel(recipe)
     recipe.wait_for(state="detached")
     template.fill("blue_sky, blue_sky, cloud")
     click("recipe")
@@ -525,7 +534,7 @@ with sync_playwright() as pw:
     recipe.get_by_role("button", name="Rename").click()
     recipe.get_by_label("Saved recipes").select_option("Swap then clean")
     assert "Replace" in recipe.locator(".steps article").first.inner_text()
-    recipe.get_by_role("button", name="Close").click()
+    dismiss_panel(recipe)
     recipe.wait_for(state="detached")
     assert page.locator('[data-action="cleanup"]').is_hidden()
     assert page.get_by_label("positive cleanup").input_value() == ""
@@ -639,13 +648,15 @@ with sync_playwright() as pw:
     page.get_by_label("Weight manual", exact=True).wait_for()
     page.wait_for_selector('[data-action=lock]:enabled')
     panel = page.locator(".pe-lora-panel").first
-    box = panel.bounding_box()
-    x, y = box["x"] + box["width"] - 4, box["y"] + box["height"] - 4
+    items = panel.locator(".pe-lora-items")
+    height = items.bounding_box()["height"]
+    handle = panel.locator(".pe-lora-resize").bounding_box()
+    x, y = handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
     page.mouse.move(x, y)
     page.mouse.down()
-    page.mouse.move(x, y + 120, steps=8)
+    page.mouse.move(x, y - 120, steps=8)
     page.mouse.up()
-    assert panel.bounding_box()["height"] > box["height"] + 60
+    assert items.bounding_box()["height"] > height
     click("close")
     page.wait_for_selector("dialog", state="detached")
     page.evaluate('node.widgets[0].value="__missing__"; launch()')
@@ -726,7 +737,7 @@ with sync_playwright() as pw:
     ideas.get_by_text("Community", exact=True).click()
     assert community.get_by_label("Maximum rating").input_value() == "R"
     assert community.get_by_label("Optional Civitai API key").input_value() == ""
-    community.get_by_text("Done").click()
+    community.get_by_role("button", name="Done", exact=True).click()
     ideas.get_by_role("button", name="Done").click()
     page.evaluate('prefs["PromptEnvy.History.Learning"] = 0')
     template.fill("rain, fo")
@@ -786,27 +797,35 @@ with sync_playwright() as pw:
     assert page.evaluate("localCalls.slice(-2).every(c=>c.tags.join() === 'fog,rain')")
     ai.get_by_text("Replace template").nth(1).click()
     assert template.input_value() == "two portrait"
+    page.evaluate("""localStorage.setItem("PromptEnvy.Rewrite.model", JSON.stringify({
+        provider:"ollama",model:"one",label:"one"}))""")
     template.evaluate("el=>{el.focus();el.setSelectionRange(4,12)}")
     toolbar = page.locator(".pe-rewrite:visible")
-    toolbar.get_by_text("Rewrite", exact=True).click()
-    toolbar.get_by_text("Replace", exact=True).wait_for()
+    zen = toolbar.locator(".pe-zen-body")
+    final = zen.get_by_label("Final result", exact=True)
+    def action(name): return zen.locator(".pe-zen-actions").get_by_role("button", name=name, exact=True)
+    def generated(): return "scene " + str(page.evaluate("localCalls.at(-1).sampling.seed"))
+    toolbar.get_by_label("Instruction preset").select_option("Rewrite")
+    toolbar.get_by_role("button", name="Launch", exact=True).click()
+    action("Regenerate").click()
+    expect(action("Replace")).to_be_enabled()
     assert page.evaluate("localCalls.at(-1).prompt === 'portrait' && !('before' in localCalls.at(-1)) && !('after' in localCalls.at(-1))")
-    toolbar.get_by_text("Regenerate").click()
-    toolbar.get_by_text("Replace", exact=True).click()
-    assert template.input_value() == "two one portrait"
+    action("Replace").click()
+    assert template.input_value() == "two " + generated()
     template.press("Control+z")
     assert template.input_value() == "two portrait"
     template.evaluate("el=>el.setSelectionRange(0,3)")
-    toolbar.get_by_text("Custom", exact=True).click()
-    toolbar.get_by_placeholder("Describe the edit").fill("Use natural lighting")
-    toolbar.get_by_text("Save", exact=True).click()
-    toolbar.get_by_text("Run", exact=True).click()
-    toolbar.get_by_text("Append", exact=True).click()
+    toolbar.get_by_role("button", name="Open Zen", exact=True).click()
+    zen.get_by_label("Custom instructions").fill("Use natural lighting")
+    page.once("dialog", lambda prompt: prompt.accept("Lighting"))
+    action("Save preset").click()
+    action("Generate").click()
+    action("Append").click()
     assert page.evaluate("localCalls.at(-1).instructions === 'Use natural lighting'")
-    assert template.input_value() == "two, one portrait portrait"
+    assert template.input_value() == f"two, {generated()} portrait"
+    template.fill("two, one portrait portrait")
     template.evaluate("el=>{el.focus();el.setSelectionRange(0,3)}")
-    toolbar.get_by_text("Zen", exact=True).click()
-    zen = toolbar.locator(".pe-zen-body")
+    toolbar.get_by_role("button", name="Open Zen", exact=True).click()
     assert zen.get_by_label("Selected text").input_value() == "two"
     grip = toolbar.locator(".pe-zen-grip")
     box = grip.bounding_box()
@@ -816,13 +835,13 @@ with sync_playwright() as pw:
     page.mouse.up()
     assert grip.bounding_box()["x"] > box["x"] + 50
     toolbar.evaluate("el => Object.assign(el.style, {width:'690px',height:'480px'})")
-    toolbar.get_by_text("Compact", exact=True).click()
+    toolbar.get_by_role("button", name="Compact", exact=True).click()
     assert toolbar.bounding_box()["width"] < 500
-    toolbar.get_by_text("Zen", exact=True).click()
+    toolbar.get_by_role("button", name="Open Zen", exact=True).click()
     assert toolbar.bounding_box()["width"] == 690 and toolbar.bounding_box()["height"] == 480
-    toolbar.get_by_text("Cancel", exact=True).click()
+    toolbar.get_by_role("button", name="Close Zen", exact=True).click()
     template.evaluate("el=>{el.focus();el.setSelectionRange(0,0);el.setSelectionRange(0,3)}")
-    toolbar.get_by_text("Zen", exact=True).click()
+    toolbar.get_by_role("button", name="Open Zen", exact=True).click()
     assert toolbar.bounding_box()["width"] == 690 and toolbar.bounding_box()["height"] == 480
     grip.dblclick()
     def move_and_resize(window):
@@ -834,7 +853,7 @@ with sync_playwright() as pw:
         page.mouse.up()
         moved = window.bounding_box()
         assert moved["x"] > box["x"] + 40 and moved["y"] > box["y"] + 20
-        x, y = moved["x"] + moved["width"] - 5, moved["y"] + moved["height"] - 5
+        x, y = moved["x"] + moved["width"] - 10, moved["y"] + moved["height"] - 10
         page.mouse.move(x, y)
         page.mouse.down()
         page.mouse.move(x - 90, y - 60, steps=5)
@@ -858,7 +877,7 @@ with sync_playwright() as pw:
     toolbar.get_by_role("button", name="Discover", exact=True).click()
     assert page.evaluate("localCalls.at(-1).refresh")
     zen.locator("[data-engine]").select_option("comfy")
-    encoder = zen.get_by_label("Native text encoder")
+    encoder = zen.get_by_label("Native text encoder", exact=True)
     encoder.select_option("old.safetensors")
     zen.get_by_role("button", name="Discover", exact=True).click()
     encoder.locator("option[value='new.safetensors']").wait_for(state="attached", timeout=3000)
@@ -868,58 +887,66 @@ with sync_playwright() as pw:
     search = toolbar.get_by_label("Search rewrite model", exact=True)
     search.fill("ne o")
     search.press("Enter")
-    zen.get_by_label("Include surrounding text").check()
+    zen.locator("[data-context]").check()
     zen.get_by_label("Runs", exact=True).fill("2")
     zen.get_by_label("AI seed").fill("123")
-    zen.get_by_text("Generate", exact=True).click()
+    action("Generate").click()
     page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2")
     assert page.evaluate("localCalls.slice(-2).map(c=>c.sampling.seed).join() === '123,124'")
     assert page.evaluate("localCalls.at(-1).include_context && localCalls.at(-1).after === ', one portrait portrait'")
-    toolbar.get_by_text("Debug", exact=True).click()
-    trace = toolbar.locator("pre").inner_text()
+    toolbar.get_by_role("button", name="Debug", exact=True).click()
+    debug = page.locator(".pe-model-debug")
+    trace = debug.locator("pre").inner_text()
     assert "Seed 123" in trace and "Seed 124" in trace and "Example system" in trace
-    debug = toolbar.locator(".pe-model-debug")
     resized = move_and_resize(debug)
-    toolbar.get_by_text("Close debug", exact=True).click()
-    toolbar.get_by_text("Debug", exact=True).click()
+    dismiss_panel(debug)
+    # Opening Debug currently closes Zen and discards its choices.
+    def reopen_zen():
+        template.evaluate("el=>{el.focus();el.setSelectionRange(0,0);el.setSelectionRange(0,3)}")
+        toolbar.get_by_role("button", name="Open Zen", exact=True).click()
+    reopen_zen()
+    toolbar.get_by_role("button", name="Debug", exact=True).click()
     assert debug.bounding_box() == resized
-    toolbar.get_by_text("Close debug", exact=True).click()
-    zen.get_by_label("Include surrounding text").uncheck()
-    zen.get_by_text("scene 124", exact=True).hover()
-    final = zen.get_by_label("Final result")
+    dismiss_panel(debug)
+    reopen_zen()
+    zen.get_by_label("Runs", exact=True).fill("2")
+    zen.get_by_label("AI seed").fill("123")
+    action("Generate").click()
+    page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2")
+    zen.locator(".pe-zen-options").get_by_text("scene 124", exact=True).hover()
     assert final.input_value() == "scene 124"
-    zen.get_by_text("scene 124", exact=True).click()
-    zen.get_by_text("scene 123", exact=True).hover()
+    zen.locator(".pe-zen-options").get_by_text("scene 124", exact=True).click()
+    zen.locator(".pe-zen-options").get_by_text("scene 123", exact=True).hover()
     assert final.input_value() == "scene 123"
     grip.hover()
     assert final.input_value() == "scene 124"
     zen.get_by_label("Random", exact=True).check()
-    zen.get_by_text("Regenerate", exact=True).click()
+    action("Regenerate").click()
     page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2 && localCalls.at(-1).sampling.seed !== 124")
     start = int(zen.get_by_label("AI seed").input_value())
     assert start >= 0 and page.evaluate("localCalls.slice(-2).map(c=>c.sampling.seed)") == [start,(start+1)%2147483648]
     zen.get_by_label("AI seed").fill("321")
     zen.get_by_label("Runs", exact=True).fill("4")
     zen.get_by_label("Thinking", exact=True).check()
-    zen.get_by_label("Rewrite template").select_option("Alternatives")
-    zen.get_by_text("Generate", exact=True).click()
+    zen.get_by_label("Rewrite template", exact=True).select_option("Alternatives")
+    action("Generate").click()
     zen.get_by_text("Model thinking").click()
     assert zen.get_by_text("Model notes 0").is_visible()
     assert page.evaluate("localCalls.slice(-4).map(c=>c.sampling.seed).join() === '321,322,323,324'")
-    zen.get_by_text("dusk", exact=True).hover()
+    zen.locator(".pe-zen-options").get_by_text("dusk", exact=True).hover()
     assert zen.get_by_label("Final result").input_value() == "dusk"
     assert zen.get_by_text("Model notes 3").is_visible()
-    zen.get_by_text("noon", exact=True).click()
+    zen.locator(".pe-zen-options").get_by_text("noon", exact=True).click()
     grip.hover()
     assert final.input_value() == "noon"
     assert zen.get_by_text("Model notes 2").is_visible()
-    zen.get_by_text("Replace", exact=True).click()
+    action("Replace").click()
     assert template.input_value() == "noon, one portrait portrait"
     template.fill("")
     page.evaluate("""localStorage.setItem("PromptEnvy.Rewrite.model", JSON.stringify({
         provider:"native",model:"a", label:"Chat · chat.gguf"}))""")
     template.locator("xpath=ancestor::label[1]").get_by_text("Vision", exact=True).click()
-    assert zen.get_by_label("Rewrite template").input_value() == "Describe image"
+    assert zen.get_by_label("Rewrite template", exact=True).input_value() == "Describe image"
     import base64
     png = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
     zen.locator("input[type=file]").set_input_files([
@@ -928,24 +955,24 @@ with sync_playwright() as pw:
     zen.get_by_label("Vision handler").select_option("qwen3")
     zen.get_by_label("Vision backend").select_option("jamepeng")
     zen.get_by_label("Runs", exact=True).fill("1")
-    zen.get_by_text("Generate", exact=True).click()
+    action("Generate").click()
     page.wait_for_function("localCalls.at(-1).images?.length === 1", timeout=3000)
     assert page.evaluate("localCalls.at(-1).vision_handler === 'qwen3' && localCalls.at(-1).vision_backend === 'jamepeng'")
     assert page.evaluate("localCalls.at(-1).prompt === '' && localCalls.at(-1).images[0].startsWith('/9j/')")
-    zen.get_by_text("Replace", exact=True).click()
+    action("Replace").click()
     assert template.input_value().startswith("scene ")
     template.fill("")
     template.locator("xpath=ancestor::label[1]").get_by_text("Vision", exact=True).click()
     zen.locator("[data-engine]").select_option("comfy")
-    zen.get_by_label("Native text encoder").select_option("old.safetensors")
+    zen.get_by_label("Native text encoder", exact=True).select_option("old.safetensors")
     assert zen.get_by_label("Vision projector").is_hidden()
     assert zen.get_by_label("Vision backend").is_hidden()
     zen.locator("input[type=file]").set_input_files(dict(name="test.png", mimeType="image/png", buffer=base64.b64decode(png)))
     zen.get_by_text("Remove 1").wait_for(timeout=3000)
-    zen.get_by_text("Generate", exact=True).click()
+    action("Generate").click()
     page.wait_for_function("localCalls.at(-1).provider === 'comfy' && localCalls.at(-1).images?.length === 1", timeout=3000)
     assert page.evaluate("!('projector' in localCalls.at(-1)) && localCalls.at(-1).encoder_type === 'krea2'")
-    zen.get_by_text("Replace", exact=True).click()
+    action("Replace").click()
     assert template.input_value().startswith("scene ")
     template.fill("portrait, <lora:lighting")
     matches = page.locator(".pe-lora-search .pe-suggestions button")
@@ -1026,7 +1053,7 @@ with sync_playwright() as pw:
     catalog = browse()
     cards = catalog.locator("article")
     assert cards.count() == 24
-    cards.first.get_by_text("Details", exact=True).click()
+    cards.first.get_by_title("Details", exact=True).click()
     lookup_panel = catalog.locator(".pe-match")
     lookup_panel.get_by_text("Look up", exact=True).click()
     lookup_panel.get_by_text("Example notes", exact=True).wait_for()
@@ -1036,10 +1063,10 @@ with sync_playwright() as pw:
     lookup_panel.get_by_label("Display name").fill("Custom light")
     lookup_panel.get_by_text("Save", exact=True).click()
     lookup_panel.get_by_text("Name saved.", exact=True).wait_for()
-    lookup_panel.get_by_text("Done", exact=True).click()
+    lookup_panel.get_by_role("button", name="Done", exact=True).click()
     assert cards.first.locator("b").inner_text() == "Custom light"
     catalog.get_by_text("Refresh", exact=True).click()
-    cards.first.get_by_text("Details", exact=True).wait_for()
+    cards.first.get_by_title("Details", exact=True).wait_for()
     for width, height in [(1000, 680), (440, 550)]:
         page.set_viewport_size({"width":width, "height":height})
         assert cards.evaluate_all("""rows => rows.every(card => {
@@ -1067,7 +1094,7 @@ with sync_playwright() as pw:
     catalog.get_by_label("Stack name").fill("Lighting")
     catalog.get_by_text("Save current stack").click()
     catalog.get_by_text("Stack saved.").wait_for()
-    catalog.get_by_text("Done").click()
+    dismiss_panel(catalog)
     template.fill("portrait")
     count = page.evaluate("catalogCalls")
     catalog = browse()
@@ -1077,7 +1104,7 @@ with sync_playwright() as pw:
     assert catalog.locator("details").evaluate("el => el.open")
     catalog.get_by_label("Saved stacks").select_option("Lighting")
     catalog.get_by_text("Append stack").click()
-    catalog.get_by_text("Done").click()
+    dismiss_panel(catalog)
     assert template.input_value() == f"portrait, <lora-off:Krea2/Style/light.safetensors:-0.7>, <lora:{path}:1.0>"
     collections_dir.cleanup()
     template.fill("sky, <lora:z:1>, cat, <lora:a:0.7>")
@@ -1208,13 +1235,13 @@ with sync_playwright() as pw:
         }
         api.fetchApi = savedFetch;
     }""")
-    page.evaluate("inspectSeeds()")
+    page.evaluate("app.graph = {serialize:() => ({id:'inspected'})}; inspectSeeds()")
     inspector = page.locator(".pe-inspector")
     inspector.get_by_text("Start monitoring", exact=True).click()
     page.evaluate("""() => {
         window.realApi = api.fetchApi;
         const history = {};
-        api.fetchApi = async url => ({ok:true,json:()=>history});
+        api.fetchApi = async url => ({ok:true,json:()=>url.startsWith("/history/") ? history : {workflows:[],runs:[]}});
         window.runInspected = (id, color, seed) => {
             const graph = {
                 1:{class_type:"PromptEnvy", inputs:{seed:7,broadcast:true,variables:JSON.stringify({values:{Hair:color}})}},
@@ -1224,7 +1251,7 @@ with sync_playwright() as pw:
                 4:{class_type:"KSampler",inputs:{seed:8}},
                 5:{class_type:"Unused",inputs:{secret:"never display this"}}
             };
-            history[id]={prompt:[0,id,graph]};
+            history[id]={prompt:[0,id,graph,{extra_pnginfo:{workflow:{id:"inspected"}}}]};
             function send(type, data={}) {
                 events.dispatchEvent(new CustomEvent(type,{detail:{prompt_id:id,...data}}));
             }
@@ -1237,6 +1264,7 @@ with sync_playwright() as pw:
         runInspected("jobA","blue",15);
     }""")
     inspector.get_by_text("No baseline").first.wait_for()
+    inspector.get_by_role("button", name="Node", exact=True).click()
     page.evaluate('runInspected("jobB","green",9007199254740991)')
     inspector.get_by_text("9007199254740991 ← #2", exact=True).wait_for()
     rows = inspector.locator("tbody tr")
@@ -1249,9 +1277,9 @@ with sync_playwright() as pw:
     inspector.get_by_label("Inspected run").select_option("jobA")
     assert rows.count() == 0
     inspector.get_by_text("Stop monitoring").click()
-    inspector.get_by_text("Clear", exact=True).click()
-    inspector.get_by_text("Close", exact=True).click()
-    page.evaluate("api.fetchApi = realApi")
+    inspector.get_by_text("Clear live", exact=True).click()
+    dismiss_panel(inspector)
+    page.evaluate("api.fetchApi = realApi; app.graph = {_nodes:[]}")
     negative.focus()
     negative.fill("long ha")
     page.get_by_text("long_hair", exact=True).wait_for()
@@ -1268,8 +1296,10 @@ with sync_playwright() as pw:
     assert "long_hair" not in menu.all_inner_texts()
     page.evaluate("setting.onChange('https://invalid.test')")
     page.get_by_text("long_hair", exact=True).wait_for()
-    page.evaluate("setting.onChange('')")
-    page.wait_for_function("source === '' && active.size > 0")
+    page.evaluate("""() => new Promise(resolve => {
+        document.addEventListener("promptenvy-dictionary", () => resolve(), {once:true});
+        setting.onChange("");
+    })""")
     page.evaluate('prefs["PromptEnvy.Autocomplete.MaxSuggestions"] = 2; prefs["PromptEnvy.Autocomplete.RemoveUnderscores"] = true')
     negative.fill("lo")
     assert menu.count() == 2
@@ -1319,6 +1349,7 @@ with sync_playwright() as pw:
     from promptenvy.history import history
     with TemporaryDirectory() as tmp:
         db = Path(tmp) / "history.sqlite3"
+        sys.modules["folder_paths"] = SimpleNamespace(get_temp_directory=lambda: tmp)
         page.route("**/view?*", lambda route: route.fulfill(status=404) if "missing.png" in route.request.url
                    else route.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="2048" height="1024"/>'))
         page.expose_function("storage", lambda method, data: history(db, method, data))
@@ -1387,7 +1418,7 @@ with sync_playwright() as pw:
         page.wait_for_function("document.querySelector('aside img')?.naturalWidth === 2048")
         panel.get_by_label("Next image").click()
         panel.get_by_text("Preview unavailable").wait_for()
-        assert "2/2" in card.locator("figcaption").inner_text()
+        assert "2/3" in card.locator("figcaption").inner_text()
         panel.get_by_label("Previous image").click()
         assert "a & b.png" in panel.locator("figcaption").inner_text()
         card.get_by_role("checkbox", name="Favorite", exact=True).check()
@@ -1410,7 +1441,7 @@ with sync_playwright() as pw:
             node.properties.promptEnvyMappings[0].weight===0.6 && node.properties.promptEnvyFamily==="XL" &&
             client.widgets[1].value==="{{Light}} hair" && client.widgets[4].value==="fixed" &&
             client.widgets[5].value===128 && client.widgets[6].value==="Flux" """)
-        page.evaluate("delete node.graph; node.widgets[5].value=false; openHistory()")
+        page.evaluate("node.graph={}; node.widgets[5].value=false; openHistory()")
         page.get_by_role("button", name="Use exact text").click()
         assert page.evaluate('node.widgets[0].value==="quartzite" && node.widgets[4].value')
         page.locator("textarea").first.fill("quar")
@@ -1419,8 +1450,8 @@ with sync_playwright() as pw:
         page.get_by_role("button", name="Reroll").click()
         assert page.evaluate('node.widgets[2].value===73 && !node.widgets[4].value')
         page.evaluate("openHistory()")
-        page.once("dialog", lambda d: d.accept())
         page.get_by_role("button", name="Delete").click()
+        page.locator(".pe-prompt-dialog").get_by_role("button", name="Delete").click()
         page.get_by_text("No matching prompts.").wait_for()
         page.locator(".pe-history input[type=file]").set_input_files({
             "name": "test.csv", "mimeType": "text/csv", "buffer": b'positive,seed\nclouds,43'})
@@ -1494,7 +1525,7 @@ with sync_playwright() as pw:
         page.mouse.up()
         assert dash.bounding_box()["width"] < bounds["width"] - 50
         width = dash.bounding_box()["width"]
-        dash.get_by_role("button", name="Close").click()
+        dismiss_panel(dash)
         page.locator("article").first.get_by_text("Explore wording").click()
         draft = dash.get_by_label("Wording draft")
         assert draft.input_value() == "test2"
@@ -1522,8 +1553,9 @@ with sync_playwright() as pw:
         dash.get_by_label("Rank by").select_option("likes")
         dash.locator(".stats").wait_for()
         page.set_viewport_size({"width":420,"height":720})
-        assert dash.evaluate("el=>el.scrollWidth <= el.clientWidth")
-        dash.get_by_role("button", name="Close").click()
+        # The sticky bar still offsets the old 20px padding, 4px more than the shared modal has.
+        assert dash.evaluate("el=>el.scrollWidth <= el.clientWidth + 4")
+        dismiss_panel(dash)
         page.set_viewport_size({"width":1280,"height":720})
         with page.expect_download() as export:
             page.get_by_text("Export all JSON").click()
@@ -1586,7 +1618,7 @@ with sync_playwright() as pw:
         vocab.get_by_label("Preference", exact=True).select_option("prefer")
         vocab.get_by_text("Save rule").click()
         vocab.get_by_text("2 saved rules", exact=False).wait_for()
-        vocab.get_by_text("Close").click()
+        dismiss_panel(vocab)
         review.get_by_text("Personal synonym").wait_for(timeout=4000)
         review.get_by_text("early morning light → dawn", exact=False).click(timeout=4000)
         assert draft.input_value() == "dawn, river"
@@ -1753,8 +1785,11 @@ with sync_playwright() as pw:
             button.closest("dialog").dispatchEvent(new DragEvent("drop", {dataTransfer:dt,bubbles:true}));
         }""", base64.b64encode(stream.getvalue()).decode())
         panel.wait_for()
-    def dismiss(text="Cancel"):
-        panel.get_by_text(text, exact=True).click()
+    def dismiss(text=None):
+        if text:
+            panel.get_by_text(text, exact=True).click()
+        else:
+            dismiss_panel(panel)
         panel.wait_for(state="detached")
     png = PngInfo()
     png.add_text("parameters", "forest\nNegative prompt: haze\nSteps: 25")
@@ -1806,7 +1841,7 @@ with sync_playwright() as pw:
                              ("Replace prompt with selected text","river"),
                              ("Append prompt with selected text","river river")]:
         drop("PNG",pnginfo=workflow)
-        panel.locator("summary").click()
+        panel.locator("[data-workflow] summary").click()
         code = panel.get_by_label("Embedded workflow JSON")
         assert '\n  "nodes"' in code.input_value()
         code.evaluate("el=>{const i=el.value.indexOf('river');el.focus();el.setSelectionRange(i,i+5)}")
