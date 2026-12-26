@@ -9,6 +9,7 @@ import { scriptCatalog, scriptContext, scriptOptions } from "./script_search.js"
 import { wildcardMatches, wildcardAt } from "./wildcard_search.js";
 import { mainMenu } from "./main_menu.js";
 import { loraCopyMenu } from "./lora_copy.js";
+import { thiefSnapshot, setupThiefReceiver } from "./thief.js";
 import { envyLog, envyWarn } from "./console.js";
 import { repeaterSelector, setupRepeater, layoutSeeds, needsSeedJob, seedSource, seedSelector, setupSeedNode, watchSeeds, externalSeed, broadcastValue, seedEditor, queuePreview } from "./seeds.js";
 import { openLocalAI, attachRewrite } from "./local_ai.js";
@@ -2588,6 +2589,7 @@ app.registerExtension({
     },
     getCustomWidgets() {
         return {
+            ENVY_THIEF_DATA: (node, name) => editorValue(node, name, () => thiefSnapshot(node)),
             PROMPTENVY_SEED_SOURCE: seedSelector,
             ENVY_REPEATER_SOURCE: repeaterSelector,
             ENVY_INFO_PASSES: (node, name) => editorValue(node, name, () => "[]"),
@@ -2748,6 +2750,7 @@ app.registerExtension({
         configure(app.ui.settings.getSettingValue(id), warn);
     },
     nodeCreated(node) {
+        if (["EnvyThiefWidget", "EnvyThiefKSampler"].includes(node.comfyClass)) return setupThiefReceiver(node);
         if (node.comfyClass === "EnvyThief") {
             node.addProperty("Name or ID", "", "string");
             node.addProperty("Appearance", "Thief", "enum", {values:["Thief", "Cat"]});

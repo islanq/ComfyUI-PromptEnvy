@@ -8,6 +8,7 @@ import time
 
 from .seeds import EnvySeed, EnvySeedRepeater
 from .generation_info import EnvyInfo
+from .thief import ThiefWidget, ThiefKSampler
 from .image_url import EnvyLoadImageURL
 from .wildcard_readers import wildcard_files, wildcard_signature, wildcard_roots
 from .engine import WILDCARDS, resolve
@@ -196,6 +197,7 @@ class SeedPreview(PromptEnvy):
 
 
 NODE_CLASS_MAPPINGS = {"EnvyThief": EnvyThief, "EnvyGo": EnvyGo, "EnvyTrigger": EnvyTrigger, "EnvyTriggerOutput": EnvyTriggerOutput,
+                       "EnvyThiefWidget": ThiefWidget, "EnvyThiefKSampler": ThiefKSampler,
                        "EnvyLoadImageURL": EnvyLoadImageURL,
                        "EnvySeedRepeater": EnvySeedRepeater, "EnvyInfo": EnvyInfo,
                        "EnvySeed": EnvySeed, "PromptEnvySeedPreview": SeedPreview,
@@ -204,6 +206,7 @@ NODE_CLASS_MAPPINGS = {"EnvyThief": EnvyThief, "EnvyGo": EnvyGo, "EnvyTrigger": 
                        "EnvyAdaptationLoader": adapters.EnvyAdaptationLoader,
                        "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
 NODE_DISPLAY_NAME_MAPPINGS = {"EnvyThief": "Envy Thief", "EnvyGo": "Envy GO", "EnvyLoadImageURL": "Envy Load Image URL",
+                              "EnvyThiefWidget": "Envy Thief · Widget", "EnvyThiefKSampler": "Envy Thief · KSampler",
                               "EnvySeedRepeater": "EnvySeed Repeater", "EnvyInfo": "EnvyInfo",
                               "EnvySeed": "EnvySeed", "PromptEnvySeedPreview": "PromptEnvy Preview (internal)",
                               "EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",

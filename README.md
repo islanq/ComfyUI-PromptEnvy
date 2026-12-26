@@ -1067,3 +1067,11 @@ Connect any output to **source** on a root workflow EnvyTrigger. Click **Queue b
 **Envy GO** runs the same branch from a large canvas button. Set its ID in node properties. In **Resolve & Preview**, choose a **Trigger ID** and click **Execute** to queue that branch.
 
 Uncheck **Move to trigger on execute** to keep the current canvas view when executing from the GUI. The choice is stored on the PromptEnvy node.
+
+## Envy Thief receivers
+
+Connect Envy Thief to the node whose widgets you want to read. Set the Thief's **Name or ID** in its properties. Add **Envy Thief · Widget** or **Envy Thief · KSampler** and enter that name or the Thief's canvas node ID. An optional **source** connection from the Thief takes priority.
+
+**Widget** reads the exact **widget_name** and converts it to the selected INT, FLOAT, STRING, BOOLEAN, or JSON type. JSON returns JSON text as a string. **KSampler** exposes seed, steps, CFG, sampler name, scheduler, and denoise as separate outputs.
+
+Receivers capture the visible widget values when the workflow is queued. A connected widget can display a stored value that differs from its upstream input. Reading a snapshot leaves the watched node passive. Save the workflow with these receivers to preserve their settings.
