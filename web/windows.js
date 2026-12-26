@@ -104,7 +104,7 @@ export function splitColumns(dialog, library) {
 }
 
 export function enableDragging(dialog) {
-    if (dialog.className !== "pe-editor" && !dialog.matches(".pe-catalog,.pe-history,.pe-library")) {
+    if (!dialog.matches(".pe-editor,.pe-catalog,.pe-history,.pe-library")) {
         editorLayout(dialog, dialog.dataset.layout ?? "PromptEnvy." + [...dialog.classList].join(".") + ".layout.v1", false);
     }
     if (dialog.classList.contains("pe-catalog")) editorLayout(dialog, "PromptEnvy.catalog.layout.v1");

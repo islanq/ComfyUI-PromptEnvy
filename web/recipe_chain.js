@@ -36,7 +36,7 @@ export function recipeSelectors(dialog, source, assignments, changed) {
             const raw = JSON.stringify({...plan, [side]:steps});
             const allSteps = next.flatMap(item => item.steps);
             if (allSteps.length > 24 || raw.length > 65536) {
-                dialog.querySelector('[role="status"]').textContent =
+                dialog.querySelector('.pe-editor-status [role="status"]').textContent =
                     "Chain unchanged. Use up to 24 steps per prompt (including paused items) and 64 KiB total.";
                 return;
             }

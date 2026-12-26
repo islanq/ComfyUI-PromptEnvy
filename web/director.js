@@ -2,14 +2,9 @@ import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
 import { autocomplete } from "./autocomplete.js";
 import { loraIndex } from "./lora_store.js";
+import { copyDirectorRows, directorClients, directorName, familyNames, hasAlias, matchPaths, resolveClients } from "./director_store.js";
 import { widget } from "./prompt_node.js";
 import { broadcastValue, externalSeed, needsSeedJob, seedEditor } from "./seeds.js";
-
-function copyDirectorRows(rows) {
-    // ComfyUI can wrap workflow properties in proxies. Copy the flat settings
-    // records into plain objects so the editor can edit them independently.
-    return Array.isArray(rows) ? rows.map(row => ({...row})) : [];
-}
 
 export function attachDirector(dialog, node, button, getSeed, getPositive, splitRow, signal, onChange) {
     const toggle = button("broadcast"), fetchClients = button("fetch");
@@ -17,10 +12,6 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
     const main = dialog.querySelector("main");
     const message = dialog.querySelector(".pe-client-status");
     const value = (n, key) => widget(n, key)?.value;
-    const group = n => String(value(n, "director") ?? "Main").trim();
-    const active = () => (node.graph?._nodes ?? []).filter(n =>
-        ["PromptEnvy", "EnvyousClient"].includes(n.comfyClass) && ![2, 4].includes(n.mode) &&
-        group(n) === group(node));
     let enabled = !!setting?.value, rows = [], revision = 0, timer;
     const variables = copyDirectorRows(node.properties.promptEnvyVariables);
     const panel = document.createElement("details");
@@ -87,13 +78,9 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
     const mappingNotice = mappingPanel.querySelector("small");
     const familyOptions = mappingPanel.querySelector("datalist");
     function families() {
-        const options = new Set(["SDXL","Krea2","Krea2 Raw","Krea2 Turbo","Flux","SD1.5","MOSS",defaultFamily.value.trim(),
-            ...mappings.map(m => m.family.trim())]);
-        familyOptions.replaceChildren(...[...options].filter(Boolean).map(name => new Option(name, name)));
+        familyOptions.replaceChildren(...familyNames(defaultFamily.value, mappings).map(name => new Option(name, name)));
     }
     defaultFamily.oninput = () => { families(); changed(); };
-    const hasAlias = item => !item.source && /^[A-Za-z_][\w-]{0,63}$/.test(item.name) &&
-        item.family && (item.disabled || item.path);
     function drawMappings() {
         mappingRows.replaceChildren();
         mappings.forEach((item, i) => {
@@ -142,8 +129,7 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
                     try {
                         const paths = await loraIndex(api);
                         if (!line.isConnected || input.disabled || input.value !== query) return;
-                        const terms = query.toLowerCase().split(/[\s\\/]+/).filter(Boolean);
-                        const results = paths.filter(p => terms.every(t => p.key.includes(t))).slice(0,30);
+                        const results = matchPaths(paths, query);
                         matches.replaceChildren(new Option(results.length ? "Choose a match…" : "No matches", ""),
                             ...results.map(p => new Option(p.path, p.path)));
                         matches.hidden = false;
@@ -196,14 +182,10 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
             const clients = rows.map(({client, input, target}) => ({family:target.value.trim(), name:value(client, "name"), template:input.value,
                 seed_mode:externalSeed(client) ? "fixed" : value(client, "seed_mode"), seed_value:broadcastValue(client) ?? value(client, "seed_value")}));
             try {
-                const response = await api.fetchApi("/promptenvy/director", {method:"POST",
-                    signal:AbortSignal.any([signal, AbortSignal.timeout(30000)]),
-                    headers:{"Content-Type":"application/json"}, body:JSON.stringify({
-                        seed:getSeed(), clients, variables:config(), director:group(node), director_prompt:getPositive(),
-                    })});
-                const result = await response.json();
+                const result = await resolveClients(api, {
+                    seed:getSeed(), clients, variables:config(), director:directorName(node), director_prompt:getPositive(),
+                }, signal);
                 if (current !== revision) return;
-                if (!response.ok) throw new Error(result.error);
                 const data = result.clients;
                 currentValues = result.values;
                 variables.forEach((item, i) => {
@@ -231,14 +213,10 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
         }, delay);
     }
     function discover() {
-        const nodes = active();
-        const unique = group(node) && nodes.filter(n => n.comfyClass === "PromptEnvy" &&
-            (n === node || value(n, "broadcast"))).length === 1;
-        const clients = unique ? nodes.filter(n => n.comfyClass === "EnvyousClient" &&
-            value(n, "mode") === "Envyous Client") : [];
+        const clients = directorClients(node);
         const previous = new Map(rows.map(row => [row.client, row]));
         for (const row of rows) row.panel.remove();
-        rows = clients.map(client => {
+        rows = (clients ?? []).map(client => {
             const panel = document.createElement("details");
             panel.className = "pe-client";
             panel.innerHTML = `<summary><b></b><small></small></summary>
@@ -257,7 +235,7 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
             input.value = old && old.input.value !== old.original ? old.input.value : original;
             panel.open = !!old?.panel.open;
             input.setAttribute("aria-label", name + " client template");
-            input.title = ["prompt", "text", "loras"].map(field => "{{" + group(node) + "." + field + "}}").join(" · ");
+            input.title = ["prompt", "text", "loras"].map(field => "{{" + directorName(node) + "." + field + "}}").join(" · ");
             panel.querySelector(".pe-lora-add").setAttribute("aria-label", "Add LoRA to " + name);
             autocomplete(input, client, "positive", null, true);
             output.setAttribute("aria-label", name + " client preview");
@@ -267,9 +245,9 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
             main.append(panel);
             return {client, panel, input, output, original, target};
         });
-        message.textContent = !unique ? "Choose one active director per name." : !rows.length ?
-            "No Envyous Clients found for “" + group(node) + "”." :
-            group(node) + " · " + rows.length + (rows.length === 1 ? " client" : " clients");
+        message.textContent = !clients ? "Choose one active director per name." : !rows.length ?
+            "No Envyous Clients found for “" + directorName(node) + "”." :
+            directorName(node) + " · " + rows.length + (rows.length === 1 ? " client" : " clients");
         preview();
     }
     function sync() {

@@ -9,7 +9,8 @@ import { editWords } from "./dictionary_panel.js";
 import { attachDirector } from "./director.js";
 import { attachImageImport } from "./image_import.js";
 import { insertSnippet, openLibrary } from "./library.js";
-import { macroData } from "./library_store.js";
+import { editorFrame, promptPanel } from "./editor_layout.js";
+import { cleanupSteps, openingTemplates, previewHistory, resolveDraft, waitForPreview, withMacros } from "./editor_store.js";
 import { openPairs } from "./pairs.js";
 import { loraControls } from "./loras.js";
 import { openMemory } from "./memory.js";
@@ -27,6 +28,7 @@ import { formatTag, recommendationModel, remember } from "./suggestions.js";
 import { showRecommendations } from "./suggestions_panel.js";
 import { liveCounts } from "./token_counts.js";
 import { openTransfer } from "./transfer.js";
+import { loadUIStyles } from "./ui.js";
 import { browseLists, watchWildcards } from "./wildcard_panel.js";
 import { editorLayout, enableDragging, splitColumns } from "./windows.js";
 import { editorWording } from "./wording_review.js";
@@ -46,10 +48,7 @@ export function configurePrePreview(node, editor) {
         return true;
     }, {negative, async run(plan) {
         const original = sample();
-        const steps = Object.fromEntries(names.map(side => [side,
-            node.inputs?.some(input => input.name === side && input.link != null) ? [] : plan[side]?.steps ?? [],
-        ]));
-        const result = await cleanBeforePreview(api, original, steps);
+        const result = await cleanBeforePreview(api, original, cleanupSteps(node, plan));
         if (!node.graph || (editor && !editor.dialog.open)) throw Error("The editor or node was closed.");
         if (names.some(side => sample()[side] !== original[side])) throw Error("Prompt changed while cleaning. Try again.");
         if (editor) {
@@ -72,19 +71,6 @@ function releasePreview(session) {
 
 export function closePreview(node) {
     if (activePreview?.node === node) releasePreview(activePreview);
-}
-
-function waitForPreview(signal, run) {
-    signal.throwIfAborted();
-    let abort;
-    return new Promise((resolve, reject) => {
-        abort = () => reject(signal.reason);
-        signal.addEventListener("abort", abort, {once:true});
-        Promise.resolve().then(() => {
-            signal.throwIfAborted();
-            return run();
-        }).then(resolve, reject);
-    }).finally(() => signal.removeEventListener("abort", abort));
 }
 
 export async function openEditor(node) {
@@ -112,237 +98,26 @@ export async function openEditor(node) {
 
 async function renderEditor(session) {
     const {node, graph, controller} = session;
-    let original = node.properties.promptEnvyOriginal;
-    let source = previewTemplateSource(node, original);
-    const configured = node.properties.promptEnvyPrePreview;
-    const plan = Object.fromEntries(names.map(side => [side,
-        node.inputs?.some(input => input.name === side && input.link != null) ? [] : configured?.[side]?.steps ?? [],
-    ]));
-    let cleanupNote = "";
-    if (names.some(side => plan[side].length)) {
-        try {
-            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]);
-            const result = await waitForPreview(signal, () => cleanBeforePreview(api, source, plan, false, signal));
-            if (controller.signal.aborted || node.graph !== graph) return;
-            original = node.properties.promptEnvyOriginal;
-            const latest = previewTemplateSource(node, original);
-            if (names.some(side => latest[side] !== source[side])) {
-                source = latest;
-                cleanupNote = "The node text changed while cleaning. Reopen preview to clean the new text.";
-            } else {
-                const changed = names.filter(side => plan[side].length && latest[side] !== result[side]);
-                for (const side of changed) latest[side] = result[side];
-                source = latest;
-                cleanupNote = changed.length ? "Pre-preview cleanup applied to " + changed.join(" and ") + "." :
-                    "Pre-preview cleanup made no changes.";
-            }
-        } catch (error) {
-            if (controller.signal.aborted || node.graph !== graph) return;
-            original = node.properties.promptEnvyOriginal;
-            source = previewTemplateSource(node, original);
-            cleanupNote = "Pre-preview cleanup failed. " + error.message;
-        }
-    }
-    const dialog = session.dialog = document.createElement("dialog");
-    dialog.className = "pe-editor";
-    dialog.innerHTML = `
-    <style>
-    dialog.pe-editor {position:fixed!important;inset:0!important;margin:auto!important;
-        transform:none!important;translate:none!important;box-sizing:border-box;
-        max-height:94dvh;overflow:auto;height:fit-content}
-    .pe-editor header {cursor:grab;touch-action:none;user-select:none}
-    .pe-editor header:active {cursor:grabbing}
-    .pe-editor {width:min(860px,90vw);background:var(--comfy-menu-bg,#222);
-        color:var(--input-text,#eee);border:1px solid var(--border-color,#555);
-        border-radius:14px;padding:22px;font:14px system-ui}
-    .pe-editor::backdrop {background:#0008}
-    .pe-editor header,.pe-editor footer {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-    .pe-editor strong {font-size:18px;margin-right:auto}
-    .pe-editor button {background:var(--comfy-input-bg,#333);color:inherit;border:1px solid #8887;
-        border-radius:7px;padding:8px 14px;cursor:pointer}
-    .pe-editor button:hover {border-color:#52bc90}
-    .pe-editor button:disabled {opacity:.45;cursor:default}
-    .pe-editor button[data-action=lock] {margin-left:auto;background:#96e5b9;color:#103c2b}
-    .pe-editor section {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:14px;margin:18px 0}
-    .pe-editor textarea {display:block;box-sizing:border-box;width:100%;height:15vh;resize:vertical;
-        margin-top:7px;background:var(--comfy-input-bg,#151515);color:inherit;border:1px solid #8886;
-        border-radius:7px;padding:10px;font:var(--pe-working-text-size, 14px)/1.5 monospace}
-    .pe-editor textarea:focus {outline:2px solid #52bc90}
-    .pe-editor p {overflow-wrap:anywhere}
-    .pe-editor .pe-code {position:relative;margin-top:7px;background:var(--comfy-input-bg,#151515);border-radius:7px}
-    .pe-editor .pe-code div {position:absolute;inset:0;overflow:hidden;pointer-events:none}
-    .pe-editor .pe-code textarea,.pe-editor .pe-code div {margin:0;padding:10px;border:1px solid transparent;
-        box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--pe-working-text-size, 14px)/1.5 monospace;
-        scrollbar-gutter:stable;tab-size:4}
-    .pe-editor .pe-code textarea {position:relative;background:transparent;color:transparent;
-        caret-color:var(--input-text,#eee);border-color:#8886}
-    .pe-editor .pe-code textarea::selection {background:#5896ff66;color:transparent}
-    .pe-editor button.pe-check {padding:1px 5px;font-size:11px;margin-left:5px}
-    .pe-editor .pe-wording-mark {text-decoration:underline dotted #53c59b 2px;text-underline-offset:3px}
-
-    .pe-editor .pe-wording-review button:first-child {float:right;padding:4px 8px}
-    .pe-editor .pe-wording-review > button:not(:first-child):not([data-vocab]) {width:100%;text-align:left;margin-top:8px;white-space:normal;overflow-wrap:anywhere}
-    .pe-editor .pe-word-actions button {padding:3px 8px;margin:4px 6px 0 0;font-size:12px}
-    .pe-editor .pe-wording-review small {display:block;opacity:.8;margin-top:4px}
-    .pe-editor .pe-depth-0 {color:#f5c859}
-    .pe-editor .pe-depth-1 {color:#62dbea}
-    .pe-editor .pe-depth-2 {color:#d3a1ff}
-    .pe-editor .pe-pair-active {color:#121417;background:#ffe277;border-radius:2px}
-    .pe-editor .pe-token-5 {color:#ff7777;text-decoration:underline wavy}
-    .pe-editor .pe-token-0 {opacity:.68}
-    .pe-editor .pe-token-1 {color:color-mix(in srgb,currentColor 35%,#c865fa)}
-    .pe-editor .pe-token-2 {color:color-mix(in srgb,currentColor 30%,#19c886)}
-    .pe-editor .pe-token-3 {color:color-mix(in srgb,currentColor 30%,#f89c25)}
-    dialog.pe-editor[open] {display:flex;flex-direction:column;gap:12px;resize:both;
-        width:min(980px,92vw);height:min(670px,88dvh);max-width:96vw;min-width:min(360px,95vw);
-        min-height:min(380px,90dvh);padding:18px;box-shadow:0 16px 70px #0005}
-    dialog.pe-editor.expanded {width:96vw!important;height:94dvh!important;resize:none}
-    .pe-editor.expanded header {cursor:default}
-    .pe-editor header strong {margin-right:0}
-    .pe-editor [data-action="history"] {width:36px;min-width:36px;padding:7px;display:grid;place-items:center}
-    .pe-editor [data-action="history"] svg {width:18px;height:18px;display:block}
-    .pe-editor button[role=switch] {display:flex;align-items:center;gap:7px;margin-right:auto;padding:5px 8px;border:0;background:transparent}
-    .pe-editor button[role=switch]::before {content:"";width:36px;height:20px;border-radius:12px;
-        background:radial-gradient(circle at 10px 10px,#eee 7px,transparent 8px),#686868}
-    .pe-editor button[aria-checked=true]::before {background:radial-gradient(circle at 26px 10px,white 7px,transparent 8px),#09855c}
-    .pe-editor details.pe-client summary::marker {color:#68afff}
-    .pe-editor .pe-client small {float:right;opacity:.8;font:12px/22px monospace}
-    .pe-editor .pe-client[data-error] small {color:#ff937e}
-    .pe-editor .pe-client textarea {height:100%;min-height:80px;resize:none;margin:0}
-    .pe-editor .pe-client label {gap:6px}
-    .pe-editor details.pe-variables[open] {flex:none;min-height:0}
-    .pe-editor .pe-vars > div {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:9px 0}
-    .pe-editor .pe-vars input {min-width:0;flex:1 1 90px;border:1px solid #8886;border-radius:6px;
-        background:var(--comfy-input-bg,#151515);color:inherit;padding:7px}
-    .pe-editor .pe-vars input:nth-child(2) {flex:2 1 160px}
-    .pe-editor .pe-mapping-file {display:flex;flex:3 1 170px;min-width:0;flex-direction:column;gap:4px}
-    .pe-editor .pe-mapping-file input {flex:auto;width:100%;box-sizing:border-box}
-    .pe-editor .pe-mapping-file select {max-width:100%;background:var(--comfy-input-bg,#151515);color:inherit}
-    .pe-editor .pe-mapping-rows input[type=number] {flex:0 0 70px}
-    .pe-editor .pe-mapping-rows label {display:flex;align-items:center}
-    .pe-editor .pe-client[open] {min-height:235px}
-    .pe-editor .pe-client section {height:calc(100% - 55px)}
-    .pe-editor .pe-vars span {flex:1 1 100px;color:#86d9b1;overflow-wrap:anywhere}
-    .pe-editor .pe-vars button {padding:6px 9px}
-    .pe-editor .pe-variables small {color:#ff937e}
-    .pe-editor .pe-variables[hidden],.pe-editor .pe-client[hidden] {display:none}
-    .pe-editor .pe-client-status {font-size:12px;color:#85bdfa}
-    .pe-editor header span {font:12px monospace;opacity:.8}
-    .pe-editor header strong::before {content:"";display:inline-block;width:10px;height:10px;
-        margin-right:9px;border-radius:50%;background:#45c78c}
-    .pe-editor main {display:flex;flex-direction:column;flex:1;gap:10px;overflow:auto;min-height:130px}
-    .pe-editor details {border:1px solid #8885;border-radius:10px;padding:10px 14px;box-sizing:border-box}
-    .pe-editor details[hidden] {display:none!important}
-    .pe-editor details[open] {flex:1;min-height:168px;display:flex;flex-direction:column}
-    .pe-editor details::details-content {flex:1;min-height:0}
-    .pe-editor summary {font-weight:600;cursor:pointer;line-height:22px}
-    .pe-editor .pe-plan {float:right;max-width:52%;height:23px;padding:0 8px;cursor:pointer;
-        font:12px system-ui;background:var(--comfy-input-bg,#181818);color:inherit;
-        border:1px solid #8887;border-radius:6px}
-    .pe-editor .pe-chain {display:flex;gap:6px;overflow-x:auto;padding-top:6px;clear:both}
-    .pe-editor .pe-chain:empty {display:none}
-    .pe-editor .pe-chip {flex:none;display:flex;align-items:center;background:#45c78c16;
-        border:1px solid #45c78c60;border-radius:7px;padding:1px 4px 1px 9px;cursor:grab}
-    .pe-editor .pe-chip span {max-width:220px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
-        font:12px system-ui;margin-right:5px}
-    .pe-editor .pe-chip.pe-paused {background:transparent;border-style:dashed}
-    .pe-editor .pe-chip.pe-paused span {opacity:.7;text-decoration:line-through}
-    .pe-editor .pe-chip button {border:0;padding:2px 5px;background:transparent;font:15px system-ui}
-    .pe-editor .pe-chip button:hover {background:#8884}
-    .pe-editor details[open]:has(.pe-chip) {min-height:210px}
-    .pe-editor .pe-plan:hover {border-color:#45c78c}
-    .pe-editor summary::marker {color:#38b77d}
-    .pe-editor details:nth-child(2) summary::marker {color:#db8079}
-    .pe-editor section {margin:0;padding-top:8px;height:100%;box-sizing:border-box}
-    .pe-editor label {display:grid;grid-template-rows:auto 1fr;font-size:13px;min-width:0}
-    .pe-editor label:has(.pe-lora-panel:not(:empty)) {grid-template-rows:auto minmax(76px,1fr) auto}
-    .pe-editor .pe-lora-panel {min-width:0;box-sizing:border-box}
-    .pe-editor .pe-lora-panel:empty {display:none}
-    .pe-editor .pe-lora-toolbar {display:flex;align-items:center;gap:5px}
-    .pe-editor .pe-lora-collapse {margin-inline-start:auto}
-    .pe-editor .pe-lora-resize {height:10px;cursor:ns-resize;touch-action:none;display:grid;place-items:center}
-    .pe-editor .pe-lora-resize::after {content:"";width:32px;height:3px;border-radius:4px;background:#8888}
-    .pe-editor .pe-lora-resize:focus-visible {outline:2px solid #52bc90}
-    .pe-editor .pe-lora-items {max-height:100px;overflow:auto;min-width:0}
-    .pe-editor .pe-lora-items[style] {max-height:50dvh}
-    .pe-editor .pe-lora-panel [hidden] {display:none!important}
-    .pe-editor .pe-lora-row {display:flex;gap:3px;align-items:center;margin-top:4px}
-    .pe-editor .pe-lora-row button {padding:3px 4px;font:13px system-ui}
-    .pe-editor .pe-lora-row button:first-child {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-        direction:rtl;text-align:left;background:#9764ef20;border-color:#9764ef75}
-    .pe-editor .pe-lora-row[data-off=true] button:first-child {opacity:.65;text-decoration:line-through}
-    .pe-editor .pe-lora-row input {appearance:textfield;width:50px;min-width:0;padding:4px 1px;text-align:center;
-        border:1px solid #8885;border-radius:5px;background:var(--comfy-input-bg,#161616);color:inherit}
-    .pe-editor .pe-lora-row input::-webkit-inner-spin-button {appearance:none}
-    .pe-editor details[open]:has(.pe-lora-panel:not([data-collapsed]) .pe-lora-row) {min-height:calc(182px + var(--lora-height,128px))}
-    @container (max-width:630px) {.pe-editor details[open]:has(.pe-lora-panel:not([data-collapsed]) .pe-lora-row) {min-height:calc(332px + var(--lora-height,128px))}}
-    .pe-editor output {float:right;font:12px monospace}
-    .pe-editor output[data-level] {padding:2px 6px;border-radius:5px;background:#8882}
-    .pe-editor output[data-level=ok] {background:#32b6802b}
-    .pe-editor output[data-level=near] {background:#f3ad3855}
-    .pe-editor output[data-level=over] {background:#eb595950}
-    .pe-editor .pe-code textarea {height:100%;min-height:76px;resize:none}
-    .pe-editor p {margin:0;font-size:13px;opacity:.84}
-    .pe-editor footer {border-top:1px solid #8884;padding-top:12px}
-    .pe-editor footer label[hidden] {display:none}
-    .pe-editor footer label:not([hidden]) {display:flex;gap:5px;align-items:center;cursor:pointer}
-    .pe-editor main {container-type:inline-size}
-    @container (max-width:630px) {.pe-editor details[open] {min-height:305px} .pe-editor details[open]:has(.pe-chip) {min-height:345px}}
-    </style>
-    <header><strong>PromptEnvy</strong><button role="switch" data-action="broadcast" title="Link clients by Director name and show shared variables and LoRA mappings.">Director broadcast</button><span></span><button data-action="import-image">Import image</button><button data-action="dictionary">Dictionary</button><button data-action="transfer">Transfer</button><button data-action="memory">Memory</button><button data-action="history" aria-label="Prompt history" title="Prompt history"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H20v18H7.5A2.5 2.5 0 0 1 5 17.5z"/><path d="M5 5v13M9 6h7M9 10h7M9 14h5"/></svg></button><button data-action="pairs">Pairs</button><button data-action="library" title="Save and insert snippets or reusable macros.">Library</button><button data-action="lists">Wildcards</button><button data-action="expand">Focus</button><button data-action="close">Close</button></header>
-    <main></main><div class="pe-client-status" aria-live="polite" hidden></div>
-    <div style="display:flex;gap:8px;align-items:center;justify-content:space-between"><p role="status"></p>
-    <button data-action="stop-waiting" type="button" hidden title="Return to editing. Submitted ComfyUI jobs may continue.">Stop waiting</button>
-    <button data-action="critique">Check prompts</button></div>
-    <small data-pre-preview-note hidden></small>
-    <footer><button data-action="recipe" title="Create and test recipes or bundles. Add them to each prompt using its cleanup menu.">Manage recipes</button>
-    <button data-action="pre-preview" title="Choose cleanup to apply before the next preview opens">Pre-preview cleanup</button>
-    <label hidden title="Apply both cleanup chains. Turn off to bypass them without deleting any steps."><input type="checkbox" data-action="cleanup"> Apply cleanup</label>
-    <button data-action="api-debug">API debug</button><button data-action="resolve">Resolve</button><button data-action="reroll">Reroll</button>
-    <button data-action="undo">Undo</button><button data-action="redo">Redo</button>
-    <button data-action="save">Save templates</button><button data-action="fetch" hidden>Fetch clients</button>
-    <button data-action="restore">Restore templates</button>
-    <span hidden data-triggers><label style="display:inline-flex">Trigger ID <select style="max-width:14em"></select></label>
-    <button type="button" data-action="execute" title="Queue this branch using current workflow values. Unsaved editor changes stay in the editor.">Execute</button></span>
-    <button data-action="lock">Lock preview</button></footer>`;
-    const button = name => dialog.querySelector('[data-action="' + name + '"]');
-    const textSize = document.createElement("select");
-    textSize.setAttribute("aria-label", "Working text size");
-    textSize.title = "Working text size for templates, previews and Zen";
-    for (const size of [14, 16, 18, 20, 22, 24, 28]) textSize.add(new Option("Text " + size, size));
-    const textSizeKey = "PromptEnvy.editor.textSize";
-    try { textSize.value = localStorage.getItem(textSizeKey) ?? "14"; } catch {}
-    if (!textSize.value) textSize.value = "14";
-    function updateTextSize() {
-        dialog.style.setProperty("--pe-working-text-size", textSize.value + "px");
-    }
-    updateTextSize();
-    textSize.onchange = () => {
-        updateTextSize();
-        try { localStorage.setItem(textSizeKey, textSize.value); } catch {}
-    };
-    button("expand").before(textSize);
-    const status = dialog.querySelector("p");
-    const cleanupStatus = dialog.querySelector("[data-pre-preview-note]");
-    cleanupStatus.textContent = cleanupNote;
-    cleanupStatus.hidden = !cleanupNote;
+    const opening = await openingTemplates(api, node, graph, controller.signal);
+    if (!opening) return;
+    await loadUIStyles();
+    if (controller.signal.aborted || node.graph !== graph) return;
+    const {original, source, note} = opening;
+    const {dialog, actions, status, cleanupNote, seedLabel, triggers, triggerId, moveToTrigger} = editorFrame();
+    session.dialog = dialog;
+    const button = name => actions[name];
+    cleanupNote.textContent = note;
+    cleanupNote.hidden = !note;
     button("pre-preview").onclick = () => configurePrePreview(node, {dialog, source, templates});
-    const triggerGroup = dialog.querySelector("[data-triggers]");
-    const triggerId = triggerGroup.querySelector("select");
     const execute = button("execute");
-    const moveToTrigger = document.createElement("input");
-    moveToTrigger.type = "checkbox";
     moveToTrigger.checked = node.properties.promptEnvyMoveToTrigger !== false;
-    const moveLabel = document.createElement("label");
-    moveLabel.append(moveToTrigger, "Move to trigger on execute");
-    triggerGroup.append(moveLabel);
     moveToTrigger.onchange = () => {
         node.graph?.beforeChange?.();
         node.properties.promptEnvyMoveToTrigger = moveToTrigger.checked;
         node.graph?.afterChange?.();
     };
     for (const id of window.EnvyTrigger.ids()) triggerId.add(new Option(id, id));
-    triggerGroup.hidden = !triggerId.options.length;
+    triggers.hidden = !triggerId.options.length;
     let submitting = false;
     execute.onclick = async () => {
         if (submitting || !triggerId.value) return;
@@ -368,36 +143,14 @@ async function renderEditor(session) {
         }
     });
     for (const key of names) {
-        const row = document.createElement("section");
-        const panel = document.createElement("details");
-        panel.innerHTML = `<summary>${key === "positive" ? "Positive" : "Negative"} prompt</summary>`;
+        const {panel, row, template, preview:output, suggest} = promptPanel(key);
         panel.hidden = key === "negative" && widget(node, "negative")?.hidden === true && !source.negative?.trim();
-        panel.append(row);
-        const meter = '<output title="Standard CLIP-L · 75 text tokens plus start and end per chunk"></output>';
-        row.innerHTML = `<label><span>Template${meter}</span><textarea aria-label="${key} template"></textarea></label>
-            <label><span>Editable preview${meter}</span><textarea aria-label="${key} preview"></textarea></label>`;
-        const [template, output] = row.querySelectorAll("textarea");
-        // Don't let a click on the panel resize handle activate the first button in its label.
-        template.id = "pe-template-" + key;
-        template.closest("label").htmlFor = template.id;
         template.onfocus = () => { activeSide = key; };
         templates[key] = template;
         template.value = source[key];
-        const addLora = document.createElement("button");
-        addLora.type = "button";
-        addLora.className = "pe-check pe-lora-add";
-        addLora.textContent = "+ LoRA";
-        addLora.title = "Search LoRA paths or type <lora: in the template";
-        addLora.setAttribute("aria-label", "Add LoRA to " + key);
-        row.querySelector("output").before(addLora);
         editTools(template, node, key);
         loraControls(template, api, () => recommendationModel(node, template), enableDragging);
-        const suggestions = document.createElement("button");
-        suggestions.className = "pe-check";
-        suggestions.textContent = "Suggestions";
-        suggestions.setAttribute("aria-label", "Suggestions for " + key);
-        addLora.before(suggestions);
-        suggestions.onclick = event => {
+        suggest.onclick = event => {
             event.preventDefault();
             if (resolution) return;
             const context = recommendationModel(node, template);
@@ -411,7 +164,7 @@ async function renderEditor(session) {
         template.addEventListener("input", () => {
             source[key] = template.value;
             valid = false;
-            past.length = future.length = 0;
+            history.clear();
             status.textContent = "Template changed. Resolve again or save templates to the node.";
             if (key === "positive") director.preview(250);
             refresh();
@@ -468,18 +221,17 @@ async function renderEditor(session) {
     let resolution;
     let valid = false;
     let hasResolvedPositive = false;
-    const past = [], future = [];
+    const history = previewHistory();
     const checkPrompts = attachCritique(dialog, templates, fields, () => valid, enableDragging);
     function checkpointPreview() {
-        past.push({...snapshot(), api_sources:apiSources});
-        if (past.length > 30) past.shift();
-        future.length = 0;
+        history.add(current());
         refresh();
     }
     const refreshWording = editorWording(dialog, templates, fields, checkpointPreview);
     attachStash(dialog, seedBar, templates, fields, checkpointPreview, enableDragging, app.ui.settings);
     let apiSources = [];
     const snapshot = () => ({ seed, positive: fields.positive.value, negative: fields.negative.value });
+    const current = () => ({...snapshot(), api_sources:apiSources});
     function refresh() {
         const busy = Boolean(resolution);
         button("stop-waiting").hidden = !busy;
@@ -490,7 +242,7 @@ async function renderEditor(session) {
         queueMicrotask(count);
         for (const area of dialog.querySelectorAll("[data-seed-editor]")) area.inert = busy;
         const wired = node.inputs?.some(p => p.name === "seed" && p.link != null);
-        dialog.querySelector("header span").textContent = externalSeed(node)
+        seedLabel.textContent = externalSeed(node)
             ? (observed === undefined ? "External Seed: " + (wired && broadcastValue(node) == null ? "pending" : seed)
                 : "Current external seed: " + seed + behavior)
             : "Seed " + seed;
@@ -506,8 +258,8 @@ async function renderEditor(session) {
         button("cleanup").disabled = busy;
         button("resolve").disabled = button("reroll").disabled = busy;
         button("lock").disabled = busy || !valid;
-        button("undo").disabled = busy || !past.length;
-        button("redo").disabled = busy || !future.length;
+        button("undo").disabled = busy || !history.canUndo;
+        button("redo").disabled = busy || !history.canRedo;
     }
     function show(state) {
         apiSources = state.api_sources ?? [];
@@ -522,18 +274,14 @@ async function renderEditor(session) {
         status.textContent = "Lock to use these exact prompts. Restore templates later from this editor.";
         refresh();
     }
-    function step(from, to) {
-        to.push({...snapshot(), api_sources:apiSources});
-        show(from.pop());
-    }
     button("recipe").onclick = () => openRecipes(api, enableDragging,
-        () => recipeSample({...source, seed}), connected);
+        () => withMacros(api, {...source, seed}), connected);
     const assignments = {...node.properties.promptEnvyAssignments};
     recipeSelectors(dialog, source, assignments, side => {
         const other = side === "positive" ? "negative" : "positive";
         const keep = valid && side ? {[other]: fields[other].value} : {};
         valid = false;
-        past.length = future.length = 0;
+        history.clear();
         if (connected) refresh();
         else resolve(seed, true, keep);
     });
@@ -542,7 +290,7 @@ async function renderEditor(session) {
     const director = attachDirector(dialog, node, button, () => seed, currentPositive, splitRow, controller.signal, () => {
         variableRevision++;
         valid = false;
-        past.length = future.length = 0;
+        history.clear();
         refresh();
         clearTimeout(variableTimer);
         function update() {
@@ -579,8 +327,8 @@ async function renderEditor(session) {
         });
     };
     button("history").onclick = () => node.promptEnvyOpenHistory?.();
-    button("undo").onclick = () => step(past, future);
-    button("redo").onclick = () => step(future, past);
+    button("undo").onclick = () => show(history.undo(current()));
+    button("redo").onclick = () => show(history.redo(current()));
     button("save").onclick = () => {
         for (const key of names) remember(node, key, source[key]);
         director.save();
@@ -610,8 +358,8 @@ async function renderEditor(session) {
             refresh();
             status.textContent = "Resolving…";
             const result = await waitForPreview(signal, async () => {
-                const draft = {...source, locked:false, broadcast:true, variables:JSON.stringify(director.definitions()),
-                    seed:nextSeed, macros:await macroData(api, {...source, locked:false})};
+                const draft = {...await withMacros(api, source), broadcast:true,
+                    variables:JSON.stringify(director.definitions()), seed:nextSeed};
                 signal.throwIfAborted();
                 const clients = initial ? [] : director.clients().filter(needsSeedJob);
                 if (connected || clients.length) {
@@ -620,22 +368,15 @@ async function renderEditor(session) {
                     nextSeed = result.seed;
                     return result;
                 }
-                const response = await api.fetchApi("/promptenvy/resolve", {
-                    method:"POST", headers:{"Content-Type":"application/json"}, signal,
-                    body:JSON.stringify({...draft, includePicks:true, variables:director.definitions()}),
-                });
-                const result = await response.json();
-                if (!response.ok) throw new Error(result.error || "Resolution failed.");
-                return result;
+                return resolveDraft(api, draft, director.definitions(), signal);
             });
             if (signal.aborted || !dialog.open || revision !== variableRevision) return;
             if (externalSeed(node) && !initial) {
                 behavior = observed === undefined ? "" : observed === nextSeed ? " · likely FIXED" : " · changed, possibly randomized";
                 observed = nextSeed;
             }
-            if (!initial && valid) past.push({...snapshot(), api_sources:apiSources});
-            if (past.length > 30) past.shift();
-            future.length = 0;
+            if (!initial && valid) history.add(current());
+            else history.clearRedo();
             rememberPicks(api, result.picks);
             const selected = (result.api_sources ?? []).filter(r => !(r.side in keep));
             show({ ...result, ...keep, seed: nextSeed, api_sources:[
@@ -676,8 +417,4 @@ async function renderEditor(session) {
             api_sources:saved.filter(r => names.includes(r.side) &&
                 node.properties.promptEnvyLockedText?.[r.side] === widget(node, r.side).value) });
     } else resolve(seed, true);
-}
-
-async function recipeSample(values) {
-    return {...values, locked: false, macros: await macroData(api, {...values, locked: false})};
 }

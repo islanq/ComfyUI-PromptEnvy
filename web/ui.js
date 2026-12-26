@@ -1,5 +1,5 @@
 // Panel sizes follow the shared rules so they win.
-const stylesheets = ["ui.css", "panels.css", "rewrite.css"];
+const stylesheets = ["ui.css", "panels.css", "rewrite.css", "editor.css"];
 
 let stylesReady, promptCount = 0;
 
