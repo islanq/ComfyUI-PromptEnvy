@@ -19,3 +19,35 @@
     font: inherit;
 }
 .pe-thief-reader :is(input, select):focus-visible { outline: 2px solid #75e2ab; }
+
+/* Flexible DOM artwork follows the canvas node's width and height. */
+.pe-thief-artwork {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+.pe-thief-artwork button {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    pointer-events: auto;
+}
+.pe-thief-artwork button:focus-visible { outline: 2px solid #75e2ab; outline-offset: -2px; }
+.pe-thief-artwork img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
+}

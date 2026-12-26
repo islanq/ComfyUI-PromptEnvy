@@ -1070,6 +1070,8 @@ Uncheck **Move to trigger on execute** to keep the current canvas view when exec
 
 ## Envy Thief receivers
 
+On the Thief node, right-click → **Properties** → **Appearance** switches between the supplied Thief and Cat artwork. **Size** offers Small, Medium, and Large presets. Drag the node's resize corner for a Custom size. Both appearance and size are saved with the workflow; clicking the artwork opens the source-data inspector.
+
 Connect Envy Thief to the node whose widgets you want to read. Set the Thief's **Name or ID** in its properties. Add **Envy Thief · Receiver** and enter that name or its canvas node ID. An optional **source** connection from the Thief takes priority.
 
 Connect the receiver's **data** output to any number of small readers:

@@ -10,6 +10,7 @@ import { wildcardMatches, wildcardAt } from "./wildcard_search.js";
 import { mainMenu } from "./main_menu.js";
 import { loraCopyMenu } from "./lora_copy.js";
 import { thiefSnapshot, setupThiefReceiver } from "./thief.js";
+import { setupThiefAppearance } from "./thief_appearance.js";
 import { envyLog, envyWarn } from "./console.js";
 import { repeaterSelector, setupRepeater, layoutSeeds, needsSeedJob, seedSource, seedSelector, setupSeedNode, watchSeeds, externalSeed, broadcastValue, seedEditor, queuePreview } from "./seeds.js";
 import { openLocalAI, attachRewrite } from "./local_ai.js";
@@ -2751,52 +2752,7 @@ app.registerExtension({
     },
     nodeCreated(node) {
         if (["EnvyThiefWidget", "EnvyThiefKSampler", "EnvyThiefReceiver", "EnvyThiefReadWidget"].includes(node.comfyClass)) return setupThiefReceiver(node);
-        if (node.comfyClass === "EnvyThief") {
-            node.addProperty("Name or ID", "", "string");
-            node.addProperty("Appearance", "Thief", "enum", {values:["Thief", "Cat"]});
-            if (!node.addDOMWidget) return;
-            node.color = "transparent";
-            node.bgcolor = "transparent";
-            const left = new URL("./assets/envy-thief.svg", import.meta.url).href;
-            const right = new URL("./assets/envy-thief-right.svg", import.meta.url).href;
-            const face = document.createElement("div");
-            face.style.cssText = "display:grid;place-items:center;height:100%;pointer-events:none";
-            const look = document.createElement("button");
-            look.type = "button";
-            look.setAttribute("aria-label", "Switch thief gaze");
-            look.style.cssText = "display:block;height:100%;max-width:100%;aspect-ratio:800/1544;border:0;padding:0;background:transparent;cursor:pointer;pointer-events:auto";
-            const image = document.createElement("img");
-            const cat = new URL("./assets/envy-cat.svg", import.meta.url).href;
-            image.alt = "";
-            image.draggable = false;
-            image.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;pointer-events:none";
-            let lookingRight = false;
-            function updateAppearance(appearance = node.properties.Appearance) {
-                const isCat = appearance === "Cat";
-                image.src = isCat ? cat : lookingRight ? right : left;
-                look.style.aspectRatio = isCat ? "544 / 972" : "800 / 1544";
-                look.setAttribute("aria-label", isCat ? "Inspect connected node with cat" : "Switch thief gaze and inspect connected node");
-            }
-            const onPropertyChanged = node.onPropertyChanged;
-            node.onPropertyChanged = function(name, value, previous) {
-                const result = onPropertyChanged?.call(this, name, value, previous);
-                if (result !== false && name === "Appearance") updateAppearance(value);
-                return result;
-            };
-            updateAppearance();
-            look.onclick = () => {
-                if (node.properties.Appearance !== "Cat") lookingRight = !lookingRight;
-                updateAppearance();
-                openThiefReadout(node);
-            };
-            look.append(image);
-            face.append(look);
-            node.addDOMWidget("Thief", "image", face, {
-                serialize:false, getMinHeight:() => 224, getMaxHeight:() => 224,
-            });
-            node.setSize(node.computeSize());
-            return;
-        }
+        if (node.comfyClass === "EnvyThief") return setupThiefAppearance(node, openThiefReadout);
         if (["EnvyTrigger", "EnvyGo"].includes(node.comfyClass)) return triggers(app, api).attach(node);
         if (node.comfyClass === "EnvyInfo") {
             node.addWidget("button", "API debug", null, () => openApiDebug(api, enableDragging), {serialize:false});
