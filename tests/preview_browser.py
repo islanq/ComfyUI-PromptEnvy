@@ -226,7 +226,7 @@ with sync_playwright() as pw:
         api.fetchApi = fetch;
         return count;
     }""") == "42"
-    director = page.locator(".pe-editor")
+    director = page.locator(".pe-editor[open]")
     toggle = director.get_by_role("switch", name="Director broadcast")
     fetch_clients = director.get_by_text("Fetch clients", exact=True)
     assert not fetch_clients.is_visible()
@@ -713,7 +713,7 @@ with sync_playwright() as pw:
     }""")
     template.fill("portrait")
     page.get_by_label("Suggestions for positive").click()
-    ideas = page.locator(".pe-recommendations")
+    ideas = page.locator(".pe-recommendations[open]")
     ideas.get_by_text("1 run · 1 liked · with portrait", exact=True).wait_for()
     assert not ideas.get_by_text("weak light").count()
     page.evaluate('prefs["PromptEnvy.Community.CivitaiKey"]="test-prefill"')
