@@ -429,7 +429,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen.className = "pe-zen-body";
         zen.innerHTML = `
             <div class="pe-zen-caption"><strong>Selected text</strong><small></small></div>
-            <textarea readonly aria-label="Selected text"></textarea>
+            <textarea aria-label="Selected text"></textarea>
             <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-context>
                 Send surrounding text to the model (up to 240 characters per side)</label>
             <div class="pe-zen-caption"><strong>Final result</strong><small aria-live="polite"></small></div>
@@ -654,7 +654,25 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const list = zen.querySelector(".pe-zen-options");
         const thinking = thinkingBox("");
         list.parentElement.after(thinking);
-        source.value = active.original.slice(active.start, active.end);
+        source.value = active.text ?? active.original.slice(active.start, active.end);
+        const applySource = document.createElement("button");
+        applySource.type = "button";
+        applySource.textContent = "Apply text";
+        applySource.title = "Replace the original selection with this edited text without running AI";
+        applySource.className = "pe-button-primary";
+        source.previousElementSibling.append(applySource);
+        applySource.onclick = () => { if (!active?.pending) applySelection(source.value); };
+        source.oninput = () => {
+            if (!active) return;
+            active.text = source.value;
+            controller?.abort();
+            active.pending = false;
+            active.review = null;
+            results.replaceChildren();
+            debug.reset();
+            status.textContent = "";
+            zen.render();
+        };
         contextLabel.textContent = active.side + (active.preview ? " preview" : " template");
         const templates = {
             Rewrite:"Improve clarity while preserving meaning.",
@@ -789,8 +807,10 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             }
         };
         zen.render = () => {
-            generateButton.disabled = !!active.pending;
+            generateButton.disabled = source.disabled = !!active.pending;
+            applySource.disabled = !!active.pending || source.value === active.original.slice(active.start, active.end);
             const review = active.review;
+            generateButton.textContent = review ? "Regenerate" : "Generate";
             if (!review) list.replaceChildren();
             list.parentElement.hidden = !review || (review.choices.length < 2 && !panel.classList.contains("pe-launch"));
             replace.disabled = append.disabled = !review;
@@ -873,6 +893,24 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen.keepVisible();
         if (zen.engine.value !== "comfy" && !readRewrite("model")) setup.click();
     };
+    function applySelection(value, append = false, signal) {
+        if (!active) return;
+        const {field, original, start, end, preview} = active;
+        if (signal?.aborted || field.value !== original || field.disabled || field.readOnly) {
+            status.textContent = "Prompt changed. Select the text again.";
+            return;
+        }
+        close();
+        if (preview) checkpoint();
+        field.focus();
+        field.setSelectionRange(append ? end : start, end);
+        const insert = append && end > 0 ? ", " + value : value;
+        // Keep the browser's native undo transaction when available.
+        if (!document.execCommand?.("insertText", false, insert)) {
+            field.setRangeText(insert, append ? end : start, end, "end");
+            field.dispatchEvent(new Event("input", {bubbles:true}));
+        }
+    }
     function close() {
         controller?.abort();
         active = null;
@@ -1132,7 +1170,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         }
         if (active && !current.signal.aborted) {
             active.pending = false;
-            if (zen) zen.querySelector("[data-generate]").disabled = false;
+            zen?.render();
             position();
         }
     }
@@ -1195,10 +1233,12 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             if (comfy) { status.textContent = "Choose a native text encoder first."; return; }
             return setup.click();
         }
-        const {field, original, start, end, side, preview} = active;
+        const {original, start, end, side} = active;
         const before = original.slice(0, start), after = original.slice(end);
+        const text = active.text ?? original.slice(start, end);
+        const edited = before + text + after;
         let mask;
-        try { mask = protectRewrite(original, start, end); }
+        try { mask = protectRewrite(edited, start, start + text.length); }
         catch (error) { debug.reset(); debug.add({error:error.message}, config); status.textContent = error.message; position(); return; }
         settings.hidden = true;
         active.mode = mode;
@@ -1218,24 +1258,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 {include_context:true, before:before.slice(-240), after:after.slice(0,240)} : {})}, (data, signal, seed) => {
             const lines = mode === "Alternatives" && !independent ? data.text.split(/\r?\n/).filter(s => s.trim()).slice(0,3) : [data.text];
             const choices = lines.map(line => mask.restore(line.trim()));
-            if ((before.trim() || after.trim()) && choices.some(value => value.trim() === original.trim()))
+            if ((before.trim() || after.trim()) && choices.some(value => [original.trim(), edited.trim()].includes(value.trim())))
                 throw Error("The model repeated the full prompt. Try again with surrounding text off.");
-            function apply(value, append) {
-                if (signal.aborted || field.value !== original || field.disabled || field.readOnly) {
-                    status.textContent = "Prompt changed. Select the text again.";
-                    return;
-                }
-                close();
-                if (preview) checkpoint();
-                field.focus();
-                field.setSelectionRange(append ? end : start, end);
-                const insert = append && end > 0 ? ", " + value : value;
-                // Keep the browser's native undo transaction when available.
-                if (!document.execCommand?.("insertText", false, insert)) {
-                    field.setRangeText(insert, append ? end : start, end, "end");
-                    field.dispatchEvent(new Event("input", {bubbles:true}));
-                }
-            }
+            function apply(value, append) { applySelection(value, append, signal); }
             function add(tag, label, click) {
                 const el = document.createElement(tag);
                 el.textContent = label;
@@ -1243,7 +1268,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 results.append(el);
                 return el;
             }
-            if (!active.review) add("p", "Original · " + original.slice(start, end));
+            if (!active.review) add("p", "Original · " + text);
             if (data.reasoning) results.append(thinkingBox(data.reasoning));
             const notes = choices.map(value => {
                 add("p", value);
@@ -1261,7 +1286,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             active.review.reasoning.push(...choices.map(() => data.reasoning));
             results.append(active.review.retry);
             zen?.render();
-            count(original, choices.map(value => ({text:before + value + after}))).then(({counts, family}) => {
+            count(edited, choices.map(value => ({text:before + value + after}))).then(({counts, family}) => {
                 if (signal.aborted || !counts) return;
                 notes.forEach((note, i) => note.textContent = (seed == null ? "" : "Seed " + seed + " · ") + family + " tokens · " + counts[0].tokens + " → " + counts[i+1].tokens);
                 zen?.refreshTokens?.();

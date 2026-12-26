@@ -449,7 +449,7 @@ Resize Zen from the lower-right corner. Zen follows **Remember window size** and
 
 **Advanced sampling** controls generated length in tokens, temperature, top K, top P, min P, repetition and presence penalties. Minimum length suppresses the GGUF end token, but other stop sequences may still end output. External servers receive seed, temperature, max tokens, top P and presence penalty, with support depending on the server. MTP and reusable inference state are unavailable. Zen saves sampling settings in this browser.
 
-Highlight a phrase in Resolve & Preview and choose **Zen**. The larger, resizable workspace keeps the original selection above the final result. You can also switch between **Zen** and **Compact** after generating to review the same suggestions.
+Highlight a phrase in Resolve & Preview and choose **Zen**. The larger, resizable workspace shows an editable **Selected text** draft above the final result. Edit that draft before generating, or click **Apply text** to replace the original selection directly without AI. Surrounding text stays intact; closing Zen discards unapplied edits. Editing the draft clears previous generated choices. You can also switch between **Zen** and **Compact** after generating to review the same suggestions.
 
 Use **Model → Discover** to rescan local model folders or request a fresh model list from the selected server. For **ComfyUI Text Generation**, click **Discover** beside the encoder controls to refresh the text encoder cache. The current selection stays active if it is still available.
 
