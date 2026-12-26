@@ -2590,7 +2590,7 @@ app.registerExtension({
     },
     getCustomWidgets() {
         return {
-            ENVY_THIEF_DATA: (node, name) => editorValue(node, name, () => thiefSnapshot(node)),
+            ENVY_THIEF_DATA: (node, name) => editorValue(node, name, () => thiefSnapshot(node, app.rootGraph ?? app.graph)),
             PROMPTENVY_SEED_SOURCE: seedSelector,
             ENVY_REPEATER_SOURCE: repeaterSelector,
             ENVY_INFO_PASSES: (node, name) => editorValue(node, name, () => "[]"),
@@ -2751,7 +2751,7 @@ app.registerExtension({
         configure(app.ui.settings.getSettingValue(id), warn);
     },
     nodeCreated(node) {
-        if (["EnvyThiefWidget", "EnvyThiefKSampler", "EnvyThiefReceiver", "EnvyThiefReadWidget"].includes(node.comfyClass)) return setupThiefReceiver(node);
+        if (["EnvyThiefWidget", "EnvyThiefKSampler", "EnvyThiefReceiver", "EnvyThiefReadWidget"].includes(node.comfyClass)) return setupThiefReceiver(node, () => app.rootGraph ?? app.graph ?? node.graph?.rootGraph ?? node.graph);
         if (node.comfyClass === "EnvyThief") return setupThiefAppearance(node, openThiefReadout);
         if (["EnvyTrigger", "EnvyGo"].includes(node.comfyClass)) return triggers(app, api).attach(node);
         if (node.comfyClass === "EnvyInfo") {

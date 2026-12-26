@@ -37,3 +37,50 @@ assert.equal(single.outputs[0].name, "cfg");
 single.widgets[1].value = "JSON";
 single.widgets[1].callback();
 assert.equal(single.outputs[0].type, "STRING");
+
+// Receivers can live inside subgraphs while their broadcaster lives outside.
+const nested = {_nodes:[]};
+const branch = {id:12, subgraph:nested};
+const root = {_nodes:[thief, branch]};
+nested.rootGraph = root;
+const nestedReceiver = {comfyClass:"EnvyThiefReceiver", graph:nested,
+    widgets:[{name:"thief",value:"Pass 1"},{name:"snapshot",value:""}]};
+nested._nodes.push(nestedReceiver);
+setupThiefReceiver(nestedReceiver);
+assert.equal(JSON.parse(nestedReceiver.widgets[1].serializeValue()).widgets[0].value, 20);
+nestedReceiver.widgets[0].value = "2812";
+assert.equal(JSON.parse(thiefSnapshot(nestedReceiver)).widgets[0].value, 20);
+
+// Root and sibling receivers can find a broadcaster nested multiple levels deep.
+const innerWatched = {widgets:[{name:"steps",value:40}]};
+const innerThief = {...thief, id:77, properties:{"Name or ID":"Nested"}, getInputNode:()=>innerWatched};
+const deepest = {_nodes:[innerThief], rootGraph:root};
+nested._nodes.push({id:34, subgraph:deepest});
+const outerReceiver = {graph:root, widgets:[{name:"thief",value:"Nested"}]};
+assert.equal(JSON.parse(thiefSnapshot(outerReceiver)).widgets[0].value, 40);
+outerReceiver.widgets[0].value = "12:34:77";
+assert.equal(JSON.parse(thiefSnapshot(outerReceiver)).widgets[0].value, 40);
+
+// Bare IDs can repeat: resolve locally first, otherwise report ambiguity.
+const siblingThief = {...innerThief, properties:{"Name or ID":"Other"},getInputNode:()=>watched};
+const sibling = {_nodes:[siblingThief], rootGraph:root};
+root._nodes.push({id:56, subgraph:sibling});
+outerReceiver.widgets[0].value = "77";
+assert.match(JSON.parse(thiefSnapshot(outerReceiver)).error, /More than one Thief/);
+outerReceiver.widgets[0].value = "56:77";
+assert.equal(JSON.parse(thiefSnapshot(outerReceiver)).widgets[0].value, 20);
+const localReceiver = {graph:deepest, widgets:[{name:"thief",value:"77"}]};
+assert.equal(JSON.parse(thiefSnapshot(localReceiver)).widgets[0].value, 40);
+
+// Cyclic/legacy subgraphs terminate; unused definitions must not be searched.
+deepest._nodes.push({id:99, _subgraph:root});
+root.subgraphs = new Map([["unused", {_nodes:[{...thief,properties:{"Name or ID":"Unused"}}]}]]);
+outerReceiver.widgets[0].value = "Unused";
+assert.match(JSON.parse(thiefSnapshot(outerReceiver)).error, /No matching Thief/);
+outerReceiver.widgets[0].value = "Nested";
+assert.equal(JSON.parse(thiefSnapshot(outerReceiver)).widgets[0].value, 40);
+
+// An explicit root provider supports older frontends without graph.rootGraph.
+delete nested.rootGraph;
+setupThiefReceiver(nestedReceiver, () => root);
+assert.equal(JSON.parse(nestedReceiver.widgets[1].serializeValue()).widgets[0].value, 20);

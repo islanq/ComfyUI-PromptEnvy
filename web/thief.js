@@ -2,17 +2,44 @@ import {loadUIStyles} from "./ui.js";
 
 const field = (node, name) => node.widgets?.find(widget => widget.name === name);
 
-export function thiefSnapshot(node) {
+// Walk instantiated subgraphs, not the registry of possibly unused definitions.
+function thiefNodes(graph, path = [], active = new Set()) {
+    if (!graph || active.has(graph)) return [];
+    active.add(graph);
+    const result = [];
+    for (const node of graph._nodes ?? []) {
+        const parts = [...path, String(node.id)];
+        if (node.comfyClass === "EnvyThief") result.push({node, path:parts.join(":")});
+        result.push(...thiefNodes(node.subgraph ?? node._subgraph, parts, active));
+    }
+    active.delete(graph);
+    return result;
+}
+
+function namedThieves(entries, name) {
+    const exact = entries.filter(entry => entry.path === name || String(entry.node.id) === name);
+    const matches = exact.length ? exact : entries.filter(entry =>
+        String(entry.node.properties?.["Name or ID"] ?? "").trim() === name);
+    // Shared subgraph definitions expose the same underlying node more than once.
+    return [...new Set(matches.map(entry => entry.node))];
+}
+
+export function thiefSnapshot(node, rootGraph = node.graph?.rootGraph ?? node.graph) {
     const fail = error => JSON.stringify({error});
     const slot = node.inputs?.findIndex(input => input.name === "source" && input.link != null) ?? -1;
     let thief = slot < 0 ? null : node.getInputNode?.(slot);
     if (slot < 0) {
         const name = String(field(node, "thief")?.value ?? "").trim();
-        const thieves = (node.graph?._nodes ?? []).filter(item => item.comfyClass === "EnvyThief");
-        const exact = thieves.find(item => name && String(item.id) === name);
-        const matches = exact ? [exact] : thieves.filter(item => name &&
-            String(item.properties?.["Name or ID"] ?? "").trim() === name);
-        if (matches.length !== 1) return fail("Enter one unique Thief name or node ID, or connect a Thief to source.");
+        if (!name) return fail("Enter a Thief name or node ID, or connect a Thief to source.");
+        const all = thiefNodes(rootGraph);
+        // Explicit execution paths take priority over local names and IDs.
+        const path = name.includes(":") ? all.filter(entry => entry.path === name).map(entry => entry.node) : [];
+        const local = namedThieves((node.graph?._nodes ?? []).filter(item => item.comfyClass === "EnvyThief")
+            .map(item => ({node:item, path:String(item.id)})), name);
+        const matches = path.length ? [...new Set(path)] : local.length ? local : namedThieves(all, name);
+        if (matches.length !== 1) return fail(matches.length
+            ? "More than one Thief matches. Use a unique Name or ID or a full node path such as 12:34."
+            : "No matching Thief in this workflow. Enter its Name or ID, node number, or full node path.");
         [thief] = matches;
     }
     if (thief?.comfyClass !== "EnvyThief") return fail("Connect Envy Thief to the source input.");
@@ -34,11 +61,11 @@ function hide(widget) {
     widget.computeSize = () => [0, -4];
 }
 
-export function setupThiefReceiver(node) {
+export function setupThiefReceiver(node, rootGraph = () => node.graph?.rootGraph ?? node.graph) {
     if (node.comfyClass === "EnvyThiefReceiver") {
         const snapshot = field(node, "snapshot");
         hide(snapshot);
-        snapshot.serializeValue = () => thiefSnapshot(node);
+        snapshot.serializeValue = () => thiefSnapshot(node, rootGraph());
         return;
     }
     if (!["EnvyThiefWidget", "EnvyThiefReadWidget"].includes(node.comfyClass)) return;
