@@ -6,7 +6,7 @@ from . import script_settings
 import re
 from pathlib import PureWindowsPath
 
-from .engine import LIMIT, VARIABLE, resolve, without_comments
+from .engine import BROADCAST_PROMPT, LIMIT, VARIABLE, resolve, without_comments
 from .loras import extract, apply_display
 from . import adapters
 from .generation_info import bind_info
@@ -145,7 +145,21 @@ def resolve_variables(raw, seed):
             "family": _literal(config, "family")}
 
 
-def prepare(data):
+def _upstream(prompt, node):
+    pending, visited = [node], set()
+    while pending:
+        key = pending.pop()
+        if key in visited:
+            continue
+        visited.add(key)
+        entry = prompt.get(key)
+        if isinstance(entry, dict) and isinstance(entry.get("inputs"), dict):
+            pending.extend(str(link[0]) for link in entry["inputs"].values()
+                           if isinstance(link, list) and len(link) == 2 and type(link[1]) is int)
+    return visited
+
+
+def prepare(data, *, preview=False, broadcaster_prompt=None):
     prompt = data.get("prompt", {})
     if not isinstance(prompt, dict):
         return data
@@ -170,7 +184,7 @@ def prepare(data):
         group = fields.get("director", "Main")
         group = group.strip() if isinstance(group, str) else ""
         if node.get("class_type") == "PromptEnvy" and fields.get("broadcast", True) is True:
-            directors[group].append(fields.get("seed"))
+            directors[group].append((str(node_id), fields.get("seed")))
             bases[group] = fields.get("adapter")
             definitions[group] = fields.get("variables", "[]")
             if isinstance(fields.get("seed"), list):
@@ -186,7 +200,8 @@ def prepare(data):
                     errors[group] = str(exc)
         elif node.get("class_type") == CLIENT:
             fields.pop("snapshot", None)
-            clients.append((group, fields, str(node_id) in consumers))
+            fields.pop("director_prompt", None)
+            clients.append((str(node_id), group, fields, str(node_id) in consumers))
             name = fields.get("name")
             if fields.get("mode") == "Envyous Client" and isinstance(name, str):
                 groups[group][name.strip()].append(fields)
@@ -212,11 +227,12 @@ def prepare(data):
             if len(matches) != 1:
                 raise ValueError(f"Expected exactly one client named '{name}' in '{group}'")
             fields = matches[0]
-            seed = client_seed(directors[group][0], name, fields)
+            seed = client_seed(directors[group][0][1], name, fields)
             template = _literal(fields, "template")
             values = {ref: shared(group, ref, (*trail, name))[0]
                       for ref in dict.fromkeys(VARIABLE.findall(without_comments(template)))}
-            memo[key] = resolve(template, seed, values), seed
+            broadcaster = {group: broadcaster_prompt} if broadcaster_prompt is not None else None
+            memo[key] = resolve(template, seed, values, broadcaster=broadcaster), seed
         return memo[key]
 
     def dependencies(group, fields):
@@ -234,8 +250,8 @@ def prepare(data):
                     pending.extend(groups[group].get(ref, []))
         return peers
 
-    for group, fields, uses_adapter in clients:
-        master = directors[group][0] if group and len(directors[group]) == 1 else None
+    for node_id, group, fields, uses_adapter in clients:
+        director_id, master = directors[group][0] if group and len(directors[group]) == 1 else (None, None)
         standalone = fields.get("mode") == "Standalone"
         if not standalone and uses_adapter and "adapter" not in fields and isinstance(bases.get(group), list):
             fields["adapter"] = bases[group].copy()
@@ -247,7 +263,22 @@ def prepare(data):
             if not standalone and isinstance(fields.get("name"), str) and len(groups[group][fields["name"].strip()]) != 1:
                 fields["snapshot"] = json.dumps(dict(error="Expected exactly one client named " + fields["name"]))
                 continue
-            if (external and not standalone) or any(isinstance(p.get("seed_value"), list) for p in peers):
+            references = {name for peer in peers if isinstance(peer.get("template"), str)
+                          for name in BROADCAST_PROMPT.findall(without_comments(peer["template"]))}
+            if references:
+                if standalone or references != {group}:
+                    fields["snapshot"] = json.dumps(dict(
+                        error=f"Use Envyous Client mode and {{{{{group}.prompt}}}} for this Director"))
+                    continue
+                if preview and broadcaster_prompt is None:
+                    fields["snapshot"] = json.dumps(dict(error="Resolve the Director prompt to preview this client."))
+                    continue
+                if not preview:
+                    if node_id in _upstream(prompt, director_id):
+                        fields["snapshot"] = json.dumps(dict(error="Circular dependency between the Director and client."))
+                        continue
+                    fields["director_prompt"] = [director_id, 0]
+            if "director_prompt" in fields or (external and not standalone) or any(isinstance(p.get("seed_value"), list) for p in peers):
                 if external and not standalone:
                     fields["master_seed"] = master
                 records = []
@@ -282,13 +313,13 @@ def prepare(data):
 
 
 class ClientInputs(dict):
-    """Queue-only integer sockets for the Director and referenced client seeds."""
+    """Queue-only sockets for the Director prompt and shared seeds."""
     def __contains__(self, key):
-        return super().__contains__(key) or key == "master_seed" or bool(re.fullmatch(r"peer_seed_\d+", key))
+        return super().__contains__(key) or key in ("director_prompt", "master_seed") or bool(re.fullmatch(r"peer_seed_\d+", key))
 
     def __missing__(self, key):
         if key in self:
-            return ("INT", {"forceInput": True})
+            return ("STRING" if key == "director_prompt" else "INT", {"forceInput": True})
         raise KeyError(key)
 
 
@@ -311,7 +342,8 @@ class EnvyousClient:
                         "adapter": (adapters.TYPE,), "seed_source": ("PROMPTENVY_SEED_SOURCE",)})}
 
     @script_settings.scoped
-    def emit(self, name, mode, director, template, seed_mode, seed_value, snapshot=None, family="", adapter=None, seed_source="", master_seed=None, **peer_seeds):
+    def emit(self, name, mode, director, template, seed_mode, seed_value, snapshot=None, family="", adapter=None, seed_source="",
+             master_seed=None, director_prompt=None, **peer_seeds):
         if not snapshot:
             raise ValueError("Missing Envyous Client snapshot. Queue through ComfyUI's prompt server.")
         value = json.loads(snapshot)
@@ -327,7 +359,8 @@ class EnvyousClient:
                         peer["seed_value"] = _seed(seed_value if not index else peer_seeds.get(f"peer_seed_{index}"))
                 settings = value["variables"] or "[]"
                 result = preview_clients(dict(seed=master_seed if master_seed is not None else value["master"],
-                                              clients=peers, variables=json.loads(settings)))
+                                              clients=peers, variables=json.loads(settings),
+                                              director=director, director_prompt=director_prompt))
                 value = result["clients"][0]
         if "error" in value:
             raise ValueError(f"Envyous Client {name}: {value['error']}")
@@ -339,14 +372,18 @@ class EnvyousClient:
 def preview_clients(data):
     if not isinstance(data, dict) or not isinstance(data.get("clients"), list) or len(data["clients"]) > 256:
         raise ValueError("Expected up to 256 clients")
-    prompt = {"main": {"class_type": "PromptEnvy", "inputs": {"seed": _seed(data.get("seed"))}}}
+    group = _literal(data, "director", "Main").strip()
+    broadcaster_prompt = data.get("director_prompt")
+    if broadcaster_prompt is not None and not isinstance(broadcaster_prompt, str):
+        raise ValueError("Expected resolved Director prompt text")
+    prompt = {"main": {"class_type": "PromptEnvy", "inputs": {"seed": _seed(data.get("seed")), "director":group}}}
     for index, fields in enumerate(data["clients"]):
         if not isinstance(fields, dict):
             raise ValueError("Invalid client")
-        prompt[index] = {"class_type": CLIENT, "inputs": dict(fields, mode="Envyous Client", director="Main")}
+        prompt[index] = {"class_type": CLIENT, "inputs": dict(fields, mode="Envyous Client", director=group)}
     main = prompt["main"]["inputs"]
     main["variables"] = json.dumps(data.get("variables", []))
-    prepare({"prompt": prompt})
+    prepare({"prompt": prompt}, preview=True, broadcaster_prompt=broadcaster_prompt)
     state = json.loads(main["variables"])
     if not isinstance(state, dict) or "values" not in state:
         mapping_table(resolve_variables(data.get("variables", []), main["seed"]))

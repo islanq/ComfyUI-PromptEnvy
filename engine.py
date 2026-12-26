@@ -10,8 +10,10 @@ from .microscript import CALL, Script
 
 WILDCARDS = Path(__file__).parent / "wildcards"
 DISABLED_LORA = re.compile(r"<lora-off:[^:<>\r\n]+:[+-]?(?:\d+(?:\.\d*)?|\.\d+)>", re.I)
-TOKEN = re.compile(r"(?i:<lora:[^<>{}\r\n]+\.(?:safetensors|ckpt|pt|bin|pth):[+-]?[\d.]+>)|__([\w./-]+?)__|\{")
-EXPANSION = re.compile(native_snippets.PATTERN + r"|\$\{|" + TOKEN.pattern)
+TOKEN = re.compile(r"(?i:<lora:[^<>{}\r\n]+\.(?:safetensors|ckpt|pt|bin|pth):[+-]?[\d.]+>)|__(?P<wildcard>[\w./-]+?)__|\{")
+# Keep the existing logical LoRA name {{LoRA.prompt}} in its own namespace.
+BROADCAST_PROMPT = re.compile(r"\{\{(?!(?i:lora\.prompt)\}\})(?P<broadcaster>[^{}\r\n]+)\.(?i:prompt)\}\}")
+EXPANSION = re.compile(native_snippets.PATTERN + r"|\$\{|" + BROADCAST_PROMPT.pattern + "|" + TOKEN.pattern)
 GROUP_TOKEN = re.compile(native_snippets.PATTERN + r"|[{}|]")
 VARIABLE = re.compile(r"\{\{([A-Za-z_]\w*)\}\}")
 LIMIT = 65536
@@ -93,7 +95,8 @@ def clean(text):
     return ", ".join(dict.fromkeys(split_tags(text)))
 
 
-def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=None, picks=None, order=None, sources=None):
+def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=None, picks=None, order=None, sources=None,
+            broadcaster=None):
     rng = random.Random(seed)
     script = Script(rng, sources)
     python = native_snippets.Session()
@@ -150,8 +153,11 @@ def resolve(template, seed, inputs, cleanup=False, root=WILDCARDS, overrides=Non
                 yield "python", match[0]
             elif match[0].startswith("<"):
                 yield "literal", match[0]
-            elif match[1]:
-                yield "wildcard", match[1]
+            elif (name := match["broadcaster"]) is not None:
+                # Broadcast text has already been resolved, including any scripts.
+                yield "literal", broadcaster[name] if broadcaster is not None and name in broadcaster else match[0]
+            elif match["wildcard"]:
+                yield "wildcard", match["wildcard"]
             else:
                 options, start = group(text, start)
                 if len(options) > 1:

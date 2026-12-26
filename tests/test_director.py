@@ -107,6 +107,48 @@ class DirectorTests(TestCase):
         self.assertEqual(main[0], package.preview(dict(positive="{{Face}}", negative="", seed=MAX,
                                                        cleanup=False, variables=definitions))["positive"])
 
+    def test_broadcaster_prompt_uses_the_generated_output(self):
+        graph = self.graph["prompt"]
+        graph["1"]["inputs"].update(seed=23, positive="{{caption}}, {mist|clouds}, <lora:style:0.7>",
+                                    negative="", cleanup=False, locked=False, caption=["source", 0])
+        graph["2"]["inputs"]["template"] = "{{Main.prompt}}"
+        graph["3"]["inputs"]["template"] = "{{Hair}}, fine detail"
+        graph["4"]["inputs"]["template"] = "an unrelated client"
+        prepare(self.graph)
+        self.assertEqual(graph["2"]["inputs"]["director_prompt"], ["1", 0])
+        self.assertEqual(graph["3"]["inputs"]["director_prompt"], ["1", 0])
+        self.assertNotIn("director_prompt", graph["4"]["inputs"])
+        settings = dict(graph["1"]["inputs"], caption="a forest")
+        positive = package.PromptEnvy().generate(**settings)[0]
+        graph["3"]["inputs"]["director_prompt"] = positive
+        self.assertEqual(emit(graph["3"])[0], positive + ", fine detail")
+        self.assertEqual(emit(graph["3"])[2], [("style", .7, .7)])
+
+    def test_broadcaster_preview_and_literal_text(self):
+        template = "{{Detail Pass.Prompt}}, fine detail"
+        data = dict(seed=23, director="Detail Pass", clients=[client("Upscale", template)["inputs"]])
+        self.assertIn("Resolve the Director prompt", preview_clients(data)[0]["error"])
+        positive = "# literal line\n{red|blue}, __unavailable_list__, {rand.int(1,9)}"
+        data["director_prompt"] = positive
+        self.assertEqual(preview_clients(data)[0]["text"], positive + ", fine detail")
+        data["clients"][0]["template"] = "{{Main.prompt}}"
+        self.assertIn("{{Detail Pass.prompt}}", preview_clients(data)[0]["error"])
+
+    def test_lora_mapping_named_prompt_keeps_its_namespace(self):
+        mapping = dict(name="prompt", family="Krea2", path="style.safetensors", weight=1)
+        result = preview_clients(dict(seed=23, clients=[client("Upscale", "{{LoRA.prompt}}")["inputs"]],
+                                      variables=dict(family="Krea2", mappings=[mapping])))
+        self.assertEqual(result["clients"][0]["text"], "<lora:style.safetensors:1>")
+
+    def test_broadcaster_prompt_rejects_circular_graph_link(self):
+        graph = self.graph["prompt"]
+        graph["1"]["inputs"]["caption"] = ["2", 0]
+        graph["2"]["inputs"]["template"] = "{{Main.prompt}}"
+        prepare(self.graph)
+        self.assertNotIn("director_prompt", graph["2"]["inputs"])
+        with self.assertRaisesRegex(ValueError, "Circular dependency"):
+            emit(graph["2"])
+
     def test_variable_rolls_locks_and_errors(self):
         variables = [dict(name="A", template="{x|y|z}"), dict(name="B", template="__lighting__")]
         def values(seed=4):

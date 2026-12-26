@@ -66,7 +66,7 @@ function copyDirectorRows(rows) {
     return Array.isArray(rows) ? rows.map(row => ({...row})) : [];
 }
 
-function attachDirector(dialog, node, button, getSeed, splitRow, signal, onChange) {
+function attachDirector(dialog, node, button, getSeed, getPositive, splitRow, signal, onChange) {
     const toggle = button("broadcast"), fetchClients = button("fetch");
     const setting = widget(node, "broadcast");
     const main = dialog.querySelector("main");
@@ -226,7 +226,9 @@ function attachDirector(dialog, node, button, getSeed, splitRow, signal, onChang
             try {
                 const response = await api.fetchApi("/promptenvy/director", {method:"POST",
                     signal:AbortSignal.any([signal, AbortSignal.timeout(30000)]),
-                    headers:{"Content-Type":"application/json"}, body:JSON.stringify({seed:getSeed(), clients, variables:config()})});
+                    headers:{"Content-Type":"application/json"}, body:JSON.stringify({
+                        seed:getSeed(), clients, variables:config(), director:group(node), director_prompt:getPositive(),
+                    })});
                 const result = await response.json();
                 if (current !== revision) return;
                 if (!response.ok) throw new Error(result.error);
@@ -283,6 +285,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, signal, onChang
             input.value = old && old.input.value !== old.original ? old.input.value : original;
             panel.open = !!old?.panel.open;
             input.setAttribute("aria-label", name + " client template");
+            input.title = "Insert the resolved Director prompt with {{" + group(node) + ".prompt}}";
             output.setAttribute("aria-label", name + " client preview");
             input.oninput = () => preview(300);
             seedEditor(client, panel, () => preview());
@@ -1988,7 +1991,11 @@ async function renderEditor(session) {
             valid = false;
             past.length = future.length = 0;
             status.textContent = "Template changed. Resolve again or save templates to the node.";
+            if (key === "positive") director.preview(250);
             refresh();
+        });
+        if (key === "positive") output.addEventListener("input", () => {
+            if (valid) director.preview(250);
         });
         fields[key] = output;
         dialog.querySelector("main").append(panel);
@@ -2083,11 +2090,11 @@ async function renderEditor(session) {
         apiSources = state.api_sources ?? [];
         valid = true;
         seed = state.seed;
-        director.preview();
         for (const key of names) {
             fields[key].value = state[key];
             repaint[key]();
         }
+        director.preview();
         status.textContent = "Lock to use these exact prompts. Restore templates later from this editor.";
         refresh();
     }
@@ -2107,7 +2114,8 @@ async function renderEditor(session) {
         else resolve(seed, true, keep);
     });
     let variableTimer, variableRevision = 0;
-    const director = attachDirector(dialog, node, button, () => seed, splitRow, controller.signal, () => {
+    const currentPositive = () => valid ? fields.positive.value : undefined;
+    const director = attachDirector(dialog, node, button, () => seed, currentPositive, splitRow, controller.signal, () => {
         variableRevision++;
         valid = false;
         past.length = future.length = 0;

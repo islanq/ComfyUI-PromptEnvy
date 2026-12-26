@@ -98,6 +98,7 @@ Try these four clients with one director.
 Replace the example LoRAs with installed files. Connect Base and Upscale to their respective branches. Use **text** for the full prompt, or **clean_text** for an encoder and **lora_stack** for PromptEnvy Apply LoRAs. Connect **seed** to a sampler's converted seed input. Leave the internal **snapshot** socket disconnected.
 
 - Client references are case-sensitive and work in client templates. Use unique names like `Hair_Color` without spaces. A missing, duplicate or circular reference reports an error. Ordinary PromptEnvy positive and negative templates retain their existing input syntax.
+- Use `{{Main.prompt}}` in an Envyous Client template to insert its Director’s resolved positive prompt. Replace `Main` with the matching Director name. For example, `{{Main.prompt}}, fine detail` appends text for an upscale pass. The reference includes the LoRA tags already resolved by the Director. To remap a shared LoRA per branch, put the logical LoRA reference in a shared variable instead.
 - **derived** hashes the master seed and client name. Renaming changes the derived seed. **inherit** copies the master. **offset** adds seed_value modulo 2⁵³. **fixed** uses seed_value independently, though references can still change. Standalone clients use seed_value and their own template without joining a director.
 - Each ComfyUI prompt submission resolves shared values once. Every image in a single batch shares the snapshot. Queue separate prompts to reroll. The preview uses current widget values, so changing seeds or wildcard files before queueing can change results.
 - Keep client names and Director settings local. Connected seeds resolve when their upstream nodes run. API submissions must include the director and referenced clients in the prompt. Preview supports up to 256 clients. Use the standard ComfyUI prompt server and keep a group in one graph.
@@ -133,7 +134,7 @@ Select an EnvySeed under **Source** and connect the repeater’s **seed** output
 
 With **Director broadcast** on, expand **Variables** and choose **+ Add variable**. For example, name one `Eyes` and enter `{green|blue|brown}` as its template. Use `{{Eyes}} eyes` in the main positive or negative prompt, a client template, or another variable. Variables can use wildcard files. Only clients can reference other clients. Use unique names across variables, clients and named inputs. Up to 64 variables are supported.
 
-To share the main prompt text, put it in a Director variable named `SharedPrompt`. Use `{{SharedPrompt}}` in the main positive template and `{{SharedPrompt}}, fine detail` in the client template. Both receive the same variable value and can apply their own template text and LoRA mappings.
+To share an editable part of the prompt, put it in a Director variable named `SharedPrompt`. Use `{{SharedPrompt}}` in the main positive template and `{{SharedPrompt}}, fine detail` in the client template. Both receive the same variable value and can apply their own template text and LoRA mappings.
 
 - **Lock** holds the displayed result across seed changes. **Unlock** returns to the template.
 - **Reroll** advances just that variable's random stream. Dependent values update too. Random choices may repeat.

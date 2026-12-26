@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {triggers} from "../web/trigger.js";
+import {triggerBranch, triggers} from "../web/trigger.js";
 const graph = {_nodes:[]};
 const node = {graph, comfyClass:"EnvyTrigger", id:3, widgets:[{name:"trigger_id",value:"detail"}]};
 graph._nodes.push(node);
@@ -50,3 +50,14 @@ await navigate.run("detail", {
     overlay:() => ({left:100, top:50, right:800, bottom:650}),
 });
 assert.deepEqual(canvas.ds.offset, [175, 0]);
+
+const directorBranch = triggerBranch({
+    1:{class_type:"EnvyTrigger", inputs:{source:["2",0]}},
+    2:{class_type:"EnvyousClient", inputs:{director:"Main", mode:"Envyous Client", template:"{{Detail}}"}},
+    3:{class_type:"EnvyousClient", inputs:{director:"Main", mode:"Envyous Client", name:"Detail", template:"{{Main.prompt}}"}},
+    4:{class_type:"PromptEnvy", inputs:{director:"Main", broadcast:true, caption:["5",0]}},
+    5:{class_type:"Caption", inputs:{}},
+    6:{class_type:"PromptEnvy", inputs:{director:"Other", broadcast:true}},
+    7:{class_type:"EnvyousClient", inputs:{director:"Main", mode:"Envyous Client", name:"Unused"}},
+}, 1);
+assert.deepEqual(Object.keys(directorBranch), ["1","2","3","4","5"]);
