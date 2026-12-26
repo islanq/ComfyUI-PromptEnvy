@@ -177,13 +177,15 @@ For maintainers, run `python standalone/sync_reader.py` after editing the shared
 
 Drop a PNG, WebP, JPG or JPEG file onto the open PromptEnvy editor, or click **Import image** to open the local image reader, then **Choose image**. Choose a source, review the two text fields and check the templates you want to replace. **Apply to templates** edits the draft. Use **Resolve** to preview or **Save templates** to commit. Empty fields start unchecked, and **Cancel** leaves your draft alone.
 
-Expand **Embedded workflow · JSON** to inspect the formatted workflow or API prompt, even if a custom node has no recognized prompt fields. Select text, choose **Positive** or **Negative**, then insert at the saved cursor, replace the template, or append. The selection is copied literally, including any quotes or JSON escapes you highlight. Workflow JSON can contain private paths or credentials, so review it before sharing.
+Expand **Embedded workflow · JSON** to inspect the formatted workflow or API prompt, even if a custom node has no recognized prompt fields. **Pop out JSON** opens it in a separate window. Select text, choose **Positive** or **Negative**, then insert at the saved cursor, replace the template, or append. The selection is copied literally, including any quotes or JSON escapes you highlight. Workflow JSON can contain private paths or credentials, so review it before sharing.
 
 - PromptEnvy records offer resolved text and original templates, including individual comparison tiles.
 - ComfyUI prompt graphs can supply PromptEnvy node text or positive and negative text from standard sampler connections to CLIP Text Encode. For workflow-only files, individual supported text nodes appear as fallback choices. Custom conditioning chains may be unreadable.
 - A1111 generation parameters can come from PNG text, EXIF UserComment or JPEG comments. The settings line is excluded.
 
-The browser reads the file locally (up to 64 MiB). Importing does not load a workflow, change seeds or queue a run. Imported text follows normal template syntax when resolved. If an image was re-encoded or shared without its metadata, try the original. PromptEnvy cannot infer missing prompts from pixels.
+The browser reads metadata from files up to 64 MiB. In ComfyUI, the importer also sends the image and extracted metadata to the server to store a reduced WebP preview and metadata in the active profile’s `PromptEnvy/imports.sqlite3`. Imports with identical original bytes share one record. Open **Gallery** to search by filename, hash, or metadata.
+
+Imported text follows normal template syntax when resolved. If an image was re-encoded or shared without its metadata, try the original.
 
 ### Saving PNG metadata
 
@@ -238,12 +240,14 @@ Test results do not record a generation. PromptEnvy metadata now includes resolv
 
 ### Seed and cache inspector
 
-Click **Seed & Cache Inspector** on a PromptEnvy node, choose **Start monitoring**, then close the inspector and queue two jobs. For a controlled test, fix the master seed and change only the Upscale client template between runs. Reopen the inspector after both finish. Filter by **Changed** to see which inputs differ, then **Seeds and clients** to check whether Base kept its seed. The inspector compares nodes by graph ID, so use the run selectors to compare jobs from the same workflow.
+Click **Seed & Cache Inspector** on a PromptEnvy node, choose **Start monitoring**, then close the inspector and queue two jobs. For a controlled test, fix the master seed and change only the Upscale client template between runs. Reopen the inspector when both finish. Choose a **Workflow**, **Run**, and **Compare with** baseline. Filter by **Changed** to see which inputs differ or **Seeds and clients** to review shared seeds.
 
 - **Seed** shows the queued seed, a client’s effective seed and mode, or the client seed feeding a sampler directly. The arrow points to its source node ID. Other linked seed sources show Unknown. Numeric values outside JavaScript’s safe integer range are flagged.
 - **Observed** uses ComfyUI events. Cached means the server reported a cache hit. Started means the node began execution, even if the job later failed. Unknown can indicate an unused branch or a missing event. A cache hit alone does not prove the output was consumed.
+- Click a column heading to sort. **Sequence** is the observed start order. **Timestamp** and **Execution time** depend on the events available for that run.
 - **Input changes** compares queued input signatures, resolved client text, variable values and upstream graph links. Upstream IDs identify branches to investigate. A changed input does not prove why a node executed. Unchanged inputs can still run after cache eviction, file changes or custom node invalidation.
-- Monitoring is independent of prompt history recording. It reads ComfyUI job history after completion, including failed and interrupted jobs when available. It keeps summaries of up to 12 jobs in this browser tab, including other workflows queued while monitoring. **Stop monitoring** stops capturing new jobs. **Clear** discards the summaries. Reloading the tab clears them and turns monitoring off. The inspector does not change seeds or cache contents.
+- Monitoring is independent of prompt history recording. Completed, failed, and interrupted jobs are saved when job history is available. PromptEnvy uses ComfyUI’s workflow ID when present and uses the graph’s structure otherwise. Saved runs live in `PromptEnvy/inspector.sqlite3` in the active profile. **Clear live** clears the tab’s live records. To monitor at startup, enable **Start seed and cache monitoring automatically** in ComfyUI settings.
+- **Dashboard** shows daily runs, cache hits, node timings, and recurring patterns for the latest 100 saved runs per workflow. Timing and cache totals use completed runs.
 
 ### Storage folders and file imports
 
@@ -334,6 +338,8 @@ A small set of English phrase pairs flags possible contradictions, mixed styles 
 
 Use **Resolve & Preview → Manage recipes** to create, test, save and rename recipes and bundles. The test selector at the bottom right defaults to the positive prompt and runs the entire recipe or bundle without changing your prompts. Assign rules separately in **Resolve & Preview**.
 
+Use **Pre-preview cleanup** to clean the editable templates as the preview opens. Assign a recipe or bundle to either prompt. This runs before wildcard and script resolution. Choose **Save templates** to keep the cleaned draft on the node.
+
 1. Create a recipe called **Replacements**. Add **Find and replace**, enter `cloud` and `blue sky`, then save.
 2. Click **New recipe** and save **Remove duplicate tags** as **Cleanup**.
 3. Click **New bundle**. Add **Replacements**, then **Cleanup**. Name the bundle and save it. Drag entries or use the arrows to reorder. Uncheck one to skip it.
@@ -367,9 +373,9 @@ After a successful job, the connected browser checks ComfyUI job history for the
 
 The **CLIP** line lists text encoder filenames from connected CLIP loaders, including multi-encoder loaders and matching Director client branches. **Embedded** identifies the checkpoint supplying CLIP when a separate encoder filename is unavailable. These names come from graph connections, independently of the token counter setting. Custom switches, dynamically supplied filenames and inactive paths can make the list incomplete or include unused encoders. The dashboard groups recorded encoders under **CLIP / text encoders**.
 
-Each entry can include up to 64 names per category and 64 saved output links. Temporary previews are excluded. JSON exports include these details and paths. Image files stay on the server, so moving or deleting them can break links. If job history is unavailable, the prompt record still works.
+Each entry can include up to 64 names per category and 64 output image references. Available temporary output previews can be archived as reduced WebP copies in the history database. JSON exports include image references. If job history is unavailable, the prompt record still works.
 
-The history search bar and dashboard filters stay pinned while you scroll. Open **Prompt History** on a node to search across entries for the current ComfyUI user. Check Favorite, choose a rating or enter tags, then click **Save**. Click a thumbnail to open the original. For batches, use the arrows to choose an output. Select **Compare** on two entries, even across pages, to see images, seeds and prompt text side by side. Each column has independent batch controls synced with its history card. Narrow windows stack the entries. Thumbnails load original files on demand from ComfyUI. Missing images leave the text available. **Delete** removes an entry after confirmation.
+The history search bar and dashboard filters stay pinned while you scroll. Open **Prompt History** on a node to search across entries for the current ComfyUI user. Check Favorite, choose a rating or enter tags, then click **Save**. Click a thumbnail to open the available image. For batches, use the arrows to choose an output. Select **Compare** on two entries, even across pages, to see images, seeds and prompt text side by side. Each column has independent batch controls synced with its history card. Narrow windows stack the entries. Missing images leave the text available. **Remove image** detaches the selected image from its history entry. **Delete** removes an entry after confirmation.
 
 - **Use exact text** locks both resolved prompts on the current node.
 - **Use templates** restores editable templates and the recorded seed. The current workflow supplies connected inputs.
@@ -796,6 +802,8 @@ With linked inputs, you can edit templates and insert snippets. Click **Resolve*
 
 ### Editing prompts
 
+- Click **Edit Prompt** on the canvas node to work in a small editor. Highlight a range before opening it to edit that selection.
+- Select text in Resolve & Preview and choose **Add to stash** to cut it into browser-stored working notes. Open **Stash** and choose **Insert at cursor** to reuse it.
 - Edit either template in the left column. **Save templates** writes the templates and current local seed to the node and turns off locking. To keep a fixed result instead, click **Resolve**, edit the preview and choose **Lock preview**. Restoring brings back the edited templates.
 - Type `__` in a standard PromptEnvy node text box or in the preview editor’s template column to suggest local wildcard files, including subfolders. Narrow the list by typing, move with the arrow keys and accept with Tab, Enter or a click. Escape dismisses suggestions. Leave the field and return to refresh the list. Suggestions include `wildcards/` and configured extra folders. The resolved preview column accepts literal text only.
 - Select text in any editable field and press Ctrl+↑ or Ctrl+↓ (⌘ on Mac) to adjust emphasis by 0.1. Selecting a complete expression such as `(cat:1.2)` adjusts its existing weight.
@@ -982,114 +990,27 @@ Run tests from the repository root with `python -m unittest discover -s tests`.
 
 ## Roadmap
 
-The following sections describe the full project vision. Only the features documented above are implemented so far.
+### Implemented capabilities
 
-### Overview
-
-PromptEnvy replaces ComfyUI's stock text boxes with an intelligent prompt workspace. It handles wildcards, cleanup, history, and prediction in one place, and it's modular enough that new capabilities can be added without touching the core.
-
----
+| Area | Available now |
+| --- | --- |
+| Prompt editing | [Resolve, Reroll, edit, lock, and undo](#preview-controls), [syntax highlighting and weight shortcuts](#editing-prompts), a [live token counter](#token-counter), [wording suggestions](#explore-wording), and [prompt checks](#check-prompts). |
+| Templates and cleanup | [Nested, weighted, and conditional choices](#template-reference), a [wildcard manager with search, test drafts, and file watching](#wildcard-lists), [named upstream text inputs](#named-inputs), and [ordered cleanup recipes with drag-and-drop, regex, and per-step dry runs](#cleanup-recipes). |
+| History and storage | [Search, ratings, favorites, tags, image previews, and A/B comparisons](#prompt-history-and-learning), a [history dashboard](#prompt-dashboard), [session, project, and global memory](#memory), [snippets](#snippet-library-and-macros), [prompt pairs](#prompt-pairs), and [portable prompt bundles and profile backups](#portable-prompts-and-profile-backups). |
+| Suggestions and AI | [Contextual prompt suggestions](#contextual-suggestions), [personal tag rankings and embeddings](#train-personal-suggestions), [LoRA recommendations](#lora-triggers-and-recommendations), and [selected-text rewriting in Zen](#rewrite-highlighted-text) with local models or [external inference servers](#external-inference-servers). |
+| API and scripting | [Civitai prompt lookup, image metadata, and provider endpoint schemas](#civitai-images-endpoint), [cached Community collections](#use-community-in-the-editor), and [user-defined template functions](#define-your-own-functions). |
+| Images and workflow | [Embedded workflow inspection and an import gallery](#import-prompts-from-an-image), [PNG metadata output](#saving-png-metadata), [sweeps and comparison grids](#comparison-grids), [conditional switches](#conditional-workflow-controls), [branch queue buttons](#envytrigger), and a [per-workflow seed and cache dashboard](#seed-and-cache-inspector). [Director broadcasts](#director-and-envyous-clients) and [EnvySeed](#envyseed-and-external-previews) share prompt settings and seeds across nodes. |
 
 ### Planned capabilities
 
-### Modern, Slick UI
-- Custom frontend widget with syntax highlighting for wildcards, weights, LoRA tags, and comments
-- Inline autocomplete, hover tooltips, and collapsible sections
-- Light and dark themes that match ComfyUI
-- Live preview pane showing the resolved prompt next to the template
+- **Context-aware wildcard picks.** Let earlier prompt choices or a mood description influence seeded wildcard draws.
+- **Recipe and preset extensions.** Add starter cleanup recipes for different model families, YAML recipe exchange, custom cleanup steps, and model- or project-scoped instruction presets.
+- **Broader extension support.** Add a module manifest and documented resolution hooks for drop-in readers and provider connectors beyond the existing Civitai schema and local function registry.
+- **More history analysis.** Compare tag and wildcard combinations across rating groups and flag weaker patterns when enough runs are available.
+- **Reference-to-template conversion.** Import a prompt directly from a Civitai image page and help turn its specific details into reusable wildcards.
+- **Scoped memory and sharing.** Give templates access to saved memory by scope and add a way to discover and share recipes and wildcard packs.
 
-### Wildcard Processing
-- Standard `__wildcard__` file support, plus nested wildcards and weighted options (`{2::red|1::blue}`)
-- Seeded or locked resolution so a good result is reproducible
-- Conditional logic (e.g. "if the subject is a portrait, pick from `__lighting_portrait__`")
-- Visual wildcard manager for browsing, editing, and testing lists without leaving the UI
-
-### Cleanup Recipes
-- Pipeline of small, ordered steps: dedupe tags, fix spacing and commas, normalize weights, strip banned terms, reorder by category
-- Recipes saved as simple JSON or YAML, shareable and drag-and-drop reorderable
-- Pre-built recipes per model family (SD1.5, SDXL, Flux, Pony), since each prefers different prompt styles
-- Support for user-written Python or regex steps
-
-### Modular Architecture
-- Plugin system where each feature (wildcards, history, Civitai, etc.) is an independent module with a shared interface
-- Hooks at defined stages: `parse → expand → predict → clean → output`
-- Simple manifest format, so adding a module means dropping in a folder
-
-### Prompt History and Recall
-- Every resolved prompt stored with its seed, model, LoRAs, and a link to the output image
-- Search, filter, favorite, and "re-roll from this prompt"
-- Tags and ratings so you can mark what actually worked
-
-### Lightweight Stats Engine
-- Local SQLite storage, no heavy dependencies
-- Tracks which tokens, wildcards, and combos appear in your favorited or highly rated results
-- Suggests terms, flags underperformers, and surfaces patterns like "you rate prompts with X lighting 30% higher"
-
-### Advanced Text Prediction
-- Context-aware rather than purely linear: looks at the whole prompt (subject, style, model) and suggests what fits
-- Automatic LoRA suggestion and insertion with trigger words and sensible weights
-- Wildcard selections influenced by earlier choices (a "cyberpunk" pick makes neon more likely and medieval armor less so)
-- Local n-gram or embedding-based methods, with an optional small LLM
-
-### External API Integration
-- Generic connector layer with auth, caching, and rate limiting
-- **Civitai:** pull top-rated images by genre or model, extract their prompts and metadata, and analyze which style terms and combos correlate with high ratings
-- Possible future connectors: Hugging Face, Danbooru-style tag databases, local LLMs (Ollama) for prompt expansion
-
-### Pre-Run Resolution
-- **Resolve** button that expands wildcards and runs cleanup before you queue the workflow
-- Inspect and hand-edit the final text, then lock it so the workflow uses exactly that output
-- **Reroll** button for a fresh resolution
-
-### Piping Text from Other Nodes
-- Dynamic input sockets that accept text from any upstream node (captioners, VLM/image-to-text nodes, string utilities, other PromptEnvy nodes)
-- Reference piped inputs inside the template with variables like `{{input_1}}` or named ports like `{{caption}}`
-- Per-input handling rules: append, prepend, replace, or run through a cleanup recipe before merging
-- Chainable nodes, so one PromptEnvy can feed another (e.g., a "subject" node feeding a "style" node)
-- Piped text participates in wildcards and prediction, so a captioned subject can influence lighting or LoRA suggestions
-
-### Smart Bypass Triggers
-- Output signals (booleans, switches, or selector indices) that other nodes can use to enable or bypass parts of the workflow
-- Rule-based triggers on the resolved prompt: *"if the prompt contains `portrait`, enable the face detailer"* or *"if a LoRA tag is present, enable that loader group"*
-- Triggers can also fire on wildcard picks, token counts, model type, or a history/stats condition
-- Visual rule builder with a test mode that shows which triggers would fire for the current resolved prompt
-- Clear indicators on the node showing which branches are active, so a bypassed group never looks like a bug
-
-### Session and Long-Term Storage
-- **Session storage:** in-memory scratchpad that lasts until ComfyUI restarts, holding variables, locked resolutions, recent picks, and temporary snippets that can be read and written from any template
-- **Long-term storage:** persistent local store (SQLite plus a plain files folder) for history, stats, snippets, favorites, and saved variables
-- Explicit scopes (`session`, `project`, `global`) so data lands where you expect, with one-click promotion from session to long-term
-- Built-in readers for a few practical formats: `.txt`, `.csv`, `.json`, `.yaml`, and `.md` for wildcard lists and data, plus PNG metadata for pulling prompts out of existing ComfyUI and A1111 images
-- A reader interface in the module system, so adding another format (e.g., `.xlsx`) means dropping in a small parser
-- Optional file watching, so edits to a wildcard file on disk show up without a restart
-
-### Prompt Building
-- **Snippet library:** reusable blocks like "my favorite portrait lighting" that you drop in by name
-- **Negative prompt pairing:** linked positive/negative templates so the right negatives follow the right styles
-- **Prompt diff view:** compare two prompts or history entries side by side
-- **Token counter and budget:** live count against CLIP's 77-token chunks, with overflow warnings
-- **Weight helpers:** hotkeys or sliders to bump emphasis on a selected term
-
-### Workflow Integration
-- **Multi-output node:** one node that emits positive, negative, LoRA stack, and metadata together
-- **Batch and sweep mode:** generate N resolved variations, or cycle through a wildcard for comparison grids
-- **Auto-metadata embedding:** write the unresolved template and resolved prompt into the image metadata
-- **A/B testing:** run two prompt variants with the same seed and record which you prefer, feeding the stats engine
-
-### Smart Assistance
-- **Prompt critique:** highlights conflicting terms ("photorealistic" + "anime") or redundant ones
-- **Style transfer from reference:** paste a Civitai image URL and import its prompt as a template, with specifics turned into wildcards
-- **Semantic wildcards:** pull from a pool that fits the "mood" you describe instead of random picks
-- **Trigger word memory:** learns which LoRAs you pair together and suggests them as a set
-
-### Quality of Life
-- Import/export of the whole setup (wildcards, recipes, history) as a portable bundle
-- Community sharing of recipes and wildcard packs
-- Undo/redo across resolve steps
-- Presets per model or project
-- "Dry run" mode that shows what each cleanup step changed
-
-### Windows GGUF startup diagnostics
+## Windows GGUF startup diagnostics
 
 If Windows reports an illegal instruction (0xc000001d) during llama_backend_init, test the backend independently of any model. From the ComfyUI_windows_portable root in PowerShell, run
 
@@ -1099,7 +1020,7 @@ If Windows reports an illegal instruction (0xc000001d) during llama_backend_init
 
 This prints CPU, Python and backend information and attempts initialization without opening a GGUF. If it fails, check CPU instruction compatibility of the installed llama-cpp-python build and its native libraries. GPU layer settings take effect later. As an alternative, load the GGUF in LM Studio, start its local server on port 1234, and select LM Studio in the rewrite model picker.
 
-#### Isolated llama-cpp-python installation
+### Isolated llama-cpp-python installation
 
 To keep a tested wheel separate from other custom nodes, put the absolute path of its pip target directory in `user/gguf_backend.txt`. Use only trusted local packages. This directory contains executable Python and native libraries. The GGUF worker and diagnostic use the override on their next launch. Removing the file restores the default backend.
 
@@ -1113,7 +1034,7 @@ $node = '.\ComfyUI\custom_nodes\ComfyUI-PromptEnvy'
 
 Verify the printed path and version. Select CPU for CPU builds.
 
-#### Optional NVIDIA backend for Windows portable
+### Optional NVIDIA backend for Windows portable
 
 For a compatible NVIDIA GPU and CUDA 12.4 driver, run this from the portable root in PowerShell. The installer displays the GPU and driver, downloads a checksum-pinned llama-cpp-python 0.3.22 CUDA wheel into a new private directory under python_embeded, and adds NVIDIA runtime packages if PyTorch lacks the CUDA 12 DLLs. Allow space for several hundred MB of downloads.
 
@@ -1123,6 +1044,8 @@ For a compatible NVIDIA GPU and CUDA 12.4 driver, run this from the portable roo
 
 Only a successful initialization and GPU capability check enables the new directory in `user/gguf_gpu_backend.txt`. This check does not load model weights. Use --check-gpu to repeat the check. In the rewrite toolbar choose Model and select Full GPU or Partial GPU. Verify GPU memory use with nvidia-smi during a rewrite. Select CPU to use your original CPU backend. Each setup run creates a fresh folder, including failed attempts.
 
-### EnvyTrigger
+## EnvyTrigger
 
 Connect any output to **source** on a root workflow EnvyTrigger. Click **Queue branch** to run its upstream dependencies with normal ComfyUI caching. Ordinary queues leave the trigger passive. Set a unique **trigger_id** or leave it blank to use the node number. Browser scripts can list IDs with `window.EnvyTrigger.ids()` and queue one with `await window.EnvyTrigger.run("detail")`.
+
+**Envy GO** runs the same branch from a large canvas button. Set its ID in node properties. In **Resolve & Preview**, choose a **Trigger ID** and click **Execute** to queue that branch.
