@@ -2751,7 +2751,7 @@ app.registerExtension({
         configure(app.ui.settings.getSettingValue(id), warn);
     },
     nodeCreated(node) {
-        if (["EnvyThiefWidget", "EnvyThiefKSampler", "EnvyThiefReceiver", "EnvyThiefReadWidget"].includes(node.comfyClass)) return setupThiefReceiver(node, () => app.rootGraph ?? app.graph ?? node.graph?.rootGraph ?? node.graph);
+        if (["EnvyThiefWidget", "EnvyThiefKSampler", "EnvyThiefReceiver", "EnvyThiefReadWidget"].includes(node.comfyClass)) return setupThiefReceiver(node, () => app.rootGraph ?? app.graph ?? node.graph?.rootGraph ?? node.graph, enableDragging);
         if (node.comfyClass === "EnvyThief") return setupThiefAppearance(node, openThiefReadout);
         if (["EnvyTrigger", "EnvyGo"].includes(node.comfyClass)) return triggers(app, api).attach(node);
         if (node.comfyClass === "EnvyInfo") {

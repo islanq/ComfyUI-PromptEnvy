@@ -59,6 +59,42 @@ class ThiefTests(TestCase):
         with self.assertRaisesRegex(ValueError, "No connected Thieves"):
             ThiefReceiver().read("", '{"sources":[]}')
 
+    def test_regex_fallbacks_and_string_replacements(self):
+        try:
+            import regex
+        except ImportError:
+            self.skipTest("Optional regex package unavailable")
+        def snapshot(**widgets):
+            return json.dumps({"widgets": [{"name": key, "value": value} for key, value in widgets.items()]})
+        reader = ThiefReadWidget()
+        rules = {"regex": True, "match": [r"^.*_name$", r"^unet_net$"], "replace": [
+            {"pattern": r"^.*[\\/]", "replacement": ""},
+            {"pattern": r"\.[^./\\]+$", "replacement": ""},
+            {"pattern": r"^(.*)$", "replacement": r"model: \1"},
+        ]}
+        for name in ("checkpoint_name", "diffusion_model_name", "ckpt_name", "unet_net"):
+            with self.subTest(name=name):
+                self.assertEqual(reader.read(snapshot(**{name: r"P:\models\family\my.model.safetensors"}),
+                                             "^missing$", "STRING", json.dumps(rules)), ("model: my.model",))
+        preferred = snapshot(ckpt_name="first", checkpoint_name="other")
+        self.assertEqual(reader.read(preferred, "^ckpt_name$", "STRING", json.dumps({"regex": True, "match": ["_name$"]})), ("first",))
+        with self.assertRaisesRegex(ValueError, "matches multiple widgets"):
+            reader.read(preferred, "_name$", "STRING", '{"regex":true}')
+        with self.assertRaisesRegex(ValueError, "No widget matches"):
+            reader.read(snapshot(unet_net="model"), "_name$", "STRING", '{"regex":true}')
+        with self.assertRaisesRegex(ValueError, "Widget regex rule 1 failed"):
+            reader.read(preferred, "[", "STRING", '{"regex":true}')
+        with self.assertRaisesRegex(ValueError, "String replacement rule 1 failed"):
+            reader.read(snapshot(ckpt_name="model"), "ckpt_name", "STRING",
+                        json.dumps({"replace": [{"pattern": "(model)", "replacement": r"\2"}]}))
+        # String-only cleanup must not change other requested datatypes.
+        self.assertEqual(reader.read(snapshot(steps=10), "steps", "INT", json.dumps(rules | {"regex":False})), (10,))
+        auto = json.dumps({"sources":[
+            {"thief":"12:34", "widgets":[{"name":"ckpt_name", "value":"yes"}]},
+            {"thief":"56", "widgets":[{"name":"seed", "value":123}]},
+        ]})
+        self.assertEqual(reader.read(auto, "_name$", "STRING", '{"regex":true}'), ("yes",))
+
     def test_conversions_preserve_integer_precision(self):
         self.assertEqual(convert("859921107085279", "INT"), 859921107085279)
         self.assertEqual(convert("10.0", "INT"), 10)

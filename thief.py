@@ -60,6 +60,32 @@ def values(snapshot, names=None):
     raise ValueError("Select a connected Envy Thief or enter its name or node ID")
 
 
+def regex_widget(snapshot, patterns):
+    try:
+        import regex
+    except ImportError:
+        raise ValueError("Install the regex package to use widget regex rules") from None
+    data = json.loads(snapshot)
+    if data.get("error"):
+        raise ValueError(data["error"])
+    sources = [{"widgets": data["widgets"]}] if "widgets" in data else data.get("sources", [])
+    for index, pattern in enumerate(patterns, 1):
+        if not pattern:
+            continue
+        try:
+            compiled = regex.compile(pattern)
+            matches = [(source, row) for source in sources for row in source.get("widgets", [])
+                       if compiled.search(row["name"], timeout=0.1)]
+        except (regex.error, TimeoutError) as exc:
+            raise ValueError(f"Widget regex rule {index} failed: {exc}") from exc
+        if len(matches) > 1:
+            names = ", ".join(f"{source.get('thief', 'source')}:{row['name']}" for source, row in matches)
+            raise ValueError(f"Widget regex rule {index} matches multiple widgets ({names}). Narrow the pattern or select a Thief")
+        if matches:
+            return matches[0][1].get("value")
+    raise ValueError("No widget matches the regex rules")
+
+
 class ThiefWidget:
     DEPRECATED = True
     CATEGORY = "PromptEnvy"
@@ -143,10 +169,27 @@ class ThiefReadWidget(ThiefWidget):
             "data": ("ENVY_THIEF_SNAPSHOT", {"forceInput": True}),
             "widget_name": ("STRING", {"default": "steps"}),
             "data_type": (["INT", "FLOAT", "STRING", "BOOLEAN", "JSON"],),
-        }}
+        }, "optional": {"rules": ("STRING", {"default": ""})}}
 
-    def read(self, data, widget_name, data_type):
-        return super().read("", widget_name, data_type, data)
+    def read(self, data, widget_name, data_type, rules=""):
+        try:
+            config = json.loads(rules or "{}")
+            if not isinstance(config, dict):
+                raise ValueError("Expected a rules object")
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"Invalid widget rules: {exc}") from exc
+        if config.get("regex"):
+            result = convert(regex_widget(data, [widget_name, *config.get("match", [])]), data_type)
+        else:
+            result, = super().read("", widget_name, data_type, data)
+        if data_type == "STRING":
+            from .recipes import pattern as replace_regex
+            for index, rule in enumerate(config.get("replace", []), 1):
+                try:
+                    result = replace_regex(result, rule["pattern"], rule.get("replacement", ""))
+                except ValueError as exc:
+                    raise ValueError(f"String replacement rule {index} failed: {exc}") from exc
+        return (result,)
 
 
 class ThiefReadKSampler(ThiefKSampler):

@@ -1,13 +1,13 @@
 /* Name and type stay on one compact row in canvas widget readers. */
 .pe-thief-reader {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 82px;
+    grid-template-columns: minmax(0, 1fr) 72px 52px;
     gap: 6px;
     height: 28px;
     color: var(--input-text, #eee);
     font: 12px system-ui;
 }
-.pe-thief-reader :is(input, select) {
+.pe-thief-reader :is(input, select, button) {
     box-sizing: border-box;
     min-width: 0;
     height: 28px;
@@ -18,7 +18,7 @@
     color: inherit;
     font: inherit;
 }
-.pe-thief-reader :is(input, select):focus-visible { outline: 2px solid #75e2ab; }
+.pe-thief-reader :is(input, select, button):focus-visible { outline: 2px solid #75e2ab; }
 
 /* Flexible DOM artwork follows the canvas node's width and height. */
 .pe-thief-artwork {
@@ -51,3 +51,30 @@
     pointer-events: none;
     user-select: none;
 }
+
+
+/* Shared modal styling, with ordered match and replacement rule rows. */
+dialog.pe-thief-rules { width: min(780px, 94vw); overflow: auto; resize: both; }
+.pe-thief-rules > p { max-width: 72ch; font-size: 13px; }
+.pe-thief-regex-toggle { display: inline-flex; align-items: center; gap: 7px; }
+.pe-thief-regex-toggle input { width: auto; margin: 0; }
+.pe-thief-rules section { display: grid; gap: 7px; margin: 10px 0; }
+.pe-thief-rules :is(.pe-thief-rule-match, .pe-thief-rule-replace) { display: grid; gap: 5px; }
+.pe-thief-rule-match { grid-template-columns: minmax(0, 1fr) 32px 32px 32px; }
+.pe-thief-rule-replace { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px 32px 32px; }
+.pe-thief-rules input[type="text"] {
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border: 1px solid var(--pe-border);
+    border-radius: 5px;
+    background: var(--pe-control);
+    color: inherit;
+    font: 12px monospace;
+}
+.pe-thief-rules section button { padding: 4px; }
+.pe-thief-rules .pe-thief-rule-remove { color: #f08080; }
+.pe-thief-rule-actions, .pe-thief-rules footer { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.pe-thief-rules footer { margin-top: 18px; justify-content: flex-end; }
+.pe-thief-rules footer small { margin-right: auto; }
+.pe-thief-reader button { cursor: pointer; padding: 2px 3px; }
