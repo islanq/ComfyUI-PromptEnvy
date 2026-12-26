@@ -1,5 +1,5 @@
 """On-demand inference from trusted model directories on the ComfyUI host."""
-from contextlib import closing
+from contextlib import suppress
 import json
 import subprocess
 import sys
@@ -24,6 +24,7 @@ else:
 EXTRA = config_path("ai_paths.txt")
 _lock = threading.Lock()
 _active = None
+_kept = None
 
 
 def _backend_root(gpu=False):
@@ -187,6 +188,7 @@ def _each_run(body, generate):
 
 
 def _gguf(path, body, context, layers):
+    """Load a GGUF and return a function that answers requests with it."""
     _stage("Importing llama-cpp-python")
     vision = body.get("vision")
     root = _vision_root(vision) if vision else None
@@ -199,40 +201,41 @@ def _gguf(path, body, context, layers):
         _stage("Loading vision projector")
         extra["chat_handler"] = _vision_handler(vision, layers, body.get("enable_thinking", False))
     _stage("Loading GGUF")
-    with closing(llama_cpp.Llama(model_path=str(path), n_ctx=context, n_gpu_layers=layers,
-                         embedding=embedding, seed=body.get("seed", 0xffffffff), verbose=False, **extra)) as model:
-        _phase(body)
-        if embedding:
-            result = model.create_embedding(input=body["input"])
-            for row in result["data"]:
-                vector = row["embedding"]
-                if vector and isinstance(vector[0], list):
-                    # Some GGUF backends expose one vector per token.
-                    row["embedding"] = [sum(col) / len(vector) for col in zip(*vector)]
-            return result
-        def generate(body):
-            if vision:
-                messages = list(body["messages"])
-                parts = [{"type":"image_url", "image_url":{"url":url}} for url in vision["urls"]]
-                parts.append({"type":"text", "text":messages[-1]["content"]})
-                messages[-1] = dict(role="user", content=parts)
-                body = dict(body, messages=messages)
-            options = {k: body[k] for k in ("messages", "seed", "temperature", "max_tokens",
-                                             "top_k", "top_p", "min_p", "presence_penalty") if k in body}
-            if "repetition_penalty" in body:
-                options["repeat_penalty"] = body["repetition_penalty"]
-            if body.get("min_length"):
-                from llama_cpp.llama import LogitsProcessorList, MinTokensLogitsProcessor
-                options["logits_processor"] = LogitsProcessorList([
-                    MinTokensLogitsProcessor(body["min_length"], model.token_eos())])
-            result = model.create_chat_completion(**options)
-            if vision and isinstance(result, dict):
-                result["vision_info"] = dict(handler=type(extra["chat_handler"]).__name__,
-                                             backend="Private" if root else "Default",
-                                             version=str(getattr(llama_cpp, "__version__", "unknown")))
-            return result
+    model = llama_cpp.Llama(model_path=str(path), n_ctx=context, n_gpu_layers=layers,
+                            embedding=embedding, seed=body.get("seed", 0xffffffff), verbose=False, **extra)
 
-        return _each_run(body, generate)
+    def embed(body):
+        result = model.create_embedding(input=body["input"])
+        for row in result["data"]:
+            vector = row["embedding"]
+            if vector and isinstance(vector[0], list):
+                # Some GGUF backends expose one vector per token.
+                row["embedding"] = [sum(col) / len(vector) for col in zip(*vector)]
+        return result
+
+    def generate(body):
+        if vision:
+            messages = list(body["messages"])
+            parts = [{"type":"image_url", "image_url":{"url":url}} for url in body["vision"]["urls"]]
+            parts.append({"type":"text", "text":messages[-1]["content"]})
+            messages[-1] = dict(role="user", content=parts)
+            body = dict(body, messages=messages)
+        options = {k: body[k] for k in ("messages", "seed", "temperature", "max_tokens",
+                                         "top_k", "top_p", "min_p", "presence_penalty") if k in body}
+        if "repetition_penalty" in body:
+            options["repeat_penalty"] = body["repetition_penalty"]
+        if body.get("min_length"):
+            from llama_cpp.llama import LogitsProcessorList, MinTokensLogitsProcessor
+            options["logits_processor"] = LogitsProcessorList([
+                MinTokensLogitsProcessor(body["min_length"], model.token_eos())])
+        result = model.create_chat_completion(**options)
+        if vision and isinstance(result, dict):
+            result["vision_info"] = dict(handler=type(extra["chat_handler"]).__name__,
+                                         backend="Private" if root else "Default",
+                                         version=str(getattr(llama_cpp, "__version__", "unknown")))
+        return result
+
+    return embed if embedding else generate
 
 
 def _comfy_textgen(path, body):
@@ -250,20 +253,21 @@ def _comfy_textgen(path, body):
     encoder = getattr(comfy.sd.CLIPType, body["encoder_type"].upper(), None)
     if encoder is None:
         raise ValueError("Unknown ComfyUI encoder type.")
-    images = []
-    for url in body["images"]:
-        with Image.open(BytesIO(base64.b64decode(url.split(",", 1)[1]))) as image:
-            images.append(torch.from_numpy(np.array(image.convert("RGB"))).float().div_(255).unsqueeze(0))
-    _stage("Loading vision encoder" if images else "Loading text encoder")
+    _stage("Loading vision encoder" if body["images"] else "Loading text encoder")
     with torch.inference_mode():
         extra = {"disable_dynamic": True} if "disable_dynamic" in inspect.signature(comfy.sd.load_clip).parameters else {}
         clip = comfy.sd.load_clip(ckpt_paths=[str(path)], clip_type=encoder, embedding_directory=body["embeddings"], **extra)
-        _stage("Generating")
-        def generate(body):
-            text, reasoning = _generate(clip, body, body["messages"], body["options"], images=images)
-            return dict(text=text, reasoning=reasoning)
 
-        return _each_run(body, generate)
+    def generate(body):
+        images = []
+        for url in body["images"]:
+            with Image.open(BytesIO(base64.b64decode(url.split(",", 1)[1]))) as image:
+                images.append(torch.from_numpy(np.array(image.convert("RGB"))).float().div_(255).unsqueeze(0))
+        with torch.inference_mode():
+            text, reasoning = _generate(clip, body, body["messages"], body["options"], images=images)
+        return dict(text=text, reasoning=reasoning)
+
+    return generate
 
 
 def _hf(path, body, context):
@@ -277,50 +281,49 @@ def _hf(path, body, context):
     loader = AutoModel if embedding else AutoModelForCausalLM
     model = loader.from_pretrained(str(path), use_safetensors=True, torch_dtype="auto", **options).eval().cpu()
     limit = min(context, getattr(model.config, "max_position_embeddings", context))
-    _phase(body)
-    with torch.inference_mode():
-        if embedding:
-            rows = []
-            for index, text in enumerate(body["input"]):
-                tokens = tokenizer(text, return_tensors="pt", truncation=True, max_length=limit)
-                vector = model(**tokens).last_hidden_state[0].float().mean(dim=0)
-                rows.append(dict(index=index, embedding=vector.tolist()))
-            return dict(data=rows)
-        def generate(body):
-            text = tokenizer.apply_chat_template(body["messages"], tokenize=False, add_generation_prompt=True,
-                                                 enable_thinking=body.get("enable_thinking", False))
-            tokens = tokenizer(text, return_tensors="pt", add_special_tokens=False)
-            length = tokens.input_ids.shape[1]
-            budget = min(body["max_tokens"], limit - length)
-            if budget <= 0:
-                raise ValueError("Prompt exceeds context. Shorten it or increase context.")
-            if "seed" in body:
-                torch.manual_seed(body["seed"])
-            if body.get("min_length", 0) >= budget:
-                raise ValueError("Increase context or reduce minimum length.")
-            options = dict(max_new_tokens=budget, min_new_tokens=body.get("min_length", 0),
-                           do_sample=body["temperature"] > 0,
-                           repetition_penalty=body.get("repetition_penalty", 1.0))
-            if options["do_sample"]:
-                options.update({k: body[k] for k in ("temperature", "top_k", "top_p", "min_p") if k in body})
-            if body.get("presence_penalty"):
-                def penalize(ids, scores):
-                    seen = ids[0, length:].unique()
-                    scores[0, seen] -= body["presence_penalty"]
-                    return scores
-                options["logits_processor"] = [penalize]
-            generated = model.generate(**tokens, **options)[0, length:]
-            # Preserve reasoning delimiters even when the tokenizer marks them special.
-            special = set(tokenizer.all_special_ids)
-            keep = {i for i in special if tokenizer.convert_ids_to_tokens(i) in
-                    ("<think>", "</think>", "<thinking>", "</thinking>")}
-            content = tokenizer.decode([i for i in generated.tolist() if i not in special or i in keep],
-                                       skip_special_tokens=False)
-            return dict(choices=[dict(message=dict(content=content),
-                                      finish_reason="length" if len(generated) == budget else "stop")],
-                        usage=dict(completion_tokens=len(generated)))
+    def embed(body):
+        rows = []
+        for index, text in enumerate(body["input"]):
+            tokens = tokenizer(text, return_tensors="pt", truncation=True, max_length=limit)
+            vector = model(**tokens).last_hidden_state[0].float().mean(dim=0)
+            rows.append(dict(index=index, embedding=vector.tolist()))
+        return dict(data=rows)
 
-        return _each_run(body, generate)
+    def generate(body):
+        text = tokenizer.apply_chat_template(body["messages"], tokenize=False, add_generation_prompt=True,
+                                             enable_thinking=body.get("enable_thinking", False))
+        tokens = tokenizer(text, return_tensors="pt", add_special_tokens=False)
+        length = tokens.input_ids.shape[1]
+        budget = min(body["max_tokens"], limit - length)
+        if budget <= 0:
+            raise ValueError("Prompt exceeds context. Shorten it or increase context.")
+        if "seed" in body:
+            torch.manual_seed(body["seed"])
+        if body.get("min_length", 0) >= budget:
+            raise ValueError("Increase context or reduce minimum length.")
+        options = dict(max_new_tokens=budget, min_new_tokens=body.get("min_length", 0),
+                       do_sample=body["temperature"] > 0,
+                       repetition_penalty=body.get("repetition_penalty", 1.0))
+        if options["do_sample"]:
+            options.update({k: body[k] for k in ("temperature", "top_k", "top_p", "min_p") if k in body})
+        if body.get("presence_penalty"):
+            def penalize(ids, scores):
+                seen = ids[0, length:].unique()
+                scores[0, seen] -= body["presence_penalty"]
+                return scores
+            options["logits_processor"] = [penalize]
+        generated = model.generate(**tokens, **options)[0, length:]
+        # Preserve reasoning delimiters even when the tokenizer marks them special.
+        special = set(tokenizer.all_special_ids)
+        keep = {i for i in special if tokenizer.convert_ids_to_tokens(i) in
+                ("<think>", "</think>", "<thinking>", "</thinking>")}
+        content = tokenizer.decode([i for i in generated.tolist() if i not in special or i in keep],
+                                   skip_special_tokens=False)
+        return dict(choices=[dict(message=dict(content=content),
+                                  finish_reason="length" if len(generated) == budget else "stop")],
+                    usage=dict(completion_tokens=len(generated)))
+
+    return torch.inference_mode()(embed if embedding else generate)
 
 
 def infer(path, body, options):
@@ -333,21 +336,65 @@ def infer(path, body, options):
 
 def status():
     with _lock:
-        if not _active:
-            return dict(phase="Idle")
-        return dict(job=_active["job"], model=_active["model"], phase=_active["phase"],
-                    device=_active["device"], seconds=int(time.monotonic() - _active["start"]))
+        if _active:
+            return dict(job=_active["job"], model=_active["model"], phase=_active["phase"],
+                        device=_active["device"], seconds=int(time.monotonic() - _active["start"]))
+        if _kept:
+            return dict(job=_kept["job"], model=_kept["model"], phase="Loaded", device=_kept["device"],
+                        expires=max(0, int(_kept["until"] - time.monotonic())))
+        return dict(phase="Idle")
 
 
 def eject(job, *, comfy=False):
     with _lock:
-        if not _active or job != _active["job"] or (comfy and _active["device"] != "Isolated TextGen"):
+        current = _active or _kept
+        if not current or job != current["job"] or (comfy and current["device"] != "Isolated TextGen"):
             raise ValueError("That native request has already ended.")
-        process = _active["process"]
-        if process.poll() is None:
-            process.kill()
+        if not _active:
+            _drop_kept()
+        elif _active["worker"].process.poll() is None:
+            _active["worker"].process.kill()
             _active["phase"] = "Ejecting"
     return status()
+
+
+def release(job=None):
+    """Free the loaded model, now or as soon as the current request ends."""
+    with _lock:
+        if _active and job is None:
+            _active["keep"] = 0
+        if _kept and job in (None, _kept["job"]):
+            _drop_kept()
+
+
+def _drop_kept():
+    global _kept
+    kept, _kept = _kept, None
+    kept["timer"].cancel()
+    kept["worker"].stop()
+
+
+def _keep(job, minutes):
+    global _kept
+    timer = threading.Timer(minutes * 60, release, [job["job"]])
+    timer.daemon = True
+    _kept = dict(job=job["job"], model=job["model"], device=job["device"], worker=job["worker"],
+                 until=time.monotonic() + minutes * 60, timer=timer)
+    timer.start()
+
+
+def _workflow_active():
+    """Workflows need the VRAM for image models."""
+    from .script_settings import in_worker
+
+    if in_worker():
+        return True
+    try:
+        from server import PromptServer
+    except ImportError:
+        return False
+    queue = getattr(getattr(PromptServer, "instance", None), "prompt_queue", None)
+    return bool(queue and queue.get_tasks_remaining())
 
 
 def _free_vram_before_load():
@@ -367,63 +414,98 @@ def _free_vram_before_load():
     model_management.soft_empty_cache()
 
 
+class _Worker:
+    """A process that loads one model and answers requests until it is stopped."""
+
+    def __init__(self, key):
+        self.key = key
+        self.process = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve())],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        # A detached Windows worker cannot rely on inherited console handles.
+        # Drain stderr concurrently so verbose native libraries cannot block inference.
+        self.reader = threading.Thread(target=self._log_errors, daemon=True)
+        self.reader.start()
+
+    def _log_errors(self):
+        for line in self.process.stderr:
+            print("[EnvyPrompt] " + line.decode("utf-8", "replace").rstrip(), file=sys.stderr)
+
+    def ask(self, request):
+        """Send a request and yield its messages. Ends early if the process exits."""
+        with suppress(BrokenPipeError, OSError):
+            self.process.stdin.write(json.dumps(request).encode() + b"\n")
+            self.process.stdin.flush()
+        for line in self.process.stdout:
+            if line.startswith(b"PE:"):
+                message = json.loads(line[3:])
+                yield message
+                if "result" in message or "error" in message:
+                    return
+
+    def stop(self):
+        if self.process.poll() is None:
+            self.process.kill()
+        self.process.wait()
+        self.reader.join(timeout=1)
+        for stream in (self.process.stdin, self.process.stdout, self.process.stderr):
+            with suppress(OSError):
+                stream.close()
+
+
+def _load_key(path, body, context, layers):
+    """Requests with the same key can share a loaded model."""
+    vision = body.get("vision")
+    return (str(path), context, layers, "input" in body, body.get("encoder_type"), body.get("embeddings"),
+            vision and (vision["projector"], vision["handler"], vision["backend"], body.get("enable_thinking")))
+
+
 def _launch(path, body, context, layers):
-    global _active
+    global _active, _kept
+    from .script_settings import keep_loaded
+
+    key = _load_key(path, body, context, layers)
     with _lock:
         if _active:
             raise ValueError(f'{_active["model"]} is busy. Wait or use Force eject.')
-        _free_vram_before_load()
-        process = subprocess.Popen([sys.executable, "-u", str(Path(__file__).resolve())],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        worker = None
+        if _kept and _kept["worker"].key == key and _kept["worker"].process.poll() is None:
+            worker = _kept["worker"]
+            _kept["timer"].cancel()
+            _kept = None
+        elif _kept:
+            _drop_kept()
+        if worker is None:
+            _free_vram_before_load()
+            worker = _Worker(key)
         _active = job = dict(job=uuid.uuid4().hex, model=path.name, phase="Loading",
             device="Isolated TextGen" if "comfy_root" in body else "CPU" if path.is_dir() or not layers else f"GPU layers {layers}",
-            start=time.monotonic(), process=process)
-    # A detached Windows worker cannot rely on inherited console handles.
-    # Drain stderr concurrently so verbose native libraries cannot block inference.
-    def log_errors():
-        for line in process.stderr:
-            print("[EnvyPrompt] " + line.decode("utf-8", "replace").rstrip(), file=sys.stderr)
-
-    reader = threading.Thread(target=log_errors, daemon=True)
-    reader.start()
+            start=time.monotonic(), worker=worker, keep=keep_loaded())
     result = error = None
     try:
-        try:
-            with process.stdin:
-                process.stdin.write(json.dumps([str(path), body, context, layers]).encode())
-            for line in process.stdout:
-                if not line.startswith(b"PE:"):
-                    continue
-                message = json.loads(line[3:])
-                if "error" in message:
-                    error = message["error"]
-                    continue
-                with _lock:
-                    if job["phase"] != "Ejecting":
-                        job["phase"] = message.get("phase", "Unloading")
-                if "result" in message:
-                    result = message["result"]
-        except BrokenPipeError:
-            pass
-        code = process.wait()
+        for message in worker.ask([str(path), body, context, layers]):
+            result, error = message.get("result"), message.get("error")
+            with _lock:
+                if "phase" in message and job["phase"] != "Ejecting":
+                    job["phase"] = message["phase"]
         if job["phase"] == "Ejecting":
             raise ValueError("Native model ejected. Request cancelled.")
         if error:
             raise ValueError(error)
-        if path.suffix.lower() == ".gguf" and _illegal_instruction(code):
-            raise ValueError(_backend_error(job["phase"], path))
-        if code or result is None:
+        if result is None:
+            code = worker.process.wait()
+            if path.suffix.lower() == ".gguf" and _illegal_instruction(code):
+                raise ValueError(_backend_error(job["phase"], path))
             raise ValueError(f"Native worker exited ({code}). Check memory and the ComfyUI console.")
         return result
     finally:
-        try:
-            with process:
-                if process.poll() is None:
-                    process.kill()
-                reader.join(timeout=1)
-        finally:
-            with _lock:
+        with _lock:
+            try:
+                if result is not None and job["phase"] != "Ejecting" and job["keep"] and not _workflow_active():
+                    _keep(job, job["keep"])
+                else:
+                    worker.stop()
+            finally:
                 _active = None
 
 
@@ -573,17 +655,22 @@ if __name__ == "__main__":
     # Keep backend logging separate from the worker protocol, including native stdout.
     _output = os.fdopen(os.dup(sys.stdout.fileno()), "wb")
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-    filename, body, context, layers = json.load(sys.stdin.buffer)
-    path = Path(filename)
-    _current_stage = "Preparing native backend"
-    try:
-        if os.name == "nt" and not path.is_dir():
-            dll_handles = _windows_dll_paths()
-        if "comfy_root" in body:
-            result = _comfy_textgen(path, body)
-        else:
-            result = _hf(path, body, context) if path.is_dir() else _gguf(path, body, context, layers)
-        _send(result=result)
-    except Exception as exc:
-        _send(error=_failure(_current_stage, path, exc))
-        traceback.print_exc()
+    answer = None
+    for line in sys.stdin.buffer:
+        filename, body, context, layers = json.loads(line)
+        path = Path(filename)
+        try:
+            if answer is None:
+                _current_stage = "Preparing native backend"
+                if os.name == "nt" and not path.is_dir():
+                    dll_handles = _windows_dll_paths()
+                if "comfy_root" in body:
+                    answer = _comfy_textgen(path, body)
+                else:
+                    answer = _hf(path, body, context) if path.is_dir() else _gguf(path, body, context, layers)
+            _phase(body)
+            _send(result=_each_run(body, answer))
+        except Exception as exc:
+            # The server stops this process once it reads the error.
+            traceback.print_exc()
+            _send(error=_failure(_current_stage, path, exc))

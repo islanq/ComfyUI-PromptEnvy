@@ -83,8 +83,7 @@ export function modelDebug(anchor, editorLayout) {
 // Keep the native worker reachable even after a previous editor was dismissed.
 export function nativeMonitor(panel, api, anchor, reposition) {
     const label = element("span");
-    const eject = button("Force eject", null, {hidden:true,
-        title:"Stop this PromptEnvy native request on the ComfyUI host and release its model"});
+    const eject = button("Force eject", null, {hidden:true});
     const bar = element("div", {className:"pe-monitor"}, label, eject);
     if (reposition) {
         const flip = button("‹ ›", () => {
@@ -105,7 +104,7 @@ export function nativeMonitor(panel, api, anchor, reposition) {
 
         if (job) {
             eject.disabled = true;
-            label.textContent = "Stopping native worker… ";
+            label.textContent = "Releasing local model… ";
         }
         try {
             const response = await requestLocalAI(api, {provider:comfy ? "comfy" : "native", action:job ? "eject" : "status", job},
@@ -120,7 +119,12 @@ export function nativeMonitor(panel, api, anchor, reposition) {
             phase.dataset.phase = data.phase || "";
             label.replaceChildren((comfy ? "ComfyUI Text Generation: " : "Native AI: ") + name + " · ", phase,
                 comfy ? (data.seconds != null ? " · " + data.seconds + "s" : "") :
-                data.job ? " · " + data.device + " · " + data.seconds + "s " : "");
+                data.seconds != null ? " · " + data.device + " · " + data.seconds + "s " : "");
+            const loaded = data.phase === "Loaded";
+            if (loaded) label.append(" · frees in " + (data.expires < 60 ? data.expires + "s " : Math.ceil(data.expires / 60) + " min "));
+            eject.textContent = loaded ? "Free VRAM" : "Force eject";
+            eject.title = loaded ? "Unload this model now. The next request loads it again." :
+                "Stop this PromptEnvy native request on the ComfyUI host and release its model";
             eject.hidden = !data.job;
             eject.disabled = data.phase === "Ejecting";
             eject.onclick = () => refresh(data.job);

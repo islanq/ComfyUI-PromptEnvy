@@ -1,4 +1,4 @@
-"""ComfyUI text generation in a fresh Python worker per call."""
+"""ComfyUI text generation in a separate Python worker."""
 import inspect
 
 SAMPLING = {

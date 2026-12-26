@@ -789,6 +789,10 @@ with sync_playwright() as pw:
     ai.get_by_text("Native AI: test.gguf · Loading · CPU · 9s").wait_for()
     ai.get_by_text("Force eject").click()
     page.wait_for_function("window.ejected === 'test-id'")
+    page.evaluate("window.nativeJob = {job:'kept-id',model:'test.gguf',phase:'Loaded',device:'CPU',expires:290}")
+    ai.get_by_text("Native AI: test.gguf · Loaded · frees in 5 min").wait_for()
+    ai.get_by_role("button", name="Free VRAM", exact=True).click()
+    page.wait_for_function("window.ejected === 'kept-id'")
     ai.get_by_label("Chat model", exact=True).select_option(index=1)
     assert ai.get_by_label("Chat model", exact=True).input_value() == "a"
     ai.get_by_label("GGUF device").select_option("Partial GPU")

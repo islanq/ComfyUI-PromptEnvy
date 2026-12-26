@@ -205,12 +205,11 @@ class LocalAITests(TestCase):
     def test_eject_native_worker(self):
         from concurrent.futures import ThreadPoolExecutor
         from pathlib import Path
-        from tempfile import TemporaryDirectory
+        from fake_backend import fake_llama
         import time
         from promptenvy import native_ai
 
-        with TemporaryDirectory() as tmp, patch.dict(os.environ, PYTHONPATH=tmp):
-            Path(tmp, "llama_cpp.py").write_text("""
+        with fake_llama("""
 import time
 class Llama:
     def __init__(self, model_path, **kwargs):
@@ -221,7 +220,7 @@ class Llama:
         return {"done": True}
     def close(self):
         pass
-""")
+""") as tmp:
             body = dict(messages=[], max_tokens=32, temperature=0.4)
             with ThreadPoolExecutor(1) as pool:
                 task = pool.submit(native_ai.infer, Path(tmp, "slow.gguf"), body, {})
@@ -243,17 +242,16 @@ class Llama:
 
     def test_worker_os_error_details(self):
         from pathlib import Path
-        from tempfile import TemporaryDirectory
+        from fake_backend import fake_llama
         from contextlib import redirect_stderr
         from io import StringIO
         from promptenvy import native_ai
 
-        with TemporaryDirectory() as tmp, patch.dict(os.environ, PYTHONPATH=tmp):
-            Path(tmp, "llama_cpp.py").write_text("""
+        with fake_llama("""
 class Llama:
     def __init__(self, **kwargs):
         raise OSError("[WinError 126] missing CUDA DLL")
-""")
+""") as tmp:
             log = StringIO()
             with redirect_stderr(log), self.assertRaisesRegex(
                     ValueError, "Loading GGUF .* Qwen.gguf .* OSError: .*WinError 126.*CUDA DLL"):

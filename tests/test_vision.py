@@ -42,7 +42,8 @@ class VisionTests(TestCase):
                 with patch.object(native_ai, "_stage"), patch.object(native_ai, "_load_llama", return_value=backend), \
                      patch.dict("sys.modules", llama_cpp=SimpleNamespace(llama_chat_format=SimpleNamespace(
                          Qwen25VLChatHandler=handler))):
-                    native_ai._gguf(*launch.call_args.args)
+                    request = launch.call_args.args
+                    native_ai._gguf(*request)(request[1])
                 handler.assert_called_once_with(clip_model_path=str(projector), verbose=False)
                 call = backend.Llama.return_value.create_chat_completion.call_args.kwargs
                 parts = call["messages"][-1]["content"]
@@ -158,6 +159,7 @@ def load_clip(ckpt_paths, clip_type, embedding_directory, disable_dynamic=False)
             catalog = dict(models=[model.name], encoder_types=["krea2"])
             data = dict(provider="comfy", model=model.name, encoder_type="krea2", prompt="",
                         action="rewrite", mode="Custom", instructions="Describe", side="positive")
+            self.addCleanup(native_ai.release)
             with patch.dict("sys.modules", folder_paths=folders, server=server), \
                  patch.object(comfy_ai, "discover", return_value=catalog), \
                  patch.object(comfy_ai, "_generate", side_effect=AssertionError("in-process call")):
@@ -167,13 +169,13 @@ def load_clip(ckpt_paths, clip_type, embedding_directory, disable_dynamic=False)
                     self.assertNotEqual(int(result["text"].split()[1]), os.getpid())
                     self.assertTrue(result["text"].endswith(f"images {n}"))
                     self.assertEqual(debug["images"], [[1024,512]]*n)
-                    self.assertEqual(native_ai.status()["phase"], "Idle")
+                    self.assertEqual(native_ai.status()["phase"], "Loaded")
                 debug = {}
                 text = local_ai.run(dict(data, prompt="sky", use_default_template=False), debug=debug)["text"]
                 self.assertNotEqual(int(text.split()[1]), os.getpid())
                 self.assertTrue(text.endswith("images 0"))
                 self.assertEqual(debug["backend"], "Isolated TextGen")
-                self.assertEqual(native_ai.status()["phase"], "Idle")
+                self.assertEqual(native_ai.status()["phase"], "Loaded")
                 queue.get_tasks_remaining.return_value = 1
                 with self.assertRaisesRegex(ValueError, "queue"):
                     local_ai.run(dict(data, images=self.images))

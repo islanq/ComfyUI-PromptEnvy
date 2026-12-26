@@ -469,7 +469,7 @@ Click **Generate** or press Ctrl+Enter in the instructions box. **Alternatives**
 
 Click **Vision** and choose **ComfyUI Text Generation**. Select a vision-capable encoder such as `qwen3vl_4b_bf16.safetensors` with **krea2** on a recent ComfyUI build. Keep **Use default template** enabled. Attach one to four images, select **Describe image** or supply instructions, and click **Generate**. No GGUF projector is needed.
 
-Every ComfyUI TextGen request, including text-only Zen and `{local.textGen(...)}`, loads the encoder in a fresh Python process. This adds startup time and requires enough free VRAM alongside ComfyUI. The worker exits after each request. A failed request never retries inside the server. **Force eject** stops the worker. Zen requires an idle workflow queue. Scripts can run within their own queued workflow.
+Every ComfyUI TextGen request, including text-only Zen and `{local.textGen(...)}`, runs in a separate Python process. The first request loads the encoder, which needs enough free VRAM alongside ComfyUI. Later requests reuse it while it stays loaded. A failed request never retries inside the server. **Force eject** stops the worker. Zen requires an idle workflow queue. Scripts can run within their own queued workflow.
 
 With references attached, Zen refuses to generate if the tokenizer omits image tokens. Debug shows the image dimensions and encoder type.
 
@@ -509,6 +509,8 @@ The report counts common vision tensor names per file and flags missing nearby c
 
 ### Native model status and Force eject
 
+GGUF and ComfyUI TextGen models stay loaded for five minutes after a request, so the next one skips loading. Change this in **Settings → PromptEnvy → Keep local model loaded**. Use 0 to unload right away. **Free VRAM** in the status row unloads the model now. Queueing a workflow, choosing another model or changing its context or GPU layers also unloads it. Only one model is kept at a time.
+
 The rewrite toolbar and Local AI panel show the active native model, elapsed seconds, CPU or requested GPU layers, and progress through loading, generating or embedding, and unloading. Open **Model** in the toolbar to choose CPU, Partial GPU with a layer count, or Full GPU. Use Full GPU with a GPU-enabled llama-cpp-python build and enough free VRAM.
 
 **Force eject** stops the displayed PromptEnvy native worker and discards its result. Wait for **Idle** before retrying. Closing the editor or cancelling review can leave inference running. Reopen either panel to stop it. The worker is shared across users of the ComfyUI host, so check which job is active. Ejection leaves image generation models and external inference servers alone.
@@ -527,7 +529,7 @@ PromptEnvy searches ComfyUI’s models directory and registered model roots (inc
   ```
 - **Hugging Face** uses the local Transformers and PyTorch installation on CPU. Choose a complete directory with `config.json`, tokenizer files and `model.safetensors` or its shard index. Chat requires a supported causal language model and chat template. Ranking uses mean pooling. Custom Python model code is disabled. Individual ComfyUI text encoder files are insufficient.
 - **Role labels** are filename hints. Both pickers show all candidates with likely matches first. Image generation GGUFs, unsupported architectures and incomplete models may appear but cannot perform these tasks.
-- **Context** defaults to 2,048 tokens. **GGUF device** defaults to CPU. Choose Partial GPU with a layer count or Full GPU with a GPU-enabled build. Start small if image models are already loaded. Native requests load one model at a time and release it after each request. Timings include loading.
+- **Context** defaults to 2,048 tokens. **GGUF device** defaults to CPU. Choose Partial GPU with a layer count or Full GPU with a GPU-enabled build. Start small if image models are already loaded. Native requests keep one model loaded at a time. Timings include loading.
 
 Use trusted model directories only. Any user with access to this ComfyUI instance can see scanned paths and run these models.
 

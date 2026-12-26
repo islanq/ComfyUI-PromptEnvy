@@ -22,7 +22,7 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
     const layers = element("input", {type:"number", min:-1, max:256, value:0, onchange:chooseModel});
     const roots = element("div", {className:"pe-ai-roots"});
     const native = element("div", {}, element("label", {}, "Context ", context), element("label", {}, "GGUF ", layers),
-        element("small", {textContent:"Unload after each request"}),
+        element("small", {textContent:"The model stays loaded between requests. Change this in Settings → PromptEnvy."}),
         element("details", {}, element("summary", {textContent:"Model folders and backends"}),
             element("p", {textContent:"For extra folders add one absolute path per line to PromptEnvy’s user/ai_paths.txt, then discover again. Hugging Face runs on CPU."}), roots));
     const device = gpuPicker(layers, readRewrite("model")?.layers ?? 0);

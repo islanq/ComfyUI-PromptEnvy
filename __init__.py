@@ -369,6 +369,13 @@ else:
     loras.register_paths(folder_paths)
     PromptServer.instance.add_on_prompt_handler(lambda data: prepare_queue(data, PromptServer.instance.send_sync))
 
+    def free_local_model(data):
+        from .native_ai import release
+        release()
+        return data
+
+    PromptServer.instance.add_on_prompt_handler(free_local_model)
+
     @PromptServer.instance.routes.post("/promptenvy/setting")
     async def setting_state(request):
         labels = {

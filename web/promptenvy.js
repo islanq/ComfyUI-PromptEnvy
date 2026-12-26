@@ -416,6 +416,10 @@ app.registerExtension({
             attrs:{min:-1,max:256,step:1}, tooltip:"0 for CPU, -1 for full GPU, or the number of layers to offload.",
         });
         app.ui.settings.addSetting({
+            id:"PromptEnvy.LocalAI.KeepLoaded", name:"Keep local model loaded (minutes)", type:"number", defaultValue:5,
+            attrs:{min:0,max:60,step:1}, tooltip:"How long GGUF and ComfyUI text models stay in memory after a request. 0 unloads right away. Queueing a workflow always unloads them.",
+        });
+        app.ui.settings.addSetting({
             id: "PromptEnvy.Scripts.ResolutionOrder", name: "Resolution order", type: "combo",
             options: ["As written", "Local text first", "Functions first"], defaultValue: "As written",
             tooltip: "Choose which operations draw from the seed first. Choices and wildcards used as arguments always resolve before their function.",
