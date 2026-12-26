@@ -1,13 +1,13 @@
-import { createModal } from "./ui.js";
+import { element } from "./components.js";
+import { createModal, loadUIStyles, openModal } from "./ui.js";
 
-export function openThiefReadout(node) {
+export async function openThiefReadout(node) {
+    await loadUIStyles();
     const slot = node.inputs?.findIndex(input => input.name === "source") ?? -1;
     const source = slot >= 0 ? node.getInputNode(slot) : null;
     const link = source ? node.getInputLink?.(slot) ?? node.graph?.links?.[node.inputs[slot].link] : null;
     const dialog = createModal("Envy Thief · Node data", "pe-thief-readout");
-    dialog.style.width = "min(640px,92vw)";
-    const output = document.createElement("pre");
-    output.style.cssText = "margin:0;max-height:65dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text";
+    const output = element("pre");
     const privateName = /password|secret|api[_\s-]*key|authorization|access[_\s-]*token|credential/i;
     if (source) {
         const widgets = (source.widgets ?? []).filter(widget => widget.type !== "button").map(widget => ({
@@ -36,7 +36,5 @@ export function openThiefReadout(node) {
         output.textContent = "Connect a node output to the thief’s source input.";
     }
     dialog.append(output);
-    dialog.addEventListener("close", () => dialog.remove(), {once:true});
-    document.body.append(dialog);
-    dialog.showModal();
+    openModal(dialog);
 }

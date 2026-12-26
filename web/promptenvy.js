@@ -11,7 +11,7 @@ import { monitorSetting, openInspector, setupInspector } from "./inspector.js";
 import { insertSnippet, openLibrary } from "./library.js";
 import { macroData } from "./library_store.js";
 import { loraCopyMenu } from "./lora_copy.js";
-import { populateLoras } from "./loras.js";
+import { populateLoras } from "./lora_store.js";
 import { rememberPicks } from "./memory_store.js";
 import { modelPathModes, modelPathSetting, setModelPathMode } from "./model_paths.js";
 import { apply, names, widget } from "./prompt_node.js";

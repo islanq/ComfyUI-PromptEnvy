@@ -1,7 +1,7 @@
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
 import { autocomplete } from "./autocomplete.js";
-import { loraIndex } from "./loras.js";
+import { loraIndex } from "./lora_store.js";
 import { widget } from "./prompt_node.js";
 import { broadcastValue, externalSeed, needsSeedJob, seedEditor } from "./seeds.js";
 

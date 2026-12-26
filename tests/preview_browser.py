@@ -1063,7 +1063,7 @@ with sync_playwright() as pw:
     lookup_panel.get_by_label("Display name").fill("Custom light")
     lookup_panel.get_by_text("Save", exact=True).click()
     lookup_panel.get_by_text("Name saved.", exact=True).wait_for()
-    lookup_panel.get_by_role("button", name="Done", exact=True).click()
+    dismiss_panel(lookup_panel)
     assert cards.first.locator("b").inner_text() == "Custom light"
     catalog.get_by_text("Refresh", exact=True).click()
     cards.first.get_by_title("Details", exact=True).wait_for()

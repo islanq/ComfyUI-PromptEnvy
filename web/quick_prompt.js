@@ -1,11 +1,12 @@
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
 import { autocomplete } from "./autocomplete.js";
+import { button, element } from "./components.js";
 import { openEditor } from "./editor.js";
 import { wordingCounts } from "./history_store.js";
 import { attachRewrite } from "./local_ai.js";
 import { names, widget } from "./prompt_node.js";
-import { createModal, loadUIStyles } from "./ui.js";
+import { createModal, loadUIStyles, openModal } from "./ui.js";
 import { editorLayout, enableDragging } from "./windows.js";
 
 const canvasPromptSelections = new WeakMap();
@@ -56,42 +57,30 @@ export async function openPromptInput(node) {
     if (!node.graph || document.querySelector("dialog:is(.pe-quick-prompt,.pe-editor)[open]")) return;
 
     const panel = createModal("Edit prompt", "pe-quick-prompt");
-    const form = document.createElement("form");
-    form.innerHTML = `<div class="pe-quick-fields"></div>
-        <p role="status"></p>
-        <footer>
-            <button type="button" data-preview>Save &amp; open preview</button>
-            <button class="pe-button-primary" type="submit">Save prompt</button>
-        </footer>`;
-    panel.append(form);
-
-    const fields = form.querySelector(".pe-quick-fields");
-    const status = form.querySelector("[role=status]");
-    const save = form.querySelector('[type="submit"]');
+    const fields = element("div", {className:"pe-quick-fields"});
+    const status = element("p", {role:"status"});
+    const save = element("button", {type:"submit", className:"pe-button-primary", textContent:"Save prompt"});
+    panel.append(element("form", {onsubmit:event => {
+        event.preventDefault();
+        if (saveChanges()) panel.close();
+    }}, fields, status, element("footer", {}, button("Save & open preview", () => {
+        if (!saveChanges()) return;
+        panel.close();
+        openEditor(node);
+    }), save)));
     const hasLink = name => node.inputs?.some(input => input.name === name && input.link != null);
     const drafts = [];
     if (selection && (widget(node, selection.name)?.value !== selection.original || hasLink(selection.name))) selection = null;
     for (const name of selection ? [selection.name] : names) {
         const current = widget(node, name);
         if (!current || (name === "negative" && current.hidden)) continue;
-        const group = document.createElement("div");
-        group.className = "pe-quick-field";
-        const heading = document.createElement("div");
-        heading.className = "pe-quick-field-heading";
-        const label = document.createElement("label");
-        label.htmlFor = "pe-quick-" + name;
-        label.textContent = (name === "positive" ? "Positive prompt" : "Negative prompt") +
-            (selection ? " · Selected text" : "");
-        const text = document.createElement("textarea");
-        text.id = label.htmlFor;
         const original = String(current.value ?? "");
-        text.value = selection ? original.slice(selection.start, selection.end) : original;
-        text.spellcheck = false;
-        text.readOnly = !!hasLink(name);
-        if (text.readOnly) label.append(" · Connected input");
-        heading.append(label);
-        group.append(heading, text);
-        fields.append(group);
+        const text = element("textarea", {id:"pe-quick-" + name, spellcheck:false, readOnly:!!hasLink(name),
+            value:selection ? original.slice(selection.start, selection.end) : original});
+        fields.append(element("div", {className:"pe-quick-field"},
+            element("div", {className:"pe-quick-field-heading"}, element("label", {htmlFor:text.id,
+                textContent:(name === "positive" ? "Positive prompt" : "Negative prompt") +
+                    (selection ? " · Selected text" : "") + (text.readOnly ? " · Connected input" : "")})), text));
         if (!text.readOnly) autocomplete(text, node, name);
         drafts.push({name, current, text, original, initial:text.value});
     }
@@ -141,18 +130,6 @@ export async function openPromptInput(node) {
         return true;
     }
 
-    form.onsubmit = event => {
-        event.preventDefault();
-        if (saveChanges()) panel.close();
-    };
-    form.querySelector("[data-preview]").onclick = () => {
-        if (!saveChanges()) return;
-        panel.close();
-        openEditor(node);
-    };
-    panel.addEventListener("close", () => panel.remove(), {once:true});
-    document.body.append(panel);
-    panel.showModal();
-    enableDragging(panel);
+    openModal(panel, enableDragging);
     (drafts.find(({text}) => !text.readOnly) || drafts[0]).text.focus();
 }

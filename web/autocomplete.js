@@ -2,7 +2,7 @@ import { api } from "../../scripts/api.js";
 import { envyWarn } from "./console.js";
 import { normalize } from "./dictionary.js";
 import { loadWording, phraseMatches } from "./wording_store.js";
-import { loraSearch } from "./loras.js";
+import { loraSearch } from "./lora_search.js";
 import { explainSuggestion } from "./recommendations.js";
 import { scriptCatalog, scriptContext, scriptOptions } from "./script_search.js";
 import { formatTag, predict, suggestionLimit } from "./suggestions.js";
