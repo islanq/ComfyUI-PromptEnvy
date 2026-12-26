@@ -1083,3 +1083,7 @@ Connect the receiver's **data** output to any number of small readers:
 Leave the receiver's **thief** field blank for automatic lookup: each Widget reader uses the sole Thief broadcasting its requested widget name, including across subgraphs. One receiver can serve readers targeting different Thieves. If more than one Thief has that widget, specify a name/ID or connect the receiver to a Thief. KSampler automatically selects the sole Thief containing all six sampler settings together. Readers share the receiver's snapshot and require no duplicate source configuration. The earlier combined nodes remain supported as legacy nodes in existing workflows.
 
 Receivers capture the visible widget values when the workflow is queued. A connected widget can display a stored value that differs from its upstream input. Reading a snapshot leaves the watched node passive. Save the workflow to preserve the receiver and reader settings.
+
+## Optional Qwen Forge GGUF isolation
+
+For Windows portable installations, [the optional Forge isolation setup](tools/qwen_forge_isolation/README.md) runs Forge's native GGUF backend in a private Python/CUDA worker. It installs no packages into ComfyUI's embedded Python and enables the bridge only after the private initialization probe succeeds. This is a separate, opt-in setup; ordinary PromptEnvy startup does not modify Forge.
