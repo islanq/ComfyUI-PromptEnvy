@@ -62,3 +62,7 @@ preview();
 assert.equal(opened.length, 2);
 assert.equal(opened[0], first);
 assert.equal(opened[1], second);
+
+const restart = shortcuts.keybindings.find(b => b.combo.key === "r");
+assert.deepEqual(restart, {commandId:"PromptEnvy.Reboot", combo:{key:"r", ctrl:true, alt:true}});
+assert(shortcuts.commands.some(c => c.id === restart.commandId));

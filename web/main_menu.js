@@ -85,7 +85,10 @@ export function mainMenu(app, api, openEditor) {
             {id: file, label: "⟳ Reboot ComfyUI", function: reboot},
             {id: edit, label: "Refresh EnvyPrompt Wildcards", function: refresh},
         ],
-        keybindings: [{commandId: resolve, combo: {key: "p", ctrl: true, alt: true}}],
+        keybindings: [
+            {commandId: resolve, combo: {key: "p", ctrl: true, alt: true}},
+            {commandId: file, combo: {key: "r", ctrl: true, alt: true}},
+        ],
         menuCommands: [
             {path: ["File"], commands: [file]},
             {path: ["Edit"], commands: [edit]},

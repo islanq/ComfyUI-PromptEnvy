@@ -27,7 +27,7 @@ Change preferences in ComfyUI. The snapshot is a one-way export and can be empty
 
 ### ComfyUI main menu
 
-- **File → ⟳ Reboot ComfyUI** asks for confirmation. Save your workflow and let queued jobs finish first. On localhost, 127.0.0.1 or [::1], PromptEnvy restarts Python with the original launch arguments. Remote connections require ComfyUI-Manager and reboot permission.
+- **File → ⟳ Reboot ComfyUI** (**Ctrl+Alt+R**) asks for confirmation. Save your workflow and let queued jobs finish first. On localhost, 127.0.0.1 or [::1], PromptEnvy restarts Python with the original launch arguments. Remote connections require ComfyUI-Manager and reboot permission.
 - **Edit → Refresh EnvyPrompt Wildcards** rescans the built-in and configured wildcard folders even when watching is off. Resolve again to update existing previews.
 
 ### Node controls
