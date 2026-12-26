@@ -292,7 +292,8 @@ function snapshotPanel(node, entry, apply, dialog, status) {
         ...saved.definitions.map(v => v.name + (Object.hasOwn(v,"locked") ? " (locked)" : "") + " · " + saved.values[v.name]),
         ...saved.clients.map(c => c.name + " · " + c.seed_mode + " " + c.seed + " · " +
             (c.family || saved.family || "Default") + " · " + c.resolved),
-        ...saved.mappings.map(m => m.name + " · " + m.family + " · " + (m.disabled ? "Disabled" : m.path + " × " + m.weight))
+        ...saved.mappings.map(m => [m.name, m.family, m.source, m.disabled ? "Disabled" :
+            (m.source ? "→ " : "") + m.path + " × " + m.weight].filter(Boolean).join(" · "))
     ].join("\n");
     const pin = document.createElement("label");
     pin.innerHTML = '<input type="checkbox"> Lock all recorded variable values ';

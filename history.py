@@ -58,14 +58,17 @@ def validate_snapshot(data):
         if type(item.get("disabled", False)) is not bool:
             raise ValueError("Invalid mapping state")
         weight = item.get("weight", 1)
-        if item.get("disabled") and weight is None:
+        if (item.get("disabled") or "source" in item) and weight is None:
             weight = 1
         if type(weight) not in (int, float) or not -1000 <= weight <= 1000:
             raise ValueError("Invalid snapshot weight")
-        result["mappings"].append(dict(name=name, family=text(item, "family"),
+        mapping = dict(name=name, family=text(item, "family"),
             path=text(item, "path"), disabled=item.get("disabled") is True,
-            weight=weight))
-    mapping_table(result)
+            weight=weight)
+        if "source" in item:
+            mapping["source"] = text(item, "source")
+        result["mappings"].append(mapping)
+    mapping_table(result, client=True)
     for item in rows("clients", 256):
         name = row_name(item)
         mode = item.get("seed_mode")

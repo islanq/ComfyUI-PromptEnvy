@@ -125,14 +125,14 @@ function attachDirector(dialog, node, button, getSeed, getPositive, splitRow, si
         changed();
     };
     draw();
-    const mappings = copyDirectorRows(node.properties.promptEnvyMappings);
+    const mappings = copyDirectorRows(node.properties.promptEnvyMappings).map(row => ({source:"", ...row}));
     const mappingPanel = document.createElement("details");
     mappingPanel.className = "pe-variables pe-mappings";
     mappingPanel.innerHTML = `<summary>LoRA mappings</summary>
         <div class="pe-vars"><div>Default family
         <input list="pe-family-options" aria-label="Default family" placeholder="SDXL">
         <datalist id="pe-family-options"></datalist></div></div>
-        <div>Use {{LoRA.Character}} in a template. Add one row per family.</div>
+        <div>Replace a LoRA in the client prompt when its target family matches.</div>
         <div class="pe-vars pe-mapping-rows"></div>
         <button>+ Add mapping</button> <small role="status"></small>`;
     const defaultFamily = mappingPanel.querySelector("input");
@@ -147,63 +147,90 @@ function attachDirector(dialog, node, button, getSeed, getPositive, splitRow, si
         familyOptions.replaceChildren(...[...options].filter(Boolean).map(name => new Option(name, name)));
     }
     defaultFamily.oninput = () => { families(); changed(); };
+    const hasAlias = item => !item.source && /^[A-Za-z_][\w-]{0,63}$/.test(item.name) &&
+        item.family && (item.disabled || item.path);
     function drawMappings() {
         mappingRows.replaceChildren();
         mappings.forEach((item, i) => {
             const line = document.createElement("div");
-            line.innerHTML = `<input aria-label="Logical LoRA name" placeholder="Character" maxlength="64">
+            line.innerHTML = `<input aria-label="Rule name" placeholder="Rule name" maxlength="100">
                 <input aria-label="Mapping family" list="pe-family-options" placeholder="Family">
-                <input aria-label="LoRA path" placeholder="Search installed LoRAs" autocomplete="off">
-                <select aria-label="LoRA matches" hidden></select>
-                <input type="number" aria-label="Mapping weight" step="0.05" min="-1000" max="1000">
-                <label><input type="checkbox"> Disabled</label>
+                <div class="pe-mapping-file">
+                    <input aria-label="Source LoRA" placeholder="Source LoRA" autocomplete="off">
+                    <select aria-label="Source LoRA matches" hidden></select>
+                </div>
+                <b aria-hidden="true">→</b>
+                <div class="pe-mapping-file">
+                    <input aria-label="Replacement LoRA" placeholder="Replacement LoRA" autocomplete="off">
+                    <select aria-label="Replacement LoRA matches" hidden></select>
+                </div>
+                <input type="number" aria-label="Mapping weight" placeholder="1" step="any" min="-1000" max="1000">
+                <label title="Omit the source LoRA from the matching client"><input type="checkbox"> Disabled</label>
                 <button aria-label="Remove mapping">×</button>`;
-            const [name, family, path, weight, disabled] = line.querySelectorAll("input");
-            const matches = line.querySelector("select");
+            const [name, family, source, path, weight, disabled] = line.querySelectorAll("input");
+            const [sourceMatches, pathMatches] = line.querySelectorAll("select");
             name.value = item.name;
             family.value = item.family;
+            source.value = item.source;
+            source.title = "Use a filename or relative path. Leave blank to keep an existing {{LoRA.Name}} reference.";
             path.value = item.path;
             weight.value = item.weight;
             disabled.checked = item.disabled;
             path.disabled = weight.disabled = item.disabled;
-            name.oninput = () => { item.name = name.value.trim(); changed(); };
-            family.oninput = () => { item.family = family.value.trim(); families(); changed(); };
-            weight.oninput = () => { item.weight = weight.value === "" ? null : weight.valueAsNumber; changed(); };
-            disabled.onchange = () => {
-                item.disabled = path.disabled = weight.disabled = disabled.checked;
-                matches.hidden = true;
-                changed();
-            };
-            async function suggest() {
-                try {
-                    const paths = await loraIndex(api);
-                    if (item.disabled || !line.isConnected) return;
-                    const terms = path.value.toLowerCase().split(/[\s\\/]+/).filter(Boolean);
-                    const results = paths.filter(p => terms.every(t => p.key.includes(t))).slice(0,30);
-                    matches.replaceChildren(new Option(results.length ? "Choose a match…" : "No matches", ""),
-                        ...results.map(p => new Option(p.path, p.path)));
-                    matches.hidden = false;
-                } catch { mappingNotice.textContent = "LoRA list unavailable. Enter a relative path."; }
+            function update(key, value) {
+                const wasAlias = hasAlias(item);
+                item[key] = value;
+                if (wasAlias || hasAlias(item)) changed();
+                else preview(250);
             }
-            path.onfocus = suggest;
-            path.oninput = () => { item.path = path.value.trim(); suggest(); changed(); };
-            matches.onchange = () => {
-                if (!matches.value) return;
-                item.path = path.value = matches.value;
-                matches.hidden = true;
-                changed();
+            name.oninput = () => update("name", name.value.trim());
+            family.oninput = () => { update("family", family.value.trim()); families(); };
+            weight.oninput = () => update("weight", weight.value === "" ? null : weight.valueAsNumber);
+            disabled.onchange = () => {
+                path.disabled = weight.disabled = disabled.checked;
+                pathMatches.hidden = true;
+                update("disabled", disabled.checked);
             };
-            line.querySelector("button").onclick = () => { mappings.splice(i,1); drawMappings(); changed(); };
+            function searchFile(input, matches, key) {
+                async function suggest() {
+                    const query = input.value;
+                    try {
+                        const paths = await loraIndex(api);
+                        if (!line.isConnected || input.disabled || input.value !== query) return;
+                        const terms = query.toLowerCase().split(/[\s\\/]+/).filter(Boolean);
+                        const results = paths.filter(p => terms.every(t => p.key.includes(t))).slice(0,30);
+                        matches.replaceChildren(new Option(results.length ? "Choose a match…" : "No matches", ""),
+                            ...results.map(p => new Option(p.path, p.path)));
+                        matches.hidden = false;
+                    } catch { mappingNotice.textContent = "LoRA list unavailable. Enter a relative path."; }
+                }
+                input.onfocus = suggest;
+                input.oninput = () => { update(key, input.value.trim()); suggest(); };
+                matches.onchange = () => {
+                    if (!matches.value) return;
+                    input.value = matches.value;
+                    matches.hidden = true;
+                    update(key, input.value);
+                };
+            }
+            searchFile(source, sourceMatches, "source");
+            searchFile(path, pathMatches, "path");
+            line.querySelector("button").onclick = () => {
+                mappings.splice(i,1);
+                drawMappings();
+                if (hasAlias(item)) changed();
+                else preview();
+            };
             mappingRows.append(line);
         });
         addMapping.disabled = mappings.length >= 256;
         families();
     }
     addMapping.onclick = () => {
-        mappings.push({name:"", family:defaultFamily.value.trim(), path:"", weight:1, disabled:false});
+        mappings.push({name:"", family:defaultFamily.value.trim(), source:"", path:"", weight:1, disabled:false});
         drawMappings();
         mappingRows.lastElementChild.querySelector("input").focus();
-        changed();
+        preview();
     };
     drawMappings();
     const config = () => enabled ? {definitions:variables, mappings, family:defaultFamily.value.trim()} : [];
@@ -1791,9 +1818,10 @@ async function renderEditor(session) {
     .pe-editor .pe-vars input {min-width:0;flex:1 1 90px;border:1px solid #8886;border-radius:6px;
         background:var(--comfy-input-bg,#151515);color:inherit;padding:7px}
     .pe-editor .pe-vars input:nth-child(2) {flex:2 1 160px}
-    .pe-editor .pe-mapping-rows select {max-width:100%;flex:1 1 220px;background:var(--comfy-input-bg,#151515);color:inherit}
+    .pe-editor .pe-mapping-file {display:flex;flex:3 1 170px;min-width:0;flex-direction:column;gap:4px}
+    .pe-editor .pe-mapping-file input {flex:auto;width:100%;box-sizing:border-box}
+    .pe-editor .pe-mapping-file select {max-width:100%;background:var(--comfy-input-bg,#151515);color:inherit}
     .pe-editor .pe-mapping-rows input[type=number] {flex:0 0 70px}
-    .pe-editor .pe-mapping-rows input[aria-label="LoRA path"] {flex:3 1 215px}
     .pe-editor .pe-mapping-rows label {display:flex;align-items:center}
     .pe-editor .pe-client[open] {min-height:235px}
     .pe-editor .pe-client section {height:calc(100% - 55px)}
@@ -2045,6 +2073,7 @@ async function renderEditor(session) {
     const count = liveCounts(dialog);
     let resolution;
     let valid = false;
+    let hasResolvedPositive = false;
     const past = [], future = [];
     const checkPrompts = attachCritique(dialog, templates, fields, () => valid, enableDragging);
     function checkpointPreview() {
@@ -2089,6 +2118,7 @@ async function renderEditor(session) {
     function show(state) {
         apiSources = state.api_sources ?? [];
         valid = true;
+        hasResolvedPositive = true;
         seed = state.seed;
         for (const key of names) {
             fields[key].value = state[key];
@@ -2114,7 +2144,7 @@ async function renderEditor(session) {
         else resolve(seed, true, keep);
     });
     let variableTimer, variableRevision = 0;
-    const currentPositive = () => valid ? fields.positive.value : undefined;
+    const currentPositive = () => hasResolvedPositive ? fields.positive.value : undefined;
     const director = attachDirector(dialog, node, button, () => seed, currentPositive, splitRow, controller.signal, () => {
         variableRevision++;
         valid = false;

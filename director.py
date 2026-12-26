@@ -7,7 +7,8 @@ import re
 from pathlib import PureWindowsPath
 
 from .engine import BROADCAST_PROMPT, LIMIT, VARIABLE, resolve, without_comments
-from .loras import extract, apply_display
+from .loras import TAG, extract, apply_display
+from .lora_catalog import stem
 from . import adapters
 from .generation_info import bind_info
 from .seeds import MAX, bind_seeds
@@ -43,10 +44,20 @@ def client_seed(master, name, fields):
     return int.from_bytes(digest[:8], "big") & MAX
 
 
-MAPPED = re.compile(r"\{\{(?i:lora)\.([A-Za-z_][\w-]{0,63})\}\}")
+MAPPED = re.compile(r"\{\{(?i:lora)\.(?P<logical>[A-Za-z_][\w-]{0,63})\}\}")
+CLIENT_LORA = re.compile(MAPPED.pattern + "|(?i:" + TAG.pattern + ")")
 
 
-def mapping_table(state):
+def _lora_key(path):
+    return stem(path.replace("\\", "/")).casefold()
+
+
+def _relative_lora(path):
+    return (path and len(path) <= 1024 and not re.search(r"[<>:{}|\r\n]", path)
+            and not PureWindowsPath(path).anchor and ".." not in PureWindowsPath(path).parts)
+
+
+def mapping_table(state, *, client=False):
     rows = state.get("mappings", [])
     if not isinstance(rows, list) or len(rows) > 256:
         raise ValueError("Expected up to 256 LoRA mappings")
@@ -55,46 +66,79 @@ def mapping_table(state):
         if not isinstance(row, dict):
             raise ValueError("Invalid LoRA mapping")
         name = _literal(row, "name").strip()
+        source = _literal(row, "source").strip()
+        if source and not client:
+            continue
         family = _literal(row, "family").strip().casefold()
-        if not re.fullmatch(r"[A-Za-z_][\w-]{0,63}", name) or not family:
+        alias = re.fullmatch(r"[A-Za-z_][\w-]{0,63}", name)
+        disabled = row.get("disabled") is True
+        path = "" if disabled else _literal(row, "path").strip()
+        # The editor can save an unfinished row. It becomes active once its
+        # family and filenames (or legacy logical name) are entered.
+        if "source" in row and (not family or not (source or alias) or not (disabled or path)):
+            continue
+        if not (source or alias) or not family:
             raise ValueError("Enter a logical LoRA name like Character and a target family")
-        key = name, family
+        if source and not _relative_lora(source):
+            raise ValueError(f"Choose a relative source LoRA name for {name or family}")
+        key = ("source", _lora_key(source), family) if source else (name, family)
         if key in table:
-            raise ValueError(f"Duplicate LoRA mapping for {name} in {family}")
-        if row.get("disabled") is True:
+            raise ValueError(f"Duplicate LoRA mapping for {source or name} in {family}")
+        if disabled:
             table[key] = ""
             continue
-        path = _literal(row, "path").strip()
-        if (not path or len(path) > 1024 or re.search(r"[<>:{}|\r\n]", path)
-                or PureWindowsPath(path).anchor or ".." in PureWindowsPath(path).parts):
-            raise ValueError(f"Choose a relative LoRA path for {name} in {family}")
+        if not _relative_lora(path):
+            raise ValueError(f"Choose a relative LoRA path for {name or source} in {family}")
         weight = row.get("weight", 1)
+        if source and weight is None:
+            weight = 1
         if type(weight) not in (float, int) or not -1000 <= weight <= 1000:
-            raise ValueError(f"Invalid weight for {name} in {family}")
+            raise ValueError(f"Invalid weight for {name or source} in {family}")
         number = f"{weight:.6f}".rstrip("0").rstrip(".")
         table[key] = f"<lora:{path}:{number}>"
     return table
 
 
-def map_loras(text, table, family):
+def _replacement(table, name, family):
+    path = _lora_key(name)
+    base = path.rsplit("/", 1)[-1]
+    if ("source", path, family) in table:
+        return table["source", path, family]
+    if "/" in path:
+        return table.get(("source", base, family))
+    matches = [tag for key, tag in table.items() if len(key) == 3 and key[-1] == family
+               and key[1].rsplit("/", 1)[-1] == base]
+    if len(matches) > 1:
+        raise ValueError(f"Multiple LoRA mappings match {name}. Use its relative path in the prompt.")
+    return matches[0] if matches else None
+
+
+def map_loras(text, table, family, *, client=False):
     # Apply after shared choices resolve, so a nested client uses the consuming pass's family.
-    if not MAPPED.search(text):
-        return text
     family = family.strip()
+    key = family.casefold()
+    pattern = CLIENT_LORA if client and any(len(rule) == 3 and rule[-1] == key for rule in table) else MAPPED
     budget = LIMIT - len(text)
     def replace(match):
         nonlocal budget
-        name = match[1]
-        if not family:
-            raise ValueError(f"Set a target family for LoRA {name}")
-        tag = table.get((name, family.casefold()))
-        if tag is None:
-            raise ValueError(f"No LoRA mapping for {name} in {family}. Add a mapping or disable it explicitly.")
+        name = match["logical"]
+        if name is not None:
+            if not family:
+                raise ValueError(f"Set a target family for LoRA {name}")
+            tag = table.get((name, key))
+            if tag is None:
+                raise ValueError(f"No LoRA mapping for {name} in {family}. Add a mapping or disable it explicitly.")
+        else:
+            tag = _replacement(table, match["name"], key) if family and not match["off"] else None
+            if tag is None:
+                return match[0]
         budget -= len(tag) - len(match[0])
         if budget < 0:
             raise ValueError("Mapped prompt too long")
         return tag or "\x00"
-    result = MAPPED.sub(replace, text)
+    result = pattern.sub(replace, text)
+    if result == text:
+        return text
     result = re.sub(r"\x00[ \t]*,[ \t]*", "", result)
     return re.sub(r",[ \t]*\x00|\x00", "", result)
 
@@ -192,7 +236,7 @@ def prepare(data, *, preview=False, broadcaster_prompt=None):
             if fields.get("variables"):
                 try:
                     state = resolve_variables(_literal(fields, "variables"), fields.get("seed"))
-                    tables[group] = mapping_table(state)
+                    tables[group] = mapping_table(state, client=True)
                     defaults[group] = state["family"]
                     variables[group] = state["values"]
                     fields["variables"] = json.dumps(state, ensure_ascii=False)
@@ -302,7 +346,7 @@ def prepare(data, *, preview=False, broadcaster_prompt=None):
             else:
                 text, seed = shared(group, _literal(fields, "name").strip())
                 family = _literal(fields, "family").strip() or defaults.get(group, "")
-                text = map_loras(text, tables.get(group, {}), family)
+                text = map_loras(text, tables.get(group, {}), family, client=True)
             result = dict(text=text, seed=seed)
         except (ValueError, OSError) as exc:
             # A broken unused branch should not prevent another output from running.
@@ -386,7 +430,7 @@ def preview_clients(data):
     prepare({"prompt": prompt}, preview=True, broadcaster_prompt=broadcaster_prompt)
     state = json.loads(main["variables"])
     if not isinstance(state, dict) or "values" not in state:
-        mapping_table(resolve_variables(data.get("variables", []), main["seed"]))
+        mapping_table(resolve_variables(data.get("variables", []), main["seed"]), client=True)
         raise ValueError("Invalid variables")
     clients = [json.loads(prompt[i]["inputs"]["snapshot"]) for i in range(len(data["clients"]))]
     return {"clients": clients, "values": state["values"]} if "variables" in data else clients

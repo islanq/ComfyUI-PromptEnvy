@@ -98,7 +98,7 @@ Try these four clients with one director.
 Replace the example LoRAs with installed files. Connect Base and Upscale to their respective branches. Use **text** for the full prompt, or **clean_text** for an encoder and **lora_stack** for PromptEnvy Apply LoRAs. Connect **seed** to a sampler's converted seed input. Leave the internal **snapshot** socket disconnected.
 
 - Client references are case-sensitive and work in client templates. Use unique names like `Hair_Color` without spaces. A missing, duplicate or circular reference reports an error. Ordinary PromptEnvy positive and negative templates retain their existing input syntax.
-- Use `{{Main.prompt}}` in an Envyous Client template to insert its Director’s resolved positive prompt. Replace `Main` with the matching Director name. For example, `{{Main.prompt}}, fine detail` appends text for an upscale pass. The reference includes the LoRA tags already resolved by the Director. To remap a shared LoRA per branch, put the logical LoRA reference in a shared variable instead.
+- Use `{{Main.prompt}}` in an Envyous Client template to insert its Director’s resolved positive prompt. Replace `Main` with the matching Director name. For example, `{{Main.prompt}}, fine detail` appends text for an upscale pass. The client’s [LoRA mapping rules](#model-aware-lora-mappings) can replace or omit any matching LoRA tags in that text.
 - **derived** hashes the master seed and client name. Renaming changes the derived seed. **inherit** copies the master. **offset** adds seed_value modulo 2⁵³. **fixed** uses seed_value independently, though references can still change. Standalone clients use seed_value and their own template without joining a director.
 - Each ComfyUI prompt submission resolves shared values once. Every image in a single batch shares the snapshot. Queue separate prompts to reroll. The preview uses current widget values, so changing seeds or wildcard files before queueing can change results.
 - Keep client names and Director settings local. Connected seeds resolve when their upstream nodes run. API submissions must include the director and referenced clients in the prompt. Preview supports up to 256 clients. Use the standard ComfyUI prompt server and keep a group in one graph.
@@ -143,7 +143,13 @@ To share an editable part of the prompt, put it in a Director variable named `Sh
 
 #### Model-aware LoRA mappings
 
-Turn on **Director broadcast** and expand **LoRA mappings**. Set **Default family** to `SDXL` for the main prompts and any client with a blank target. Use **+ Add mapping** for each combination. For example, create three rows with the same logical name.
+Turn on **Director broadcast** and expand **LoRA mappings**. Add a rule with a name, target family, source LoRA, replacement LoRA, and weight. Set the client’s **Target family** to match the rule. **Default family** is used when the client leaves its target blank.
+
+For example, the Director can keep `<lora:krea2_turbo_distill_8Step_r256.safetensors:1>` in its prompt. Add a rule named `Turbo sub` for **Krea2 Turbo**, with `krea2_turbo_distill_8Step_r256` as the source, `krea2_turbo_ultra_4steps.safetensors` as the replacement, and `0.4` as the weight. Set the client's template to `{{Main.prompt}}`. Its preview and queued text will use `<lora:krea2_turbo_ultra_4steps.safetensors:0.4>`.
+
+Use a relative path when filenames repeat across folders. A replacement can use the same file to change its weight. **Disabled** removes the matching tag for that family. Other families keep the original tag. The Director’s prompt keeps its original literal tags.
+
+**Logical LoRA aliases** still work. Leave **Source LoRA** blank to use a logical name such as `Character` with `{{LoRA.Character}}`. Set **Default family** for the main prompts and clients with a blank target. For example, create three rows with the same logical name.
 
 **Krea2**, **Krea2 Raw**, and **Krea2 Turbo** are separate family choices. Add a mapping row for each variant you use and select the matching **Target family** in the client.
 
@@ -156,7 +162,7 @@ Turn on **Director broadcast** and expand **LoRA mappings**. Set **Default famil
 1. Search the path box with fragments in any order, such as `krea ali`, and choose the installed relative path from the matches. The filenames above are examples.
 2. Enter `portrait, {{LoRA.Character}}` in a main or client template. Set **Target family** in the upscale client's row to `Krea2`. Family labels accept custom text and ignore case. Logical names are case-sensitive.
 3. Check the resolved previews and choose **Save templates**. Each consumer resolves references using its own target, even when the reference comes through a shared variable or another client. The Flux example produces just `portrait`.
-4. Connect each branch's **lora_stack** to **PromptEnvy Apply LoRAs** and its clean text to the encoder. The mapping weight applies to both model and CLIP. Literal LoRA tags keep their original files.
+4. Connect each branch's **lora_stack** to **PromptEnvy Apply LoRAs** and its clean text to the encoder. The mapping weight applies to both model and CLIP.
 
 Mapping selects LoRAs only. Choose the family to match the actual checkpoint in each branch. PromptEnvy does not switch checkpoints or verify model compatibility. Missing mappings produce an error, so use **Disabled** to intentionally skip one combination. **Lock preview** freezes the main prompt's resolved tags. Restore templates to remap them.
 

@@ -140,6 +140,51 @@ class DirectorTests(TestCase):
                                       variables=dict(family="Krea2", mappings=[mapping])))
         self.assertEqual(result["clients"][0]["text"], "<lora:style.safetensors:1>")
 
+    def test_client_replaces_inherited_lora_for_its_family(self):
+        import json
+        source = "krea2_turbo_distill_8Step_r256"
+        target = "krea2_turbo_ultra_4steps.safetensors"
+        positive = f"forest, <lora:tools\\{source}.safetensors:1>, <lora:other:0.8>"
+        rule = dict(name="turbo sub", family="Krea2 Turbo", source=source.casefold(), path=target, weight=.4)
+        disabled = dict(name="raw skip", family="Krea2 Raw", source=f"tools/{source}.safetensors", disabled=True)
+        settings = dict(family="Krea2", mappings=[rule, disabled, dict(name="", family="", source="")])
+        clients = [client("Turbo", "{{Main.prompt}}", family="Krea2 Turbo"),
+                   client("Raw", "{{Main.prompt}}", family="Krea2 Raw"),
+                   client("Base", "{{Main.prompt}}")]
+        data = dict(seed=23, director_prompt=positive, variables=settings, clients=[node["inputs"] for node in clients])
+        expected = f"forest, <lora:{target}:0.4>, <lora:other:0.8>"
+        self.assertEqual([row["text"] for row in preview_clients(data)["clients"]],
+                         [expected, "forest, <lora:other:0.8>", positive])
+
+        graph = {"1": {"class_type": "PromptEnvy", "inputs": {
+            "positive": positive, "negative": "", "seed": 23, "cleanup": False, "locked": False,
+            "broadcast": True, "variables": json.dumps(settings),
+        }}, "2": clients[0]}
+        prepare({"prompt": graph})
+        base = package.PromptEnvy().generate(**graph["1"]["inputs"])[0]
+        self.assertEqual(base, positive)
+        graph["2"]["inputs"]["director_prompt"] = base
+        self.assertEqual(emit(graph["2"])[0], expected)
+        self.assertEqual(emit(graph["2"])[2], [(target, .4, .4), ("other", .8, .8)])
+
+        from promptenvy.history import validate_snapshot
+        saved = validate_snapshot(dict(version=1, director="Main", mappings=[rule]))
+        self.assertEqual(saved["mappings"][0]["source"], source.casefold())
+
+    def test_relative_source_matches_bare_name_and_can_keep_same_lora(self):
+        from promptenvy.director import mapping_table, map_loras
+        filename = "tool.safetensors"
+        rule = dict(name="Lower weight", family="Turbo", source="tools/" + filename,
+                    path="tools/" + filename, weight=.4)
+        table = mapping_table(dict(mappings=[rule]), client=True)
+        self.assertEqual(map_loras(f"<lora:{filename}:1>", table, "Turbo", client=True),
+                         f"<lora:tools/{filename}:0.4>")
+        self.assertEqual(map_loras(f"<lora:other/{filename}:1>", table, "Turbo", client=True),
+                         f"<lora:other/{filename}:1>")
+        table = mapping_table(dict(mappings=[rule, dict(rule, source="other/" + filename)]), client=True)
+        with self.assertRaisesRegex(ValueError, "Use its relative path"):
+            map_loras(f"<lora:{filename}:1>", table, "Turbo", client=True)
+
     def test_broadcaster_prompt_rejects_circular_graph_link(self):
         graph = self.graph["prompt"]
         graph["1"]["inputs"]["caption"] = ["2", 0]
