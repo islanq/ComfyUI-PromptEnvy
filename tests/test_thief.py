@@ -37,6 +37,28 @@ class ThiefTests(TestCase):
         with self.assertRaisesRegex(ValueError, "missing thief"):
             ThiefReceiver().read("Main", '{"error":"missing thief"}')
 
+    def test_automatic_widget_matching(self):
+        def source(thief, **widgets):
+            return {"thief": thief, "widgets": [{"name": key, "value": value} for key, value in widgets.items()]}
+        sampler = dict(seed=42, steps=10, cfg=1, sampler_name="euler", scheduler="simple", denoise=1)
+        snapshot = json.dumps({"sources": [source("12:34", **sampler, unique_a=7),
+                                           source("56", steps=20, unique_b="sky")]})
+        data, = ThiefReceiver().read("", snapshot)
+        reader = ThiefReadWidget()
+        self.assertEqual(reader.read(data, "unique_a", "INT"), (7,))
+        self.assertEqual(reader.read(data, "unique_b", "STRING"), ("sky",))
+        # Other duplicated fields never block a unique requested widget.
+        with self.assertRaisesRegex(ValueError, "Multiple Thieves.*12:34, 56"):
+            reader.read(data, "steps", "INT")
+        with self.assertRaisesRegex(ValueError, "No Thief broadcasts"):
+            reader.read(data, "missing", "STRING")
+        self.assertEqual(ThiefReadKSampler().read(data), (42, 10, 1.0, "euler", "simple", 1.0))
+        ambiguous = json.dumps({"sources": [source("12:34", **sampler), source("56", **sampler)]})
+        with self.assertRaisesRegex(ValueError, "Multiple Thieves"):
+            ThiefReadKSampler().read(ambiguous)
+        with self.assertRaisesRegex(ValueError, "No connected Thieves"):
+            ThiefReceiver().read("", '{"sources":[]}')
+
     def test_conversions_preserve_integer_precision(self):
         self.assertEqual(convert("859921107085279", "INT"), 859921107085279)
         self.assertEqual(convert("10.0", "INT"), 10)

@@ -35,13 +35,29 @@ def convert(value, kind):
     raise ValueError("Unknown output type")
 
 
-def values(snapshot):
+def values(snapshot, names=None):
     data = json.loads(snapshot)
     if data.get("error"):
         raise ValueError(data["error"])
-    if not isinstance(data.get("widgets"), list):
-        raise ValueError("Select a connected Envy Thief or enter its name or node ID")
-    return {row["name"]: row.get("value") for row in data["widgets"]}
+    if isinstance(data.get("widgets"), list):
+        return {row["name"]: row.get("value") for row in data["widgets"]}
+    if isinstance(data.get("sources"), list):
+        if not data["sources"]:
+            raise ValueError("No connected Thieves were found in this workflow")
+        if names is None:
+            return {}  # The receiver passes the catalog through; readers resolve their requested fields.
+        requested = set(names)
+        matches = [(source, {row["name"]: row.get("value") for row in source["widgets"]})
+                   for source in data["sources"] if isinstance(source.get("widgets"), list)]
+        matches = [(source, widgets) for source, widgets in matches if requested <= widgets.keys()]
+        label = ", ".join(names)
+        if not matches:
+            raise ValueError(f"No Thief broadcasts the requested widget(s): {label}")
+        if len(matches) != 1:
+            ids = ", ".join(str(source.get("thief", "?")) for source, _ in matches)
+            raise ValueError(f"Multiple Thieves broadcast '{label}' ({ids}). Specify a Thief name or ID on the receiver")
+        return matches[0][1]
+    raise ValueError("Select a connected Envy Thief or enter its name or node ID")
 
 
 class ThiefWidget:
@@ -55,7 +71,7 @@ class ThiefWidget:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "thief": ("STRING", {"default": "", "tooltip": "Thief Name or ID, or its canvas node number. A source connection takes priority."}),
+            "thief": ("STRING", {"default": "", "tooltip": "Leave blank to match unique widget names automatically. Or enter a Thief Name or ID, node number, or full path. A source connection takes priority."}),
             "widget_name": ("STRING", {"default": "steps"}),
             "data_type": (["INT", "FLOAT", "STRING", "BOOLEAN", "JSON"],),
             "snapshot": ("ENVY_THIEF_DATA",),
@@ -69,7 +85,7 @@ class ThiefWidget:
         return []
 
     def read(self, thief, widget_name, data_type, snapshot, source=None):
-        widgets = values(snapshot)
+        widgets = values(snapshot, [widget_name])
         if widget_name not in widgets:
             raise ValueError(f"The Thief source has no widget named '{widget_name}'")
         try:
@@ -90,8 +106,8 @@ class ThiefKSampler(ThiefWidget):
         return inputs
 
     def read(self, thief, snapshot, source=None):
-        widgets = values(snapshot)
         names = self.RETURN_NAMES
+        widgets = values(snapshot, names)
         kinds = ("INT", "INT", "FLOAT", "STRING", "STRING", "FLOAT")
         for name in names:
             if name not in widgets:
@@ -103,12 +119,12 @@ class ThiefReceiver(ThiefWidget):
     DEPRECATED = False
     RETURN_TYPES = ("ENVY_THIEF_SNAPSHOT",)
     RETURN_NAMES = ("data",)
-    DESCRIPTION = "Passively receive the widget snapshot from a named or connected Envy Thief. Connect data to any number of readers."
+    DESCRIPTION = "Leave the Thief name blank to find unique widget broadcasts automatically, or select a named/connected Thief. Connect data to any number of readers."
 
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "thief": ("STRING", {"default": "", "tooltip": "Thief Name or ID, or its canvas node number. A source connection takes priority."}),
+            "thief": ("STRING", {"default": "", "tooltip": "Leave blank to match unique widget names automatically. Or enter a Thief Name or ID, node number, or full path. A source connection takes priority."}),
             "snapshot": ("STRING", {"default": ""}),
         }, "optional": {"source": ("*", {"forceInput": True, "lazy": True})}}
 

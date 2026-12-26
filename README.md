@@ -1072,13 +1072,13 @@ Uncheck **Move to trigger on execute** to keep the current canvas view when exec
 
 On the Thief node, right-click → **Properties** → **Appearance** switches between the supplied Thief and Cat artwork. **Size** offers Small, Medium, and Large presets. Drag the node's resize corner for a Custom size. Both appearance and size are saved with the workflow; clicking the artwork opens the source-data inspector.
 
-Connect Envy Thief to the node whose widgets you want to read. Set the Thief's **Name or ID** in its properties. Add **Envy Thief · Receiver** and enter that name or its canvas node ID. An optional **source** connection from the Thief takes priority. Named receivers search their own graph first, then the workflow's instantiated subgraphs. Use a full node path such as `12:34:77` when a node number appears in multiple subgraphs.
+Connect Envy Thief to the node whose widgets you want to read. Optionally set the Thief's **Name or ID** in its properties. Add **Envy Thief · Receiver** and leave its **thief** field blank for automatic lookup, or enter a name or canvas node ID to select a specific Thief. An optional **source** connection from the Thief takes priority. Named receivers search their own graph first, then the workflow's instantiated subgraphs. Use a full node path such as `12:34:77` when a node number appears in multiple subgraphs.
 
 Connect the receiver's **data** output to any number of small readers:
 
 - **Envy Thief · Widget** has a single **widget name / type** row and one typed output. Choose INT, FLOAT, STRING, BOOLEAN, or JSON; JSON returns JSON text as a string.
 - **Envy Thief · KSampler** exposes seed, steps, CFG, sampler name, scheduler, and denoise as separate outputs.
 
-Only the receiver selects a Thief. Readers share its snapshot and require no duplicate source configuration. The earlier combined nodes remain supported as legacy nodes in existing workflows.
+Leave the receiver's **thief** field blank for automatic lookup: each Widget reader uses the sole Thief broadcasting its requested widget name, including across subgraphs. One receiver can serve readers targeting different Thieves. If more than one Thief has that widget, specify a name/ID or connect the receiver to a Thief. KSampler automatically selects the sole Thief containing all six sampler settings together. Readers share the receiver's snapshot and require no duplicate source configuration. The earlier combined nodes remain supported as legacy nodes in existing workflows.
 
 Receivers capture the visible widget values when the workflow is queued. A connected widget can display a stored value that differs from its upstream input. Reading a snapshot leaves the watched node passive. Save the workflow to preserve the receiver and reader settings.

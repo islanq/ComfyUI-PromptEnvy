@@ -84,3 +84,16 @@ assert.equal(JSON.parse(thiefSnapshot(outerReceiver)).widgets[0].value, 40);
 delete nested.rootGraph;
 setupThiefReceiver(nestedReceiver, () => root);
 assert.equal(JSON.parse(nestedReceiver.widgets[1].serializeValue()).widgets[0].value, 20);
+
+// A blank receiver broadcasts the candidate snapshots; readers match only their own widget.
+const automatic = {graph:root, widgets:[{name:"thief",value:""}]};
+const catalog = JSON.parse(thiefSnapshot(automatic));
+assert.equal(catalog.sources.length, 3);
+assert.deepEqual(catalog.sources.map(source=>source.thief), ["2812","12:34:77","56:77"]);
+assert.ok(catalog.sources.every(source=>source.widgets.every(widget=>widget.name!=="api_key")));
+root._nodes.push({id:200, comfyClass:"EnvyThief", inputs:[{name:"source",link:null}]});
+assert.equal(JSON.parse(thiefSnapshot(automatic)).sources.length, 3);
+automatic.inputs = [{name:"source",link:1}];
+automatic.getInputNode = () => innerThief;
+assert.deepEqual(JSON.parse(thiefSnapshot(automatic)).widgets, [{name:"steps",value:40}]);
+assert.match(JSON.parse(thiefSnapshot({graph:{_nodes:[]}, widgets:[{name:"thief",value:""}]})).error, /No connected Thieves/);

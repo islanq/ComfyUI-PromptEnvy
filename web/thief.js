@@ -24,14 +24,41 @@ function namedThieves(entries, name) {
     return [...new Set(matches.map(entry => entry.node))];
 }
 
+const privateName = /password|secret|api[_\s-]*key|authorization|access[_\s-]*token|credential/i;
+
+function capturedWidgets(thief) {
+    const input = thief.inputs?.findIndex(input => input.name === "source" && input.link != null) ?? -1;
+    const watched = input < 0 ? null : thief.getInputNode?.(input);
+    return watched ? (watched.widgets ?? [])
+        .filter(widget => widget.type !== "button" && !privateName.test(widget.name))
+        .map(widget => ({name:widget.name, value:widget.value})) : null;
+}
+
+function serializeSnapshot(data) {
+    try {
+        return JSON.stringify(data, (key, value) =>
+            privateName.test(key) ? "[hidden]" : typeof value === "bigint" ? String(value) : value);
+    } catch { return JSON.stringify({error:"A Thief source contains widget values that cannot be saved as JSON."}); }
+}
+
 export function thiefSnapshot(node, rootGraph = node.graph?.rootGraph ?? node.graph) {
     const fail = error => JSON.stringify({error});
     const slot = node.inputs?.findIndex(input => input.name === "source" && input.link != null) ?? -1;
     let thief = slot < 0 ? null : node.getInputNode?.(slot);
     if (slot < 0) {
         const name = String(field(node, "thief")?.value ?? "").trim();
-        if (!name) return fail("Enter a Thief name or node ID, or connect a Thief to source.");
         const all = thiefNodes(rootGraph);
+        if (!name) {
+            const seen = new Set();
+            const sources = [];
+            for (const entry of all) {
+                if (seen.has(entry.node)) continue;
+                seen.add(entry.node);
+                const widgets = capturedWidgets(entry.node);
+                if (widgets) sources.push({thief:entry.path, widgets});
+            }
+            return sources.length ? serializeSnapshot({sources}) : fail("No connected Thieves were found in this workflow.");
+        }
         // Explicit execution paths take priority over local names and IDs.
         const path = name.includes(":") ? all.filter(entry => entry.path === name).map(entry => entry.node) : [];
         const local = namedThieves((node.graph?._nodes ?? []).filter(item => item.comfyClass === "EnvyThief")
@@ -43,16 +70,8 @@ export function thiefSnapshot(node, rootGraph = node.graph?.rootGraph ?? node.gr
         [thief] = matches;
     }
     if (thief?.comfyClass !== "EnvyThief") return fail("Connect Envy Thief to the source input.");
-    const input = thief.inputs?.findIndex(input => input.name === "source" && input.link != null) ?? -1;
-    const watched = input < 0 ? null : thief.getInputNode?.(input);
-    if (!watched) return fail("Connect a node output to the selected Thief.");
-    const privateName = /password|secret|api[_\s-]*key|authorization|access[_\s-]*token|credential/i;
-    try {
-        return JSON.stringify({widgets:(watched.widgets ?? [])
-            .filter(widget => widget.type !== "button" && !privateName.test(widget.name))
-            .map(widget => ({name:widget.name, value:widget.value}))}, (key, value) =>
-            privateName.test(key) ? "[hidden]" : typeof value === "bigint" ? String(value) : value);
-    } catch { return fail("The selected node contains widget values that cannot be saved as JSON."); }
+    const widgets = capturedWidgets(thief);
+    return widgets ? serializeSnapshot({widgets}) : fail("Connect a node output to the selected Thief.");
 }
 
 function hide(widget) {
