@@ -40,3 +40,9 @@
 .pe-catalog .pe-card-icon {min-width:30px;padding-inline:5px;text-align:center}
 
 .pe-lora-info .pe-original-lookup {display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
+
+.pe-lora-personal-notes {display:block;width:100%;min-height:100px;box-sizing:border-box;resize:vertical;padding:8px;border:1px solid var(--border-color,#777);border-radius:6px;background:var(--comfy-input-bg,#151515);color:var(--input-text,#eee);font:inherit}
+.pe-lora-note-text {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.pe-lora-info a {display:block;overflow-wrap:anywhere;color:#86bfff}
+
+.pe-lora-info a[hidden] {display:none}

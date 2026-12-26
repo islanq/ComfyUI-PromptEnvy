@@ -137,6 +137,9 @@ def inspect_lora(db, data, folders):
         raise ValueError("LoRA file unavailable")
     key = name.replace("\\", "/")
     db.execute("CREATE TABLE IF NOT EXISTS lora_words (name TEXT PRIMARY KEY, words TEXT NOT NULL)")
+    if "personal_notes" in data:
+        from .lora_browser import set_personal_notes, _revision
+        return {"personal_notes": set_personal_notes(db, name, json.dumps(_revision(Path(file))), data["personal_notes"])}
     if "original_url" in data:
         from .lora_browser import set_original_url, _revision
         return {"original_url": set_original_url(db, name, json.dumps(_revision(Path(file))), data["original_url"])}
@@ -153,7 +156,8 @@ def inspect_lora(db, data, folders):
     row = db.execute("SELECT words FROM lora_words WHERE name=?", (key,)).fetchone()
     result = metadata(Path(file))
     from .lora_browser import describe
-    result["original_url"] = describe(db, folders, [name])["items"][0]["original_url"]
+    catalog_item = describe(db, folders, [name])["items"][0]
+    result.update(original_url=catalog_item["original_url"], personal_notes=catalog_item["personal_notes"])
     result["words"] = json.loads(row[0]) if row else []
     if not data.get("hints"):
         result.update(recommendations(db, key, files))

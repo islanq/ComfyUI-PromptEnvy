@@ -67,6 +67,7 @@ def _revision(path):
 
 
 def ensure_matches(db):
+    db.execute("CREATE TABLE IF NOT EXISTS lora_notes (name TEXT PRIMARY KEY, revision TEXT, notes TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS lora_urls (name TEXT PRIMARY KEY, revision TEXT, url TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS lora_aliases (name TEXT PRIMARY KEY, revision TEXT, alias TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS lora_samples (name TEXT PRIMARY KEY, revision TEXT, images TEXT)")
@@ -87,6 +88,14 @@ def set_original_url(db, name, revision, value):
         db.execute("INSERT OR REPLACE INTO lora_urls VALUES (?,?,?)", (name, revision, value))
     else:
         db.execute("DELETE FROM lora_urls WHERE name=?", (name,))
+    return value
+
+
+def set_personal_notes(db, name, revision, value):
+    if not isinstance(value, str):
+        raise ValueError("Notes must be text")
+    ensure_matches(db)
+    db.execute("INSERT OR REPLACE INTO lora_notes VALUES (?,?,?)", (name, revision, value))
     return value
 
 
@@ -116,6 +125,9 @@ def describe(db, folders, names):
         url = db.execute("SELECT url FROM lora_urls WHERE name=? AND revision=?",
                          (name, json.dumps(revisions[0]))).fetchone()
         item["original_url"] = url[0] if url else ""
+        notes = db.execute("SELECT notes FROM lora_notes WHERE name=? AND revision=?",
+                           (name, json.dumps(revisions[0]))).fetchone()
+        item["personal_notes"] = notes[0] if notes else ""
         items.append(item)
     return {"items": items}
 

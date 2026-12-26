@@ -188,6 +188,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         panel.innerHTML = `<nav><strong></strong><button class="edit">Edit</button><button>Done</button></nav>
             <form hidden><input aria-label="Display name" maxlength="180" placeholder="Automatic name">
             <input type="url" aria-label="Original URL" placeholder="https://…" maxlength="4096">
+            <textarea aria-label="LoRA notes" class="pe-lora-personal-notes" placeholder="My notes"></textarea>
             <button>Save</button> <button type="button">Cancel</button>
             <div>Leave blank to restore the automatic name.</div></form>
             <small></small><section class="samples"></section><p style="white-space:pre-wrap"></p>
@@ -204,17 +205,19 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         const form = panel.querySelector("form");
         const alias = form.querySelector("input");
         const originalUrl = form.querySelector('[aria-label="Original URL"]');
+        const personalNotes = form.querySelector("textarea");
         const gallery = panel.querySelector(".samples");
         let samples = [];
         edit.onclick = () => {
             form.hidden = false;
             alias.value = item.title || "";
             originalUrl.value = item.original_url || "";
+            personalNotes.value = item.personal_notes || "";
             alias.select();
         };
         form.onsubmit = event => {
             event.preventDefault();
-            run("edit", {alias:alias.value, original_url:originalUrl.value});
+            run("edit", {alias:alias.value, original_url:originalUrl.value, personal_notes:personalNotes.value});
         };
         form.querySelector("button[type=button]").onclick = () => { form.hidden = true; };
         function showSamples() {
@@ -255,6 +258,14 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
                 notes.before(link);
             }
             notes.textContent = item.notes || (item.provider ? "No notes provided." : "");
+            panel.querySelector("[data-personal-notes]")?.remove();
+            if (item.personal_notes) {
+                const note = document.createElement("pre");
+                note.dataset.personalNotes = "";
+                note.className = "pe-lora-note-text";
+                note.textContent = "My notes\n" + item.personal_notes;
+                notes.after(note);
+            }
             showSamples();
             clear.hidden = !item.provider;
         }
@@ -269,7 +280,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         async function run(provider, extra = {}) {
             const messages = {clear:"Match cleared.", edit:"Name saved.", select:"Thumbnail updated.", samples:item.sampleStatus};
             message.textContent = provider in messages ? "Loading…" : "Checking file and fetching samples…";
-            panel.querySelectorAll("button,input,select").forEach(el => el.disabled = el !== close);
+            panel.querySelectorAll("button,input,select,textarea").forEach(el => el.disabled = el !== close);
             try {
                 const data = await post({action:"lora_lookup", name:item.path, provider, repo:repo.value.trim(), ...extra});
                 samples = data.samples ?? (provider === "clear" ? [] : samples);
@@ -283,7 +294,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
                 display();
                 message.textContent = messages[provider] ?? ("Exact match saved. " + (item.sampleStatus || ""));
             } catch (err) { message.textContent = err.message; }
-            finally { panel.querySelectorAll("button,input,select").forEach(el => el.disabled = false); }
+            finally { panel.querySelectorAll("button,input,select,textarea").forEach(el => el.disabled = false); }
         }
         lookup.onclick = () => run(source.value);
         clear.onclick = () => run("clear");

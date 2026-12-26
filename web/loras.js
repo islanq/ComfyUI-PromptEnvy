@@ -223,14 +223,14 @@ export function loraSearch(field, api, limit, trigger, enableDragging) {
     };
 }
 
-async function readLora(api, name, {words, hints, original_url} = {}) {
+async function readLora(api, name, {words, hints, original_url, personal_notes} = {}) {
     const response = await api.fetchApi("/promptenvy/history", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"lora_info", name, words, hints, original_url}), signal:AbortSignal.timeout(15000),
+        body:JSON.stringify({action:"lora_info", name, words, hints, original_url, personal_notes}), signal:AbortSignal.timeout(15000),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "LoRA information unavailable");
-    if (words || original_url !== undefined) savedAt(response);
+    if (words || original_url !== undefined || personal_notes !== undefined) savedAt(response);
     if (words) editCatalog(api, name, {words:result.words ?? words});
     return result;
 }
@@ -281,18 +281,33 @@ async function loraDetails(api, path, info, insert, update, context, openBrowser
         main.replaceChildren();
         dialog.querySelector("small").textContent = [data.title,data.base,data.author].filter(Boolean).join(" · ");
         add("strong", "Original URL");
+        const originalLink = add("a", "");
+        originalLink.target = "_blank";
+        originalLink.rel = "noopener noreferrer";
+        originalLink.setAttribute("aria-label", "Open original URL");
+        const editUrl = add("button", "Edit URL");
         const url = add("input", "");
         url.type = "url";
         url.setAttribute("aria-label", "Original URL");
         url.placeholder = "https://…";
         url.value = data.original_url || "";
         const saveUrl = add("button", "Save original URL");
+        function showUrl() {
+            const valid = /^https?:\/\//i.test(data.original_url || "");
+            originalLink.hidden = !valid;
+            if (valid) originalLink.href = originalLink.textContent = data.original_url;
+            else originalLink.removeAttribute("href");
+            url.hidden = saveUrl.hidden = valid;
+        }
+        editUrl.onclick = () => { url.hidden = saveUrl.hidden = false; url.focus(); };
+        showUrl();
         saveUrl.onclick = async () => {
             saveUrl.disabled = true;
             try {
                 const result = await readLora(api, path, {original_url:url.value});
                 data.original_url = result.original_url;
                 url.value = result.original_url;
+                showUrl();
                 editCatalog(api, path, {original_url:result.original_url});
                 status.textContent = "Original URL saved.";
             } catch (error) { status.textContent = error.message; }
@@ -327,12 +342,30 @@ async function loraDetails(api, path, info, insert, update, context, openBrowser
                 if (!item?.original_url) throw new Error("The provider returned no original URL.");
                 savedAt(response);
                 data.original_url = url.value = item.original_url;
+                showUrl();
                 editCatalog(api, path, item);
                 status.textContent = "Original URL found and saved.";
             } catch (error) { status.textContent = error.message; }
             finally { lookup.disabled = saveUrl.disabled = provider.disabled = repo.disabled = false; }
         };
         lookupRow.append(provider, repo, lookup);
+        add("strong", "My notes");
+        const notes = add("textarea", "");
+        notes.className = "pe-lora-personal-notes";
+        notes.setAttribute("aria-label", "LoRA notes");
+        notes.placeholder = "Usage notes, recommended weights, reminders…";
+        notes.value = data.personal_notes || "";
+        const saveNotes = add("button", "Save notes");
+        saveNotes.onclick = async () => {
+            saveNotes.disabled = true;
+            try {
+                const result = await readLora(api, path, {personal_notes:notes.value});
+                data.personal_notes = result.personal_notes;
+                editCatalog(api, path, {personal_notes:result.personal_notes});
+                status.textContent = "Notes saved.";
+            } catch (error) { status.textContent = error.message; }
+            finally { saveNotes.disabled = false; }
+        };
         add("strong", "Trigger words");
         if (!data.triggers.length) add("small", "No declared trigger words found.");
         for (const word of data.triggers) action(word, () => insert(word));

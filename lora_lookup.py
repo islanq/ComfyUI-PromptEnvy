@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
-from .lora_browser import _path, _revision, _jpeg, describe, ensure_matches, set_original_url
+from .lora_browser import _path, _revision, _jpeg, describe, ensure_matches, set_original_url, set_personal_notes
 
 
 IMAGE_HOSTS = {"image.civitai.com", "image.civitai.red", "blobs-b2.civitai.com", "blobs-b2.civitai.red"}
@@ -117,6 +117,8 @@ def lookup(db, folders, data):
     key = (name, json.dumps(revision))
     provider = data.get("provider")
     if provider == "edit":
+        if "personal_notes" in data:
+            set_personal_notes(db, name, key[1], data["personal_notes"])
         if "original_url" in data:
             set_original_url(db, name, key[1], data["original_url"])
         alias = data.get("alias", None)

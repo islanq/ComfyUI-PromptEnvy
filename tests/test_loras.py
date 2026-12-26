@@ -281,9 +281,13 @@ class LoRATests(TestCase):
             self.assertEqual(request()["original_url"], original_url)
             self.assertEqual(request("edit", original_url="")["original_url"], "")
             request("edit", original_url=original_url)
+            notes = "Use at 0.6\nKeep the grain."
+            self.assertEqual(request("edit", personal_notes=notes)["personal_notes"], notes)
+            self.assertEqual(request()["personal_notes"], notes)
             fetch.side_effect = [json.dumps(version), ValueError("HTTP 403"), ValueError("HTTP 403")]
             failed = request("civitai.com")
             self.assertIn("HTTP 403", failed["sampleStatus"])
+            self.assertEqual(failed["personal_notes"], notes)
             self.assertEqual(request("samples"), samples)
             version.update(description="", modelId=12, images=[])
             fetch.side_effect = [json.dumps(version), b'{"id":12,"description":"Model notes"}']
@@ -295,7 +299,9 @@ class LoRATests(TestCase):
             with self.assertRaises(ValueError):
                 request("civitai.red")
             self.assertEqual(request()["title"], "Custom")
-            self.assertEqual(request("clear")["title"], "Custom")
+            cleared = request("clear")
+            self.assertEqual(cleared["title"], "Custom")
+            self.assertEqual(cleared["personal_notes"], notes)
             self.assertEqual(request("samples"), [])
             self.assertEqual(request("edit", alias="")["title"], "Friendly")
             model = dict(sha="a"*40, siblings=[dict(rfilename="x", lfs=dict(sha256=digest))])
