@@ -133,6 +133,8 @@ Select an EnvySeed under **Source** and connect the repeater’s **seed** output
 
 With **Director broadcast** on, expand **Variables** and choose **+ Add variable**. For example, name one `Eyes` and enter `{green|blue|brown}` as its template. Use `{{Eyes}} eyes` in the main positive or negative prompt, a client template, or another variable. Variables can use wildcard files. Only clients can reference other clients. Use unique names across variables, clients and named inputs. Up to 64 variables are supported.
 
+To share the main prompt text, put it in a Director variable named `SharedPrompt`. Use `{{SharedPrompt}}` in the main positive template and `{{SharedPrompt}}, fine detail` in the client template. Both receive the same variable value and can apply their own template text and LoRA mappings.
+
 - **Lock** holds the displayed result across seed changes. **Unlock** returns to the template.
 - **Reroll** advances just that variable's random stream. Dependent values update too. Random choices may repeat.
 - **Save templates** commits the definitions, locks and rerolls to the workflow. Closing without saving discards variable edits. Use **Restore snapshot** in recorded history to restore these workflow settings.
@@ -141,6 +143,8 @@ With **Director broadcast** on, expand **Variables** and choose **+ Add variable
 #### Model-aware LoRA mappings
 
 Turn on **Director broadcast** and expand **LoRA mappings**. Set **Default family** to `SDXL` for the main prompts and any client with a blank target. Use **+ Add mapping** for each combination. For example, create three rows with the same logical name.
+
+**Krea2**, **Krea2 Raw**, and **Krea2 Turbo** are separate family choices. Add a mapping row for each variant you use and select the matching **Target family** in the client.
 
 | Logical name | Family | Installed file | Weight | Disabled |
 | --- | --- | --- | --- | --- |

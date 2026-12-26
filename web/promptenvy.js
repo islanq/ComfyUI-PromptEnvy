@@ -142,7 +142,7 @@ function attachDirector(dialog, node, button, getSeed, splitRow, signal, onChang
     const mappingNotice = mappingPanel.querySelector("small");
     const familyOptions = mappingPanel.querySelector("datalist");
     function families() {
-        const options = new Set(["SDXL","Krea2","Flux","SD1.5","MOSS",defaultFamily.value.trim(),
+        const options = new Set(["SDXL","Krea2","Krea2 Raw","Krea2 Turbo","Flux","SD1.5","MOSS",defaultFamily.value.trim(),
             ...mappings.map(m => m.family.trim())]);
         familyOptions.replaceChildren(...[...options].filter(Boolean).map(name => new Option(name, name)));
     }
