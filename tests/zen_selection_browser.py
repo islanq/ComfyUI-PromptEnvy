@@ -1,10 +1,9 @@
 """Optional Chromium regression for editable Zen selection drafts."""
-from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
+from browser import launch, web
 
-web = Path(__file__).resolve().parents[1] / "web"
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+    browser = launch(pw)
     page = browser.new_page(viewport={"width":1350,"height":1000})
     page.set_default_timeout(5000)
     errors = []
@@ -18,7 +17,7 @@ with sync_playwright() as pw:
     page.route("http://local.test/**", serve)
     page.goto("http://local.test/")
     page.evaluate('''async () => {
-        const {attachRewrite}=await import('/web/local_ai.js');
+        const {attachRewrite}=await import('/web/rewrite.js');
         const {loadUIStyles}=await import('/web/ui.js');
         await loadUIStyles();
         localStorage.setItem('PromptEnvy.Rewrite.model',JSON.stringify({provider:'ollama',model:'fake',label:'Fake'}));

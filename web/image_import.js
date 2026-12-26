@@ -1,200 +1,39 @@
-import {createModal, loadUIStyles} from "./ui.js";
-import {savedAt} from "./save_notice.js";
+import { button, element, field, setOptions } from "./components.js";
+import { imageChoices, imageFields, metadataObject } from "./image_metadata.js";
+import { openImportGallery } from "./import_gallery.js";
+import { savedAt } from "./save_notice.js";
+import { createModal, loadUIStyles, openModal } from "./ui.js";
 
-// Read only metadata. Never pass the dropped workflow to the graph loader.
-const metadataLimit = 4 * 1024 * 1024;
-const ascii = bytes => new TextDecoder("latin1").decode(bytes);
-const utf8 = bytes => new TextDecoder().decode(bytes);
+const keys = ["positive", "negative"];
+const jsonActions = ["Insert selection at cursor", "Replace prompt with selected text", "Append prompt with selected text"];
 
-function exifStrings(bytes, add) {
-    let budget = metadataLimit;
-    if (ascii(bytes.subarray(0, 4)) === "Exif") bytes = bytes.subarray(6);
-    if (bytes.length < 8) return;
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-    const little = view.getUint16(0) === 0x4949;
-    const u16 = at => view.getUint16(at, little);
-    const u32 = at => view.getUint32(at, little);
-    if (u16(2) !== 42) return;
-    function directory(offset, nested) {
-        if (offset + 2 > bytes.length) return;
-        const count = Math.min(512, u16(offset));
-        let next = offset + 2 + 12 * count + 4;
-        if (next > bytes.length + 4) return;
-        for (let i = 0; i < count; i++) {
-            const at = offset + 2 + i * 12, tag = u16(at), type = u16(at + 2);
-            if (!nested && tag === 0x8769) directory(u32(at + 8), true);
-            // Some encoders store contiguous, word-aligned values but write bad TIFF offsets.
-            const size = u32(at + 4) * ([0,1,1,2,4,8,1,1,2,4,8,4,8][type] || 1);
-            const predicted = next + next % 2;
-            if (size > 4) next = predicted + size;
-            if (type !== 2 && tag !== 0x9286) continue;
-            if (size > metadataLimit) continue;
-            const start = size <= 4 ? at + 8 : u32(at + 8);
-            if ((budget -= size) < 0) throw Error("EXIF metadata is too large.");
-            let raw = bytes.subarray(start, start + size);
-            if (type === 2 && size > 4 && predicted + size <= bytes.length &&
-                (raw.length !== size || raw.subarray(0,-1).includes(0))) {
-                raw = bytes.subarray(predicted, predicted + size);
-            }
-            if (raw.length !== size) continue;
-            let text;
-            if (ascii(raw.subarray(0, 8)) === "UNICODE\0") {
-                const data = raw.subarray(8);
-                text = new TextDecoder("utf-16be").decode(data);
-                if (!/Steps:\s*\d+|workflow:|prompt:|^\s*\{/i.test(text)) text = new TextDecoder("utf-16le").decode(data);
-            } else text = utf8(raw).replace(/^ASCII\0{3}/, "");
-            text = text.replace(/\0+$/, "");
-            const match = /^(promptenvy|prompt|parameters|workflow):\s*/i.exec(text);
-            if (match) add(match[1].toLowerCase(), text.slice(match[0].length));
-            else if ([0x010e,0x010f,0x0110,0x8298,0x9286].includes(tag) && /^\s*[{"\[]/.test(text)) {
-                const obj = metadataObject(text);
-                if (obj?.workflow || obj?.prompt) {
-                    for (const key of ["workflow","prompt"]) if (obj[key]) add(key, JSON.stringify(obj[key]));
-                } else if (obj) add(tag === 0x0110 ? "prompt" : "workflow", text);
-            }
-            else if ([0x9286, 0x010e].includes(tag) && /Steps:\s*\d+/i.test(text)) add("parameters", text);
-        }
-    }
-    directory(u32(4), false);
+function targetSelect(value) {
+    const select = field("select", "Target template");
+    setOptions(select, [["Positive", "positive"], ["Negative", "negative"]]);
+    select.value = value;
+    return select;
 }
 
-async function imageFields(file) {
-    if (file.size > 64 * 1024 * 1024) throw Error("Choose an image under 64 MiB.");
-    const bytes = new Uint8Array(await file.arrayBuffer()), view = new DataView(bytes.buffer);
-    const fields = new Map();
-    let remaining = metadataLimit;
-    function add(key, value) {
-        remaining -= value.length;
-        if (remaining < 0) throw Error("Image metadata is too large.");
-        fields.set(key, value);
-    }
-    const webp = ascii(bytes.subarray(0,4)) === "RIFF" && ascii(bytes.subarray(8,12)) === "WEBP";
-    const png = view.getUint32(0) === 0x89504e47 && view.getUint32(4) === 0x0d0a1a0a;
-    const jpeg = view.getUint16(0) === 0xffd8;
-    if (!webp && !png && !jpeg) throw Error("Choose a PNG, JPEG or WebP image.");
-    let at = jpeg ? 2 : png ? 8 : 12;
-    let chunksLeft = 65536;
-    while (at + 4 <= bytes.length) {
-        if (--chunksLeft < 0) throw Error("Too many image segments.");
-        if (jpeg) {
-            const marker = view.getUint16(at);
-            if (marker === 0xffda || marker === 0xffd9) break;
-            const size = view.getUint16(at + 2);
-            if (size < 2) throw Error("Invalid JPEG segment.");
-            const data = bytes.subarray(at + 4, at + 2 + size);
-            if (marker === 0xffe1 && ascii(data.subarray(0,4)) === "Exif") exifStrings(data, add);
-            if (marker === 0xfffe && utf8(data).includes("Steps:")) add("parameters", utf8(data));
-            at += size + 2;
-            continue;
-        }
-        const key = at + (png ? 4 : 0);
-        const type = ascii(bytes.subarray(key, key + 4));
-        const length = view.getUint32(at + (png ? 0 : 4), webp);
-        const data = bytes.subarray(at + 8, at + 8 + length);
-        at += 8 + length + (png ? 4 : length % 2);
-        if (type === "IEND") break;
-        if (type === "EXIF" || type === "eXIf") exifStrings(data, add);
-        if (!["tEXt", "zTXt", "iTXt", "comf"].includes(type)) continue;
-        let p = data.indexOf(0) + 1;
-        if (!p || p > 80) continue;
-        const name = ascii(data.subarray(0, p - 1)).toLowerCase();
-        if (!["promptenvy","parameters","prompt","workflow"].includes(name)) continue;
-        const compressed = type === "zTXt" || (type === "iTXt" && data[p] === 1);
-        if (type === "zTXt") p++;
-        if (type === "iTXt") {
-            p = data.indexOf(0, p + 2) + 1;
-            p = data.indexOf(0, p) + 1;
-        }
-        let raw = data.subarray(p);
-        if (compressed) {
-            const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate"));
-            const chunks = [];
-            let total = 0;
-            for await (const chunk of stream) {
-                if ((total += chunk.length) > remaining) throw Error("Compressed metadata is too large.");
-                chunks.push(chunk);
-            }
-            raw = new Uint8Array(await new Blob(chunks).arrayBuffer());
-        }
-        if (raw.length > remaining) throw Error("Image metadata is too large.");
-        const text = utf8(raw);
-        add(name, text.includes("\uFFFD") && type !== "iTXt" ? ascii(raw) : text);
-    }
-    return fields;
+async function archiveImage(api, file, fields, documents, choices) {
+    const upload = new FormData();
+    upload.append("image", file);
+    upload.append("metadata", JSON.stringify({fields:Object.fromEntries(fields), documents, choices}));
+    const response = await api.fetchApi("/promptenvy/image-archive", {method:"POST", body:upload});
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || "Image archive unavailable.");
+    return response;
 }
 
-function metadataObject(value) {
-    try {
-        for (let i=0; i<3 && typeof value === "string"; i++)
-            value = JSON.parse(value.replace(/\0+$/, "").trim());
-        return value && typeof value === "object" ? value : null;
-    } catch { return null; }
-}
-
-function imageChoices(fields) {
-    const choices = [];
-    function add(label, positive, negative) {
-        if (typeof positive !== "string" && typeof negative !== "string") return;
-        if (!positive && !negative) return;
-        if (choices.length >= 256) return;
-        choices.push({label, positive: typeof positive === "string" ? positive : null,
-            negative: typeof negative === "string" ? negative : null});
-    }
-    function read(key) {
-        return metadataObject(fields.get(key));
-    }
-    const record = read("promptenvy");
-    const rows = Array.isArray(record?.tiles) ? record.tiles.slice(0,64) : [record];
-    rows.forEach((row, i) => {
-        if (!row) return;
-        const title = rows.length > 1 ? "Tile " + (i+1) : "PromptEnvy";
-        add(title + " · resolved", row.positive, row.negative);
-        if (row.templates) add(title + " · templates", row.templates.positive, row.templates.negative);
-    });
-    const params = fields.get("parameters");
-    if (params) {
-        const text = params.replace(/\r/g, "").split(/^Steps:\s*\d+/im)[0];
-        const [pos, neg] = text.split(/^Negative prompt:\s*/im);
-        add("A1111", pos.trim(), neg?.trim() ?? "");
-    }
-    const graph = read("prompt") || {};
-    const nodes = Object.entries(graph).slice(0, 2048);
-    function trace(link, depth = 0) {
-        if (!Array.isArray(link) || depth > 12) return;
-        const node = graph[link[0]], input = node?.inputs;
-        if (!input) return;
-        if (node.class_type === "PromptEnvy") return input[link[1] === 1 ? "negative" : "positive"];
-        if (typeof input.text === "string") return input.text;
-        return trace(input.conditioning ?? input.text, depth + 1);
-    }
-    for (const [id, node] of nodes) {
-        if (node?.class_type === "PromptEnvy") add("PromptEnvy node " + id, node.inputs?.positive, node.inputs?.negative);
-        else if (node?.inputs?.positive && node.inputs.negative)
-            add("ComfyUI · " + node.class_type + " " + id, trace(node.inputs.positive), trace(node.inputs.negative));
-    }
-    if (!choices.length) {
-        for (const [id, node] of nodes) {
-            if (node?.class_type === "CLIPTextEncode") add("CLIP " + id, node.inputs?.text);
-        }
-        const workflow = read("workflow");
-        if (Array.isArray(workflow?.nodes)) for (const node of workflow.nodes.slice(0,2048)) {
-            if (node?.type === "CLIPTextEncode") add(node.title || "CLIP " + node.id, node.widgets_values?.[0]);
-            if (node?.type === "PromptEnvy") add("PromptEnvy " + node.id, ...[0,1].map(i => node.widgets_values?.[i]));
-        }
-    }
-    return choices;
-}
-
-export function attachImageImport(editor, button, templates, drag, api) {
+export function attachImageImport(editor, opener, templates, drag, api) {
     let side = "positive";
     for (const [key, field] of Object.entries(templates)) field.addEventListener("focus", () => { side = key; });
-    button.onclick = () => open();
+    opener.onclick = () => open();
     function acceptDrop(element, receive) {
         for (const type of ["dragover","drop"]) element.addEventListener(type, event => {
             if (!event.dataTransfer.types.includes("Files")) return;
             event.preventDefault();
             event.stopPropagation();
-            if (type === "drop" && !button.disabled) receive(event.dataTransfer.files[0]);
+            if (type === "drop" && !opener.disabled) receive(event.dataTransfer.files[0]);
         });
     }
     acceptDrop(editor, open);
@@ -203,85 +42,91 @@ export function attachImageImport(editor, button, templates, drag, api) {
         await loadUIStyles();
         if (!editor.open) return;
         if (editor.querySelector(".pe-image-import")) return;
-        const panel = createModal("Import image prompts", "pe-editor pe-lists pe-image-import");
-        panel.insertAdjacentHTML("beforeend", `
-        <div class="drop"><img hidden alt="Selected image"><button>Choose image</button>
-        <input hidden type="file" accept="image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp"> or drop a PNG, JPEG or WebP here</div>
-        <p role="status">Imported images are cataloged in your ComfyUI profile.</p>
-        <select aria-label="Prompt source" hidden></select>
-        <details open><summary>Positive template</summary><label><input type="checkbox" disabled> Apply positive</label><textarea aria-label="Imported positive" readonly></textarea></details>
-        <details open><summary>Negative template</summary><label><input type="checkbox" disabled> Apply negative</label><textarea aria-label="Imported negative" readonly></textarea></details>
-        <footer><button class="pe-button-primary" disabled>Apply to templates</button></footer>
-        <details data-workflow hidden><summary>Embedded workflow · JSON</summary>
-          <button type="button" data-json-popout>Pop out JSON</button>
-          <textarea readonly aria-label="Embedded workflow JSON" spellcheck="false"></textarea>
-          <nav>Target <select aria-label="Target template"><option value="positive">Positive</option><option value="negative">Negative</option></select>
-          <small>Select text in the JSON above.</small></nav>
-          <nav><button>Insert selection at cursor</button><button>Replace prompt with selected text</button>
-          <button>Append prompt with selected text</button></nav>
-        </details>`);
-        editor.append(panel);
-        const picker = panel.querySelector('[type=file]'), image = panel.querySelector("img");
-        const status = panel.querySelector("p"), select = panel.querySelector("select");
-        const apply = panel.querySelector("footer button");
-        const checks = [...panel.querySelectorAll("[type=checkbox]")], areas = panel.querySelectorAll("textarea");
-        const details = panel.querySelector("[data-workflow]"), json = areas[2], target = details.querySelector("select");
-        const keys = ["positive", "negative"];
-        target.value = side;
-        let url, revision = 0;
-        panel.onclose = () => { revision++; if (url) URL.revokeObjectURL(url); panel.remove(); };
-        const gallery = document.createElement("button");
-        gallery.type = "button";
-        gallery.textContent = "Gallery";
-        panel.querySelector(".pe-button-close").before(gallery);
-        gallery.onclick = () => openImportGallery(panel, api, drag);
-        panel.querySelector(".drop button").onclick = () => { picker.value = ""; picker.click(); };
-        picker.onchange = () => read(picker.files[0]);
+        const picker = element("input", {
+            type:"file", hidden:true, accept:"image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp",
+            onchange:() => read(picker.files[0]),
+        });
+        const image = element("img", {hidden:true, alt:"Selected image"});
+        const choose = button("Choose image", () => { picker.value = ""; picker.click(); });
+        const status = element("p", {role:"status", textContent:"Imported images are cataloged in your ComfyUI profile."});
+        const select = field("select", "Prompt source", {hidden:true, onchange:showChoice});
+        const checks = {}, areas = {};
+        for (const key of keys) {
+            checks[key] = element("input", {type:"checkbox", disabled:true, onchange:updateApply});
+            areas[key] = field("textarea", "Imported " + key, {readOnly:true});
+        }
+        const apply = button("Apply to templates", () => {
+            if (opener.disabled) return;
+            for (const key of keys) if (checks[key].checked) commit(templates[key], areas[key].value);
+            panel.close();
+        }, {className:"pe-button-primary", disabled:true});
+        const json = field("textarea", "Embedded workflow JSON", {readOnly:true, spellcheck:false});
+        const target = targetSelect(side);
+        const details = element("details", {hidden:true}, element("summary", {textContent:"Embedded workflow · JSON"}),
+            button("Pop out JSON", popOut), json, ...jsonControls(json, target));
+        details.dataset.workflow = "";
+        let url, revision = 0, choices = [];
+
+        const panel = createModal("Import image prompts", "pe-panel pe-panel-small pe-image-import");
+        panel.dataset.layout = "PromptEnvy.pe-modal.pe-editor.pe-lists.pe-image-import.layout.v1";
+        panel.querySelector(".pe-button-close").before(button("Gallery", () => openImportGallery(panel, api, drag)));
+        panel.append(
+            element("div", {className:"drop"}, image, choose, " ", picker, " or drop a PNG, JPEG or WebP here"),
+            status, select,
+            ...keys.map(key => element("details", {open:true},
+                element("summary", {textContent:key === "positive" ? "Positive template" : "Negative template"}),
+                element("label", {}, checks[key], " Apply " + key), areas[key])),
+            element("footer", {}, apply), details,
+        );
+        panel.addEventListener("close", () => { revision++; if (url) URL.revokeObjectURL(url); });
         acceptDrop(panel, read);
-        panel.showModal();
-        drag(panel);
+        openModal(panel, drag, editor);
 
         function commit(field, value, start = 0, end = field.value.length) {
             field.closest("details").open = true;
             field.setRangeText(value, start, end, "end");
             field.dispatchEvent(new Event("input", {bubbles:true}));
         }
-        apply.onclick = () => {
-            if (button.disabled) return;
-            checks.forEach((check,i) => { if (check.checked) commit(templates[keys[i]], areas[i].value); });
-            panel.close();
-        };
-        function bindJsonActions(container, json, target, popup) {
-            container.querySelectorAll("nav button").forEach((action,i) => {
-                action.onclick = () => {
-                    const selected = json.value.slice(json.selectionStart,json.selectionEnd);
-                    if (!selected || button.disabled) { json.focus(); return; }
-                    const field = templates[target.value];
-                    if (i === 0) commit(field,selected,field.selectionStart,field.selectionEnd);
-                    if (i === 1) commit(field,selected);
-                    if (i === 2) commit(field, (field.value && !/\s$/.test(field.value) ? " " : "") + selected,field.value.length);
-                    popup?.close();
-                    panel.close();
-                    field.focus();
-                };
-            });
+
+        function jsonControls(json, target, popup) {
+            const actions = jsonActions.map((label, i) => button(label, () => {
+                const selected = json.value.slice(json.selectionStart,json.selectionEnd);
+                if (!selected || opener.disabled) { json.focus(); return; }
+                const field = templates[target.value];
+                if (i === 0) commit(field,selected,field.selectionStart,field.selectionEnd);
+                if (i === 1) commit(field,selected);
+                if (i === 2) commit(field, (field.value && !/\s$/.test(field.value) ? " " : "") + selected,field.value.length);
+                popup?.close();
+                panel.close();
+                field.focus();
+            }));
+            return [element("nav", {}, "Target ", target, element("small", {textContent:"Select text in the JSON above."})),
+                element("nav", {}, ...actions)];
         }
-        bindJsonActions(details, json, target);
-        details.querySelector("[data-json-popout]").onclick = () => {
-            const popup = createModal("Embedded workflow · JSON", "pe-editor pe-stash pe-image-json");
-            const text = json.cloneNode();
-            text.value = json.value;
-            popup.append(text, ...Array.from(details.querySelectorAll("nav"), nav => nav.cloneNode(true)));
-            const destination = popup.querySelector("select");
-            destination.value = target.value;
-            bindJsonActions(popup, text, destination, popup);
-            popup.addEventListener("close", () => popup.remove(), {once:true});
-            panel.append(popup);
-            popup.showModal();
-            drag(popup);
+
+        function popOut() {
+            const popup = createModal("Embedded workflow · JSON", "pe-panel pe-image-json");
+            popup.dataset.layout = "PromptEnvy.pe-modal.pe-editor.pe-stash.pe-image-json.layout.v1";
+            const text = field("textarea", "Embedded workflow JSON", {readOnly:true, spellcheck:false, value:json.value});
+            popup.append(text, ...jsonControls(text, targetSelect(target.value), popup));
+            openModal(popup, drag, panel);
             text.focus();
             text.setSelectionRange(json.selectionStart, json.selectionEnd);
-        };
+        }
+
+        function updateApply() {
+            apply.disabled = !keys.some(key => checks[key].checked);
+        }
+
+        function showChoice() {
+            for (const key of keys) {
+                const value = choices[select.value][key];
+                areas[key].value = value ?? "";
+                checks[key].disabled = value == null;
+                checks[key].checked = !!value;
+            }
+            updateApply();
+        }
 
         async function read(file) {
             if (!file) return;
@@ -290,8 +135,12 @@ export function attachImageImport(editor, button, templates, drag, api) {
             image.hidden = select.hidden = details.hidden = apply.disabled = true;
             details.open = false;
             select.replaceChildren();
-            checks.forEach(check => { check.checked = false; check.disabled = true; });
-            areas.forEach(area => area.value = "");
+            for (const key of keys) {
+                checks[key].checked = false;
+                checks[key].disabled = true;
+                areas[key].value = "";
+            }
+            json.value = "";
             status.textContent = "Reading metadata…";
             try {
                 const fields = await imageFields(file);
@@ -309,40 +158,25 @@ export function attachImageImport(editor, button, templates, drag, api) {
                         documents.workflow ?? documents.prompt,null,2);
                     details.hidden = false;
                 }
-                const choices = imageChoices(fields);
-                const upload = new FormData();
-                upload.append("image", file);
-                upload.append("metadata", JSON.stringify({fields:Object.fromEntries(fields), documents, choices}));
-                void archive(upload, current);
+                choices = imageChoices(fields);
+                archive(file, fields, documents, choices, current);
                 if (!choices.length) {
                     status.textContent = details.hidden ? "No supported prompt metadata found. Try the original image." :
                         "No recognized prompts. Expand Embedded workflow to select text.";
                     return;
                 }
                 status.textContent = file.name + " · Only checked templates will be replaced. Seeds stay unchanged.";
-                choices.forEach((item,i) => select.add(new Option(item.label, i)));
+                setOptions(select, choices.map((item, i) => [item.label, i]));
                 select.hidden = false;
-                const update = () => apply.disabled = !checks.some(c => c.checked);
-                select.onchange = () => {
-                    checks.forEach((check,i) => {
-                        const value = choices[select.value][keys[i]];
-                        areas[i].value = value ?? "";
-                        check.disabled = value == null;
-                        check.checked = !!value;
-                        check.onchange = update;
-                    });
-                    update();
-                };
-                select.onchange();
+                showChoice();
             } catch (error) {
                 if (current === revision) status.textContent = error instanceof RangeError ? "Incomplete image metadata." : error.message;
             }
         }
-        async function archive(upload, current) {
+
+        async function archive(file, fields, documents, choices, current) {
             try {
-                const response = await api.fetchApi("/promptenvy/image-archive", {method:"POST", body:upload});
-                const result = await response.json();
-                if (!response.ok) throw Error(result.error || "Image archive unavailable.");
+                const response = await archiveImage(api, file, fields, documents, choices);
                 if (current === revision) savedAt(response);
             } catch (error) {
                 if (current === revision) status.textContent += " Archive save failed. " + error.message;
@@ -350,63 +184,4 @@ export function attachImageImport(editor, button, templates, drag, api) {
         }
         if (file) read(file);
     }
-}
-
-function openImportGallery(parent, api, drag) {
-    const panel = createModal("Imported images", "pe-editor pe-lists pe-image-import");
-    panel.insertAdjacentHTML("beforeend", `
-        <form><input type="search" maxlength="256" aria-label="Search imported images" placeholder="Filename, hash, or metadata">
-        <button>Search</button></form><p role="status"></p>
-        <section class="pe-import-gallery-grid"></section>
-        <nav><button>Previous</button><button>Next</button></nav>`);
-    parent.append(panel);
-    const [previous, next] = panel.querySelectorAll("nav button");
-    const form = panel.querySelector("form"), search = form.querySelector("input");
-    const status = panel.querySelector("p"), grid = panel.querySelector("section");
-    let page = 0, revision = 0, query = "";
-    panel.onclose = () => { revision++; panel.remove(); };
-    form.onsubmit = event => {
-        event.preventDefault();
-        query = search.value.trim();
-        page = 0;
-        void load();
-    };
-    previous.onclick = () => { page--; void load(); };
-    next.onclick = () => { page++; void load(); };
-    async function load() {
-        const current = ++revision;
-        previous.disabled = next.disabled = true;
-        status.textContent = "Loading images…";
-        try {
-            const response = await api.fetchApi("/promptenvy/image-archive?" + new URLSearchParams({q:query,page}));
-            const data = await response.json();
-            if (current !== revision) return;
-            if (!response.ok) throw Error(data.error || "Could not load images.");
-            grid.replaceChildren();
-            for (const item of data.items) {
-                const link = document.createElement("a"), image = new Image();
-                link.href = api.apiURL("/promptenvy/image-archive?" + new URLSearchParams({digest:item.digest}));
-                link.target = "_blank";
-                link.rel = "noopener noreferrer";
-                image.src = link.href;
-                image.alt = item.name;
-                image.loading = "lazy";
-                link.title = item.width + " × " + item.height + " · " + item.created + " · " + item.digest;
-                link.style.overflowWrap = "anywhere";
-                link.append(image, item.name);
-                grid.append(link);
-            }
-            status.textContent = data.items.length ? "Page " + (page + 1) : "No matching imported images.";
-            previous.disabled = !page;
-            next.disabled = !data.more;
-        } catch (error) {
-            if (current === revision) {
-                status.textContent = error.message;
-                previous.disabled = !page;
-            }
-        }
-    }
-    panel.showModal();
-    drag(panel);
-    void load();
 }

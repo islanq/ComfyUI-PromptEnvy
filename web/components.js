@@ -1,0 +1,56 @@
+// Basic controls for PromptEnvy windows. Styles come from ui.css.
+export function element(tag, props = {}, ...children) {
+    const el = Object.assign(document.createElement(tag), props);
+    el.append(...children);
+    return el;
+}
+
+export function button(label, onclick, props = {}) {
+    return element("button", {type:"button", textContent:label, onclick, ...props});
+}
+
+// An input, select or textarea whose name is read by screen readers.
+export function field(tag, label, props = {}) {
+    return element(tag, {ariaLabel:label, ...props});
+}
+
+export function setOptions(select, options) {
+    select.replaceChildren(...options.map(([label, value]) => new Option(label, value)));
+}
+
+// Named groups of buttons with one tab stop. Arrow keys, Home and End move between buttons.
+export function toolbar(label, groups) {
+    const bar = element("div", {className:"pe-toolbar", role:"toolbar", ariaLabel:label},
+        ...Object.entries(groups).map(([name, controls]) => element("div", {role:"group", ariaLabel:name}, ...controls)));
+    const controls = Object.values(groups).flat();
+    controls.forEach((control, i) => { control.tabIndex = i ? -1 : 0; });
+    bar.addEventListener("focusin", event => {
+        for (const control of controls) control.tabIndex = control === event.target ? 0 : -1;
+    });
+    bar.addEventListener("keydown", event => {
+        const ready = controls.filter(control => !control.disabled);
+        const at = ready.indexOf(event.target);
+        const next = {ArrowLeft:at - 1, ArrowRight:at + 1, Home:0, End:-1}[event.key];
+        if (next === undefined || at < 0) return;
+        event.preventDefault();
+        ready.at(next % ready.length).focus();
+    });
+    return bar;
+}
+
+// Say which suggestion is highlighted while focus stays in the text field.
+let optionCount = 0;
+export function markChoice(input, options, index) {
+    [...options].forEach((option, i) => {
+        option.id ||= "pe-option-" + ++optionCount;
+        option.tabIndex = -1;
+        option.role = "option";
+        option.ariaSelected = String(i === index);
+    });
+    input.setAttribute("aria-activedescendant", options[index].id);
+}
+
+// Create an element at the end of its parent.
+export function addElement(parent, tag, textContent = "", className = "") {
+    return parent.appendChild(element(tag, {textContent, className}));
+}

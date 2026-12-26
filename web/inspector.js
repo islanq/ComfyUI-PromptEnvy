@@ -1,5 +1,6 @@
 import { imageURL } from "./textgen_outputs.js";
-import {createModal, loadUIStyles, styleClose} from "./ui.js";
+import { addElement, button } from "./components.js";
+import { createModal, loadUIStyles, openModal } from "./ui.js";
 
 export function workflowIdentity(workflow, graph) {
     if (typeof workflow?.id === "string" && workflow.id)
@@ -450,14 +451,6 @@ export function setupInspector(api, settings, toggleChanged, app) {
 const dashboardDay = 86_400_000;
 const dayLabel = time => new Date(time).toISOString().slice(0,10);
 
-function addDashboardElement(parent, tag, label = "", className = "") {
-    const element = document.createElement(tag);
-    element.textContent = label;
-    if (className) element.className = className;
-    parent.append(element);
-    return element;
-}
-
 function dashboardMedian(values) {
     if (!values.length) return null;
     const sorted = [...values].sort((a,b) => a - b);
@@ -470,10 +463,10 @@ function dashboardSeconds(value) {
 }
 
 function dashboardRank(section, label, detail, fraction) {
-    const row = addDashboardElement(section, "div", "", "rank");
-    addDashboardElement(row, "span", label);
-    addDashboardElement(row, "small", detail);
-    if (fraction != null) addDashboardElement(row, "i").style.width = (100 * fraction) + "%";
+    const row = addElement(section, "div", "", "rank");
+    addElement(row, "span", label);
+    addElement(row, "small", detail);
+    if (fraction != null) addElement(row, "i").style.width = (100 * fraction) + "%";
 }
 
 function renderCacheDashboard(main, runs, firstDay, lastDay) {
@@ -501,7 +494,7 @@ function renderCacheDashboard(main, runs, firstDay, lastDay) {
         }
     }
     const known = totals.Cached + totals.Started;
-    const stats = addDashboardElement(main, "div", "", "stats");
+    const stats = addElement(main, "div", "", "stats");
     const headline = {
         Runs:runs.length, Completed:completed.length, Failed:runs.filter(run => run.state === "Failed").length,
         "Active days":days.size,
@@ -509,60 +502,60 @@ function renderCacheDashboard(main, runs, firstDay, lastDay) {
         "Median run time":dashboardSeconds(dashboardMedian(measuredRuns)),
     };
     for (const [label, value] of Object.entries(headline))
-        addDashboardElement(addDashboardElement(stats, "span", label), "b", value);
+        addElement(addElement(stats, "span", label), "b", value);
 
-    const grid = addDashboardElement(main, "div", "", "grid");
-    const chart = addDashboardElement(grid, "section");
-    addDashboardElement(chart, "b", "Daily runs · UTC");
+    const grid = addElement(main, "div", "", "grid");
+    const chart = addElement(grid, "section");
+    addElement(chart, "b", "Daily runs · UTC");
     const chartStart = Math.max(firstDay, lastDay - 29 * dashboardDay);
     const activity = [];
     for (let time = chartStart; time <= lastDay; time += dashboardDay) {
         const date = dayLabel(time);
         activity.push([date, days.get(date) || 0]);
     }
-    const bars = addDashboardElement(chart, "div", "", "days");
-    const caption = addDashboardElement(chart, "small", activity[0][0] + " – " + activity.at(-1)[0]);
+    const bars = addElement(chart, "div", "", "days");
+    const caption = addElement(chart, "small", activity[0][0] + " – " + activity.at(-1)[0]);
     caption.setAttribute("aria-live", "polite");
     const max = Math.max(1, ...activity.map(([, count]) => count));
     for (const [date, count] of activity) {
-        const bar = addDashboardElement(bars, "button");
+        const bar = addElement(bars, "button");
         bar.type = "button";
         bar.title = date + " · " + count + (count === 1 ? " run" : " runs");
         bar.setAttribute("aria-label", bar.title);
         bar.onclick = bar.onfocus = bar.onmouseenter = () => caption.textContent = bar.title;
-        addDashboardElement(bar, "i").style.height = (count / max * 100) + "%";
+        addElement(bar, "i").style.height = (count / max * 100) + "%";
     }
 
-    const cache = addDashboardElement(grid, "section");
-    addDashboardElement(cache, "b", "Cache activity · completed runs");
+    const cache = addElement(grid, "section");
+    addElement(cache, "b", "Cache activity · completed runs");
     const maxObservations = Math.max(1, ...Object.values(totals));
     for (const [label, count] of [["Cache hits",totals.Cached], ["Executed",totals.Started], ["Unknown",totals.Unknown]])
         dashboardRank(cache, label, count, count / maxObservations);
-    addDashboardElement(cache, "small", "Unknown nodes are excluded from the hit rate.");
+    addElement(cache, "small", "Unknown nodes are excluded from the hit rate.");
 
-    const mostCached = addDashboardElement(grid, "section");
-    addDashboardElement(mostCached, "b", "Most cache hits");
+    const mostCached = addElement(grid, "section");
+    addElement(mostCached, "b", "Most cache hits");
     const ranked = [...nodes.values()].filter(node => node.cached).sort((a,b) => b.cached - a.cached);
-    if (!ranked.length) addDashboardElement(mostCached, "p", "No cache hits in this period.");
+    if (!ranked.length) addElement(mostCached, "p", "No cache hits in this period.");
     for (const node of ranked.slice(0,8))
         dashboardRank(mostCached, node.label, node.cached + " of " + (node.cached + node.started), node.cached / ranked[0].cached);
 
-    const time = addDashboardElement(grid, "section");
-    addDashboardElement(time, "b", "Slowest nodes · median execution time");
+    const time = addElement(grid, "section");
+    addElement(time, "b", "Slowest nodes · median execution time");
     const slowest = [...nodes.values()].filter(node => node.times.length)
         .map(node => ({...node, median:dashboardMedian(node.times)})).sort((a,b) => b.median - a.median);
-    if (!slowest.length) addDashboardElement(time, "p", "No node timings in this period.");
+    if (!slowest.length) addElement(time, "p", "No node timings in this period.");
     for (const node of slowest.slice(0,8))
         dashboardRank(time, node.label, dashboardSeconds(node.median) + " · " + node.times.length + " measured",
             node.median / Math.max(1, slowest[0].median));
 
-    const patterns = addDashboardElement(grid, "section");
-    addDashboardElement(patterns, "b", "Observed patterns");
+    const patterns = addElement(grid, "section");
+    addElement(patterns, "b", "Observed patterns");
     const warnings = findings(runs);
-    if (!warnings.length) addDashboardElement(patterns, "p", "Patterns appear as more runs are recorded.");
+    if (!warnings.length) addElement(patterns, "p", "Patterns appear as more runs are recorded.");
     for (const warning of warnings.slice(0,12)) {
         dashboardRank(patterns, warning.label, warning.strength + " · " + warning.count + "/" + warning.sample);
-        addDashboardElement(patterns, "small", warning.message);
+        addElement(patterns, "small", warning.message);
     }
 }
 
@@ -631,10 +624,8 @@ async function openCacheDashboard(api, current, enableDragging) {
     }
     picker.onchange = refresh.onclick = load;
     period.onchange = render;
-    panel.onclose = () => { revision++; panel.remove(); };
-    document.body.append(panel);
-    panel.showModal();
-    enableDragging(panel);
+    panel.addEventListener("close", () => { revision++; });
+    openModal(panel, enableDragging);
     void load();
 }
 
@@ -642,37 +633,14 @@ const observationTime = new Intl.DateTimeFormat(undefined, {
     hour:"2-digit", minute:"2-digit", second:"2-digit", fractionalSecondDigits:3,
 });
 
-export function openInspector(enableDragging, api, app) {
-    const dialog = document.createElement("dialog");
-    dialog.className = "pe-inspector";
-    dialog.innerHTML = `<style>
-    dialog.pe-inspector {position:fixed!important;inset:0!important;margin:auto!important;transform:none!important;
-        width:min(980px,94vw);height:min(650px,90dvh);max-width:96vw;max-height:94dvh;resize:both;
-        background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8886;
-        border-radius:14px;padding:18px;font:14px/1.5 system-ui;box-sizing:border-box}
-    .pe-inspector[open] {display:flex;flex-direction:column;gap:12px}
-    .pe-inspector :is(header,nav) {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-    .pe-inspector header {cursor:grab;touch-action:none}
-    .pe-inspector strong {font-size:18px;margin-right:auto}
-    .pe-inspector :is(button,input,select) {font:inherit;color:inherit;background:var(--comfy-input-bg,#161616);
-        padding:6px 9px;border:1px solid #8886;border-radius:7px;max-width:100%}
-    .pe-inspector button {cursor:pointer}
-    .pe-inspector header > button:first-of-type {background:#286647;color:white}
-    .pe-inspector header > button.pe-button-close {color:#f87171;background:transparent;border:0}
-    .pe-inspector th button {width:100%;text-align:left;background:transparent;border:0}
-    .pe-inspector th[aria-sort=ascending] button::after {content:" ↑"}
-    .pe-inspector th[aria-sort=descending] button::after {content:" ↓"}
-    .pe-inspector main {overflow:auto;min-height:100px;flex:1}
-    .pe-inspector table {width:100%;min-width:640px;table-layout:fixed;border-collapse:collapse;text-align:left}
-    .pe-inspector :is(td,th) {padding:9px;overflow-wrap:anywhere;border-bottom:1px solid #8884;vertical-align:top}
-    .pe-inspector th {position:sticky;top:0;background:var(--comfy-input-bg,#161616)}
-    .pe-inspector td:nth-child(2) {font:13px/1.6 monospace}
-    .pe-inspector td[data-state=Cached] {color:#58c799}
-    .pe-inspector td[data-state=Started] {color:#80bafe}
-    .pe-inspector td[data-state=Failed],.pe-inspector td.changed {color:#edac65}
-    </style>
-    <header><strong>Seed &amp; cache inspector</strong><button></button><button title="Clear live records in this tab">Clear live</button><button>Close</button></header>
-    <nav><label>Workflow <select aria-label="Workflow"></select></label><button data-dashboard>Dashboard</button>
+export async function openInspector(enableDragging, api, app) {
+    await loadUIStyles();
+    const dialog = createModal("Seed & cache inspector", "pe-panel pe-inspector", "Close seed and cache inspector");
+    dialog.dataset.layout = "PromptEnvy.pe-inspector.layout.v1";
+    const toggle = button("", () => { recording = !recording; render(); }, {className:"pe-button-primary"});
+    const clear = button("Clear live", () => { runs.length = 0; activeId = null; render(); }, {title:"Clear live records in this tab"});
+    dialog.querySelector(".pe-button-close").before(toggle, clear);
+    dialog.insertAdjacentHTML("beforeend", `<nav><label>Workflow <select aria-label="Workflow"></select></label><button data-dashboard>Dashboard</button>
         <small role="status" data-storage></small></nav>
     <nav><label>Run <select aria-label="Inspected run"></select></label>
         <label>Compare with <select aria-label="Baseline run"></select></label></nav>
@@ -681,9 +649,7 @@ export function openInspector(enableDragging, api, app) {
         <option>Changed</option><option>Cached</option><option>Started</option><option>Unknown</option></select></nav>
     <div role="status" data-run-status></div>
     <main><table><thead><tr><th><button>Node</button></th><th><button>Seed</button></th><th><button>Sequence</button></th><th><button>Timestamp</button></th><th><button>Execution time</button></th><th><button>Observed</button></th><th><button>Input changes</button></th></tr></thead><tbody></tbody></table></main>
-    <small>Cached means ComfyUI reported a cache hit. Started means execution began. Received means live output arrived. Recovered means output came from job history. Unknown means neither event was observed. Input changes are comparisons, not cache decisions.</small>`;
-    const [toggle, clear, close] = dialog.querySelectorAll("button");
-    styleClose(close, "Close seed and cache inspector");
+    <small>Cached means ComfyUI reported a cache hit. Started means execution began. Received means live output arrived. Recovered means output came from job history. Unknown means neither event was observed. Input changes are comparisons, not cache decisions.</small>`);
     const [workflowPicker, selected, baseline, filter] = dialog.querySelectorAll("select");
     const dashboardButton = dialog.querySelector("[data-dashboard]");
     const storage = dialog.querySelector("[data-storage]");
@@ -812,16 +778,11 @@ export function openInspector(enableDragging, api, app) {
         status.textContent = summary + " · " + body.rows.length + " of " + nodes.size + (partial ? " observed nodes" : " nodes") +
             (prior ? " · vs " + prior.time + " · " + prior.id.slice(0,8) : "");
     }
-    toggle.onclick = () => { recording = !recording; render(); };
-    clear.onclick = () => { runs.length = 0; activeId = null; render(); };
-    close.onclick = () => dialog.close();
     selected.onchange = baseline.onchange = filter.onchange = search.oninput = render;
     redraw = render;
     refreshSaved = loadSaved;
-    dialog.onclose = () => { revision++; redraw = refreshSaved = () => {}; dialog.remove(); };
-    document.body.append(dialog);
-    dialog.showModal();
-    enableDragging(dialog);
+    dialog.addEventListener("close", () => { revision++; redraw = refreshSaved = () => {}; });
+    openModal(dialog, enableDragging);
     render();
     void loadSaved();
 }

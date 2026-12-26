@@ -1,0 +1,23 @@
+/* Colors and sizes shared by PromptEnvy windows. ComfyUI's theme comes first, then our fallback. */
+dialog:is([class^="pe-"], [class*=" pe-"]) {
+    --pe-surface: var(--comfy-menu-bg, #17191b);
+    --pe-control: var(--comfy-input-bg, #202326);
+    --pe-text: var(--input-text, #eee);
+    --pe-border: var(--border-color, #555);
+    --pe-control-border: #8887;
+    --pe-field-border: #8886;
+    --pe-divider: #8884;
+    --pe-accent: #52bc90;
+    --pe-brand: #45c78c;
+    --pe-focus: #75e2ab;
+    --pe-close: #f87171;
+    --pe-close-hover: #e34d4d22;
+    --pe-primary: #206447;
+    --pe-primary-border: #398864;
+    --pe-accept: #96e5b9;
+    --pe-accept-text: #103c2b;
+    --pe-danger: #9b363b;
+    --pe-danger-border: #be5257;
+    --pe-radius: 7px;
+    --pe-gap: 8px;
+}

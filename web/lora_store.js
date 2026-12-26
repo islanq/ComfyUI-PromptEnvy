@@ -1,0 +1,93 @@
+// LoRA files, tags and stacks. Keep DOM code in lora_browser.js, lora_info.js, lora_search.js and loras.js.
+import { editCatalog, populateCatalog } from "./lora_cache.js";
+import { savedAt } from "./save_notice.js";
+
+export const pathKey = name => name.replaceAll("\\", "/");
+export const stackKey = name => pathKey(name).toLowerCase();
+const stackPattern = /<lora(?:-off)?:([^:<>\r\n]+):[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?::[+-]?(?:\d+(?:\.\d*)?|\.\d+))?>/gi;
+
+export function uniqueStackTags(values, existing = []) {
+    const used = new Set(existing.map(tag => stackKey(tag[1])));
+    return values.filter(value => {
+        const match = [...value.matchAll(stackPattern)][0];
+        if (!match) return false;
+        const key = stackKey(match[1]);
+        if (used.has(key)) return false;
+        used.add(key);
+        return true;
+    });
+}
+
+export function stackTags(text) {
+    return [...text.matchAll(stackPattern)];
+}
+
+// Cut a tag and the comma that joined it to its neighbors.
+export function removeTag(text, tag) {
+    const left = text.slice(0, tag.index);
+    const right = text.slice(tag.index + tag[0].length);
+    return /^[ \t]*,/.test(right) ? left + right.replace(/^[ \t]*,[ \t]*/, "") : left.replace(/,[ \t]*$/, "") + right;
+}
+
+// Put a stack where the first LoRA tag is and remove the other tags.
+export function replaceStack(text, values) {
+    const [first, ...others] = stackTags(text);
+    for (const tag of others.reverse()) text = removeTag(text, tag);
+    return text.slice(0, first.index) + values.join(", ") + text.slice(first.index + first[0].length);
+}
+
+export function family(base) {
+    if (!base) return "Unknown";
+    for (const [pattern, label] of [
+        [/sdxl|sd.xl|stable.diffusion.xl/i, "SDXL"], [/sd[ _-]?1|stable.diffusion.v1/i, "SD 1.x"],
+        [/flux/i, "Flux"], [/pony/i, "Pony"], [/qwen/i, "Qwen"], [/krea[ _-]?2/i, "Krea2"], [/krea/i, "Krea"],
+    ]) if (pattern.test(base)) return label;
+    return base;
+}
+
+// ComfyUI returns paths relative to its configured LoRA roots, including extra_model_paths.
+let catalog, expires = 0;
+export function loraIndex(api) {
+    if (!catalog || Date.now() > expires) {
+        expires = Date.now() + 60000;
+        catalog = api.fetchApi("/models/loras", {cache:"no-store"}).then(async response => {
+            if (!response.ok) throw new Error("LoRA index unavailable");
+            const paths = await response.json();
+            return paths.filter(path => typeof path === "string" && !/[<>:{}|\r\n]/.test(path))
+                .map(path => ({path, key:path.replaceAll("\\", "/").toLowerCase()}));
+        }).catch(error => { catalog = null; throw error; });
+    }
+    return catalog;
+}
+
+// Read the folders again instead of using the last minute's list.
+export function freshLoraIndex(api) {
+    catalog = null;
+    return loraIndex(api);
+}
+
+export function populateLoras(api, force = false) {
+    return populateCatalog(api, () => force ? freshLoraIndex(api) : loraIndex(api), force);
+}
+
+export async function loraRequest(api, data, signal) {
+    const response = await api.fetchApi("/promptenvy/history", {
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data), signal,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Could not load LoRA data");
+    if (data.action === "lora_lookup" || ["save", "rename", "favorite"].includes(data.operation)) savedAt(response);
+    return result;
+}
+
+export async function readLora(api, name, {words, hints, original_url, personal_notes} = {}) {
+    const response = await api.fetchApi("/promptenvy/history", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"lora_info", name, words, hints, original_url, personal_notes}), signal:AbortSignal.timeout(15000),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "LoRA information unavailable");
+    if (words || original_url !== undefined || personal_notes !== undefined) savedAt(response);
+    if (words) editCatalog(api, name, {words:result.words ?? words});
+    return result;
+}

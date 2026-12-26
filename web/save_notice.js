@@ -12,10 +12,11 @@ export function savedAt(destination) {
         notice.setAttribute("role", "status");
         notice.style.cssText = "position:fixed;inset:auto 16px 16px auto;margin:0;max-width:min(560px,85vw);padding:12px 16px;background:#15251e;color:#e1f9ee;border:1px solid #508766;border-radius:8px;overflow-wrap:anywhere;white-space:pre-line;pointer-events:none;font:14px/1.5 system-ui;z-index:2147483647";
     }
-    notice.textContent = typeof destination === "string" ? destination :
-        "Saved to " + saveLocation(destination);
     document.body.append(notice);
     notice.showPopover?.();
+    // Screen readers announce text that changes while the notice is on the page.
+    notice.textContent = typeof destination === "string" ? destination :
+        "Saved to " + saveLocation(destination);
     clearTimeout(timer);
     timer = setTimeout(() => notice.remove(), 7000);
 }
@@ -23,4 +24,12 @@ export function savedAt(destination) {
 export function downloadFile(link) {
     link.click();
     savedAt("Check your browser’s downloads for " + link.download);
+}
+
+export function downloadJSON(data, filename, indent) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, indent)], {type:"application/json"}));
+    link.download = filename;
+    downloadFile(link);
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
