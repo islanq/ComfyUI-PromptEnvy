@@ -1,95 +1,83 @@
+import { button, element, field, setOptions } from "./components.js";
+import { memoryStore } from "./memory_store.js";
 import { savedAt } from "./save_notice.js";
-import { envyWarn } from "./console.js";
-async function memoryRequest(api, data) {
-    const response = await api.fetchApi("/promptenvy/memory", {
-        method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(data),
+import { createModal, loadUIStyles, openModal } from "./ui.js";
+
+export async function openMemory(api, node, drag, actions) {
+    await loadUIStyles();
+    const store = memoryStore(api, node, actions);
+
+    const scope = field("select", "Memory scope", {onchange:() => {
+        store.changeScope(scope.value);
+        list.replaceChildren();
+        render();
+        run("list");
+    }});
+    setOptions(scope, [["Session", "session"], ["Project", "project"], ["Global", "global"]]);
+    const project = element("input", {maxLength:80, placeholder:"Project name", value:store.project});
+    const hint = element("p");
+    const list = field("select", "Memory entries", {onchange:() => {
+        store.index = Number(list.value);
+        render();
+    }});
+    const preview = field("textarea", "Memory preview", {readOnly:true});
+    const use = button("Use entry", restore);
+    const toProject = button("Copy to project", () => copy("project"));
+    const toGlobal = button("Copy to global", () => copy("global"));
+    const remove = button("Delete", () => {
+        if (confirm("Delete this entry from " + store.scope + "?")) run("delete", {id:store.selected.id});
     });
-    const result = await response.json();
-    if (!response.ok) throw Error(result.error || "Memory unavailable");
-    if (data.action === "add") savedAt(data.scope === "session" ?
-        "Kept in server memory until ComfyUI restarts." : response);
-    return result;
-}
+    const name = field("input", "Memory name", {maxLength:100, placeholder:"Entry name"});
+    const snippet = field("textarea", "Temporary snippet", {
+        placeholder:"Type a snippet or use selected template text", value:actions.selection,
+    });
+    const savePreview = button("Save preview", () => save("preview", actions.snapshot));
+    const status = element("p", {role:"status"});
 
-export function rememberPicks(api, picks) {
-    if (!picks) return;
-    const rows = [];
-    for (const side of ["positive", "negative"]) {
-        for (const [key, value] of picks[side] || []) {
-            if (value.trim()) rows.push({name: ("__" + key + "__").slice(0,100), value});
-        }
-    }
-    if (rows.length) memoryRequest(api, {scope:"session", action:"recent", picks:rows})
-        .catch(error => envyWarn("recent picks", error));
-}
+    const panel = createModal("Memory", "pe-panel pe-memory", "Close Memory");
+    // Windows saved before this panel had its own class keep their size and position.
+    panel.dataset.layout = "PromptEnvy.pe-editor.pe-memory.layout.v1";
+    panel.append(
+        element("div", {}, scope, element("label", {}, "Project ", project),
+            button("Open project", () => run("list", {}, "project"))),
+        hint, list, preview,
+        element("div", {}, use, " ", toProject, " ", toGlobal, " ", remove),
+        element("strong", {textContent:"Save to current scope"}), name, snippet,
+        element("footer", {}, button("Save snippet", () => save("snippet", snippet.value)),
+            button("Save variables", () => save("variables", actions.variables)), savePreview),
+        status,
+    );
 
-export function openMemory(api, node, drag, actions) {
-    const panel = document.createElement("dialog");
-    panel.className = "pe-editor pe-memory";
-    panel.innerHTML = `<header><strong>Memory</strong><button>Done</button></header>
-        <div><select aria-label="Memory scope"><option value="session">Session</option>
-        <option value="project">Project</option><option value="global">Global</option></select>
-        <label>Project <input maxlength="80" placeholder="Project name"></label>
-        <button>Open project</button></div>
-        <p></p>
-        <select aria-label="Memory entries"></select>
-        <textarea readonly aria-label="Memory preview"></textarea>
-        <div><button>Use entry</button> <button>Copy to project</button>
-        <button>Copy to global</button> <button>Delete</button></div>
-        <strong>Save to current scope</strong>
-        <input aria-label="Memory name" maxlength="100" placeholder="Entry name">
-        <textarea aria-label="Temporary snippet" placeholder="Type a snippet or use selected template text"></textarea>
-        <footer><button>Save snippet</button><button>Save variables</button><button>Save preview</button></footer>
-        <p role="status"></p>`;
-    const [scope, list] = panel.querySelectorAll("select");
-    const [project, name] = panel.querySelectorAll("input");
-    const [preview, snippet] = panel.querySelectorAll("textarea");
-    const [hint, status] = panel.querySelectorAll("p");
-    const [done, open, use, toProject, global, remove, saveText, saveVars, savePreview] = panel.querySelectorAll("button");
-    let current = node.properties.promptEnvyProject || "";
-    project.value = current;
-    snippet.value = actions.selection;
-    let items = [];
-    const selected = () => items[Number(list.value)];
     function render() {
-        const item = selected();
+        const item = store.selected, allowed = store.allowed;
         preview.value = !item ? "" : typeof item.value === "string" ? item.value : JSON.stringify(item.value, null, 2);
         use.textContent = item?.kind === "variables" ? "Restore variables" :
             item?.kind === "preview" ? "Restore preview" : "Insert into " + actions.side;
-        use.disabled = remove.disabled = !item;
-        global.disabled = !item || scope.value === "global";
-        toProject.disabled = !item || scope.value === "project";
-        savePreview.disabled = !actions.snapshot;
-        hint.textContent = scope.value === "session" ? "Until ComfyUI restarts · Includes the last 20 distinct wildcard picks." :
-            scope.value === "global" ? "Available across workflows in this ComfyUI profile." :
-            current ? "Saved in project “" + current + "” in this profile." : "Enter a project name and click Open project.";
+        use.disabled = !allowed.use;
+        remove.disabled = !allowed.remove;
+        toGlobal.disabled = !allowed.copyToGlobal;
+        toProject.disabled = !allowed.copyToProject;
+        savePreview.disabled = !allowed.savePreview;
+        hint.textContent = store.scope === "session" ? "Until ComfyUI restarts · Includes the last 20 distinct wildcard picks." :
+            store.scope === "global" ? "Available across workflows in this ComfyUI profile." :
+            store.project ? "Saved in project “" + store.project + "” in this profile." : "Enter a project name and click Open project.";
     }
-    async function run(action, data = {}, target = scope.value) {
-        const destination = target === "project" ? project.value.trim() : "";
-        status.textContent = "";
-        if (target === "project" && !destination) {
-            status.textContent = "Enter a project name first.";
-            project.focus();
-            return;
-        }
-        if (target === "project" && action !== "list" && scope.value === "project" && destination !== current) {
-            status.textContent = "Click Open project before editing a different project.";
+
+    async function run(action, data = {}, target = store.scope) {
+        const destination = project.value.trim();
+        status.textContent = store.problem(action, target, destination);
+        if (status.textContent) {
+            if (!destination) project.focus();
             return;
         }
         panel.inert = true;
         try {
-            const result = await memoryRequest(api, {scope:target, project:destination, action, ...data});
+            const {items, response} = await store.request(action, data, target, destination);
+            if (action === "add") savedAt(target === "session" ? "Kept in server memory until ComfyUI restarts." : response);
             if (!panel.open) return;
-            if (target === "project" && current !== destination) {
-                node.graph?.beforeChange?.();
-                node.properties.promptEnvyProject = current = destination;
-                node.graph?.afterChange?.();
-                node.setDirtyCanvas(true, true);
-            }
+            store.accept(items, target, destination);
             scope.value = target;
-            items = result.items;
-            list.replaceChildren(...items.map((item,i) => new Option(item.kind + " · " + item.name, i)));
-            if (!items.length) list.add(new Option("No entries yet", ""));
+            setOptions(list, items.length ? items.map((item, i) => [item.kind + " · " + item.name, i]) : [["No entries yet", ""]]);
             if (action === "add") status.textContent = "Saved to " + target + ".";
         } catch (error) {
             status.textContent = error.message;
@@ -98,42 +86,28 @@ export function openMemory(api, node, drag, actions) {
             render();
         }
     }
-    scope.onchange = () => {
-        items = [];
-        list.replaceChildren();
-        render();
-        run("list");
-    };
-    open.onclick = () => run("list", {}, "project");
-    list.onchange = render;
-    const save = (kind, value) => run("add", {kind, value, name:name.value});
-    saveText.onclick = () => save("snippet", snippet.value);
-    saveVars.onclick = () => save("variables", actions.variables);
-    savePreview.onclick = () => save("preview", actions.snapshot);
-    const copy = target => {
-        const {kind, value, name} = selected();
+
+    function save(kind, value) {
+        run("add", {kind, value, name:name.value});
+    }
+
+    function copy(target) {
+        const {kind, value, name} = store.selected;
         run("add", {kind, value, name}, target);
-    };
-    toProject.onclick = () => copy("project");
-    global.onclick = () => copy("global");
-    remove.onclick = () => {
-        if (confirm("Delete this entry from " + scope.value + "?")) run("delete", {id:selected().id});
-    };
-    use.onclick = () => {
-        const {kind, value} = selected();
-        if (kind === "variables" && !actions.enabled) {
-            status.textContent = "Enable Director broadcast first.";
+    }
+
+    function restore() {
+        const {kind, value} = store.selected;
+        const check = store.restoreCheck();
+        if (check.problem) {
+            status.textContent = check.problem;
             return;
         }
-        if (kind === "variables" && !confirm("Replace the current Director variables and locks?")) return;
-        if (kind === "preview" && !confirm("Replace both draft templates, preview text and prompt seed?")) return;
+        if (check.confirm && !confirm(check.confirm)) return;
         panel.close();
         actions.restore(kind, value);
-    };
-    done.onclick = () => panel.close();
-    panel.onclose = () => panel.remove();
-    document.body.append(panel);
-    panel.showModal();
-    drag(panel);
+    }
+
+    openModal(panel, drag);
     run("list");
 }

@@ -18,7 +18,8 @@ import { openCommunity, setupCommunity } from "./community.js";
 import { inputTags, modelContext, explainSuggestion, blendSuggestions, familyCheck } from "./recommendations.js";
 import { attachCritique } from "./critique.js";
 import { openTransfer } from "./transfer.js";
-import { openMemory, rememberPicks } from "./memory.js";
+import { openMemory } from "./memory.js";
+import { rememberPicks } from "./memory_store.js";
 import { attachImageImport } from "./image_import.js";
 import { monitorSetting, setupInspector, openInspector } from "./inspector.js";
 import { populateLoras, loraSearch, loraControls, loraIndex } from "./loras.js";
@@ -487,7 +488,7 @@ function openThiefReadout(node) {
 
 function enableDragging(dialog) {
     if (dialog.className !== "pe-editor" && !dialog.matches(".pe-catalog,.pe-history,.pe-library")) {
-        editorLayout(dialog, "PromptEnvy." + [...dialog.classList].join(".") + ".layout.v1", false);
+        editorLayout(dialog, dialog.dataset.layout ?? "PromptEnvy." + [...dialog.classList].join(".") + ".layout.v1", false);
     }
     if (dialog.classList.contains("pe-catalog")) editorLayout(dialog, "PromptEnvy.catalog.layout.v1");
     if (dialog.classList.contains("pe-history")) {
@@ -500,7 +501,7 @@ function enableDragging(dialog) {
         splitColumns(dialog, true);
     }
     const header = dialog.querySelector("header");
-    if (dialog.matches(".pe-memory,.pe-transfer,.pe-wildcards,.pe-recipes,.pe-vocab,.pe-critique")) {
+    if (dialog.matches(".pe-transfer,.pe-wildcards,.pe-recipes,.pe-vocab,.pe-critique")) {
         styleClose(header.querySelector("button"), "Close " + header.querySelector("strong").textContent);
     }
     header.title = "Drag to move · Double-click to center";

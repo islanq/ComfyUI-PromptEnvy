@@ -438,7 +438,7 @@ dialog.pe-library .pe-button-close {
     padding:12px;background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8887;
     border-radius:12px;overflow:auto;box-shadow:0 10px 32px #0005;font:14px/1.5 system-ui}
 
-:is(.pe-memory,.pe-transfer,.pe-wildcards,.pe-recipes,.pe-api-debug,.pe-vocab,.pe-critique) header button.pe-button-close,
+:is(.pe-transfer,.pe-wildcards,.pe-recipes,.pe-api-debug,.pe-vocab,.pe-critique) header button.pe-button-close,
 :is(.pe-editor,.pe-quick-prompt) .pe-rewrite button.pe-button-close {
     margin: 0 0 0 auto;
     width: 32px;
