@@ -451,3 +451,49 @@ dialog.pe-modal.pe-lora-info {
     overflow-wrap: anywhere;
     user-select: text;
 }
+
+/* Local AI */
+dialog.pe-modal.pe-ai {
+    width: min(860px, 94vw);
+    height: min(780px, 90dvh);
+}
+
+.pe-ai textarea {
+    min-height: 120px;
+    flex: 1;
+}
+
+.pe-ai select {
+    max-width: 100%;
+}
+
+.pe-ai input[type=number] {
+    width: 6em;
+}
+
+.pe-ai .pe-monitor {
+    display: block;
+}
+
+.pe-ai details {
+    min-height: 0;
+}
+
+.pe-ai-roots {
+    max-height: 120px;
+    overflow: auto;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.pe-ai .pe-ai-results {
+    padding-top: 8px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    gap: 12px;
+}
+
+.pe-ai-results > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}

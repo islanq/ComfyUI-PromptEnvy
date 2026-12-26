@@ -900,18 +900,18 @@ with sync_playwright() as pw:
     assert "Seed 123" in trace and "Seed 124" in trace and "Example system" in trace
     resized = move_and_resize(debug)
     dismiss_panel(debug)
-    # Opening Debug currently closes Zen and discards its choices.
-    def reopen_zen():
-        template.evaluate("el=>{el.focus();el.setSelectionRange(0,0);el.setSelectionRange(0,3)}")
-        toolbar.get_by_role("button", name="Open Zen", exact=True).click()
-    reopen_zen()
+    # Debug opens inside Zen, so the workspace and its choices stay.
+    def choices_kept():
+        assert zen.is_visible()
+        assert page.locator(".pe-zen-options button").count() == 2
+    choices_kept()
     toolbar.get_by_role("button", name="Debug", exact=True).click()
     assert debug.bounding_box() == resized
     dismiss_panel(debug)
-    reopen_zen()
+    choices_kept()
     zen.get_by_label("Runs", exact=True).fill("2")
     zen.get_by_label("AI seed").fill("123")
-    action("Generate").click()
+    action("Regenerate").click()
     page.wait_for_function("document.querySelectorAll('.pe-zen-options button').length === 2")
     zen.locator(".pe-zen-options").get_by_text("scene 124", exact=True).hover()
     assert final.input_value() == "scene 124"

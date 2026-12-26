@@ -4,7 +4,7 @@ import { autocomplete, highlight } from "./autocomplete.js";
 import { wordingCounts, wordingOptions } from "./history_store.js";
 import { openVocabulary, preferenceButtons } from "./vocabulary.js";
 import { loadWording, phraseMatches } from "./wording_store.js";
-import { attachRewrite } from "./local_ai.js";
+import { attachRewrite } from "./rewrite.js";
 import { editorLayout, enableDragging } from "./windows.js";
 
 export function editorWording(dialog, templates, fields, checkpoint) {

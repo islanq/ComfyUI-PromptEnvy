@@ -4,7 +4,7 @@ import { autocomplete } from "./autocomplete.js";
 import { button, element } from "./components.js";
 import { openEditor } from "./editor.js";
 import { wordingCounts } from "./history_store.js";
-import { attachRewrite } from "./local_ai.js";
+import { attachRewrite } from "./rewrite.js";
 import { names, widget } from "./prompt_node.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 import { editorLayout, enableDragging } from "./windows.js";

@@ -17,7 +17,7 @@ with sync_playwright() as pw:
     page.route("http://local.test/**", serve)
     page.goto("http://local.test/")
     page.evaluate('''async () => {
-        const {attachRewrite}=await import('/web/local_ai.js');
+        const {attachRewrite}=await import('/web/rewrite.js');
         const {loadUIStyles}=await import('/web/ui.js');
         await loadUIStyles();
         localStorage.setItem('PromptEnvy.Rewrite.model',JSON.stringify({provider:'ollama',model:'fake',label:'Fake'}));

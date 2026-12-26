@@ -1,5 +1,5 @@
 // Panel sizes follow the shared rules so they win.
-const stylesheets = ["ui.css", "panels.css"];
+const stylesheets = ["ui.css", "panels.css", "rewrite.css"];
 
 let stylesReady, promptCount = 0;
 
@@ -96,4 +96,41 @@ export function styleClose(close, closeLabel) {
     close.setAttribute("aria-label", closeLabel);
     close.title = closeLabel;
     close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+}
+
+// Move a window by its grip. Returns a function that brings it back on screen.
+export function movableGrip(panel, grip) {
+    grip.title = "Drag to move · Double-click to center";
+    function place(x, y) {
+        const box = panel.getBoundingClientRect();
+        // Even on a small display let the body move aside while keeping the grip reachable.
+        const visible = Math.min(200, box.width, innerWidth);
+        const left = Math.max(visible - box.width, Math.min(innerWidth - visible, x));
+        const top = Math.max(0, Math.min(innerHeight - grip.offsetHeight - 40, y));
+        panel.style.setProperty("position", "fixed", "important");
+        panel.style.setProperty("margin", "0", "important");
+        panel.style.setProperty("inset", top + "px auto auto " + left + "px", "important");
+    }
+    grip.onpointerdown = e => {
+        if (e.button !== 0 || e.target.closest("button")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const box = panel.getBoundingClientRect();
+        const dx = e.clientX - box.left, dy = e.clientY - box.top;
+        grip.setPointerCapture(e.pointerId);
+        grip.onpointermove = move => {
+            if (move.pointerId !== e.pointerId) return;
+            move.stopPropagation();
+            place(move.clientX - dx, move.clientY - dy);
+        };
+        grip.onlostpointercapture = () => { grip.onpointermove = null; };
+    };
+    const constrain = () => {
+        const box = panel.getBoundingClientRect();
+        if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight)
+            place(Math.max(0, Math.min(box.left, innerWidth - box.width)),
+                  Math.max(0, Math.min(box.top, innerHeight - box.height)));
+    };
+    grip.ondblclick = () => place((innerWidth-panel.offsetWidth)/2, (innerHeight-panel.offsetHeight)/2);
+    return constrain;
 }

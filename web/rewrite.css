@@ -1,0 +1,121 @@
+/* Selection menu and Zen, used in the main editor and the quick prompt window. */
+.pe-quick-prompt .pe-rewrite textarea {
+    display:block;width:100%;margin-top:7px;padding:10px;resize:vertical;
+    font:14px/1.5 monospace;
+}
+.pe-quick-prompt .pe-rewrite details {border:1px solid #8885;border-radius:8px;padding:8px}
+.pe-quick-prompt .pe-rewrite summary {font-weight:600;cursor:pointer}
+.pe-quick-prompt .pe-rewrite :is(select,input:not([type=checkbox])) {
+    background:var(--pe-control);color:inherit;border:1px solid var(--pe-border);border-radius:6px;
+    max-width:100%;
+}
+
+:is(.pe-editor,.pe-quick-prompt) .pe-rewrite button {padding:5px 8px;margin:2px}
+:is(.pe-editor,.pe-quick-prompt) .pe-rewrite p {white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+:is(.pe-editor,.pe-quick-prompt) .pe-rewrite.pe-zen {inset:0;margin:auto;
+    max-height:92dvh!important;max-width:96vw;resize:both;min-width:min(360px,90vw);padding:18px}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen::backdrop {background:#05080988}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen [hidden], :is(.pe-editor,.pe-quick-prompt) .pe-zen [data-rewrites] {display:none!important}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-grip {display:block;position:sticky;top:0;z-index:2;background:var(--comfy-menu-bg,#222);font-size:17px;font-weight:650;cursor:move;touch-action:none;user-select:none;padding:6px 20px 6px 0}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-row {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:6px 0}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-row label {display:flex;align-items:center;gap:6px}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-row input[type=number] {width:6em;padding:5px}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-row:first-child input[type=number] {width:9em}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-options-panel details {min-height:0;height:auto;flex:none}
+:is(.pe-editor,.pe-quick-prompt) details.pe-thinking[open] {min-height:0;flex:none}
+:is(.pe-editor,.pe-quick-prompt) details.pe-thinking[hidden] {display:none}
+:is(.pe-editor,.pe-quick-prompt) .pe-thinking summary {cursor:pointer;font-weight:600}
+:is(.pe-editor,.pe-quick-prompt) .pe-thinking div {white-space:pre-wrap;overflow-wrap:anywhere;max-height:22dvh;overflow:auto;opacity:.85;padding:8px}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-body {display:flex;flex-direction:column;gap:9px;margin-top:10px}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-body textarea {height:clamp(70px,11dvh,160px);padding:12px;line-height:1.55}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-body textarea:nth-of-type(2) {height:clamp(95px,16dvh,240px);border-color:#52bc90}
+.pe-zen-body .pe-system-location {overflow-wrap:anywhere}
+.pe-zen-body .pe-system-location:empty {display:none}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-caption,:is(.pe-editor,.pe-quick-prompt) .pe-zen-actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-caption > :last-child {margin-left:auto;max-width:70%}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-caption small {opacity:.75}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));margin-top:5px}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-options button {white-space:pre-wrap;text-align:left;max-height:110px;overflow:auto;overflow-wrap:anywhere}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-options button::before {content:attr(data-choice);display:block;font-size:11px;opacity:.8;margin-bottom:5px}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-options button[data-preview=true] {outline:1px solid #76bfff}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-options button[aria-pressed=true] {border-color:#52bc90;background:#52bc9026}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-actions {position:sticky;bottom:0;padding:6px 0;background:var(--comfy-menu-bg,#222)}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-actions button:nth-child(3) {margin-left:auto}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-actions button:last-child {background:#96e5b9;color:#103c2b}
+:is(.pe-editor,.pe-quick-prompt) .pe-rewrite, .pe-editor .pe-wording-review {position:fixed;inset:auto;margin:0;width:min(360px,94vw);box-sizing:border-box;
+    padding:12px;background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8887;
+    border-radius:12px;overflow:auto;box-shadow:0 10px 32px #0005;font:14px/1.5 system-ui}
+
+:is(.pe-editor,.pe-quick-prompt) .pe-rewrite button.pe-button-close {
+    margin: 0 0 0 auto;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    color: #f87171;
+    border-color: transparent;
+    background: transparent;
+}
+:is(dialog,.pe-rewrite) button.pe-button-close:hover { background: #e34d4d22; }
+.pe-rewrite .pe-mini {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) repeat(3,clamp(34px,10vw,52px)) 32px;
+    gap: 5px;
+}
+.pe-mini select { grid-column: 1; min-width: 0; padding: 5px; border-radius: 5px; }
+.pe-mini button:not(.pe-button-close) { grid-row: 1 / 3; font-size: 22px; padding: 0; }
+.pe-mini .pe-button-close { grid-column: 5; grid-row: 1; }
+:is(.pe-editor,.pe-quick-prompt) .pe-rewrite:not(.pe-zen) > button,
+:is(.pe-editor,.pe-quick-prompt) .pe-rewrite.pe-zen .pe-mini,
+:is(.pe-editor,.pe-quick-prompt) .pe-rewrite [hidden] { display: none !important; }
+.pe-rewrite .pe-monitor { display:flex; align-items:center; gap:4px; }
+.pe-monitor span { flex:1; }
+.pe-zen .pe-monitor [data-switch] { display:none; }
+:is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-zen-grip { display:flex; align-items:center; padding-right:0; }
+:is(.pe-editor,.pe-quick-prompt) .pe-launch .pe-zen-body > :not([data-launch-visible]),
+:is(.pe-editor,.pe-quick-prompt) .pe-launch > button:not([data-expand]),
+:is(.pe-editor,.pe-quick-prompt) .pe-launch .pe-zen-actions > button:nth-of-type(n+4) { display:none !important; }
+:is(.pe-editor,.pe-quick-prompt) .pe-launch .pe-zen-options { grid-template-columns:1fr; }
+:is(.pe-editor,.pe-quick-prompt) .pe-launch .pe-zen-options button { min-height:5em; max-height:16em; }
+
+:is(.pe-editor,.pe-quick-prompt) .pe-rewrite {width:min(490px,95vw);max-height:50dvh}
+:is(.pe-editor,.pe-quick-prompt) .pe-rewrite.pe-zen {width:min(780px,95vw)}
+.pe-rewrite > div > textarea[placeholder="Describe the edit"] {width:95%}
+.pe-rewrite > div > select {max-width:100%}
+.pe-rewrite > div > [aria-label="Saved instructions"] {max-width:48%}
+.pe-zen-option {display:flex;align-items:center;gap:6px}
+.pe-zen-gap {flex:1 1 auto}
+.pe-zen-engine {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.pe-zen-engine label {display:inline-flex}
+.pe-zen-engine .pe-zen-encoder {flex-direction:column}
+.pe-zen-native {display:flex;align-items:center;flex-wrap:wrap;gap:16px}
+.pe-zen-native label {display:inline-flex;flex-direction:row;align-items:center;gap:6px;white-space:nowrap}
+.pe-zen-context {display:flex;align-items:center;gap:10px;overflow-x:auto;white-space:nowrap}
+.pe-zen-context label {display:inline-flex;flex-direction:row;align-items:center;gap:4px}
+:is(.pe-zen-native,.pe-zen-context) input[type=checkbox] {flex:none;width:auto;margin:0}
+.pe-zen-context input[type=number] {width:5em}
+.pe-zen-context-result {min-height:5em;max-height:18em;padding:10px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
+    color:var(--pe-text);font:inherit;line-height:1.65;background:var(--pe-control);border:1px solid var(--pe-border);
+    border-radius:6px;user-select:text}
+.pe-zen-context-result span {padding:1px 2px;color:#143b22;background:#c5f5ce;border-radius:3px;box-shadow:0 0 9px 2px #72e99b88;
+    -webkit-box-decoration-break:clone;box-decoration-break:clone}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-actions button[data-generate] {color:#fff;background:#287a45}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-actions button.pe-button-danger {color:#fff!important;background:#963737!important}
+
+/* Model controls shared with the Local AI window */
+.pe-monitor {padding:4px 0;font-size:12px;overflow-wrap:anywhere}
+.pe-monitor strong {color:#68b9fa}
+.pe-monitor strong:is([data-phase=""],[data-phase=Idle]) {color:#a2abb5}
+.pe-monitor strong:is([data-phase=Generating],[data-phase=Embedding]) {color:#55cc91}
+.pe-monitor strong[data-phase=Ejecting] {color:#ff807a}
+.pe-monitor strong[data-phase=Unloading] {color:#e7b65f}
+.pe-model-search {width:100%;min-width:0;margin:4px 0;padding:6px}
+input[aria-label="Partial GPU layers"] {width:5em}
+
+dialog.pe-modal.pe-update-preset {
+    width:min(460px,90vw);height:min(270px,90dvh);min-width:min(300px,95vw);min-height:min(200px,95dvh);
+    overflow:auto;resize:both!important;
+}
+.pe-update-preset[open] {display:flex;flex-direction:column;gap:12px}
+.pe-update-preset select {display:block;width:100%;margin-top:6px}
