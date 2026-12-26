@@ -157,7 +157,8 @@ def inspect_lora(db, data, folders):
     result = metadata(Path(file))
     from .lora_browser import describe
     catalog_item = describe(db, folders, [name])["items"][0]
-    result.update(original_url=catalog_item["original_url"], personal_notes=catalog_item["personal_notes"])
+    result.update(original_url=catalog_item["original_url"], personal_notes=catalog_item["personal_notes"],
+                  triggers=catalog_item["triggers"])
     result["words"] = json.loads(row[0]) if row else []
     if not data.get("hints"):
         result.update(recommendations(db, key, files))

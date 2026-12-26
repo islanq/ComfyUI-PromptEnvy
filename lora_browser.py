@@ -5,7 +5,7 @@ import json
 from pathlib import Path, PureWindowsPath
 import re
 
-from .lora_info import metadata
+from .lora_info import metadata, _words
 from .loras import TAG
 
 
@@ -117,7 +117,12 @@ def describe(db, folders, names):
         match = db.execute("SELECT payload FROM lora_matches WHERE name=? AND revision=?",
                            (name, json.dumps(revisions[0]))).fetchone()
         if match:
+            local_triggers = item["triggers"]
             item.update(json.loads(match[0]))
+            triggers = {}
+            for word in (*_words(local_triggers), *_words(item["triggers"])):
+                triggers.setdefault(word.casefold(), word)
+            item["triggers"] = list(triggers.values())[:32]
         alias = db.execute("SELECT alias FROM lora_aliases WHERE name=? AND revision=?",
                            (name, json.dumps(revisions[0]))).fetchone()
         if alias:

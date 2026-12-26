@@ -326,7 +326,7 @@ async function loraDetails(api, path, info, insert, update, context, openBrowser
         const lookup = document.createElement("button");
         lookup.type = "button";
         lookup.textContent = "Lookup URL";
-        lookup.title = "Find an exact SHA-256 match at the selected provider and save its original URL";
+        lookup.title = "Find an exact SHA-256 match and save its original URL and available trigger words";
         lookup.onclick = async () => {
             lookup.disabled = saveUrl.disabled = provider.disabled = repo.disabled = true;
             status.textContent = "Looking up this file's SHA-256…";
@@ -342,9 +342,9 @@ async function loraDetails(api, path, info, insert, update, context, openBrowser
                 if (!item?.original_url) throw new Error("The provider returned no original URL.");
                 savedAt(response);
                 data.original_url = url.value = item.original_url;
-                showUrl();
                 editCatalog(api, path, item);
-                status.textContent = "Original URL found and saved.";
+                render({...data, triggers:item.triggers || data.triggers});
+                status.textContent = "Original URL and available trigger words saved.";
             } catch (error) { status.textContent = error.message; }
             finally { lookup.disabled = saveUrl.disabled = provider.disabled = repo.disabled = false; }
         };

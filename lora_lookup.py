@@ -10,6 +10,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
+from .lora_info import _words
 from .lora_browser import _path, _revision, _jpeg, describe, ensure_matches, set_original_url, set_personal_notes
 
 
@@ -73,7 +74,7 @@ def _match(provider, digest, repo):
             notes = ""
         covers = [raw + f["rfilename"] for f in model["siblings"]
                       if re.fullmatch(r"(?:(?:samples|images|examples)/[\w.-]+|(?:cover|preview|thumbnail|sample|example)[-_0-9]*)\.(?:png|jpe?g|webp)", f["rfilename"], re.I)]
-        return repo.split("/")[1].replace("_", " "), notes, covers, None, root + repo
+        return repo.split("/")[1].replace("_", " "), notes, covers, None, root + repo, []
     if provider not in ("civitai.com", "civitai.red"):
         raise ValueError("Unknown provider")
     version = json.loads(_fetch(f"https://{provider}/api/v1/model-versions/by-hash/{digest}"))
@@ -104,7 +105,7 @@ def _match(provider, digest, repo):
             original_url += f"?modelVersionId={version_id}"
     else:
         original_url = f"https://{provider}/api/v1/model-versions/{version_id}" if type(version_id) is int and version_id > 0 else ""
-    return title, notes, covers, version_id, original_url
+    return title, notes, covers, version_id, original_url, list(_words(version.get("trainedWords")))[:32]
 
 
 def lookup(db, folders, data):
@@ -154,7 +155,7 @@ def lookup(db, folders, data):
                 sha.update(chunk)
         digest = sha.hexdigest()
         try:
-            title, notes, urls, version_id, original_url = _match(provider, digest, data.get("repo"))
+            title, notes, urls, version_id, original_url, triggers = _match(provider, digest, data.get("repo"))
         except (TypeError, AttributeError, KeyError, json.JSONDecodeError, RecursionError) as exc:
             raise ValueError("Unexpected provider response") from exc
         if not isinstance(title, str) or not title.strip():
@@ -189,7 +190,7 @@ def lookup(db, folders, data):
         if old.get("selected", -1) >= 0 and old.get("cover") in images:
             selected = images.index(old["cover"])
         result = dict(versionId=version_id, title=title.strip()[:180], notes=notes, provider=provider, digest=digest,
-                      sampleStatus=sample_status, cover=images[max(0, selected)] if images else "", sampleCount=len(images), selected=selected)
+                      triggers=triggers, sampleStatus=sample_status, cover=images[max(0, selected)] if images else "", sampleCount=len(images), selected=selected)
         if original_url:
             set_original_url(db, name, key[1], original_url)
         db.execute("INSERT OR REPLACE INTO lora_samples VALUES (?,?,?)", (*key, json.dumps(images)))

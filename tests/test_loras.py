@@ -240,10 +240,11 @@ class LoRATests(TestCase):
                     return response["samples"] if provider == "samples" else response["items"][0]
 
             self.assertEqual(request()["title"], "Memory Works")
-            path.with_suffix(".civitai.info").write_text('{"model":{"name":"Friendly"}}')
+            path.with_suffix(".civitai.info").write_text('{"model":{"name":"Friendly"},"trainedWords":["local trigger"]}')
             self.assertEqual(request()["title"], "Friendly")
             fetch.assert_not_called()
             version = dict(id=83, modelId=12, model=dict(name="Published"), files=[dict(hashes=dict(SHA256=digest.upper()))],
+                           trainedWords=["remote trigger", "LOCAL TRIGGER", " remote trigger ", "<bad>", 42],
                            description="<p>Soft focus</p>", images=[dict(url="https://image.civitai.com/test")])
             image = BytesIO()
             Image.new("RGB", (10, 10)).save(image, "PNG")
@@ -261,6 +262,14 @@ class LoRATests(TestCase):
             self.assertEqual(item["notes"], "Soft focus")
             self.assertEqual(item["original_url"], "https://civitai.com/models/12?modelVersionId=83")
             self.assertEqual(request()["title"], "Published")
+            self.assertEqual(item["triggers"], ["local trigger", "remote trigger"])
+            with patch.dict(sys.modules, folder_paths=folders):
+                db_path = Path(tmp) / "db"
+                history(db_path, "POST", dict(action="lora_info", name=path.name, words=["my trigger"]))
+                info = history(db_path, "POST", dict(action="lora_info", name=path.name))
+                self.assertEqual(info["triggers"], ["local trigger", "remote trigger"])
+                self.assertEqual(info["words"], ["my trigger"])
+            self.assertEqual(request()["triggers"], item["triggers"])
             samples = request("samples")
             self.assertEqual(len(samples), 2)
             self.assertTrue(item["preview"])
@@ -301,6 +310,8 @@ class LoRATests(TestCase):
             self.assertEqual(request()["title"], "Custom")
             cleared = request("clear")
             self.assertEqual(cleared["title"], "Custom")
+            self.assertEqual(cleared["triggers"], ["local trigger"])
+            self.assertEqual(cleared["words"], ["my trigger"])
             self.assertEqual(cleared["personal_notes"], notes)
             self.assertEqual(request("samples"), [])
             self.assertEqual(request("edit", alias="")["title"], "Friendly")
