@@ -61,7 +61,7 @@ export function referencePanel(zen, row, api, picker, empty) {
     sync();
     projector.addEventListener("pointerenter", () => updatePathTooltip(projector));
     projector.addEventListener("change", () => updatePathTooltip(projector));
-    projector.add(new Option("Auto · one beside model", ""));
+    projector.add(new Option("Auto · match model", ""));
     scan.onclick = async () => {
         scan.disabled = true;
         try {
@@ -71,7 +71,7 @@ export function referencePanel(zen, row, api, picker, empty) {
             if (!response.ok) throw Error(data.error || "Discovery failed.");
             const previous = projector.value;
             const options = Object.entries(data.projectors || {});
-            projector.replaceChildren(new Option("Auto · one beside model",""), ...options.map(([key,path]) => pathOption(path.split(/[\\/]/).pop(), key, path, path)));
+            projector.replaceChildren(new Option("Auto · match model",""), ...options.map(([key,path]) => pathOption(path.split(/[\\/]/).pop(), key, path, path)));
             if (data.projectors?.[previous]) projector.value = previous;
             if (comfy()) return;
             note.textContent = options.length ? help : "No mmproj GGUF found. Add one beside your model and rescan.";

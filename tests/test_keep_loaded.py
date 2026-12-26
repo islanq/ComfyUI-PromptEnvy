@@ -60,6 +60,12 @@ class KeepLoaded(TestCase):
             self.ask("fail")
         self.assertEqual(native_ai.status()["phase"], "Idle")
 
+    def test_gpu_plugin_loads_before_the_gpu_check(self):
+        package = self.path.parent / "backend" / "llama_cpp"
+        (package / "__init__.py").write_text(BACKEND + "gpu = []\ndef llama_supports_gpu_offload(): return bool(gpu)\n")
+        (package / "_ggml.py").write_text("import llama_cpp\nggml_backend_load_all_from_path = llama_cpp.gpu.append\n")
+        self.assertTrue(self.ask(layers=-1))
+
     def test_idle_timeout(self):
         with patch.object(script_settings, "keep_loaded", return_value=0.3 / 60):
             self.ask()

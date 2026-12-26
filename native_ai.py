@@ -44,6 +44,10 @@ def _load_llama(gpu=False, candidate=None):
     # Only the diagnostic or dedicated GGUF worker may import this local override.
     root = candidate or _backend_root(gpu)
     if root:
+        # The backend folder may bundle these compiled for another Python version.
+        for name in ("numpy", "PIL.Image"):
+            with suppress(ImportError):
+                importlib.import_module(name)
         sys.path.insert(0, str(root))
     if gpu and os.name == "nt" and root:
         # Windows wheels use LoadLibrary with PATH for transitive dependencies.
@@ -55,6 +59,11 @@ def _load_llama(gpu=False, candidate=None):
     import llama_cpp
     if root and Path(llama_cpp.__file__).resolve().parent != (root / "llama_cpp").resolve():
         raise ValueError("Could not activate the configured GGUF backend.")
+    if gpu:
+        # Newer builds ship CUDA as a plugin, which otherwise loads with the first model.
+        with suppress(ImportError):
+            from llama_cpp._ggml import ggml_backend_load_all_from_path
+            ggml_backend_load_all_from_path(str(Path(llama_cpp.__file__).parent / "lib").encode())
     return llama_cpp
 
 

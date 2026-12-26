@@ -1,6 +1,7 @@
 import base64
 from io import BytesIO
 from pathlib import Path
+import struct
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
@@ -50,6 +51,54 @@ class VisionTests(TestCase):
                 self.assertEqual([p["type"] for p in parts], ["image_url","image_url","text"])
                 self.assertTrue(parts[0]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
                 self.assertIn("Describe", parts[2]["text"])
+
+    def test_match_projector(self):
+        def text(value):
+            return struct.pack("<Q", len(value)) + value.encode()
+
+        def gguf(name, **fields):
+            data = b"GGUF" + struct.pack("<IQQ", 3, 0, len(fields))
+            for key, value in fields.items():
+                data += text(key.replace("__", "."))
+                data += struct.pack("<I", 8) + text(value) if isinstance(value, str) else struct.pack("<II", 4, value)
+            path = root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(data)
+            return path
+
+        def model(name, kind, width):
+            return gguf(name, general__architecture=kind, **{kind + "__embedding_length": width})
+
+        def projector(name, kind, width):
+            return gguf(name, general__architecture="clip", clip__vision__projection_dim=width, clip__projector_type=kind)
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            small = model("chat/Tuned-VL-4B.Q4.gguf", "qwen3vl", 2560)
+            large = model("chat/Tuned-VL-8B.Q4.gguf", "qwen3vl", 4096)
+            llama = model("text/Llama.gguf", "llama", 4096)
+            found = {"base": projector("other/mmproj-Base-4B.gguf", "qwen3vl_merger", 2560),
+                     "tuned": projector("other/Tuned-VL-4B.mmproj.gguf", "qwen3vl_merger", 2560),
+                     "large": projector("other/mmproj-8B.gguf", "qwen3vl_merger", 4096)}
+            self.assertEqual(vision.match_projector(small, found), "tuned")
+            self.assertEqual(vision.match_projector(large, found), "large")
+            self.assertIsNone(vision.match_projector(llama, found))
+            found["beside"] = projector("chat/mmproj.gguf", "qwen3vl_merger", 2560)
+            self.assertEqual(vision.match_projector(small, found), "beside")
+            self.assertEqual(vision.match_projector(large, found), "large")
+            # The only projector in a shared folder may belong to another model.
+            shared = model("chat/Llama.gguf", "llama", 4096)
+            only = {"beside": found["beside"]}
+            self.assertIsNone(vision.match_projector(shared, only))
+            self.assertIsNone(vision.match_projector(large, only))
+            only["old"] = projector("chat/mmproj-old.gguf", "mlp", 768)
+            self.assertEqual(vision.match_projector(shared, only), "old")
+            # Renamed models are still recognized by their architecture.
+            renamed = model("chat/mine.gguf", "qwen3vl", 2560)
+            result = vision.prepare(dict(images=self.images), renamed, found)
+            self.assertEqual((result["handler"], result["projector"]), ("qwen3", str(found["beside"])))
+            with self.assertRaisesRegex(ValueError, "Llama.gguf"):
+                vision.prepare(dict(images=self.images), llama, found)
 
     def test_invalid_references(self):
         projectors = {"a":Path("mmproj-A.gguf"), "b":Path("mmproj-B.gguf")}
