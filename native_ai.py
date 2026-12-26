@@ -1,5 +1,7 @@
 """On-demand inference from trusted model directories on the ComfyUI host."""
-from contextlib import suppress
+from collections import deque
+from contextlib import closing, nullcontext, suppress
+from contextvars import ContextVar
 import json
 import subprocess
 import sys
@@ -11,6 +13,7 @@ import inspect
 import importlib.util
 import os
 from pathlib import Path
+import queue
 import re
 import threading
 
@@ -25,6 +28,14 @@ EXTRA = config_path("ai_paths.txt")
 _lock = threading.Lock()
 _active = None
 _kept = None
+_finished = threading.Condition(_lock)
+_cancelled = deque(maxlen=32)
+_watching = ContextVar("promptenvy_watching", default=(None, None))
+
+
+def watch(request, send):
+    """Send this request's text as it is generated, and let cancel() stop it."""
+    _watching.set((request, send))
 
 
 def _backend_root(gpu=False):
@@ -237,7 +248,12 @@ def _gguf(path, body, context, layers):
             from llama_cpp.llama import LogitsProcessorList, MinTokensLogitsProcessor
             options["logits_processor"] = LogitsProcessorList([
                 MinTokensLogitsProcessor(body["min_length"], model.token_eos())])
-        result = model.create_chat_completion(**options)
+        # Reusing the previous prompt's cache can change the result of a fixed seed.
+        model.reset()
+        if body.get("stream"):
+            result = _collect(model, model.create_chat_completion(stream=True, **options))
+        else:
+            result = model.create_chat_completion(**options)
         if vision and isinstance(result, dict):
             result["vision_info"] = dict(handler=type(extra["chat_handler"]).__name__,
                                          backend="Private" if root else "Default",
@@ -245,6 +261,21 @@ def _gguf(path, body, context, layers):
         return result
 
     return embed if embedding else generate
+
+
+def _collect(model, chunks):
+    """Report streamed text, then return it in the shape of a complete reply."""
+    message, finish = {}, None
+    with closing(chunks):
+        for chunk in chunks:
+            choice = chunk["choices"][0]
+            finish = choice.get("finish_reason") or finish
+            for key, value in choice["delta"].items():
+                if key != "role" and isinstance(value, str):
+                    message[key] = message.get(key, "") + value
+            _report(lambda: message.get("content") or "".join(f"<think>{v}" for v in message.values() if v))
+    tokens = model.tokenize("".join(message.values()).encode(), add_bos=False, special=True)
+    return dict(choices=[dict(message=message, finish_reason=finish)], usage=dict(completion_tokens=len(tokens)))
 
 
 def _comfy_textgen(path, body):
@@ -272,7 +303,13 @@ def _comfy_textgen(path, body):
         for url in body["images"]:
             with Image.open(BytesIO(base64.b64decode(url.split(",", 1)[1]))) as image:
                 images.append(torch.from_numpy(np.array(image.convert("RGB"))).float().div_(255).unsqueeze(0))
-        with torch.inference_mode():
+        preview = nullcontext()
+        if body.get("stream"):
+            # Older ComfyUI versions cannot report tokens while generating.
+            with suppress(ImportError):
+                from comfy.text_encoders.token_stream import stream_generated_tokens
+                preview = stream_generated_tokens(lambda ids: _report(lambda: clip.decode(ids)))
+        with torch.inference_mode(), preview:
             text, reasoning = _generate(clip, body, body["messages"], body["options"], images=images)
         return dict(text=text, reasoning=reasoning)
 
@@ -321,6 +358,11 @@ def _hf(path, body, context):
                 scores[0, seen] -= body["presence_penalty"]
                 return scores
             options["logits_processor"] = [penalize]
+        if body.get("stream"):
+            def report(ids, scores):
+                _report(lambda: tokenizer.decode(ids[0, length:], skip_special_tokens=True))
+                return torch.zeros(len(ids), dtype=torch.bool)
+            options["stopping_criteria"] = [report]
         generated = model.generate(**tokens, **options)[0, length:]
         # Preserve reasoning delimiters even when the tokenizer marks them special.
         special = set(tokenizer.all_special_ids)
@@ -365,6 +407,31 @@ def eject(job, *, comfy=False):
             _active["worker"].process.kill()
             _active["phase"] = "Ejecting"
     return status()
+
+
+def cancel(request):
+    """Stop a request. A model that is already generating stays loaded."""
+    with _lock:
+        if not _active or _active["request"] != request:
+            # It may still be on its way to the worker.
+            _cancelled.append(request)
+        elif _active["phase"] == "Generating":
+            _active["phase"] = "Stopping"
+            _active["worker"].interrupt()
+            timer = threading.Timer(2, _kill, [_active])
+            timer.daemon = True
+            timer.start()
+        elif _active["phase"] != "Stopping":
+            _active["worker"].process.kill()
+            _active["phase"] = "Ejecting"
+    return status()
+
+
+def _kill(job):
+    with _lock:
+        if _active is job:
+            job["worker"].process.kill()
+            job["phase"] = "Ejecting"
 
 
 def release(job=None):
@@ -449,8 +516,13 @@ class _Worker:
             if line.startswith(b"PE:"):
                 message = json.loads(line[3:])
                 yield message
-                if "result" in message or "error" in message:
+                if "result" in message or "error" in message or "stopped" in message:
                     return
+
+    def interrupt(self):
+        with suppress(OSError):
+            self.process.stdin.write(b'"stop"\n')
+            self.process.stdin.flush()
 
     def stop(self):
         if self.process.poll() is None:
@@ -474,7 +546,12 @@ def _launch(path, body, context, layers):
     from .script_settings import keep_loaded
 
     key = _load_key(path, body, context, layers)
+    request, send = _watching.get()
+    body = dict(body, stream=send is not None)
     with _lock:
+        _finished.wait_for(lambda: not _active or _active["phase"] not in ("Stopping", "Ejecting"), timeout=5)
+        if request in _cancelled:
+            raise ValueError("Generation cancelled.")
         if _active:
             raise ValueError(f'{_active["model"]} is busy. Wait or use Force eject.')
         worker = None
@@ -489,18 +566,22 @@ def _launch(path, body, context, layers):
             worker = _Worker(key)
         _active = job = dict(job=uuid.uuid4().hex, model=path.name, phase="Loading",
             device="Isolated TextGen" if "comfy_root" in body else "CPU" if path.is_dir() or not layers else f"GPU layers {layers}",
-            start=time.monotonic(), worker=worker, keep=keep_loaded())
-    result = error = None
+            start=time.monotonic(), worker=worker, keep=keep_loaded(), request=request)
+    result = error = stopped = None
     try:
         for message in worker.ask([str(path), body, context, layers]):
-            result, error = message.get("result"), message.get("error")
+            result, error, stopped = message.get("result"), message.get("error"), message.get("stopped")
             with _lock:
-                if "phase" in message and job["phase"] != "Ejecting":
+                if "phase" in message and job["phase"] not in ("Stopping", "Ejecting"):
                     job["phase"] = message["phase"]
+            if "text" in message:
+                send(message["text"])
         if job["phase"] == "Ejecting":
             raise ValueError("Native model ejected. Request cancelled.")
         if error:
             raise ValueError(error)
+        if stopped:
+            raise ValueError("Generation cancelled.")
         if result is None:
             code = worker.process.wait()
             if path.suffix.lower() == ".gguf" and _illegal_instruction(code):
@@ -510,17 +591,43 @@ def _launch(path, body, context, layers):
     finally:
         with _lock:
             try:
-                if result is not None and job["phase"] != "Ejecting" and job["keep"] and not _workflow_active():
+                if (stopped or result is not None) and job["phase"] != "Ejecting" and job["keep"] and not _workflow_active():
                     _keep(job, job["keep"])
                 else:
                     worker.stop()
             finally:
                 _active = None
+                _finished.notify_all()
 
 
 def _send(**message):
     _output.write(b"PE:" + json.dumps(message).encode() + b"\n")
     _output.flush()
+
+
+class _Stopped(Exception):
+    """The user cancelled this request."""
+
+
+def _report(text):
+    """Called for every token. Sends the text so far about ten times per second."""
+    global _next_report
+    if _stop.is_set():
+        raise _Stopped
+    if time.monotonic() >= _next_report:
+        _next_report = time.monotonic() + 0.1
+        _send(text=text().rstrip("\ufffd"))
+
+
+def _read_requests(stream, requests):
+    for line in stream:
+        message = json.loads(line)
+        if message == "stop":
+            _stop.set()
+        else:
+            _stop.clear()
+            requests.put(message)
+    requests.put(None)
 
 
 def _stage(name):
@@ -664,9 +771,15 @@ if __name__ == "__main__":
     # Keep backend logging separate from the worker protocol, including native stdout.
     _output = os.fdopen(os.dup(sys.stdout.fileno()), "wb")
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+    # Loading a DLL can hang on Windows while another thread waits on standard input.
+    _input = os.fdopen(os.dup(sys.stdin.fileno()), "rb")
+    with open(os.devnull, "rb") as nothing:
+        os.dup2(nothing.fileno(), sys.stdin.fileno())
+    _stop, _next_report = threading.Event(), 0
+    requests = queue.Queue()
+    threading.Thread(target=_read_requests, args=(_input, requests), daemon=True).start()
     answer = None
-    for line in sys.stdin.buffer:
-        filename, body, context, layers = json.loads(line)
+    for filename, body, context, layers in iter(requests.get, None):
         path = Path(filename)
         try:
             if answer is None:
@@ -679,6 +792,8 @@ if __name__ == "__main__":
                     answer = _hf(path, body, context) if path.is_dir() else _gguf(path, body, context, layers)
             _phase(body)
             _send(result=_each_run(body, answer))
+        except _Stopped:
+            _send(stopped=True)
         except Exception as exc:
             # The server stops this process once it reads the error.
             traceback.print_exc()

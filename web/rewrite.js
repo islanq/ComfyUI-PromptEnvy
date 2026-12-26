@@ -2,7 +2,7 @@ import { button, element, field, setOptions } from "./components.js";
 import { providers } from "./local_ai.js";
 import { gpuPicker, modelDebug, modelSearch, nativeMonitor, thinkingBox } from "./model_controls.js";
 import { modelOption, pathOption } from "./model_paths.js";
-import { protectRewrite, readRewrite, requestLocalAI, saveRewrite } from "./rewrite_store.js";
+import { generateLocalAI, protectRewrite, readRewrite, requestLocalAI, saveRewrite } from "./rewrite_store.js";
 import { savedAt } from "./save_notice.js";
 import { stashSelection } from "./stash_store.js";
 import { createModal, movableGrip, styleClose } from "./ui.js";
@@ -26,6 +26,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     const status = panel.querySelector("small"), results = panel.querySelector("[data-rewrites]");
     const [rewrite, expand, condense, alternatives, edit, setup, cancel, discover, save, remove, run] = panel.querySelectorAll("button");
     const debug = modelDebug(cancel, editorLayout);
+    const live = element("p");
     let active, controller;
     const refreshMonitor = nativeMonitor(panel, api, status, () => { if (active) position(); });
     function position() {
@@ -302,7 +303,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             window.addEventListener("resize", constrain);
         }
         generateButton.onclick = () => {
-            if (active.pending) return;
+            if (active.pending) return stopGenerating();
             if (!command.value.trim() && !zen.systemPrompt()?.trim()) return command.focus();
             const mode = ["Rewrite","Expand","Condense","Alternatives"].includes(picker.value) ? picker.value : "Custom";
             if (mode === "Custom") instructions.value = command.value;
@@ -311,14 +312,14 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         command.onkeydown = e => {
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
-                generateButton.click();
+                if (!active.pending) generateButton.click();
             }
         };
         zen.render = () => {
-            generateButton.disabled = source.disabled = !!active.pending;
+            source.disabled = !!active.pending;
             applySource.disabled = !!active.pending || source.value === active.original.slice(active.start, active.end);
             const review = active.review;
-            generateButton.textContent = review ? "Regenerate" : "Generate";
+            generateButton.textContent = active.pending ? "Cancel" : review ? "Regenerate" : "Generate";
             if (!review) list.replaceChildren();
             list.parentElement.hidden = !review || (review.choices.length < 2 && !panel.classList.contains("pe-launch"));
             replace.disabled = append.disabled = !review;
@@ -327,7 +328,6 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             thinking.hidden = true;
             if (!review) return;
             const {choices, apply, notes} = review;
-            generateButton.textContent = "Regenerate";
             append.hidden = review.protected;
             replace.onclick = () => apply(choices[review.selected], false);
             append.onclick = () => apply(choices[review.selected], true);
@@ -374,6 +374,10 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         exit.onpointerdown = event => event.stopPropagation();
         exit.onclick = close;
         grip.append(exit);
+        zen.showLive = text => {
+            output.value = text;
+            output.scrollTop = output.scrollHeight;
+        };
         zen.launch = async value => {
             const workspace = zen;
             picker.value = value;
@@ -606,7 +610,15 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     remove.onclick = () => editPreset("delete", presets.value, instructions.value);
     choices();
     loadPresets();
-    async function request(body, use, runs = 1) {
+    function stopGenerating() {
+        controller.abort();
+        active.pending = false;
+        if (!active.review) results.replaceChildren();
+        status.textContent = "Generation cancelled.";
+        zen?.render();
+        position();
+    }
+    async function request(body, use, runs = 1, preview) {
         controller?.abort();
         const scanning = body.action === "models";
         if (!scanning) debug.reset();
@@ -614,12 +626,20 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         active.pending = true;
         if (!scanning) {
             active.review = null;
-            results.replaceChildren();
+            live.textContent = "";
+            results.replaceChildren(live, button("Cancel", stopGenerating));
         }
         zen?.render();
         status.textContent = scanning ? "Scanning models…" : "Waiting for local AI…";
         position();
         let pending = body;
+        const showText = text => {
+            if (active.review) return;
+            text = preview(text);
+            live.textContent = text;
+            zen?.showLive(text);
+            position();
+        };
         try {
             const failures = [];
             const batch = runs > 1 && ["native", "comfy"].includes(body.provider);
@@ -628,8 +648,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                     seed:(body.sampling.seed + i) % 2147483648}} : body;
                 pending = payload;
                 if (runs > 1) status.textContent = batch ? "Generating " + runs + " choices…" : "Generating " + (i+1) + " of " + runs + "…";
-                const response = await requestLocalAI(api, {...payload, runs:batch ? runs : 1, debug:true},
-                    {cache:"no-store", signal:current.signal});
+                const response = await (scanning ? requestLocalAI(api, {...payload, debug:true}, {cache:"no-store", signal:current.signal}) :
+                    generateLocalAI(api, {...payload, runs:batch ? runs : 1, debug:true}, showText, {cache:"no-store", signal:current.signal}));
                 const data = await debug.response(response);
                 if (current.signal.aborted) return;
                 if (!response.ok && !data.retryable) {
@@ -660,6 +680,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         }
         if (active && !current.signal.aborted) {
             active.pending = false;
+            if (!scanning && !active.review) results.replaceChildren();
             zen?.render();
             position();
         }
@@ -753,7 +774,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             function add(tag, label, click) {
                 return results.appendChild(element(tag, {textContent:label, onclick:click}));
             }
-            if (!active.review) add("p", "Original · " + text);
+            if (!active.review) { results.replaceChildren(); add("p", "Original · " + text); }
             if (data.reasoning) results.append(thinkingBox(data.reasoning));
             const notes = choices.map(value => {
                 add("p", value);
@@ -777,6 +798,6 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 zen?.refreshTokens?.();
                 position();
             });
-        }, independent ? Math.max(3, runs) : runs);
+        }, independent ? Math.max(3, runs) : runs, mask.preview);
     }
 }

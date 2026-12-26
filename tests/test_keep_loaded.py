@@ -1,5 +1,6 @@
 """A local model stays loaded between requests and leaves when asked, idle or a workflow needs the VRAM."""
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 import time
 from types import SimpleNamespace
 from unittest import TestCase
@@ -14,12 +15,26 @@ import os, time
 class Llama:
     def __init__(self, **kwargs):
         pass
+    def reset(self):
+        pass
     def create_chat_completion(self, messages, **kwargs):
         if messages == ["fail"]:
             raise ValueError("bad request")
         if messages == ["slow"]:
             time.sleep(1)
-        return {"pid": os.getpid()}
+        return self.words(messages) if kwargs.get("stream") else {"pid": os.getpid()}
+    def words(self, messages):
+        if messages == ["stuck"]:
+            time.sleep(30)
+        for word in ["red ", "fog ", str(os.getpid())]:
+            time.sleep(.15)
+            yield {"choices": [{"delta": {"content": word}, "finish_reason": None}]}
+        while messages == ["endless"]:
+            time.sleep(.02)
+            yield {"choices": [{"delta": {"content": "."}, "finish_reason": None}]}
+        yield {"choices": [{"delta": {}, "finish_reason": "stop"}]}
+    def tokenize(self, text, **kwargs):
+        return text.split()
 """
 
 
@@ -65,6 +80,38 @@ class KeepLoaded(TestCase):
         (package / "__init__.py").write_text(BACKEND + "gpu = []\ndef llama_supports_gpu_offload(): return bool(gpu)\n")
         (package / "_ggml.py").write_text("import llama_cpp\nggml_backend_load_all_from_path = llama_cpp.gpu.append\n")
         self.assertTrue(self.ask(layers=-1))
+
+    def stream(self, message, request, seen):
+        def run():
+            native_ai.watch(request, seen.append)
+            return native_ai.infer(self.path, dict(messages=[message]), {})
+        return copy_context().run(run)
+
+    def test_stream_and_cancel(self):
+        seen = []
+        reply = self.stream("hi", "one", seen)
+        text = reply["choices"][0]["message"]["content"]
+        self.assertEqual((reply["choices"][0]["finish_reason"], reply["usage"]["completion_tokens"]), ("stop", 3))
+        self.assertEqual(seen[:2], ["red ", "red fog "])
+        with ThreadPoolExecutor(1) as pool:
+            for message, reloads in (("endless", False), ("stuck", True)):
+                seen.clear()
+                task = pool.submit(self.stream, message, message, seen)
+                while native_ai.status()["phase"] != "Generating" or (message == "endless" and not seen):
+                    time.sleep(.02)
+                native_ai.cancel("someone else's")
+                self.assertEqual(native_ai.status()["phase"], "Generating")
+                start = time.monotonic()
+                self.assertEqual(native_ai.cancel(message)["phase"], "Stopping")
+                # A new request waits for the old one to stop.
+                again = self.stream("hi", "after " + message, [])["choices"][0]["message"]["content"]
+                self.assertLess(time.monotonic() - start, 5 if reloads else 1.5)
+                self.assertEqual(again != text, reloads)
+                with self.assertRaisesRegex(ValueError, "cancelled"):
+                    task.result(timeout=5)
+        native_ai.cancel("early")
+        with self.assertRaisesRegex(ValueError, "cancelled"):
+            self.stream("hi", "early", [])
 
     def test_idle_timeout(self):
         with patch.object(script_settings, "keep_loaded", return_value=0.3 / 60):

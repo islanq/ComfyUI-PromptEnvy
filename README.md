@@ -513,7 +513,7 @@ GGUF and ComfyUI TextGen models stay loaded for five minutes after a request, so
 
 The rewrite toolbar and Local AI panel show the active native model, elapsed seconds, CPU or requested GPU layers, and progress through loading, generating or embedding, and unloading. Open **Model** in the toolbar to choose CPU, Partial GPU with a layer count, or Full GPU. Use Full GPU with a GPU-enabled llama-cpp-python build and enough free VRAM.
 
-**Force eject** stops the displayed PromptEnvy native worker and discards its result. Wait for **Idle** before retrying. Closing the editor or cancelling review can leave inference running. Reopen either panel to stop it. The worker is shared across users of the ComfyUI host, so check which job is active. Ejection leaves image generation models and external inference servers alone.
+**Force eject** stops the displayed PromptEnvy native worker and discards its result. Wait for **Idle** before retrying. Text appears as it is generated. **Cancel** or closing the panel stops the model within about two seconds and normally keeps it loaded. Ollama, LM Studio and llama.cpp servers show text only when finished and may keep running after you cancel. The worker is shared across users of the ComfyUI host, so check which job is active. Ejection leaves image generation models and external inference servers alone.
 
 ### Local AI playground
 

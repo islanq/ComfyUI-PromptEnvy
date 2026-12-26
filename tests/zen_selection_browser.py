@@ -22,19 +22,21 @@ with sync_playwright() as pw:
         await loadUIStyles();
         localStorage.setItem('PromptEnvy.Rewrite.model',JSON.stringify({provider:'ollama',model:'fake',label:'Fake'}));
         window.calls=[];
-        const api={apiURL:path=>path,async fetchApi(url,options) {
+        const api=window.api=Object.assign(new EventTarget(),{clientId:'tab',apiURL:path=>path,async fetchApi(url,options) {
             if(url==='/promptenvy/ai-presets')return Response.json({presets:[]});
             if(url==='/promptenvy/system-prompt')return Response.json({prompt:''});
             const body=JSON.parse(options.body);
             if(body.action==='status')return Response.json({phase:'Idle'});
+            if(body.action==='cancel') { window.cancelled=body; return Response.json({phase:'Stopping'}); }
             if(body.action==='rewrite') {
                 calls.push(body);
+                if(window.hold)return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason)));
                 if(window.failNext){window.failNext=false;return Response.json({error:"One run failed"},{status:500});}
                 if(body.runs>1)return Response.json({results:Array.from({length:body.runs},(_,i)=>({text:"choice "+(i+1),seed:i}))});
                 return Response.json({text:body.prompt.replace('new','polished')});
             }
             return Response.json({models:[]});
-        }};
+        }});
         const dialog=document.querySelector('dialog');
         window.working=dialog.querySelector('textarea');
         attachRewrite(dialog,{positive:working},{},api,undefined,
@@ -86,6 +88,34 @@ with sync_playwright() as pw:
     assert page.evaluate("calls.at(-1).runs") == 3
     page.locator(".pe-zen-options button").nth(2).hover()
     expect(projection.locator("span")).to_have_text("choice 3")
+
+    # Text appears while the model writes. Cancel stops the request it belongs to.
+    page.get_by_label("Runs",exact=True).fill("1")
+    source.fill("new <lora:test:0.7>")
+    page.evaluate("window.hold=true")
+    page.get_by_role("button",name="Generate",exact=True).click()
+    cancel = page.locator(".pe-zen-actions").get_by_role("button",name="Cancel",exact=True)
+    expect(cancel).to_be_enabled()
+    send = """(text)=>api.dispatchEvent(new CustomEvent('promptenvy-ai',{detail:{request:calls.at(-1).request,text}}))"""
+    page.evaluate("api.dispatchEvent(new CustomEvent('promptenvy-ai',{detail:{request:'other tab',text:'not mine'}}))")
+    expect(result).to_have_value("")
+    page.evaluate(send, "misty @@PE0@@ hills @@PE")
+    expect(result).to_have_value("misty <lora:test:0.7> hills ")
+    page.evaluate(send, "<think>planning")
+    expect(result).to_have_value("Thinking…\n\nplanning")
+    page.evaluate(send, "<think>planning</think>\nfoggy")
+    expect(result).to_have_value("foggy")
+    cancel.click()
+    page.wait_for_function("window.cancelled?.request === calls.at(-1).request")
+    assert page.evaluate("calls.at(-1).client_id") == "tab"
+    expect(result).to_have_value("")
+    expect(source).to_be_enabled()
+    expect(page.locator('.pe-rewrite > small[role="status"]')).to_have_text("Generation cancelled.")
+    page.evaluate(send, "too late")
+    expect(result).to_have_value("")
+    page.evaluate("window.hold=false")
+    page.get_by_role("button",name="Generate",exact=True).click()
+    expect(result).to_have_value("polished <lora:test:0.7>")
     page.evaluate("localStorage.setItem('PromptEnvy.Rewrite.model',JSON.stringify({provider:'ollama',model:'fake',label:'Fake'}))")
     page.get_by_label("Runs",exact=True).fill("1")
     source.fill("new <lora:test:0.7>")

@@ -174,6 +174,11 @@ def run(data, *, debug=None):
     vision = None
     if "images" in data and (provider not in ("native", "comfy") or action != "rewrite"):
         raise ValueError("Reference images require a local GGUF or ComfyUI vision encoder.")
+    if provider in ("comfy", "native") and action == "cancel":
+        from . import native_ai
+        if not isinstance(data.get("request"), str):
+            raise ValueError("Choose a request to cancel.")
+        return native_ai.cancel(data["request"])
     if provider == "comfy" and action in ("status", "eject"):
         from . import native_ai
         if action == "eject":

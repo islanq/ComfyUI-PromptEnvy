@@ -214,6 +214,8 @@ import time
 class Llama:
     def __init__(self, model_path, **kwargs):
         self.path = model_path
+    def reset(self):
+        pass
     def create_chat_completion(self, **kwargs):
         if self.path.endswith('slow.gguf'):
             time.sleep(15)

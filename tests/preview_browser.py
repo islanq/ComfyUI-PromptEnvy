@@ -38,7 +38,7 @@ with sync_playwright() as pw:
                body='<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"/>'))
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
-    window.api={apiURL:path=>path, async fetchApi(url,opts){
+    window.api=Object.assign(new EventTarget(), {apiURL:path=>path, async fetchApi(url,opts){
         if(url.endsWith("/promptenvy/setting")) {
             window.settingRequest = JSON.parse(opts.body);
             return {ok:true};
@@ -124,7 +124,7 @@ with sync_playwright() as pw:
         if(url.endsWith("/wildcards")) return {ok:true,json:()=>["lighting"]};
         try { const value=await preview(JSON.parse(opts.body)); return {ok:true,json:()=>value} }
         catch(e){return {ok:false,json:()=>({error:e.message})}}
-    }};
+    }});
     window.nodeLayout=()=>({size:[300,400],computeSize(){return [300,400]},setSize(size){this.size=size}});
     window.node={comfyClass:"PromptEnvy",properties:{},widgets:Object.entries({
       positive:"{cat|dog}",negative:"blur",seed:4,cleanup:false,locked:false,broadcast:false

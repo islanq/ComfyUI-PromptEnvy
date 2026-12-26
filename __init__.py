@@ -524,6 +524,7 @@ else:
     @PromptServer.instance.routes.post("/promptenvy/local-ai")
     async def local_ai_request(request):
         from .local_ai import IncompleteReply, run
+        from .native_ai import watch
         if request.content_type != "application/json":
             raise web.HTTPUnsupportedMediaType()
         debug = None
@@ -532,6 +533,9 @@ else:
             data = await request.json()
             if isinstance(data, dict) and data.get("debug") is True:
                 debug = {}
+            if isinstance(data, dict) and isinstance(data.get("request"), str) and isinstance(data.get("client_id"), str):
+                watch(data["request"], lambda text: PromptServer.instance.send_sync(
+                    "promptenvy-ai", {"request": data["request"], "text": text}, data["client_id"]))
             result = await asyncio.to_thread(run, data, debug=debug)
         except IncompleteReply as exc:
             result, status = {"error": str(exc), "retryable": True}, 422
