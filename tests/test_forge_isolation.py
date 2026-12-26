@@ -59,7 +59,16 @@ class Llama:
     def close(self): print("close noise")
 def llama_backend_init(): pass
 def llama_backend_free(): pass
-def llama_supports_gpu_offload(): return True
+_plugins_loaded = False
+def llama_supports_gpu_offload(): return _plugins_loaded
+''', encoding="utf-8")
+        (fake / "_ggml.py").write_text('''
+import llama_cpp
+import os
+def ggml_backend_load_all_from_path(path):
+    assert path.value.endswith(b"lib")
+    print("dynamic CUDA plugin loaded")
+    llama_cpp._plugins_loaded = not bool(os.environ.get("QWEN_TEST_NO_GPU"))
 ''', encoding="utf-8")
         (fake / "llama_chat_format.py").write_text('''
 class Qwen3VLChatHandler:
@@ -120,6 +129,13 @@ class Qwen3VLChatHandler:
         self.assertIn("Qwen3VLChatHandler", report["vision_handlers"])
         self.assertNotIn("model load noise", result.stderr)
         self.assertIn("native fd noise", result.stderr)
+        self.assertIn("dynamic CUDA plugin loaded", result.stderr)
+        env = client.worker_environment(self.python.parent)
+        env["QWEN_TEST_NO_GPU"] = "1"
+        failed = subprocess.run([str(self.python), "-I", str(self.root / "worker.py"), "--probe"],
+                                capture_output=True, text=True, encoding="utf-8", timeout=10, env=env)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("GPU/vision backend verification failed", json.loads(failed.stdout)["error"])
 
     def test_worker_environment_drops_parent_dll_and_python_overrides(self):
         with patch.dict(os.environ, {"PATH":"bad-cuda", "PYTHONPATH":"bad-python", "PYTHONHOME":"bad-home",
@@ -163,8 +179,19 @@ class ForgeSetupTests(unittest.TestCase):
                 for name in setup.SOURCE_FILES:
                     self.assertEqual((forge / name).read_bytes(), source)
                 self.assertFalse((forge / setup.PACKAGE / "manifest.json").exists())
-                with patch.object(setup, "check", return_value={}):
-                    setup.install(forge)
+                runtime = next((forge / setup.PACKAGE / "environments").iterdir())
+                package = runtime / "Lib" / "site-packages" / "llama_cpp"
+                package.mkdir(exist_ok=True)
+                (package / "__init__.py").write_text("", encoding="utf-8")
+                calls_before = run.call_count
+                with patch.object(setup, "check", return_value={}), patch.object(setup, "fetch") as download:
+                    setup.install(forge, resume=True)
+                    download.assert_not_called()
+                    # Only freeze runs when resuming; no pip install or bootstrap.
+                    self.assertEqual(run.call_count, calls_before + 1)
+                    self.assertIn("freeze", run.call_args.args[0])
+                active = json.loads((forge / setup.PACKAGE / "config.json").read_text())
+                self.assertEqual(active["python"], str(runtime / "python.exe"))
                 for call in run.call_args_list:
                     self.assertTrue(Path(call.args[0][0]).is_relative_to(forge))
                 self.assertTrue((forge / setup.PACKAGE / "manifest.json").is_file())

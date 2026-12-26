@@ -109,6 +109,9 @@ def check(root, executable):
         report = {"error": f"Native worker exited with code {result.returncode}"}
     print("Probe log:", log, flush=True)
     if result.returncode or report.get("error"):
+        tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-24:]
+        if tail:
+            print("Native backend diagnostics:\n" + "\n".join(tail), flush=True)
         raise RuntimeError(f"Private backend check failed: {report.get('error', report)}")
     expected = executable.parent / "Lib" / "site-packages" / "llama_cpp"
     if Path(report["llama_cpp"]).resolve().parent != expected.resolve():
@@ -137,7 +140,7 @@ def restore(forge):
     print("Private runtime and logs retained at:", root)
 
 
-def install(forge):
+def install(forge, resume=False):
     root = forge / PACKAGE
     manifest = root / "manifest.json"
     if manifest.exists():
@@ -159,31 +162,43 @@ def install(forge):
         raise ValueError("No supported Forge GGUF source files found")
     environments = root / "environments"
     environments.mkdir(parents=True, exist_ok=True)
-    runtime = Path(tempfile.mkdtemp(prefix="py312-cu124-", dir=environments))
-    print("All new packages, Python, and CUDA libraries will be stored in:", runtime, flush=True)
-    print("ComfyUI's embedded Python will not receive any packages.", flush=True)
-    archive = runtime / "python.zip"
-    fetch(PYTHON_URL, archive, PYTHON_SHA)
-    with ZipFile(archive) as files:
-        files.extractall(runtime)
-    archive.unlink()
-    site = runtime / "Lib" / "site-packages"
-    site.mkdir(parents=True)
-    (runtime / "python312._pth").write_text("python312.zip\n.\nLib/site-packages\nimport site\n", encoding="utf-8")
-    executable = runtime / "python.exe"
-    bootstrap = runtime / "get-pip.py"
-    fetch(PIP_URL, bootstrap, PIP_SHA)
-    env = private_environment(runtime)
-    subprocess.run([str(executable), "-I", str(bootstrap), "--isolated", "--no-cache-dir", "--target", str(site)],
-                   check=True, cwd=runtime, env=env)
-    bootstrap.unlink()
-    wheel = runtime / WHEEL_NAME
-    fetch(WHEEL_URL, wheel, WHEEL_SHA)
-    subprocess.run([str(executable), "-I", "-m", "pip", "--isolated", "install", "--no-cache-dir",
-                    "--only-binary=:all:", "--index-url", "https://pypi.org/simple", "--target", str(site),
-                    "--report", str(runtime / "install-report.json"),
-                    str(wheel), *DEPENDENCIES], check=True, cwd=runtime, env=env)
-    wheel.unlink()
+    if resume:
+        candidates = [path for path in environments.glob("py312-cu124-*")
+                      if (path / "python.exe").is_file() and
+                      (path / "Lib" / "site-packages" / "llama_cpp" / "__init__.py").is_file()]
+        if not candidates:
+            raise ValueError("No completed private package installation found; run setup without --resume")
+        runtime = max(candidates, key=lambda path: path.stat().st_mtime_ns)
+        executable = runtime / "python.exe"
+        site = runtime / "Lib" / "site-packages"
+        env = private_environment(runtime)
+        print("Reusing existing private runtime without downloads:", runtime, flush=True)
+    else:
+        runtime = Path(tempfile.mkdtemp(prefix="py312-cu124-", dir=environments))
+        print("All new packages, Python, and CUDA libraries will be stored in:", runtime, flush=True)
+        print("ComfyUI's embedded Python will not receive any packages.", flush=True)
+        archive = runtime / "python.zip"
+        fetch(PYTHON_URL, archive, PYTHON_SHA)
+        with ZipFile(archive) as files:
+            files.extractall(runtime)
+        archive.unlink()
+        site = runtime / "Lib" / "site-packages"
+        site.mkdir(parents=True)
+        (runtime / "python312._pth").write_text("python312.zip\n.\nLib/site-packages\nimport site\n", encoding="utf-8")
+        executable = runtime / "python.exe"
+        bootstrap = runtime / "get-pip.py"
+        fetch(PIP_URL, bootstrap, PIP_SHA)
+        env = private_environment(runtime)
+        subprocess.run([str(executable), "-I", str(bootstrap), "--isolated", "--no-cache-dir", "--target", str(site)],
+                       check=True, cwd=runtime, env=env)
+        bootstrap.unlink()
+        wheel = runtime / WHEEL_NAME
+        fetch(WHEEL_URL, wheel, WHEEL_SHA)
+        subprocess.run([str(executable), "-I", "-m", "pip", "--isolated", "install", "--no-cache-dir",
+                        "--only-binary=:all:", "--index-url", "https://pypi.org/simple", "--target", str(site),
+                        "--report", str(runtime / "install-report.json"),
+                        str(wheel), *DEPENDENCIES], check=True, cwd=runtime, env=env)
+        wheel.unlink()
     # Keep helpers out of Forge's top-level auto-loader.
     (root / "__init__.py").write_text("", encoding="utf-8")
     for name in ("client.py", "worker.py"):
@@ -218,6 +233,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--forge", help="Qwen Forge custom-node folder; auto-detected alongside PromptEnvy")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--resume", action="store_true", help="Retest the newest completed private installation without downloading packages again")
     mode.add_argument("--check", action="store_true", help="Probe the configured private backend without loading model weights")
     mode.add_argument("--remove", action="store_true", help="Restore original Forge imports; keep the private runtime and logs")
     args = parser.parse_args()
@@ -232,7 +248,7 @@ def main():
         config = json.loads((root / "config.json").read_text(encoding="utf-8"))
         check(root, Path(config["python"]))
     else:
-        install(forge)
+        install(forge, resume=args.resume)
 
 
 if __name__ == "__main__":

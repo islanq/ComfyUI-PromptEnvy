@@ -1,4 +1,5 @@
 """Native llama.cpp worker; only executed by the private Python interpreter."""
+import ctypes
 import inspect
 import json
 import os
@@ -82,6 +83,11 @@ def probe(protocol):
     from llama_cpp import llama_chat_format
     llama_cpp.llama_backend_init()
     try:
+        # This wheel discovers CUDA via dynamic ggml plugins, just as Llama.__init__ does.
+        # backend_init alone does not populate that registry.
+        from llama_cpp._ggml import ggml_backend_load_all_from_path
+        library_dir = Path(llama_cpp.__file__).resolve().parent / "lib"
+        ggml_backend_load_all_from_path(ctypes.c_char_p(str(library_dir).encode("utf-8")))
         gpu = bool(llama_cpp.llama_supports_gpu_offload())
         handlers = [name for name in _HANDLERS if hasattr(llama_chat_format, name)]
         result = {"python": sys.executable, "llama_cpp": llama_cpp.__file__,

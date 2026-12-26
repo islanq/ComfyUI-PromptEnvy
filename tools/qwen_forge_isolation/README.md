@@ -45,6 +45,14 @@ The two Forge source files will appear modified in Forge's own Git checkout. If 
 
 ## Check and undo
 
+If package installation completed but the initial probe failed, pull the latest PromptEnvy code and retry without downloading the environment again:
+
+```powershell
+.\python_embeded\python.exe .\ComfyUI\custom_nodes\ComfyUI-PromptEnvy\tools\qwen_forge_isolation\setup.py --resume
+```
+
+Resume refreshes the bridge/probe scripts, selects the newest private installation containing llama_cpp, and reruns verification before enabling it. GPU checks explicitly load the wheel's dynamic ggml plugins before querying offload support.
+
 Repeat the initialization check without loading model weights:
 
 ```powershell
