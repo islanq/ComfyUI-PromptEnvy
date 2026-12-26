@@ -30,9 +30,9 @@ export function createModal(title, className, closeLabel = "Close") {
 }
 
 // Show a window that removes itself when closed.
-export function openModal(dialog, enableDragging) {
+export function openModal(dialog, enableDragging, owner = document.body) {
     dialog.addEventListener("close", () => dialog.remove(), {once:true});
-    document.body.append(dialog);
+    owner.append(dialog);
     dialog.showModal();
     enableDragging(dialog);
 }

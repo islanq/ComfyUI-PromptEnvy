@@ -1,5 +1,3 @@
-import { createModal, loadUIStyles } from "./ui.js";
-import { savedAt } from "./save_notice.js";
 const bundled = new URL("./autocomplete.txt", import.meta.url);
 const limit = 8 * 1024 * 1024;
 let active = new Map();
@@ -91,11 +89,11 @@ export function* matches(query) {
     }
 }
 
-const personalId = "PromptEnvy.Autocomplete.PersonalWords";
+export const personalId = "PromptEnvy.Autocomplete.PersonalWords";
 let personal = new Map();
 let preloaded;
 
-function uniqueWords(value) {
+export function uniqueWords(value) {
     const words = new Map();
     for (const raw of value.split(/[,\n]/)) {
         const tag = raw.trim();
@@ -125,79 +123,31 @@ export function* personalMatches(query) {
     }
 }
 
-export async function editWords(settings, enableDragging, format) {
-    loadUIStyles();
-    const dialog = createModal("Personal dictionary", "pe-editor pe-lists pe-dictionary", "Close Personal dictionary");
-    dialog.insertAdjacentHTML("beforeend", `
-        <input type="search" aria-label="Search bundled tags" placeholder="Search bundled tags…">
-        <div class="pe-picks" style="display:flex;flex-wrap:wrap;gap:5px;max-height:120px;overflow:auto"></div>
-        <label for="pe-words">Your words · one per line or comma-separated</label>
-        <textarea id="pe-words" spellcheck="false" placeholder="Add a word or phrase"></textarea>
-        <p role="status"></p>
-        <footer><button class="pe-button-primary">Save dictionary</button></footer>`);
-    const search = dialog.querySelector("input");
-    const picks = dialog.querySelector(".pe-picks");
-    const field = dialog.querySelector("textarea");
-    const status = dialog.querySelector("p");
-    const [close, save] = dialog.querySelectorAll("button");
-    const initial = field.value = Array.from(personal.values()).join("\n");
-    const discard = () => field.value === initial || confirm("Discard dictionary changes?");
-    close.onclick = () => { if (discard()) dialog.close(); };
-    dialog.oncancel = event => { if (!discard()) event.preventDefault(); };
-    dialog.onclose = () => dialog.remove();
-    function render() {
-        const words = uniqueWords(field.value);
-        status.textContent = words.size + " personal terms · Select a bundled tag to add it.";
-        if (!preloaded) return;
-        const query = normalize(search.value.trim());
-        picks.replaceChildren();
-        const candidates = query.length >= 2 ? [preloaded.get(query.slice(0, 2)) ?? []] : preloaded.values();
-        for (const group of candidates) {
-            for (const {key, tag} of group) {
-                if (!key.startsWith(query)) continue;
-                const button = document.createElement("button");
-                button.textContent = format(tag);
-                button.disabled = words.has(key);
-                button.onclick = () => {
-                    field.value = [field.value.trim(), tag].filter(Boolean).join("\n");
-                    field.scrollTop = field.scrollHeight;
-                    render();
-                };
-                picks.append(button);
-                if (picks.childElementCount === 12) return;
-            }
-        }
-        if (!picks.childElementCount) picks.textContent = "No matching bundled tags.";
-    }
-    search.oninput = field.oninput = render;
-    save.onclick = async () => {
-        const words = uniqueWords(field.value);
-        if (Array.from(words.values()).some(tag => tag.length > 160 || /[<>|{}]|__/.test(tag))) {
-            status.textContent = "Use plain tags of up to 160 characters without wildcard or markup syntax.";
-            return;
-        }
-        const value = Array.from(words.values()).join(", ");
-        try {
-            if (settings.setSettingValueAsync) await settings.setSettingValueAsync(personalId, value);
-            else await settings.setSettingValue(personalId, value);
-            updateWords(value);
-            savedAt("Saved in the active ComfyUI profile · comfy.settings.json · " + personalId);
-            dialog.close();
-        } catch {
-            status.textContent = "Could not save the dictionary. Your changes are still here.";
-        }
-    };
-    document.body.append(dialog);
-    dialog.showModal();
-    enableDragging(dialog);
-    render();
-    if (!preloaded) {
-        picks.textContent = "Loading bundled tags…";
-        try {
-            preloaded = await read(bundled, AbortSignal.timeout(15000));
-            render();
-        } catch {
-            picks.textContent = "Bundled tags unavailable. You can still add your own words.";
+export function personalWords() {
+    return [...personal.values()];
+}
+
+export async function bundledTags() {
+    return preloaded ??= await read(bundled, AbortSignal.timeout(15000));
+}
+
+// The first dozen bundled tags that match, most used first.
+export function* searchTags(tags, query) {
+    let count = 0;
+    for (const group of query.length >= 2 ? [tags.get(query.slice(0, 2)) ?? []] : tags.values()) {
+        for (const entry of group) {
+            if (!entry.key.startsWith(query)) continue;
+            yield entry;
+            if (++count === 12) return;
         }
     }
+}
+
+export async function saveWords(settings, words) {
+    if ([...words.values()].some(tag => tag.length > 160 || /[<>|{}]|__/.test(tag)))
+        throw new RangeError("Use plain tags of up to 160 characters without wildcard or markup syntax.");
+    const value = [...words.values()].join(", ");
+    if (settings.setSettingValueAsync) await settings.setSettingValueAsync(personalId, value);
+    else await settings.setSettingValue(personalId, value);
+    updateWords(value);
 }

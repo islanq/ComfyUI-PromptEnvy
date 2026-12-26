@@ -1,5 +1,5 @@
 import {createModal, loadUIStyles, styleClose} from "./ui.js";
-import {stashSelection} from "./stash.js";
+import {stashSelection} from "./stash_store.js";
 import {modelOption, pathOption, updatePathTooltip} from "./model_paths.js";
 import { referencePanel, visionTemplates } from "./vision.js";
 import { savedAt, saveLocation } from "./save_notice.js";

@@ -10,8 +10,7 @@ from browser import launch
 
 root = Path(__file__).resolve().parents[1]
 page_file = root / "standalone/PromptEnvy.html"
-reader = (root / "web/image_import.js").read_text(encoding="utf-8").split("export function attachImageImport")[0]
-reader = "".join(line for line in reader.splitlines(keepends=True) if not line.startswith("import ")).lstrip("\n")
+reader = (root / "web/image_metadata.js").read_text(encoding="utf-8").replace("export ", "") + "\n"
 assert reader in page_file.read_text(encoding="utf-8"), "Run standalone/sync_reader.py"
 
 with TemporaryDirectory() as tmp, sync_playwright() as playwright:

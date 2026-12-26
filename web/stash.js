@@ -1,21 +1,6 @@
-import {createModal, loadUIStyles, showPrompt} from "./ui.js";
-import {savedAt} from "./save_notice.js";
-
-const key = "PromptEnvy.Stash";
-export const stashConfirmSetting = "PromptEnvy.Stash.ConfirmDelete";
-
-function load() {
-    return JSON.parse(localStorage.getItem(key) || "[]");
-}
-
-function save(entries, announce = true) {
-    localStorage.setItem(key, JSON.stringify(entries));
-    if (announce) savedAt("Stash saved in browser local storage · " + key);
-}
-
-export function stashSelection(text) {
-    save([text, ...load()]);
-}
+import { button, element, field as labelled } from "./components.js";
+import { loadStash, saveStash, stashConfirmSetting } from "./stash_store.js";
+import { createModal, loadUIStyles, openModal, showPrompt } from "./ui.js";
 
 export function attachStash(editor, row, templates, previews, checkpoint, drag, settings) {
     const fields = new Set([...Object.values(templates), ...Object.values(previews)]);
@@ -23,57 +8,42 @@ export function attachStash(editor, row, templates, previews, checkpoint, drag, 
     editor.addEventListener("focusin", event => {
         if (fields.has(event.target)) target = event.target;
     });
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = "Stash";
-    button.style.marginInlineStart = "auto";
     // Keep Stash in the seed row even when the seed controls redraw.
-    row.style.flex = "1";
-    const bar = document.createElement("div");
-    bar.style.cssText = "display:flex;align-items:center;gap:8px";
+    const bar = element("div", {className:"pe-seed-bar"});
     row.before(bar);
-    bar.append(row, button);
+    bar.append(row, button("Stash", open));
 
     const stylesReady = loadUIStyles();
-    button.onclick = async () => {
+    async function open() {
         await stylesReady;
         if (!editor.open || editor.querySelector(".pe-stash")) return;
         const field = target;
         const position = field.selectionEnd;
         const original = field.value;
-        const panel = createModal("Stash", "pe-editor pe-stash");
-        panel.insertAdjacentHTML("beforeend", '<p role="status"></p><div data-stash-entries></div>');
-        const status = panel.querySelector("p");
-        const list = panel.querySelector("[data-stash-entries]");
-        panel.addEventListener("close", () => panel.remove(), {once:true});
-        editor.append(panel);
-        panel.showModal();
-        drag(panel);
+        const status = element("p", {role:"status"});
+        const list = element("div");
+        const panel = createModal("Stash", "pe-panel pe-stash");
+        panel.dataset.layout = "PromptEnvy.pe-modal.pe-editor.pe-stash.layout.v1";
+        panel.append(status, list);
 
         function render() {
             let entries;
-            try { entries = load(); }
+            try { entries = loadStash(); }
             catch (error) { status.textContent = "Could not read Stash. " + error.message; return; }
             const editable = !field.disabled && !field.readOnly && !field.closest("details")?.hidden;
             status.textContent = !entries.length ? "Select text in a prompt and choose Add to stash."
                 : editable ? "Insert into " + field.getAttribute("aria-label") + " at the saved cursor."
                 : "Focus an editable prompt before opening Stash to insert text.";
-            list.replaceChildren();
-            entries.forEach((text, index) => {
-                const card = document.createElement("article");
-                card.innerHTML = `<textarea aria-label="Stashed text ${index + 1}"></textarea>
-                    <nav><button class="pe-button-primary" type="button">Insert at cursor</button><button class="pe-button-danger" type="button">Delete</button></nav>`;
-                const input = card.querySelector("textarea");
-                const [insert, remove] = card.querySelectorAll("button");
-                input.value = text;
-                input.onchange = () => {
+            list.replaceChildren(...entries.map((text, index) => card(text, index)));
+
+            function card(text, index) {
+                const input = labelled("textarea", "Stashed text " + (index + 1), {value:text, onchange:() => {
                     const next = entries.slice();
                     next[index] = input.value;
-                    try { save(next, false); entries = next; }
+                    try { saveStash(next); entries = next; }
                     catch (error) { status.textContent = "Could not save the edit. " + error.message; }
-                };
-                insert.disabled = !editable;
-                insert.onclick = () => {
+                }});
+                const insert = button("Insert at cursor", () => {
                     if (field.value !== original || field.disabled || field.readOnly) {
                         status.textContent = "The target prompt changed. Reopen Stash from the prompt.";
                         return;
@@ -83,18 +53,19 @@ export function attachStash(editor, row, templates, previews, checkpoint, drag, 
                     field.dispatchEvent(new Event("input", {bubbles:true}));
                     panel.close();
                     field.focus();
-                };
-                remove.onclick = async event => {
+                }, {className:"pe-button-primary", disabled:!editable});
+                const remove = button("Delete", async event => {
                     if (settings.getSettingValue(stashConfirmSetting) !== false &&
                         !await showPrompt({title:"Delete stash entry", message:"Delete this stash entry?",
                             event, action:"Delete", danger:true})) return;
                     if (!panel.open || !remove.isConnected) return;
-                    try { save(entries.filter((_, i) => i !== index), false); render(); }
+                    try { saveStash(entries.filter((_, i) => i !== index)); render(); }
                     catch (error) { status.textContent = "Could not delete the entry. " + error.message; }
-                };
-                list.append(card);
-            });
+                }, {className:"pe-button-danger"});
+                return element("article", {}, input, element("nav", {}, insert, remove));
+            }
         }
+        openModal(panel, drag, editor);
         render();
-    };
+    }
 }
