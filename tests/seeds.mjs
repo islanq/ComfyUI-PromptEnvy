@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { seedSelector, layoutSeeds, queuePreview, broadcastValue, needsSeedJob, feedsText } from "../web/seeds.js";
+import { feedsText, queuePreview } from "../web/seed_preview.js";
+import { seedSelector, layoutSeeds, broadcastValue, needsSeedJob } from "../web/seeds.js";
 
 let advances = 0;
 const source = {widgets:[{afterQueued() { advances++; }}]};
@@ -174,7 +175,7 @@ for (const [mode, expected] of [[-1,101],[-1,102],[-1,103],[-2,104],[-3,103],[19
     assert.equal(rg.widgets[0].value,mode);
 }
 
-const {repeaterSelector, setupRepeater} = await import("../web/seeds.js");
+const {repeaterSelector, setupRepeater} = await import("../web/seed_repeater.js");
 const repeater = {comfyClass:"EnvySeedRepeater",properties:{},widgets:[],addWidget:receiver.addWidget};
 const base = repeater.addWidget("number","seed",21);
 const select = repeaterSelector(repeater,"source").widget;
@@ -222,7 +223,7 @@ assert.equal(base.disabled,false);
 assert.equal(base.label,"Seed");
 
 // A wireless broadcast must not depend on execution or history callbacks.
-const {watchSeeds} = await import("../web/seeds.js");
+const {watchSeeds} = await import("../web/seed_queue.js");
 const events = new EventTarget();
 const originalInterval = globalThis.setInterval;
 globalThis.setInterval = () => {};
