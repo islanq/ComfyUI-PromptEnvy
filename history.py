@@ -1,6 +1,7 @@
 """Per-ComfyUI-user prompt history. Connections are scoped to one request."""
 import json
 import hashlib
+import re
 from datetime import datetime
 from .storage import records
 from .dashboard import dashboard, alternatives, prompt_texts
@@ -11,7 +12,6 @@ from contextlib import closing
 
 def validate_snapshot(data):
     """Accept only editable Director fields, without resolving files on import."""
-    import re
     from .director import _literal, _seed, mapping_table
 
     if (not isinstance(data, dict) or data.get("version") != 1 or
