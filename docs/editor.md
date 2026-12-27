@@ -81,7 +81,7 @@ Pairs are local to this browser and server address. **Export JSON** downloads a 
 
 ## Snippet library and macros
 
-Open **Snippets** on the node or **Library** inside Resolve & Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text and mark favorites for quick access.
+Open **Snippets** on the node or **Library** inside Resolve & Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text. To mark a favorite, click the star beside its name, then **Save snippet**. The star beside the search box shows favorites only. Import and export are the arrow icons under the list.
 
 ![The snippet library with a snippet that uses two others](snippets.png)
 

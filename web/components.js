@@ -35,6 +35,24 @@ export function iconSelect(name, select) {
     return element("span", {className:"pe-select"}, icon(name), select, icon("caret-down"));
 }
 
+// A search box with a magnifying glass.
+export function searchBox(input) {
+    return element("span", {className:"pe-search"}, icon("magnifying-glass"), input);
+}
+
+// An icon button that is on or off, such as Favorite. Its icon fills in while it is on.
+export function iconToggle(name, label, onchange, props = {}) {
+    const control = iconButton(name, label, () => { setToggle(control, !isOn(control)); onchange(); },
+        {ariaPressed:"false", ...props, className:("pe-toggle " + (props.className ?? "")).trim()});
+    return control;
+}
+
+export const isOn = control => control.ariaPressed === "true";
+
+export function setToggle(control, on) {
+    control.ariaPressed = String(!!on);
+}
+
 // An input, select or textarea whose name is read by screen readers.
 export function field(tag, label, props = {}) {
     return element(tag, {ariaLabel:label, ...props});

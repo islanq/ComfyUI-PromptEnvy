@@ -1,4 +1,5 @@
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, iconButton, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { importPairs, parsePairs, readPairs, writePairs } from "./library_store.js";
 import { downloadJSON } from "./save_notice.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
@@ -15,16 +16,16 @@ export async function openPairs(enableDragging, templates) {
         if (index >= 0 && !confirm("Replace saved pair “" + title + "”?")) return;
         items[index < 0 ? items.length : index] = {name:title, ...current};
         return {selected:title, message:"Saved current templates."};
-    }), {className:"pe-button-accept"});
+    }), {icon:"floppy-disk", className:"pe-button-accept"});
     const list = field("select", "Saved pairs", {size:8, onchange:show});
     const remove = button("Delete", () => update(items => {
         const index = items.findIndex(pair => pair.name === list.value);
         if (index < 0 || !confirm("Delete pair “" + list.value + "”?")) return;
         items.splice(index, 1);
         return {message:"Pair deleted."};
-    }));
+    }), {icon:"trash", kind:"remove"});
     const file = element("input", {type:"file", accept:".json", hidden:true, onchange:importFile});
-    const download = button("Export JSON", () => {
+    const download = iconButton("export", "Export JSON", () => {
         try { downloadJSON(readPairs(), "promptenvy-pairs.json"); }
         catch (error) { status.textContent = error.message; }
     });
@@ -37,13 +38,15 @@ export async function openPairs(enableDragging, templates) {
             templates[side].dispatchEvent(new Event("input", {bubbles:true}));
         }
         dialog.close();
-    });
+    }, {icon:"swap", kind:"write"});
 
     const dialog = createModal("Prompt pairs", "pe-panel pe-library pe-pairs", "Close Prompt pairs");
+    dialog.querySelector("header").prepend(icon("cards", "write"));
     dialog.append(element("div", {className:"pe-container"}, element("main", {},
         element("div", {className:"column"}, name, save, list,
-            element("div", {className:"tools"}, remove, button("Import JSON", () => file.click()), download), file),
-        element("div", {className:"column"}, "Positive template", positive, "Negative template", negative))),
+            element("div", {className:"tools"}, remove, iconButton("download-simple", "Import JSON", () => file.click()), download), file),
+        element("div", {className:"column"}, element("div", {className:"pe-library-side"}, icon("plus-circle", "write"), "Positive template"), positive,
+            element("div", {className:"pe-library-side"}, icon("minus-circle", "remove"), "Negative template"), negative))),
     element("footer", {}, status, apply));
 
     function show() {

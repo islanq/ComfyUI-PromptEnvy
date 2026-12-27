@@ -198,7 +198,7 @@ dialog.pe-modal.pe-library {
     width: min(790px, 94vw);
     height: min(540px, 88dvh);
     min-width: min(350px, 95vw);
-    min-height: min(390px, 85dvh);
+    min-height: min(410px, 85dvh);
     padding: 20px;
 }
 
@@ -240,7 +240,51 @@ dialog.pe-modal.pe-library {
     color: inherit;
     background: var(--pe-control);
     border: 1px solid var(--pe-control-border);
-    border-radius: 6px;
+    border-radius: 9px;
+}
+
+.pe-library :is(select[size], textarea, .column > input, .pe-library-row > input) {
+    border-color: var(--pe-field-border);
+    border-radius: 10px;
+    background: var(--pe-field);
+}
+
+.pe-library :is(.column > input, .pe-library-row > input) {
+    padding: 9px 12px;
+    font: 14px var(--pe-font);
+}
+
+.pe-library-row {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+}
+
+.pe-library-row > input {
+    flex: 1;
+}
+
+.pe-library .pe-search {
+    flex: 1;
+}
+
+.pe-library button.pe-icon-button {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    font-size: 16px;
+}
+
+.pe-library .pe-select select {
+    padding: 0 30px 0 34px;
+}
+
+.pe-library-side {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
 }
 
 .pe-library textarea {
@@ -264,7 +308,17 @@ dialog.pe-modal.pe-library {
 }
 
 .pe-library option {
-    padding: 6px;
+    padding: 8px 9px;
+    border-radius: 7px;
+}
+
+.pe-library option:hover {
+    background: var(--pe-hover);
+}
+
+/* Browsers draw their own color behind the chosen option, so cover it with a gradient. */
+.pe-library option:checked {
+    background: linear-gradient(color-mix(in srgb, var(--pe-write) 22%, var(--pe-field)) 0 100%);
 }
 
 .pe-library footer p {
