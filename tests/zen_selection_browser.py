@@ -12,6 +12,8 @@ with sync_playwright() as pw:
         path = route.request.url.split("local.test", 1)[1]
         if path == "/":
             return route.fulfill(content_type="text/html", body='<dialog class="pe-quick-prompt"><div>Prompt</div><textarea aria-label="Working prompt">before target after</textarea></dialog>')
+        if path == "/scripts/app.js":
+            return route.fulfill(content_type="text/javascript", body="export const app={ui:{settings:{getSettingValue(){}}}};")
         file = web / path.rsplit("/", 1)[-1]
         route.fulfill(path=file) if file.is_file() else route.fulfill(status=404)
     page.route("http://local.test/**", serve)
@@ -19,6 +21,7 @@ with sync_playwright() as pw:
     page.evaluate('''async () => {
         const {attachRewrite}=await import('/web/rewrite.js');
         const {loadUIStyles}=await import('/web/ui.js');
+        const {editorLayout}=await import('/web/windows.js');
         await loadUIStyles();
         localStorage.setItem('PromptEnvy.Rewrite.model',JSON.stringify({provider:'ollama',model:'fake',label:'Fake'}));
         window.calls=[];
@@ -43,7 +46,7 @@ with sync_playwright() as pw:
         const dialog=document.querySelector('dialog');
         window.working=dialog.querySelector('textarea');
         attachRewrite(dialog,{positive:working},{},api,undefined,
-            async()=>({counts:null}),()=>()=>{},{},{quick:true,surrounding:{positive:{before:"outer ",after:" tail"}}});
+            async()=>({counts:null}),editorLayout,{},{quick:true,surrounding:{positive:{before:"outer ",after:" tail"}}});
         dialog.showModal();
     }''')
     working = page.get_by_label("Working prompt")
@@ -55,6 +58,31 @@ with sync_playwright() as pw:
         expect(source).to_have_value("target")
         expect(source).to_be_editable()
     open_selection()
+    # Zen reopens as it was left, even partly off screen or after a visit from a smaller browser.
+    zen = page.locator(".pe-zen")
+    def drag(x, y, right, down):
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + right, y + down, steps=5)
+        page.mouse.up()
+    def reopen():
+        page.get_by_role("button",name="Close Zen",exact=True).click()
+        open_selection()
+        return zen.bounding_box()
+    box = zen.bounding_box()
+    drag(box["x"] + box["width"] - 5, box["y"] + box["height"] - 5, -120, -60)
+    grip = page.locator(".pe-zen-grip").bounding_box()
+    drag(grip["x"] + 200, grip["y"] + 8, -400, 40)
+    source.evaluate("el=>{el.style.height='170px'}")
+    left = zen.bounding_box()
+    assert left["x"] < -50 and left["width"] < box["width"] - 100
+    assert reopen() == left and source.bounding_box()["height"] == 170
+    page.set_viewport_size({"width":800,"height":600})
+    small = reopen()
+    assert small["x"] >= 0 and small["y"] + small["height"] <= 600
+    page.set_viewport_size({"width":1350,"height":1000})
+    assert reopen() == left
+    page.locator(".pe-zen-grip").dblclick(position={"x":200,"y":8})
     source.fill("manual edit")
     expect(working).to_have_value("before target after")
     page.get_by_role("button",name="Compact",exact=True).click()

@@ -372,8 +372,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             generateButton.click();
         };
         zen.render();
-        zen.stopLayout = editorLayout(panel, "PromptEnvy.zen.layout.v1", false);
-        zen.keepVisible();
+        zen.stopLayout = editorLayout(panel, "PromptEnvy.zen.layout.v1", false,
+            {boxes:[source, command, output, contextual.view], refit:zen.keepVisible});
         if (!models.config()) showModels(true);
     }
     function applySelection(value, append = false, signal) {
