@@ -335,9 +335,10 @@ def _comfy_textgen(path, body):
             with suppress(ImportError):
                 from comfy.text_encoders.token_stream import stream_generated_tokens
                 preview = stream_generated_tokens(lambda ids: _report(lambda: clip.decode(ids)))
+        usage = {}
         with torch.inference_mode(), preview:
-            text, reasoning = _generate(clip, body, body["messages"], body["options"], images=images)
-        return dict(text=text, reasoning=reasoning)
+            text, reasoning = _generate(clip, body, body["messages"], body["options"], images=images, usage=usage)
+        return dict(text=text, reasoning=reasoning, usage=usage)
 
     return generate
 
@@ -471,6 +472,15 @@ def release(job=None):
             _drop_kept()
 
 
+def let_go(path):
+    """Stop using a model file that is about to be deleted."""
+    with _lock:
+        if _active and _active["model"] == path.name:
+            raise ValueError("This model is in use. Cancel its request first.")
+        if _kept and _kept["model"] == path.name:
+            _drop_kept()
+
+
 def _drop_kept():
     global _kept
     kept, _kept = _kept, None
@@ -569,10 +579,20 @@ def _load_key(path, body, context, layers):
             vision and (vision["projector"], vision["handler"], vision["backend"], body.get("enable_thinking")))
 
 
+def _measure(body, answer):
+    """Time a reply after a short warm-up, since the first one can include moving the model to the GPU."""
+    short = dict(options=dict(body["options"], max_length=8)) if "options" in body else dict(max_tokens=8)
+    with suppress(ValueError):
+        answer(dict(body, **short))
+    start = time.monotonic()
+    result = answer(body)
+    return dict(result, seconds=time.monotonic() - start)
+
+
 def _record_speed(path, body, layers, result, start, load):
-    seconds = time.monotonic() - start
+    seconds = result.get("seconds") or time.monotonic() - start
     results = result.get("results") or [result]
-    kind = "Images" if body.get("vision") or body.get("images") else "Text"
+    kind = "Speed test" if body.get("speed_test") else "Images" if body.get("vision") or body.get("images") else "Text"
     if body.get("enable_thinking") or body.get("thinking"):
         kind += " with Thinking"
     device = ("ComfyUI" if "comfy_root" in body else "CPU" if path.is_dir() or not layers else
@@ -836,7 +856,7 @@ if __name__ == "__main__":
                 else:
                     answer = _hf(path, body, context) if path.is_dir() else _gguf(path, body, context, layers)
             _phase(body)
-            _send(result=_each_run(body, answer))
+            _send(result=_measure(body, answer) if body.get("speed_test") else _each_run(body, answer))
         except _Stopped:
             _send(stopped=True)
         except Exception as exc:

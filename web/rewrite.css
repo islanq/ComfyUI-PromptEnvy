@@ -80,6 +80,12 @@
 :is(.pe-editor,.pe-quick-prompt) .pe-model-row strong {font-size:13px;font-weight:600;overflow-wrap:anywhere}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-row small {opacity:.75}
 .pe-model-foot {grid-column:1/-1;display:flex;align-items:end;justify-content:space-between;gap:8px}
+.pe-model-text {display:inline-flex;gap:4px}
+.pe-model-confirm {max-width:min(460px,90vw);padding:18px;color:inherit;background:var(--pe-surface,#202428);border:1px solid var(--pe-danger-border);border-radius:var(--pe-radius);overflow-wrap:anywhere}
+.pe-model-confirm::backdrop {background:rgb(0 0 0 / 55%)}
+.pe-model-confirm > small {display:block;margin-top:6px;opacity:.75}
+.pe-model-confirm > div {display:flex;justify-content:flex-end;gap:8px}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-model-confirm .pe-button-danger {color:#fff;background:var(--pe-danger);border-color:var(--pe-danger-border)}
 .pe-model-badges {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
 .pe-model-badge {display:inline-flex;align-items:center;gap:5px}
 .pe-model-badges .pe-model-badge {box-sizing:border-box;height:20px;padding:0 6px;border:1px solid var(--pe-divider);border-radius:6px;font-size:10.5px;font-weight:600;text-transform:uppercase}
@@ -106,6 +112,46 @@
 @container (min-width:640px) {
     .pe-model-main {flex:1 1 auto;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
     .pe-model-list {max-height:none}
+}
+.pe-model-main[hidden],.pe-analytics[hidden],.pe-analytics-charts[hidden],.pe-analytics label[hidden],.pe-model-source label[hidden] {display:none!important}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-source button[aria-pressed=true],:is(.pe-editor,.pe-quick-prompt) .pe-analytics-controls button[aria-pressed=true] {color:#fff;background:var(--pe-primary);border-color:var(--pe-primary-border)}
+.pe-analytics {--gpu:#338ced;--comfyui:#e76624;--cpu:#00a888;position:relative;flex:1 1 auto;min-height:0;overflow:auto;padding:2px}
+.pe-analytics-controls,.pe-analytics-tiles,.pe-analytics-key {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pe-analytics-controls > div {display:flex;gap:4px}
+.pe-analytics-controls > :last-child {margin-left:auto}
+.pe-analytics-tiles {margin:12px 0}
+:is(.pe-editor,.pe-quick-prompt) .pe-analytics-tiles button {flex:1 1 180px;display:grid;gap:2px;padding:9px 12px;text-align:left}
+:is(.pe-editor,.pe-quick-prompt) .pe-analytics-tiles strong {font-size:20px}
+:is(.pe-editor,.pe-quick-prompt) .pe-analytics-tiles span {font-size:12px;overflow-wrap:anywhere}
+.pe-analytics small {opacity:.78}
+:is(.pe-editor,.pe-quick-prompt) .pe-analytics p {margin:8px 0;font-size:13px}
+.pe-analytics-charts {display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+.pe-analytics-charts h4 {margin:0 0 2px;font-size:14px}
+.pe-analytics-key span {display:inline-flex;align-items:center;gap:5px;font-size:12px}
+.pe-analytics-key i {width:10px;height:10px;border-radius:50%;background:var(--mark)}
+.pe-analytics-bars {display:grid;gap:2px;margin-top:8px}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-bars button {display:grid;grid-template-columns:minmax(0,46%) minmax(0,1fr) 72px;align-items:center;gap:8px;padding:4px 6px;border-color:transparent;background:none;text-align:left;font-size:12px}
+.pe-analytics-bars button > span:first-child {overflow-wrap:anywhere}
+.pe-analytics-bars button > span:last-child {text-align:right;font-variant-numeric:tabular-nums}
+.pe-analytics-track {position:relative;height:12px}
+.pe-analytics-track i {position:absolute;inset:0 auto 0 0;min-width:2px;background:var(--mark);border-radius:0 4px 4px 0}
+.pe-analytics-track b {position:absolute;top:-2px;width:2px;height:16px;margin-left:-1px;background:var(--pe-text);box-shadow:0 0 0 1px var(--pe-surface)}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-bars button:is(.pe-linked,:hover) {background:var(--pe-control)}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-bars button[aria-pressed=true] {border-color:var(--pe-accent)}
+.pe-analytics svg {display:block;width:100%;height:auto;overflow:visible}
+.pe-analytics svg text {fill:var(--pe-text);font:11px system-ui}
+.pe-analytics svg .pe-axis {opacity:.7}
+.pe-analytics svg line {stroke:var(--pe-divider)}
+.pe-analytics svg g {cursor:pointer}
+.pe-analytics svg circle {fill:var(--mark);stroke:var(--pe-surface);stroke-width:2}
+.pe-analytics svg circle:first-child {fill:transparent;stroke:none}
+.pe-analytics svg g.pe-linked circle:last-of-type {stroke:var(--pe-text)}
+.pe-analytics-tip {position:absolute;z-index:1;display:grid;gap:2px;max-width:270px;padding:8px 10px;pointer-events:none;color:var(--pe-text);background:var(--pe-surface);border:1px solid var(--pe-border);border-radius:var(--pe-radius);box-shadow:0 4px 14px #0008;font-size:12px;overflow-wrap:anywhere}
+.pe-analytics-tip[hidden] {display:none}
+.pe-analytics-tip strong {font-size:15px}
+@container (min-width:760px) {
+    .pe-analytics-charts {grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+    .pe-analytics-charts > :last-child {position:sticky;top:0}
 }
 /* In Zen the dashboard takes the place of the workspace until it closes. */
 :is(.pe-editor,.pe-quick-prompt) .pe-zen > .pe-model-picker {flex:1 1 640px;min-height:0;overflow:auto;margin:0;padding:12px 0 0;border-width:1px 0 0;border-radius:0}

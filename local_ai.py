@@ -166,14 +166,28 @@ def _validate_reply(data, text):
             raise IncompleteReply("The model repeated the original text without meaningful changes.")
 
 
-def _details(data, paths, abilities):
+DETAILS = ("models", "lookup", "lock", "delete")
+# The same request for every model, long enough to compare writing speed.
+SPEED_TEST = dict(action="rewrite", mode="Custom", side="positive", prompt="a cabin in snow at dawn, soft light", runs=1, thinking=False,
+                  instructions="Write a long, detailed story of at least 400 words about this scene.",
+                  sampling=dict(max_length=128, do_sample=False), speed_test=True)
+
+
+def _details(data, paths, abilities, folders, projectors=()):
+    """Describe every model, or act on one that is in the current list."""
     from . import model_info
-    if data["action"] == "lookup":
-        path = paths.get(data.get("model"))
-        if path is None:
-            raise ValueError("Model unavailable. Rescan models.")
-        return model_info.lookup(path, abilities(path))
-    return model_info.describe(paths, {key: abilities(path) for key, path in paths.items()})
+    action = data["action"]
+    if action == "models":
+        return model_info.describe(paths, {key: abilities(path) for key, path in paths.items()})
+    path = paths.get(data.get("model"))
+    if path is None:
+        raise ValueError("Model unavailable. Rescan models.")
+    if action == "lock":
+        return model_info.lock(path, data.get("locked"))
+    if action == "delete":
+        roots = [folders.models_dir, *(p for key in folders.folder_names_and_paths for p in folders.get_folder_paths(key))]
+        return model_info.delete(path, [p for p in (*paths.values(), *projectors) if p != path], roots)
+    return model_info.lookup(path, abilities(path))
 
 
 def run(data, *, debug=None):
@@ -198,18 +212,24 @@ def run(data, *, debug=None):
     if provider == "native" and action in ("status", "eject"):
         from .native_ai import status, eject
         return status() if action == "status" else eject(data.get("job"))
-    if action not in ("models", "lookup", "rank", "expand", "rewrite"):
+    if action == "speed":
+        if provider not in ("native", "comfy"):
+            raise ValueError("Speed tests work only with files on this computer.")
+        data = dict({k: data[k] for k in ("provider", "model", "layers", "encoder_type", "request") if k in data}, **SPEED_TEST)
+        action = "rewrite"
+    if action not in (*DETAILS, "rank", "expand", "rewrite"):
         raise ValueError("Unknown local AI action.")
     try:
         if provider == "comfy":
             from . import comfy_ai
             catalog = comfy_ai.discover(refresh=action == "models" and data.get("refresh") is True)
-            if action in ("models", "lookup"):
+            if action in DETAILS:
+                import folder_paths
                 from pathlib import Path
                 from .vision import encoder_abilities
                 paths = {name: Path(path) for name, path in catalog.get("paths", {}).items() if path}
-                details = _details(data, paths, encoder_abilities)
-                return details if action == "lookup" else dict(catalog, details=details)
+                details = _details(data, paths, encoder_abilities, folder_paths)
+                return dict(catalog, details=details) if action == "models" else details
             if action == "rank":
                 raise ValueError("ComfyUI text generation does not support ranking.")
             models = catalog["models"]
@@ -218,10 +238,10 @@ def run(data, *, debug=None):
             from .native_ai import discover, infer
             projectors = {}
             catalog, paths = discover(folder_paths, projectors)
-            if action in ("models", "lookup"):
+            if action in DETAILS:
                 from .vision import abilities
-                details = _details(data, paths, lambda path: abilities(path, projectors))
-                if action == "lookup":
+                details = _details(data, paths, lambda path: abilities(path, projectors), folder_paths, projectors.values())
+                if action != "models":
                     return details
                 for key, entry in catalog["entries"].items():
                     entry.update(details[key])
@@ -234,8 +254,8 @@ def run(data, *, debug=None):
                 from .model_info import FAMILIES, family
                 return dict(models=models, details={name: dict(family=(label := family(name)), note=FAMILIES.get(label, ("", ""))[1])
                                                     for name in models})
-            if action == "lookup":
-                raise ValueError("Only files on this computer can be matched on Hugging Face.")
+            if action in DETAILS:
+                raise ValueError("This works only with files on this computer.")
 
         def complete(endpoint, body):
             if debug is not None:
@@ -329,6 +349,9 @@ def run(data, *, debug=None):
                 runs = batch(dict(options, temperature=options["temperature"] if options["do_sample"] else 0))
                 return replies(runs, comfy_ai.infer(data, messages, options, debug=debug, runs=runs))
             text, reasoning = comfy_ai.infer(data, messages, options, debug=debug)
+            if "speed_test" in data:
+                from .model_info import speeds
+                return dict(speeds=speeds(catalog["paths"][model]))
             _validate_reply(data, text)
             return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2), tokens=None)
         sampling = _sampling(data, provider)
@@ -345,6 +368,10 @@ def run(data, *, debug=None):
         if count > 1 and provider == "native":
             body["runs"] = batch(sampling)
             return replies(body["runs"], complete("chat/completions", body)["results"])
+        if "speed_test" in data:
+            from .model_info import speeds
+            complete("chat/completions", dict(body, speed_test=True))
+            return dict(speeds=speeds(paths[model]))
         result = complete("chat/completions", body)
         if debug is not None and vision and result.get("vision_info"):
             debug.update(result["vision_info"])

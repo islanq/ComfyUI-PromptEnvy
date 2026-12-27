@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import struct
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -57,8 +58,58 @@ class ModelInfo(TestCase):
             native_ai._record_speed(self.path, body, -1, dict(results=[dict(usage=dict(completion_tokens=30))] * 2), 12, None)
             native_ai._record_speed(self.path, dict(body, vision={}, images=["x"], enable_thinking=True), 0, {}, 11, None)
         text, images = self.describe()["speeds"]
-        self.assertEqual(text, dict(kind="Text", device="GPU", runs=3, seconds=2, rate=16.7, load=6))
-        self.assertEqual(images, dict(kind="Images with Thinking", device="CPU", runs=1, seconds=3, rate=None, load=None))
+        self.assertEqual(text.pop("recent"), [dict(seconds=4, rate=10, load=6), dict(seconds=1, rate=30, load=None)])
+        self.assertEqual(text, dict(kind="Text", device="GPU", runs=3, seconds=2, rate=16.7, load=6, loads=1))
+        images.pop("recent")
+        self.assertEqual(images, dict(kind="Images with Thinking", device="CPU", runs=1, seconds=3, rate=None, load=None, loads=0))
+        for _ in range(35):
+            native_ai._record_speed(self.path, dict(body, speed_test=True), -1, dict(seconds=2, usage=dict(completion_tokens=100)), 0, None)
+        test = self.describe()["speeds"][0]
+        self.assertEqual((test["kind"], test["runs"], test["rate"], len(test["recent"])), ("Speed test", 35, 50, 30))
+
+    def test_speed_test_is_the_same_for_every_model(self):
+        from promptenvy import comfy_ai
+        catalog = dict(models=["a"], paths={"a": str(self.path)}, encoder_types=["krea2"])
+        with patch.object(comfy_ai, "discover", return_value=catalog), patch.object(comfy_ai, "infer", return_value=("x", "")) as infer:
+            result = local_ai.run(dict(provider="comfy", action="speed", model="a", encoder_type="krea2", prompt="mine", thinking=True))
+        self.assertEqual(result, dict(speeds=[]))
+        data, _, options = infer.call_args.args
+        self.assertEqual((data["prompt"], data["thinking"], data["speed_test"], options["max_length"]), (local_ai.SPEED_TEST["prompt"], False, True, 128))
+        with self.assertRaisesRegex(ValueError, "this computer"):
+            local_ai.run(dict(provider="ollama", action="speed", model="a"))
+        calls = []
+        result = native_ai._measure(dict(max_tokens=128), lambda body: calls.append(body["max_tokens"]) or {})
+        self.assertEqual((calls, set(result)), ([8, 128], {"seconds"}))
+
+    def test_delete(self):
+        parts = [self.root / f"big-0000{n}-of-00002.gguf" for n in (1, 2)]
+        for part in parts:
+            part.write_bytes(b"GGUF")
+        folder = self.root / "folder"
+        (folder / "inner").mkdir(parents=True)
+        with patch.object(model_info, "_recycle") as recycle, patch.object(native_ai, "let_go") as let_go:
+            model_info.lock(self.path, True)
+            self.assertTrue(self.describe()["locked"])
+            with self.assertRaisesRegex(ValueError, "locked"):
+                model_info.delete(self.path, [], [])
+            for others, roots in (([folder / "inner" / "a.gguf"], []), ([], [folder])):
+                with self.assertRaisesRegex(ValueError, "other models"):
+                    model_info.delete(folder, others, roots)
+            let_go.side_effect = ValueError("in use")
+            with self.assertRaisesRegex(ValueError, "in use"):
+                model_info.delete(folder, [], [])
+            recycle.assert_not_called()
+            let_go.side_effect = None
+            model_info.lock(self.path, False)
+            model_info.record(self.path, "Text", "GPU", 1, 1, 1, None)
+            self.assertTrue(model_info.delete(self.path, [], [self.root])["deleted"])
+            recycle.assert_called_once_with([self.path])
+            self.assertEqual(self.describe()["speeds"], [])
+            model_info.delete(parts[0], [], [self.root])
+            self.assertEqual(sorted(recycle.call_args.args[0]), parts)
+            recycle.side_effect = OSError
+            with self.assertRaisesRegex(ValueError, "Could not delete"):
+                model_info.delete(self.path, [], [])
 
     def test_lookup_needs_the_same_hash(self):
         digest = hashlib.sha256(self.path.read_bytes()).hexdigest()
@@ -91,8 +142,9 @@ class ModelInfo(TestCase):
 
     def test_lookup_accepts_listed_models_only(self):
         with patch.object(native_ai, "discover", return_value=(dict(models=["a"], entries={"a": {}}), {"a": self.path})), \
-             patch.dict("sys.modules", folder_paths=type(json)("folder_paths")), patch.object(model_info, "lookup", return_value="found") as call:
+             patch.dict("sys.modules", folder_paths=SimpleNamespace(models_dir="m", folder_names_and_paths={}, get_folder_paths=None)), patch.object(model_info, "lookup", return_value="found") as call:
             self.assertEqual(local_ai.run(dict(provider="native", action="lookup", model="a")), "found")
             self.assertEqual(call.call_args.args[0], self.path)
-            with self.assertRaisesRegex(ValueError, "Rescan"):
-                local_ai.run(dict(provider="native", action="lookup", model="../secret"))
+            for action in ("lookup", "lock", "delete"):
+                with self.assertRaisesRegex(ValueError, "Rescan"):
+                    local_ai.run(dict(provider="native", action=action, model="../secret"))

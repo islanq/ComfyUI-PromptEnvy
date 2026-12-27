@@ -1,4 +1,5 @@
 """Optional Chromium smoke test. Run from the repository root with Playwright installed."""
+import re
 from browser import extension, launch, serve_extension, web
 from test_node import package
 from playwright.sync_api import expect, sync_playwright
@@ -58,9 +59,12 @@ with sync_playwright() as pw:
             }
             (window.localCalls ??= []).push(data);
             if (data.action === "models" && data.provider === "comfy")
-                return {ok:true,json:()=>({models:[data.refresh ? "new.safetensors" : "old.safetensors"],encoder_types:["krea2"],
-                    details:{"old.safetensors":{family:"Qwen3-VL",note:"Built to read images.",writes:true,vision:"ready",strengths:["Long text"],quant:"Q4_K_M",mtp:true,thinking:"switch",tools:true,
-                        speeds:[{kind:"Text",device:"ComfyUI",runs:3,seconds:1.24,rate:50,load:2}],card:null}}})};
+                return {ok:true,json:()=>({models:data.refresh ? ["new.safetensors"] : ["old.safetensors","twin.safetensors"],encoder_types:["krea2","wan"],
+                    details:{"old.safetensors":{family:"Qwen3-VL",note:"Built to read images.",writes:true,vision:"ready",vision_tensors:315,locked:false,recycles:true,contents:{files:1,bytes:5e9},strengths:["Long text"],quant:"Q4_K_M",mtp:true,thinking:"switch",tools:true,
+                        bytes:5e9,speeds:[{kind:"Text",device:"ComfyUI",runs:3,seconds:1.24,rate:50,load:2,loads:1,recent:[{seconds:1,rate:45,load:2},{seconds:1.4,rate:55,load:null}]}],card:null}}})};
+            if (data.action === "speed") return {ok:true,json:()=>({speeds:[{kind:"Speed test",device:"ComfyUI",runs:1,seconds:2,rate:64,load:3,loads:1,recent:[]}]})};
+            if (data.action === "lock") return {ok:true,json:()=>({locked:data.locked})};
+            if (data.action === "delete") return {ok:true,json:()=>({deleted:true,recycled:true})};
             if (data.action === "lookup") return {ok:true,json:()=>({family:"Qwen3-VL",writes:true,vision:"ready",strengths:[],speeds:[],
                 card:{repo:"maker/model",digest:"abc",text:"<b>Vivid</b> captions.",base:"",license:"mit",downloads:1200,likes:3}})};
             if (data.independent) {
@@ -910,15 +914,56 @@ with sync_playwright() as pw:
     assert "old · ComfyUI" in choose_model.inner_text()
     assert model("comfy:old.safetensors").get_attribute("aria-pressed") == "true" and zen.is_hidden()
     details = toolbar.get_by_role("region", name="Model details")
-    assert "1.2 s" in model("comfy:old.safetensors").inner_text() and "Built to read images." in details.inner_text()
+    assert "50 tok/s" in model("comfy:old.safetensors").inner_text() and "Built to read images." in details.inner_text()
     badges = model("comfy:old.safetensors").locator(".pe-model-badge")
     assert [badge.get_attribute("aria-label") or badge.inner_text() for badge in badges.all()] == ["Q4_K_M", "MTP", "Sees images", "Thinking", "Tool calling"]
+    assert "315 vision tensors" in details.inner_text()
+    # Each encoder keeps its own type.
+    kind = toolbar.get_by_label("Encoder type", exact=True)
+    kind.select_option("wan")
+    model("comfy:twin.safetensors").click()
+    assert kind.input_value() == "krea2"
+    kind.select_option("krea2")
+    model("comfy:old.safetensors").click()
+    assert kind.input_value() == "wan"
+    assert page.evaluate("JSON.parse(localStorage['PromptEnvy.Rewrite.comfyModel']).encoder_type") == "wan"
+    kind.select_option("krea2")
+    toolbar.get_by_role("button", name="📊 Analytics").click()
+    analytics = toolbar.get_by_role("region", name="Analytics")
+    bar = analytics.get_by_role("button", name="old, 50 tok/s, ComfyUI, 3 runs")
+    assert bar.get_attribute("aria-pressed") == "true" and details.is_hidden() and "different lengths" in analytics.inner_text()
+    bar.focus()
+    assert "recent 45 tok/s to 55 tok/s" in analytics.locator(".pe-analytics-tip").inner_text()
+    analytics.get_by_role("button", name="Loading time", exact=True).click()
+    analytics.get_by_role("button", name="old, 2.0 s, ComfyUI, 1 run").wait_for(timeout=3000)
+    analytics.get_by_role("button", name="Writing speed", exact=True).click()
+    analytics.get_by_role("button", name=re.compile("^Test ")).click()
+    analytics.get_by_role("button", name="twin, 64 tok/s, ComfyUI, 1 run").wait_for(timeout=3000)
+    assert page.evaluate("localCalls.filter(c => c.action === 'speed' && c.provider === 'comfy').map(c => c.encoder_type).join()") == "krea2,krea2"
+    toolbar.get_by_role("button", name="📊 Analytics").click()
+    toolbar.get_by_role("button", name="Larger text", exact=True).click()
+    assert page.evaluate("document.querySelector('.pe-model-picker').style.zoom") == "1.15"
+    toolbar.get_by_role("button", name="Smaller text", exact=True).click()
+    details.get_by_role("button", name="🔓 Unlocked").click()
+    details.get_by_role("button", name="🔒 Locked").wait_for(timeout=3000)
+    delete = details.get_by_role("button", name="Delete…", exact=True)
+    assert delete.is_disabled()
+    details.get_by_role("button", name="🔒 Locked").click()
+    details.get_by_role("button", name="🔓 Unlocked").wait_for(timeout=3000)
+    delete.click()
+    question = page.get_by_role("dialog", name="Delete model")
+    assert "Recycle Bin" in question.inner_text() and question.get_by_role("button", name="Cancel").evaluate("e => e === document.activeElement")
+    page.keyboard.press("Escape")
+    assert question.count() == 0 and details.is_visible()
     toolbar.get_by_role("group", name="Model family").get_by_role("button", name="Qwen3-VL 1", exact=True).click()
     assert toolbar.locator(".pe-model-row").count() == 1
     details.get_by_role("button", name="Look up", exact=True).click()
     details.get_by_text("<b>Vivid</b> captions.").wait_for(timeout=3000)
     assert details.get_by_role("link", name="maker/model").get_attribute("href") == "https://huggingface.co/maker/model"
-    rescan()
+    delete.click()
+    question.get_by_role("button", name="Delete", exact=True).click()
+    toolbar.get_by_text("moved to the Recycle Bin").wait_for(timeout=3000)
+    assert page.evaluate("localCalls.filter(c => c.action === 'delete').map(c => c.model)") == ["old.safetensors"]
     model("comfy:new.safetensors").wait_for(timeout=3000)
     assert model("comfy:old.safetensors").count() == 0 and "Choose a model" in choose_model.inner_text()
     source.select_option("ollama")

@@ -95,6 +95,26 @@ def match_projector(model, projectors):
     return unknown[0] if len(unknown) == 1 else None
 
 
+def _named_vision(names):
+    return sum("visual" in name.lower() or "vision" in name.lower() for name in names)
+
+
+@lru_cache(maxsize=512)
+def _vision_tensors(path, modified):
+    if path.suffix.lower() == ".gguf":
+        # A projector holds only vision tensors. Their count follows the magic number and version.
+        with path.open("rb") as stream:
+            return int.from_bytes(stream.read(16)[8:], "little")
+    return _named_vision(_tensor_names(path))
+
+
+def _folder_vision_tensors(path):
+    try:
+        return sum(_vision_tensors(file, file.stat().st_mtime_ns) for file in path.glob("*.safetensors"))
+    except (OSError, ValueError):
+        return None
+
+
 def abilities(path, projectors):
     """Whether a local model can write text, and whether it can see images now or with a projector."""
     if path.is_dir():
@@ -102,13 +122,16 @@ def abilities(path, projectors):
             names = json.loads((path / "config.json").read_text(encoding="utf-8")).get("architectures") or []
         except (OSError, ValueError, AttributeError):
             names = []
-        return dict(writes=not names or any(str(n).endswith("CausalLM") for n in names), vision="")
+        return dict(writes=not names or any(str(n).endswith("CausalLM") for n in names), vision="",
+                    vision_tensors=_folder_vision_tensors(path))
     kind, width = gguf_info(path)
     writes = kind is None or bool(width) and not kind.startswith(("t5", "bert", "nomic"))
     sees = any(kind in kinds for kinds in PROJECTS_TO.values())
-    if writes and match_projector(path, projectors):
-        return dict(writes=True, vision="ready")
-    return dict(writes=writes, vision="projector" if sees else "")
+    projector = writes and match_projector(path, projectors)
+    if projector:
+        file = projectors[projector]
+        return dict(writes=True, vision="ready", vision_tensors=_vision_tensors(file, file.stat().st_mtime_ns), projector=file.name)
+    return dict(writes=writes, vision="projector" if sees else "", vision_tensors=0)
 
 
 def encoder_abilities(path):
@@ -116,7 +139,7 @@ def encoder_abilities(path):
     try:
         return _encoder_abilities(path, path.stat().st_mtime_ns)
     except (OSError, ValueError):
-        return dict(writes=True, vision="", mtp=False)
+        return dict(writes=True, vision="", mtp=False, vision_tensors=None)
 
 
 @lru_cache(maxsize=256)
@@ -124,7 +147,7 @@ def _encoder_abilities(path, modified):
     names = _tensor_names(path)
     writes = any(re.search(r"(?:^|\.)(?:model|language_model)\.layers\.\d+\.", name) for name in names)
     return dict(writes=writes, vision="ready" if writes and any(map(VISUAL.search, names)) else "",
-                mtp=any(name.startswith("mtp.") for name in names))
+                mtp=any(name.startswith("mtp.") for name in names), vision_tensors=_named_vision(names))
 
 
 def _shared_name(model, projector):

@@ -76,7 +76,7 @@ def infer(data, messages, options, *, queued=False, debug=None, runs=None):
         debug.update(images=sizes, backend="Isolated TextGen", handler=data["encoder_type"])
     body = dict(comfy_root=str(Path(folder_paths.__file__).resolve().parent),
                 encoder_type=data["encoder_type"], messages=messages, options=options,
-                images=urls, thinking=data.get("thinking") is True, mtp=data.get("mtp", "auto"),
+                speed_test=data.get("speed_test") is True, images=urls, thinking=data.get("thinking") is True, mtp=data.get("mtp", "auto"),
                 use_default_template=template, embeddings=list(map(str, folder_paths.get_folder_paths("embeddings"))))
     if runs:
         return _launch(path, dict(body, runs=runs), None, None)["results"]
@@ -84,7 +84,7 @@ def infer(data, messages, options, *, queued=False, debug=None, runs=None):
     return result["text"], result["reasoning"]
 
 
-def _generate(clip, data, messages, options, *, images=None):
+def _generate(clip, data, messages, options, *, images=None, usage=None):
     generate = getattr(clip, "generate", None)
     if not callable(generate):
         raise ValueError("Select a text encoder that supports generation.")
@@ -117,7 +117,10 @@ def _generate(clip, data, messages, options, *, images=None):
             return sum(count_images(item) for item in value)
         if count_images(tokens) < len(images):
             raise ValueError("Encoder did not tokenize all references. Check the encoder type and ComfyUI vision support.")
-    decoded = clip.decode(generate(tokens, **sampling))
+    generated = generate(tokens, **sampling)
+    if usage is not None:
+        usage["completion_tokens"] = len(generated)
+    decoded = clip.decode(generated)
     reasoning, end, text = decoded.partition("</think>")
     if not end:
         # Some chat templates open the reasoning block in the input tokens.

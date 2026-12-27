@@ -111,11 +111,11 @@ class VisionTests(TestCase):
             self.assertIsNone(vision.match_projector(large, only))
             only["old"] = projector("chat/mmproj-old.gguf", "mlp", 768)
             self.assertEqual(vision.match_projector(shared, only), "old")
-            self.assertEqual(vision.abilities(small, found), dict(writes=True, vision="ready"))
-            self.assertEqual(vision.abilities(large, only), dict(writes=True, vision="ready"))
+            self.assertEqual(vision.abilities(small, found), dict(writes=True, vision="ready", vision_tensors=0, projector="mmproj.gguf"))
+            self.assertEqual(vision.abilities(large, only), dict(writes=True, vision="ready", vision_tensors=0, projector="mmproj-old.gguf"))
             del only["old"]
-            self.assertEqual(vision.abilities(large, only), dict(writes=True, vision="projector"))
-            self.assertEqual(vision.abilities(llama, only), dict(writes=True, vision=""))
+            self.assertEqual(vision.abilities(large, only), dict(writes=True, vision="projector", vision_tensors=0))
+            self.assertEqual(vision.abilities(llama, only), dict(writes=True, vision="", vision_tensors=0))
             self.assertFalse(vision.abilities(model("t5.gguf", "t5encoder", 4096), only)["writes"])
             # Renamed models are still recognized by their architecture.
             renamed = model("chat/mine.gguf", "qwen3vl", 2560)
@@ -215,7 +215,7 @@ class VisionTests(TestCase):
             file.write_bytes(len(header).to_bytes(8, "little") + header + b"unused")
             (file.parent / "tokenizer.json").touch()
             self.assertEqual(vision.inspect_weights(file), (1, ["config.json", "preprocessor_config.json"]))
-            self.assertEqual(vision.encoder_abilities(file), dict(writes=True, vision="ready", mtp=False))
+            self.assertEqual(vision.encoder_abilities(file), dict(writes=True, vision="ready", mtp=False, vision_tensors=1))
             file.write_bytes((2**40).to_bytes(8, "little"))
             with self.assertRaises(ValueError):
                 vision.inspect_weights(file)

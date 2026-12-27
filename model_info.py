@@ -1,11 +1,14 @@
 """What each local model is, how fast it has run here, and its Hugging Face page."""
 from contextlib import closing
+import ctypes
 from functools import lru_cache
 import html
 import json
 import logging
+import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import time
 from urllib.parse import quote
@@ -107,8 +110,10 @@ def _connect():
     db = sqlite3.connect(DATABASE)
     db.execute("CREATE TABLE IF NOT EXISTS hashes (file TEXT PRIMARY KEY, revision TEXT, sha TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS cards (file TEXT PRIMARY KEY, revision TEXT, payload TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS locks (file TEXT PRIMARY KEY)")
     db.execute("""CREATE TABLE IF NOT EXISTS speeds (file TEXT, kind TEXT, device TEXT, runs INTEGER, seconds REAL,
         tokens INTEGER, loads INTEGER, load_seconds REAL, PRIMARY KEY (file, kind, device))""")
+    db.execute("CREATE TABLE IF NOT EXISTS recent (file TEXT, kind TEXT, device TEXT, runs INTEGER, seconds REAL, tokens INTEGER, load REAL)")
     return db
 
 
@@ -120,16 +125,89 @@ def record(path, kind, device, runs, seconds, tokens, load):
                 seconds=seconds+excluded.seconds, tokens=tokens+excluded.tokens, loads=loads+excluded.loads,
                 load_seconds=load_seconds+excluded.load_seconds""",
                        (str(path), kind, device, runs, seconds, tokens, load is not None, load or 0))
+            db.execute("INSERT INTO recent VALUES (?,?,?,?,?,?,?)", (str(path), kind, device, runs, seconds, tokens, load))
+            db.execute("""DELETE FROM recent WHERE file=?1 AND kind=?2 AND device=?3 AND rowid NOT IN (SELECT rowid FROM recent
+                WHERE file=?1 AND kind=?2 AND device=?3 ORDER BY rowid DESC LIMIT 30)""", (str(path), kind, device))
     except (OSError, sqlite3.Error):
         logging.exception("[EnvyPrompt] Could not save model speed")
 
 
 def _speeds(db, path):
-    return [dict(kind=kind, device=device, runs=runs, seconds=round(seconds / runs, 2),
-                 rate=round(tokens / seconds, 1) if tokens and seconds else None,
-                 load=round(load_seconds / loads, 1) if loads else None)
-            for kind, device, runs, seconds, tokens, loads, load_seconds in db.execute(
-                "SELECT kind,device,runs,seconds,tokens,loads,load_seconds FROM speeds WHERE file=? ORDER BY runs DESC", (str(path),))]
+    found = []
+    for kind, device, runs, seconds, tokens, loads, load_seconds in db.execute(
+            "SELECT kind,device,runs,seconds,tokens,loads,load_seconds FROM speeds WHERE file=? ORDER BY runs DESC", (str(path),)).fetchall():
+        recent = db.execute("SELECT runs,seconds,tokens,load FROM recent WHERE file=? AND kind=? AND device=? ORDER BY rowid",
+                            (str(path), kind, device)).fetchall()
+        # Replies saved without a token count would make a model look slower than it is.
+        counted = [(s, t) for _, s, t, _ in recent if s and t] or [(seconds, tokens)]
+        rate = sum(t for _, t in counted) / sum(s for s, _ in counted) if counted[0][0] else 0
+        found.append(dict(kind=kind, device=device, runs=runs, seconds=round(seconds / runs, 2), rate=round(rate, 1) or None,
+                          load=round(load_seconds / loads, 1) if loads else None, loads=loads,
+                          recent=[dict(seconds=round(s / n, 2), rate=round(t / s, 1) if s and t else None, load=load and round(load, 1))
+                                  for n, s, t, load in recent]))
+    return found
+
+
+def speeds(path):
+    with closing(_connect()) as db:
+        return _speeds(db, path)
+
+
+def _parts(path):
+    """Every file of a split GGUF, or just this one."""
+    first = re.fullmatch(r"(.+)-00001-of-(\d{5})\.gguf", path.name, re.I)
+    if not first:
+        return [path]
+    return [p for p in path.parent.iterdir() if re.fullmatch(re.escape(first[1]) + rf"-\d{{5}}-of-{first[2]}\.gguf", p.name, re.I)]
+
+
+def _locked(db, path):
+    return db.execute("SELECT 1 FROM locks WHERE file=?", (str(path),)).fetchone() is not None
+
+
+def lock(path, locked):
+    """Protect a model from deletion here, or stop protecting it."""
+    if type(locked) is not bool:
+        raise ValueError("Choose whether to lock this model.")
+    with closing(_connect()) as db, db:
+        db.execute("INSERT OR IGNORE INTO locks VALUES (?)" if locked else "DELETE FROM locks WHERE file=?", (str(path),))
+    return dict(locked=locked)
+
+
+class _FileOperation(ctypes.Structure):
+    _fields_ = [("window", ctypes.c_void_p), ("function", ctypes.c_uint), ("source", ctypes.c_void_p), ("target", ctypes.c_void_p),
+                ("flags", ctypes.c_ushort), ("aborted", ctypes.c_int), ("names", ctypes.c_void_p), ("title", ctypes.c_void_p)]
+
+
+def _recycle(paths):
+    """Move to the Recycle Bin on Windows. Python has no equivalent elsewhere, so delete there."""
+    if os.name != "nt":
+        for path in paths:
+            shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
+        return
+    source = ctypes.create_unicode_buffer("\0".join(map(str, paths)) + "\0")
+    # Delete with undo, no prompts or progress, but let Windows ask if a file is too large for the bin.
+    operation = _FileOperation(function=3, source=ctypes.addressof(source), flags=0x40 | 0x10 | 0x4 | 0x400 | 0x4000)
+    if ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation)) or operation.aborted or any(p.exists() for p in paths):
+        raise OSError("Windows did not move it")
+
+
+def delete(path, others, roots):
+    """Delete a model that is not locked, in use, or sharing its folder with other models."""
+    from .native_ai import let_go
+    with closing(_connect()) as db, db:
+        if _locked(db, path):
+            raise ValueError("This model is locked. Unlock it first.")
+        if path.is_dir() and any(Path(p).resolve().is_relative_to(path.resolve()) for p in (*others, *roots)):
+            raise ValueError("This folder also holds other models. Delete the files yourself.")
+        let_go(path)
+        try:
+            _recycle([path] if path.is_dir() else _parts(path))
+        except OSError as error:
+            raise ValueError("Could not delete this model. Another program may be using it. Free VRAM and try again.") from error
+        for table in ("cards", "speeds", "recent"):
+            db.execute(f"DELETE FROM {table} WHERE file=?", (str(path),))
+    return dict(deleted=True, recycled=os.name == "nt")
 
 
 def _describe(db, path, abilities):
@@ -147,7 +225,9 @@ def _describe(db, path, abilities):
     if facts["family"] == "Qwen3.5" and path.suffix == ".safetensors":
         # ComfyUI supplies this encoder's template, including its thinking switch.
         facts["thinking"] = "switch"
-    return dict(facts | abilities, strengths=strengths if abilities["writes"] else [],
+    files = [p for p in path.rglob("*") if p.is_file()] if path.is_dir() else _parts(path)
+    return dict(facts | abilities, locked=_locked(db, path), recycles=os.name == "nt",
+                contents=dict(files=len(files), bytes=sum(p.stat().st_size for p in files)), strengths=strengths if abilities["writes"] else [],
                 speeds=_speeds(db, path), card=card)
 
 

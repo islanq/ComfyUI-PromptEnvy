@@ -1,5 +1,6 @@
 import { button, element, field, setOptions } from "./components.js";
 import { providers } from "./local_ai.js";
+import { modelAnalytics } from "./model_analytics.js";
 import { gpuPicker } from "./model_controls.js";
 import { pathMode } from "./model_paths.js";
 import { generateLocalAI, readRewrite, requestLocalAI, saveRewrite } from "./rewrite_store.js";
@@ -27,9 +28,12 @@ export function modelPicker(api, changed, closed) {
     const rescan = button("Rescan", () => load(true), {title:"Look for new models"});
     const lookupAll = button("Look up all", lookupMissing,
         {title:"Match every model on Hugging Face. Sends searches based on file names, never your files."});
+    const charts = button("📊 Analytics", () => { charting = !charting; render(); }, {title:"Compare measured speeds"});
+    const analytics = modelAnalytics({choose, test:testMissing, size});
     const sort = field("select", "Sort models", {value:"name", onchange:() => { saveRewrite("modelSort", sort.value); render(); }});
     setOptions(sort, [["Name", "name"], ["Fastest here", "speed"], ["Smallest", "size"]]);
     sort.value = readRewrite("modelSort") ?? "name";
+    const sorting = element("label", {}, "Sort ", sort);
     const search = field("input", "Search models", {type:"search", placeholder:"Search all families", oninput:render});
     const families = element("div", {className:"pe-model-families", role:"group", ariaLabel:"Model family"});
     const list = element("div", {className:"pe-model-list", role:"group", ariaLabel:"Models"});
@@ -38,18 +42,24 @@ export function modelPicker(api, changed, closed) {
     const encoderType = field("select", "Encoder type", {onchange:saveEncoder,
         title:"How ComfyUI loads this encoder. Keep krea2 for Qwen3-VL."});
     const encoder = element("label", {}, "Encoder type ", encoderType);
-    const test = button("Test speed", testSpeed, {title:"Expand a short sample prompt with this model and record the time"});
-    const actions = element("div", {className:"pe-model-options"}, gpu, encoder, test);
+    const test = button("Test speed", testSpeed, {title:"Load this model, warm it up, then time a reply of up to 128 tokens"});
+    const lock = button("", toggleLock, {title:"Protect this model from being deleted here"});
+    const remove = button("Delete…", askDelete, {className:"pe-button-danger"});
+    const actions = element("div", {className:"pe-model-options"}, gpu, encoder, test, lock, remove);
+    const smaller = button("A−", () => resizeText(-1), {ariaLabel:"Smaller text", title:"Smaller text"});
+    const larger = button("A+", () => resizeText(1), {ariaLabel:"Larger text", title:"Larger text"});
     const about = element("div", {className:"pe-model-about"});
     const note = element("small", {role:"status"});
+    const main = element("div", {className:"pe-model-main"}, list,
+        element("div", {className:"pe-model-details", role:"region", ariaLabel:"Model details"}, about, actions));
     const box = element("div", {className:"pe-model-picker", hidden:true, role:"group", ariaLabel:"Choose a model"},
         element("div", {className:"pe-model-source"}, element("label", {}, "Models from ", source), search,
-            element("label", {}, "Sort ", sort), rescan, lookupAll, button("Done", closed, {className:"pe-button-primary"})),
-        families, element("div", {className:"pe-model-main"}, list,
-            element("div", {className:"pe-model-details", role:"region", ariaLabel:"Model details"}, about, actions)), note);
+            sorting, charts, element("span", {className:"pe-model-text", role:"group", ariaLabel:"Text size"}, smaller, larger), rescan, lookupAll, button("Done", closed, {className:"pe-button-primary"})),
+        families, main, analytics.view, note);
+    resizeText(0);
     const device = gpuPicker(layers, readRewrite("model")?.layers ?? 0);
     const usesComfy = () => readRewrite("engine") === "comfy";
-    let native = {}, comfy = {}, rows = [], chosenFamily, scan = 0, listed, busy;
+    let native = {}, comfy = {}, rows = [], chosenFamily, scan = 0, listed, busy, charting = false, testing;
 
     function config() {
         const saved = readRewrite(usesComfy() ? "comfyModel" : "model");
@@ -62,6 +72,7 @@ export function modelPicker(api, changed, closed) {
         const current = config();
         gpu.hidden = current?.provider !== "native";
         encoder.hidden = current?.provider !== "comfy";
+        if (current?.provider === "comfy") encoderType.value = typeFor(current.model);
         device.reset(readRewrite("model")?.layers ?? 0);
         render();
         changed();
@@ -75,26 +86,52 @@ export function modelPicker(api, changed, closed) {
         const current = config();
         if (current?.provider === "native") save("model", {...current, layers:device.value()});
     }
+    // Each encoder keeps its own type.
+    function typeFor(model) {
+        const types = comfy.encoder_types ?? [], saved = readRewrite("encoderTypes")?.[model];
+        return types.includes(saved) ? saved : types.includes("krea2") ? "krea2" : types[0] ?? "";
+    }
+    function saveType(model, type) {
+        saveRewrite("encoderTypes", {...readRewrite("encoderTypes"), [model]:type});
+    }
     function saveEncoder() {
-        save("comfyModel", {...config(), encoder_type:encoderType.value});
+        const current = config();
+        saveType(current.model, encoderType.value);
+        save("comfyModel", {...current, encoder_type:encoderType.value});
     }
     function choose({provider, model, vision}) {
-        if (provider === "comfy") return save("comfyModel", {provider, model, encoder_type:encoderType.value, vision});
+        if (provider === "comfy") return save("comfyModel", {provider, model, encoder_type:typeFor(model), vision});
         save("model", {provider, model, vision, label:native.entries?.[model]?.label ?? model,
             layers:readRewrite("model")?.layers ?? 0, context:readRewrite("model")?.context});
     }
 
-    // Prefer the speed on the chosen device, then whichever has the most runs.
-    function textSpeed(row) {
-        const speeds = (row.speeds ?? []).filter(speed => speed.kind === "Text");
-        const value = readRewrite("model")?.layers ?? 0;
-        const place = value === -1 ? "GPU" : value ? value + " GPU layers" : "CPU";
-        return speeds.find(speed => speed.device === place) ?? speeds[0];
+    function resizeText(step) {
+        const sizes = [80, 90, 100, 115, 130, 150, 175, 200];
+        const now = Math.max(0, sizes.indexOf(readRewrite("modelText") ?? 100));
+        const next = Math.min(sizes.length - 1, Math.max(0, now + step));
+        if (step) saveRewrite("modelText", sizes[next]);
+        box.style.zoom = sizes[next] / 100;
+        smaller.disabled = !next;
+        larger.disabled = next === sizes.length - 1;
+        if (step) note.textContent = "Text size " + sizes[next] + "%";
     }
+
+    function placeFor(row) {
+        const value = readRewrite("model")?.layers ?? 0;
+        return row.provider === "comfy" ? "ComfyUI" : value === -1 ? "GPU" : value ? value + " GPU layers" : "CPU";
+    }
+    // Prefer a speed test over everyday replies, and the chosen device over others.
+    function speedOf(row) {
+        const place = placeFor(row);
+        const rank = speed => (speed.kind === "Speed test" ? 2 : 0) + (speed.device === place ? 1 : 0);
+        return (row.speeds ?? []).filter(speed => ["Speed test", "Text"].includes(speed.kind)).sort((a, b) => rank(b) - rank(a))[0];
+    }
+    const speedText = speed => speed?.rate ? Math.round(speed.rate) + " tok/s" : seconds(speed?.seconds);
     const familyOf = row => row.writes === false ? unusable : row.family || "Other";
     const orders = {
         name:(a, b) => a.name.localeCompare(b.name),
-        speed:(a, b) => (textSpeed(a)?.seconds ?? Infinity) - (textSpeed(b)?.seconds ?? Infinity) || orders.name(a, b),
+        speed:(a, b) => (speedOf(b)?.rate ?? 0) - (speedOf(a)?.rate ?? 0) ||
+            (speedOf(a)?.seconds ?? 1e9) - (speedOf(b)?.seconds ?? 1e9) || orders.name(a, b),
         size:(a, b) => (a.bytes ?? Infinity) - (b.bytes ?? Infinity) || orders.name(a, b),
     };
     function abilitiesOf(row) {
@@ -111,17 +148,18 @@ export function modelPicker(api, changed, closed) {
     }
     function badges(row) {
         return element("span", {className:"pe-model-badges"},
+            ...(row.locked ? [element("span", {className:"pe-model-badge", textContent:"🔒", role:"img", ariaLabel:"Locked", title:"Locked. It can’t be deleted here."})] : []),
             ...(row.quant ? [element("span", {className:"pe-model-badge", textContent:row.quant, title:"Quantization. Lower numbers are smaller and less precise."})] : []),
             ...(row.mtp ? [element("span", {className:"pe-model-badge", textContent:"MTP", title:"Includes multi-token prediction layers, which speed up apps that support them."})] : []),
             ...abilitiesOf(row).map(ability => abilityBadge(ability)));
     }
     function rowButton(row, current) {
-        const speed = textSpeed(row);
+        const speed = speedOf(row);
         const facts = [row.provider === "comfy" ? "ComfyUI" : row.provider !== "native" ? "" : row.backend === "transformers" ? "Folder · CPU only" : "GGUF",
             row.parameters, size(row.bytes)].filter(Boolean).join(" · ");
         const item = button("", () => choose(row), {className:"pe-model-row", title:pathMode() === "On Hover" ? row.path ?? "" : ""});
         item.append(element("strong", {textContent:row.name.replace(/\.(?:gguf|safetensors|sft)$/i, "")}),
-            element("span", {textContent:speed ? seconds(speed.seconds) : "", title:speed ? "Average text time here · " + speed.device : ""}),
+            element("span", {textContent:speedText(speed), title:speed ? "Average here · " + speed.kind + " · " + speed.device : ""}),
             element("span", {className:"pe-model-foot"}, element("small", {textContent:facts}), badges(row)));
         item.dataset.model = row.id;
         item.setAttribute("aria-pressed", String(row === current));
@@ -146,16 +184,24 @@ export function modelPicker(api, changed, closed) {
             return tab;
         }));
         const shown = terms.length ? names : chosenFamily === all ? names.filter(name => name !== unusable) : [chosenFamily];
+        const matches = row => {
+            const key = [row.name, row.path, row.family, ...(row.strengths ?? []), ...abilitiesOf(row).map(([, label]) => label), row.mtp ? "MTP" : ""].join(" ").toLowerCase();
+            return terms.every(term => key.includes(term));
+        };
+        main.hidden = sorting.hidden = charting;
+        analytics.view.hidden = !charting;
+        charts.setAttribute("aria-pressed", String(charting));
+        if (charting) {
+            const compared = shown.filter(name => name !== unusable).flatMap(name => groups.get(name) ?? []).filter(matches);
+            analytics.draw(compared, current, untested(compared).length, !!testing, !!busy);
+        }
         // Speed and size rank every family together.
         const ranked = sort.value !== "name";
         const sections = ranked ? [["", shown.flatMap(name => groups.get(name) ?? [])]] : shown.map(name => [name, groups.get(name) ?? []]);
         list.replaceChildren(...sections.flatMap(([name, members]) => {
-            const matches = members.filter(row => {
-                const key = [row.name, row.path, row.family, ...(row.strengths ?? []), ...abilitiesOf(row).map(([, label]) => label), row.mtp ? "MTP" : ""].join(" ").toLowerCase();
-                return terms.every(term => key.includes(term));
-            }).sort(orders[sort.value]);
-            const heading = sections.length > 1 && matches.length ? [element("strong", {className:"pe-model-family", textContent:name})] : [];
-            return [...heading, ...matches.map(row => rowButton(row, current))];
+            const found = members.filter(matches).sort(orders[sort.value]);
+            const heading = sections.length > 1 && found.length ? [element("strong", {className:"pe-model-family", textContent:name})] : [];
+            return [...heading, ...found.map(row => rowButton(row, current))];
         }));
         if (!list.children.length) list.append(element("p", {textContent:rows.length ? "No models match." : "No models found."}));
         if (focused) [...list.querySelectorAll("button")].find(item => item.dataset.model === focused)?.focus();
@@ -165,9 +211,15 @@ export function modelPicker(api, changed, closed) {
     function describe(row) {
         actions.hidden = !config();
         test.hidden = !row || row.writes === false;
-        test.disabled = !!busy;
+        const local = ["native", "comfy"].includes(row?.provider);
+        test.disabled = lock.disabled = !!busy;
+        lock.hidden = remove.hidden = !local;
+        lock.textContent = row?.locked ? "🔒 Locked" : "🔓 Unlocked";
+        lock.setAttribute("aria-pressed", String(!!row?.locked));
+        remove.disabled = !!busy || !!row?.locked;
+        remove.title = row?.locked ? "Unlock this model to delete it" : "";
         if (!row) return about.replaceChildren(element("p", {textContent:config() ? config().model : "Choose a model to see what it’s good at."}));
-        const local = ["native", "comfy"].includes(row.provider), card = row.card;
+        const card = row.card;
         const parts = [element("strong", {textContent:row.name})];
         if (row.path && pathMode() === "Always") parts.push(element("small", {textContent:row.path}));
         if (row.note) parts.push(element("p", {textContent:row.note}));
@@ -175,7 +227,8 @@ export function modelPicker(api, changed, closed) {
             ...(row.strengths ?? []).map(text => element("span", {textContent:text}))];
         if (chips.length) parts.push(element("div", {className:"pe-model-chips"}, ...chips));
         const facts = [row.parameters && row.parameters + " parameters", row.quant, size(row.bytes),
-            row.context && count(row.context) + " token context"].filter(Boolean);
+            row.context && count(row.context) + " token context",
+            row.vision_tensors != null && row.vision_tensors + " vision tensors" + (row.projector ? " in " + row.projector : "")].filter(Boolean);
         if (facts.length) parts.push(element("small", {textContent:facts.join(" · ")}));
         if (local) parts.push(element("strong", {textContent:"Speed on this computer"}), speedTable(row));
         if (local) parts.push(element("strong", {textContent:"Hugging Face"}), ...cardParts(row, card));
@@ -244,18 +297,72 @@ export function modelPicker(api, changed, closed) {
             return matched + " of " + rows.length + " models matched." + (failures.length ? " Not checked: " + failures.join("; ") : "");
         });
     }
+    function toggleLock() {
+        const row = selected();
+        work("", async () => {
+            Object.assign(row, await ask({provider:row.provider, model:row.model, action:"lock", locked:!row.locked}));
+            return row.name + (row.locked ? " is locked." : " is unlocked.");
+        }).then(() => lock.focus());
+    }
+    function askDelete() {
+        const row = selected(), {files, bytes} = row.contents;
+        const what = (files > 1 ? files + " files, " : "") + size(bytes);
+        const view = element("dialog", {className:"pe-model-confirm", ariaLabel:"Delete model", onclose:() => { view.remove(); remove.focus(); }},
+            element("strong", {textContent:"Delete " + row.name + "?"}),
+            ...(row.path && pathMode() !== "Never" ? [element("small", {textContent:row.path})] : []),
+            element("p", {textContent:row.recycles ? what + " will move to the Recycle Bin. You can restore it from there until the bin is emptied." :
+                what + " will be deleted permanently. This can’t be undone."}),
+            element("p", {textContent:"Workflows and other apps that use this model will stop working."}),
+            element("div", {}, button("Cancel", () => view.close(), {autofocus:true}),
+                button("Delete", () => { view.close(); deleteModel(row); }, {className:"pe-button-danger"})));
+        // Escape closes only this question, not the dashboard behind it.
+        view.addEventListener("keydown", event => event.stopPropagation());
+        box.append(view);
+        view.showModal();
+    }
+    function deleteModel(row) {
+        work("Deleting " + row.name + "…", async () => {
+            const {recycled} = await ask({provider:row.provider, model:row.model, action:"delete"});
+            await load(true);
+            search.focus();
+            return row.name + (recycled ? " moved to the Recycle Bin." : " deleted.");
+        });
+    }
+    async function measure(row, signal) {
+        const response = await generateLocalAI(api, {provider:row.provider, model:row.model, action:"speed",
+            ...(row.provider === "comfy" ? {encoder_type:typeFor(row.model)} : {layers:readRewrite("model")?.layers ?? 0})}, () => {},
+            {cache:"no-store", signal:AbortSignal.any([signal, AbortSignal.timeout(300000)])});
+        const data = await response.json();
+        if (!response.ok) throw Error(data.error || "Request failed (HTTP " + response.status + ").");
+        row.speeds = data.speeds;
+    }
     function testSpeed() {
-        const current = config(), row = selected();
+        const row = selected();
         work("Testing " + row.name + "…", async () => {
-            const response = await generateLocalAI(api, {provider:current.provider, model:current.model, layers:current.layers,
-                encoder_type:current.encoder_type, action:"rewrite", mode:"Expand", side:"positive",
-                prompt:"a cabin in snow at dawn, soft light"}, () => {}, {cache:"no-store", signal:AbortSignal.timeout(300000)});
-            const data = await response.json();
-            // An unusable reply still took a measurable time.
-            const fresh = await request(row.provider);
-            Object.assign(row, (row.provider === "comfy" ? fresh.details : fresh.entries)[row.model]);
-            const speed = textSpeed(row);
-            return data.error ? row.name + " · " + data.error : "Average for " + row.name + " · " + seconds(speed?.seconds);
+            await measure(row, new AbortController().signal);
+            return row.name + " · " + speedText(speedOf(row));
+        });
+    }
+    // Model folders run on CPU only, which can take minutes each.
+    const untested = found => found.filter(row => ["native", "comfy"].includes(row.provider) && row.backend !== "transformers" &&
+        !row.speeds?.some(speed => speed.kind === "Speed test" && speed.device === placeFor(row)));
+    function testMissing(found) {
+        if (testing) return testing.abort();
+        const waiting = untested(found);
+        testing = new AbortController();
+        const {signal} = testing;
+        work("Testing models…", async () => {
+            const failures = [];
+            let tested = 0;
+            for (const row of waiting) {
+                if (box.hidden || signal.aborted) break;
+                note.textContent = "Testing " + (tested + failures.length + 1) + " of " + waiting.length + " · " + row.name;
+                try { await measure(row, signal); tested++; }
+                catch (error) { if (!signal.aborted) failures.push(row.name + " · " + error.message); }
+                render();
+            }
+            testing = null;
+            return tested + " of " + waiting.length + " models tested." + (failures.length ? " Failed: " + failures.join("; ") : "");
         });
     }
 
@@ -282,9 +389,10 @@ export function modelPicker(api, changed, closed) {
             if (revision !== scan) return;
             [native, comfy] = catalogs;
             found = hostRows();
-            const type = readRewrite("comfyModel")?.encoder_type, types = comfy.encoder_types ?? [];
-            setOptions(encoderType, types.map(name => [name, name]));
-            encoderType.value = types.includes(type) ? type : types.includes("krea2") ? "krea2" : types[0] ?? "";
+            setOptions(encoderType, (comfy.encoder_types ?? []).map(name => [name, name]));
+            // Keep the type chosen before each encoder had its own.
+            const chosen = readRewrite("comfyModel");
+            if (chosen?.model && chosen.encoder_type && !readRewrite("encoderTypes")?.[chosen.model]) saveType(chosen.model, chosen.encoder_type);
             forgetMissing();
         } else {
             const {models = [], details = {}} = await attempt(server);
