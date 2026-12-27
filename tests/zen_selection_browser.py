@@ -32,6 +32,8 @@ with sync_playwright() as pw:
             if(body.action==='rewrite') {
                 calls.push(body);
                 if(window.hold)return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason)));
+                if(window.cutOff){window.cutOff=false;api.dispatchEvent(new CustomEvent('promptenvy-ai',{detail:{request:body.request,text:'<think>going in circles'}}));
+                    return Response.json({error:"The reply was cut off."},{status:400});}
                 if(window.failNext){window.failNext=false;return Response.json({error:"One run failed"},{status:500});}
                 if(body.runs>1)return Response.json({results:Array.from({length:body.runs},(_,i)=>({text:"choice "+(i+1),seed:i}))});
                 return Response.json({text:body.prompt.replace('new','polished'),settings:{Instructions:body.template},debug:{messages:[{role:'user',content:'Sent to the model'}]}});
@@ -100,6 +102,19 @@ with sync_playwright() as pw:
     page.locator(".pe-zen-options button").nth(2).hover()
     expect(projection.locator("span")).to_have_text("choice 3")
 
+    # The thinking level appears with Thinking, and is sent with the request.
+    level = page.get_by_label("Thinking level",exact=True)
+    think = page.locator(".pe-zen-actions").get_by_label("Thinking",exact=True)
+    expect(level).to_be_hidden()
+    think.check()
+    level.fill("3")
+    expect(page.locator(".pe-thinking-level output")).to_have_text("Cram session 🎓")
+    page.get_by_label("Runs",exact=True).fill("1")
+    page.get_by_role("button",name="Regenerate",exact=True).click()
+    page.wait_for_function("calls.at(-1).effort === 'cram' && calls.at(-1).thinking === true")
+    level.fill("1")
+    think.uncheck()
+
     # Text appears while the model writes. Cancel stops the request it belongs to.
     page.get_by_label("Runs",exact=True).fill("1")
     source.fill("new <lora:test:0.7>")
@@ -114,18 +129,30 @@ with sync_playwright() as pw:
     expect(result).to_have_value("misty <lora:test:0.7> hills ")
     expect(projection.locator("span")).to_have_text("misty <lora:test:0.7> hills ")
     page.evaluate(send, "<think>planning")
-    expect(result).to_have_value("Thinking…\n\nplanning")
+    # Thoughts stay out of the result, in a box that starts collapsed.
+    thoughts = page.locator(".pe-thinking:visible")
+    expect(result).to_have_value("")
+    expect(thoughts.locator("summary")).to_have_text("Thinking… 1 word")
+    assert thoughts.evaluate("el=>!el.open && el.lastElementChild.textContent") == "planning"
     page.evaluate(send, "<think>planning</think>\nfoggy")
     expect(result).to_have_value("foggy")
     cancel.click()
     page.wait_for_function("window.cancelled?.request === calls.at(-1).request")
     assert page.evaluate("calls.at(-1).client_id") == "tab"
-    expect(result).to_have_value("")
+    # What was written stays, but can't be applied.
+    expect(result).to_have_value("foggy")
+    expect(page.get_by_text("Unfinished · Generation cancelled.")).to_be_visible()
+    expect(page.locator(".pe-zen-actions").get_by_role("button",name="Replace",exact=True)).to_be_disabled()
     expect(source).to_be_enabled()
     expect(page.locator('.pe-zen-actions small[role="status"]')).to_have_text("Generation cancelled.")
     page.evaluate(send, "too late")
-    expect(result).to_have_value("")
-    page.evaluate("window.hold=false")
+    expect(result).to_have_value("foggy")
+    # A model that runs out of room while thinking leaves its thoughts and the reason.
+    page.evaluate("window.hold=false; window.cutOff=true")
+    page.get_by_role("button",name="Generate",exact=True).click()
+    expect(page.get_by_text("No result · Run 1 · The reply was cut off.")).to_be_visible()
+    expect(thoughts.locator("summary")).to_have_text("Model thinking")
+    assert thoughts.evaluate("el=>el.lastElementChild.textContent") == "going in circles"
     page.get_by_role("button",name="Generate",exact=True).click()
     expect(result).to_have_value("polished <lora:test:0.7>")
     page.evaluate("localStorage.setItem('PromptEnvy.Rewrite.model',JSON.stringify({provider:'ollama',model:'fake',label:'Fake'}))")

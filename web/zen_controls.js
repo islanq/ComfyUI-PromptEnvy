@@ -19,7 +19,8 @@ export function zenControls(panel, zen) {
     const saved = readRewrite(samplingKey()) || {};
     const inputs = {};
     const values = () => Object.fromEntries(Object.entries(inputs).map(([name, el]) =>
-        [name, el.type === "checkbox" ? el.checked : Number(el.value)]));
+        // Keep the user's choice while a model decides it for them.
+        [name, name === "thinking" && el.disabled ? readRewrite(samplingKey())?.thinking ?? false : el.type === "checkbox" ? el.checked : Number(el.value)]));
     function add(name, label, value, min, max, step = 1, row = advanced) {
         const el = inputs[name] = element("input", typeof value === "boolean" ?
             {type:"checkbox", checked:saved[name] ?? value} :
@@ -42,7 +43,29 @@ export function zenControls(panel, zen) {
     add("thinking", "Thinking", false, null, null, 1, quick);
     add("variation", "Seeded wording variation", true, null, null, 1, basic);
     inputs.variation.title = "Use the AI seed to vary phrasing guidance in addition to token sampling";
-    inputs.thinking.title = "Request thinking on compatible models and allow 1,536 extra output tokens";
+    const levels = [["light", "Light", 512], ["medium", "Medium", 1536], ["heavy", "Heavy", 4096], ["cram", "Cram session 🎓", 12288]];
+    const levelName = element("output");
+    const level = element("input", {type:"range", min:0, max:levels.length - 1, step:1, ariaLabel:"Thinking level", oninput:showLevel});
+    level.value = Math.max(0, levels.findIndex(([key]) => key === (readRewrite("thinkingEffort") ?? "medium")));
+    const levelLabel = element("label", {className:"pe-thinking-level"}, level, levelName);
+    inputs.thinking.parentElement.after(levelLabel);
+    inputs.thinking.addEventListener("change", showLevel);
+    function showLevel() {
+        const [key, name, tokens] = levels[level.value];
+        saveRewrite("thinkingEffort", key);
+        levelName.textContent = name;
+        level.setAttribute("aria-valuetext", name);
+        levelLabel.title = "Up to " + tokens.toLocaleString() + " tokens of thinking, then the model has to answer. Higher levels take longer and use more VRAM.";
+        levelLabel.hidden = !inputs.thinking.checked;
+    }
+    function syncThinking() {
+        const support = zen.models.thinking();
+        inputs.thinking.disabled = support === "" || support === "always";
+        inputs.thinking.checked = support === "always" || support !== "" && (readRewrite(samplingKey())?.thinking ?? false);
+        inputs.thinking.parentElement.title = support === "" ? "This model can’t think before answering" :
+            support === "always" ? "This model always thinks before answering" : "Let the model think before it answers";
+        showLevel();
+    }
     add("min_length", "Min length", 0, 0, 4095);
     add("max_length", "Max length", 512, 1, 4096);
     add("temperature", "Temperature", 0.8, 0, 2, 0.01);
@@ -84,6 +107,7 @@ export function zenControls(panel, zen) {
             }
             zen.lastEngine = comfy;
         }
+        syncThinking();
         const modes = catalog?.mtp || [];
         setOptions(mtp, modes.map(mode => [mode, mode]));
         mtp.value = modes.includes(readRewrite("comfyMtp")) ? readRewrite("comfyMtp") : "auto";
@@ -115,6 +139,8 @@ export function zenControls(panel, zen) {
             return null;
         }
         delete data.random;
+        data.thinking = inputs.thinking.checked;
+        data.effort = levels[level.value][0];
         return data;
     };
 }

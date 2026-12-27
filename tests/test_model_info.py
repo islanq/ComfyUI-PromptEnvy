@@ -81,6 +81,67 @@ class ModelInfo(TestCase):
         result = native_ai._measure(dict(max_tokens=128), lambda body: calls.append(body["max_tokens"]) or {})
         self.assertEqual((calls, set(result)), ([8, 128], {"seconds"}))
 
+    def test_thinking_allowance_for_comfyui(self):
+        from promptenvy import comfy_ai
+        catalog = dict(models=["a"], encoder_types=["krea2"])
+        body = dict(provider="comfy", action="rewrite", model="a", encoder_type="krea2", side="positive", mode="Custom", instructions="Edit.", prompt="fox")
+        with patch.object(comfy_ai, "discover", return_value=catalog), patch.object(comfy_ai, "infer", return_value=("x", "")) as infer:
+            for options, budget in (dict(thinking=False), 0), (dict(thinking=True), 1536), (dict(thinking=True, effort="cram"), 12288):
+                local_ai.run(dict(body, sampling=dict(max_length=100), **options))
+                data, _, sent = infer.call_args.args
+                self.assertEqual((data["thinking_budget"], sent["max_length"]), (budget, 100 + (budget and budget + local_ai.THINKING_CLOSE)))
+            with self.assertRaisesRegex(ValueError, "thinking level"):
+                local_ai.run(dict(body, thinking=True, effort="forever"))
+
+    def test_thinking_limit(self):
+        text = {1: "<think>", 2: "hm ", 3: "</think>", 4: "x"}
+        decode, thought = lambda ids: "".join(text[i] for i in ids), {}
+        def write(prompt, reply, budget=3):
+            thought.clear()
+            forced, ids, out = native_ai._thinking_limit(budget, decode, [4, 3], [3], thought), list(prompt), []
+            for token in reply:
+                out.append(forced(ids) or token)
+                ids.append(out[-1])
+            return out
+        self.assertEqual(write([4], [1, 2, 2, 2, 2, 4, 4]), [1, 2, 2, 4, 3, 4, 4])
+        self.assertTrue(thought["stopped"] and "seconds" in thought)
+        self.assertEqual(write([4, 1], [2] * 6), [2, 2, 2, 4, 3, 2])
+        self.assertEqual(write([4], [1, 3, 4, 4, 4]), [1, 3, 4, 4, 4])
+        self.assertTrue("seconds" in thought and not thought.get("stopped"))
+        self.assertEqual(write([4], [4] * 5), [4] * 5)
+        self.assertNotIn("seconds", thought)
+        body = dict(messages=[], enable_thinking=True, thinking_level="Heavy")
+        for stopped in (True, False):
+            native_ai._record_speed(self.path, body, -1, dict(thought=dict(seconds=3, stopped=stopped)), 0, None)
+        native_ai._record_speed(self.path, body, -1, dict(thought={}), 0, None)
+        self.assertEqual(self.describe()["thoughts"], [dict(kind="Heavy", device="GPU", runs=2, think=3.0, stopped=1)])
+
+    def test_gguf_answers_after_its_thinking_limit(self):
+        class Model:
+            words, n_tokens, input_ids = ["<think>"], 1, [0]
+            def add(self, word):
+                self.words.append(word)
+                self.input_ids, self.n_tokens = [*range(len(self.words))], len(self.words)
+            def create_chat_completion(self, **options):
+                for word in thoughts:
+                    self.add(word)
+                    yield dict(choices=[dict(delta=dict(content=word), finish_reason=None)])
+            def create_completion(self, prompt, **options):
+                self.continued = prompt, options
+                yield dict(choices=[dict(text="a fox", finish_reason="stop")])
+            def detokenize(self, ids, special): return "".join(self.words[i] for i in ids).encode()
+            def tokenize(self, text, **_): return [99]
+        thoughts, model = ["hm "] * 9, Model()
+        reply = native_ai._collect(model, dict(messages=[], max_tokens=10, seed=1), False, 4)
+        self.assertEqual(local_ai._split_reply(reply["choices"][0])[0], "a fox")
+        self.assertEqual(model.continued, ([0, 1, 2, 3, 4, 99], dict(max_tokens=6, seed=1, stream=True)))
+        self.assertTrue(reply["thought"]["stopped"])
+        thoughts, model = ["hm ", "</think>", "a ", "red ", "fox "], Model()
+        model.words = ["<think>"]
+        reply = native_ai._collect(model, dict(messages=[], max_tokens=10), False, 3)
+        self.assertEqual(reply["choices"][0]["message"]["content"], "hm </think>a red fox ")
+        self.assertNotIn("stopped", reply["thought"])
+
     def test_dings_and_reply_counts(self):
         body = dict(provider="native", action="rewrite", model="a", side="positive", mode="Custom", instructions="Return only the prompt.",
                     prompt="a cabin", template="Film look", sampling=dict(temperature=0.7), thinking=False)
@@ -95,7 +156,7 @@ class ModelInfo(TestCase):
             saved = ask(settings=reply["settings"], reply=reply["text"], messages=[dict(role="user", content="Return only the prompt.")], sampling=dict(seed=3))
             self.assertEqual(ask(id=saved["id"], reason="Added extra text")["dings"][0]["reason"], "Added extra text")
             info = self.describe()
-            self.assertEqual({r["settings"]["Thinking"]: r["count"] for r in info["replies"]}, {"Off": 1, "On": 1})
+            self.assertEqual({r["settings"]["Thinking"]: r["count"] for r in info["replies"]}, {"Off": 1, "Medium": 1})
             ding, = info["dings"]
             self.assertIn(dict(settings=ding["settings"], count=1), info["replies"])
             self.assertEqual((ding["settings"]["Instructions"], ding["settings"]["Temperature"], ding["reply"], ding["sampling"]),

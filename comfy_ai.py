@@ -76,7 +76,7 @@ def infer(data, messages, options, *, queued=False, debug=None, runs=None):
         debug.update(images=sizes, backend="Isolated TextGen", handler=data["encoder_type"])
     body = dict(comfy_root=str(Path(folder_paths.__file__).resolve().parent),
                 encoder_type=data["encoder_type"], messages=messages, options=options,
-                speed_test=data.get("speed_test") is True, images=urls, thinking=data.get("thinking") is True, mtp=data.get("mtp", "auto"),
+                speed_test=data.get("speed_test") is True, images=urls, thinking=data.get("thinking") is True, thinking_budget=data.get("thinking_budget"), thinking_level=data.get("thinking_level"), mtp=data.get("mtp", "auto"),
                 use_default_template=template, embeddings=list(map(str, folder_paths.get_folder_paths("embeddings"))))
     if runs:
         return _launch(path, dict(body, runs=runs), None, None)["results"]
@@ -84,7 +84,21 @@ def infer(data, messages, options, *, queued=False, debug=None, runs=None):
     return result["text"], result["reasoning"]
 
 
-def _generate(clip, data, messages, options, *, images=None, usage=None):
+class ThinkingLimit(Exception):
+    """The model has thought for as long as the chosen level allows."""
+
+
+def _token_ids(tokens):
+    ids = next(iter(tokens.values()), []) if isinstance(tokens, dict) else tokens
+    if isinstance(ids, (list, tuple)) and ids:
+        if isinstance(ids[-1], int):
+            return ids
+        if isinstance(ids[-1], (list, tuple)):
+            return [item[0] for item in ids[-1] if isinstance(item, tuple) and item and isinstance(item[0], int)]
+    return []
+
+
+def _generate(clip, data, messages, options, *, images=None, usage=None, limit=None):
     generate = getattr(clip, "generate", None)
     if not callable(generate):
         raise ValueError("Select a text encoder that supports generation.")
@@ -117,22 +131,28 @@ def _generate(clip, data, messages, options, *, images=None, usage=None):
             return sum(count_images(item) for item in value)
         if count_images(tokens) < len(images):
             raise ValueError("Encoder did not tokenize all references. Check the encoder type and ComfyUI vision support.")
-    generated = generate(tokens, **sampling)
+    def thinking(decoded):
+        # Some chat templates open the reasoning block in the input tokens.
+        return "</think>" not in decoded and (decoded.lstrip().startswith("<think>") or prompt.rstrip().endswith("<think>") or
+                                              clip.decode(_token_ids(tokens)[-4:]).rstrip().endswith("<think>"))
+
+    if limit:
+        limit.check = lambda ids: thinking(clip.decode(ids))
+    try:
+        generated = generate(tokens, **sampling)
+    except ThinkingLimit:
+        # Continue from the same thoughts, now closed, so the model answers next.
+        limit.written += _token_ids(clip.tokenize(limit.closing, min_length=1, skip_template=True))
+        for rows in tokens.values():
+            rows[-1].extend((token, 1.0) for token in limit.written)
+        rest = generate(tokens, **dict(sampling, max_length=max(1, options["max_length"] - len(limit.written))))
+        generated = limit.written + list(rest)
     if usage is not None:
         usage["completion_tokens"] = len(generated)
     decoded = clip.decode(generated)
     reasoning, end, text = decoded.partition("</think>")
     if not end:
-        # Some chat templates open the reasoning block in the input tokens.
-        ids = next(iter(tokens.values()), []) if isinstance(tokens, dict) else tokens
-        tail = []
-        if isinstance(ids, (list, tuple)) and ids:
-            if isinstance(ids[-1], int):
-                tail = ids[-4:]
-            elif isinstance(ids[-1], (list, tuple)):
-                tail = [item[0] for item in ids[-1] if isinstance(item, tuple) and item and isinstance(item[0], int)][-4:]
-        if (decoded.lstrip().startswith("<think>") or prompt.rstrip().endswith("<think>") or
-                (tail and clip.decode(tail).rstrip().endswith("<think>"))):
+        if thinking(decoded):
             raise ValueError("Generation ended during thinking. Increase max length or disable thinking.")
         text, reasoning = decoded, ""
     if not text.strip():

@@ -391,7 +391,7 @@ def llama_supports_gpu_offload(): return False
             self.assertEqual(result["text"], "mist")
             self.assertEqual(result["reasoning"], "notes")
             body = call.call_args.args[2]
-            self.assertEqual(body["max_tokens"], 2048)
+            self.assertEqual(body["max_tokens"], 512 + 1536 + local_ai.THINKING_CLOSE)
             self.assertIn("/think", body["messages"][0]["content"])
 
     def test_seeded_alternatives_with_thinking(self):

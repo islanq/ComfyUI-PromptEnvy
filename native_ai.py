@@ -19,7 +19,7 @@ import threading
 
 if __package__:
     from .user_files import config_path, write_config
-    from .model_info import record
+    from .model_info import record, record_thinking
     from .vision import gguf_info
 else:
     # Windows embedded Python can omit the script directory from sys.path.
@@ -230,6 +230,27 @@ def _each_run(body, generate):
     return {"results": results}
 
 
+def _thinking_limit(budget, decode, closing, end, thought):
+    """Return a function that gives the token to write next once thinking has used its budget, or None.
+
+    `end` holds the tokens of </think>. `thought` receives how long thinking took and whether it was stopped."""
+    start = queue = began = None
+
+    def forced(ids):
+        nonlocal start, queue, began
+        if start is None:
+            start, began = len(ids), time.monotonic()
+        if "seconds" not in thought and len(ids) >= start + len(end) and list(ids[-len(end):]) == end:
+            thought["seconds"] = time.monotonic() - began
+        if queue is None and len(ids) - start >= budget:
+            written = decode(ids[start:])
+            opened = "<think>" in written or decode(ids[max(0, start - 8):start]).rstrip().endswith("<think>")
+            queue = list(closing) if opened and "</think>" not in written else []
+            thought["stopped"] = bool(queue)
+        return queue.pop(0) if queue else None
+    return forced
+
+
 def _gguf(path, body, context, layers):
     """Load a GGUF and return a function that answers requests with it."""
     _stage("Importing llama-cpp-python")
@@ -278,8 +299,8 @@ def _gguf(path, body, context, layers):
             _set_chat_format(model, path.name, body.get("enable_thinking", False))
         # Reusing the previous prompt's cache can change the result of a fixed seed.
         model.reset()
-        if body.get("stream"):
-            result = _collect(model, model.create_chat_completion(stream=True, **options))
+        if body.get("stream") or body.get("thinking_budget"):
+            result = _collect(model, options, body.get("stream"), body.get("thinking_budget"))
         else:
             result = model.create_chat_completion(**options)
         if vision and isinstance(result, dict):
@@ -291,19 +312,61 @@ def _gguf(path, body, context, layers):
     return embed if embedding else generate
 
 
-def _collect(model, chunks):
-    """Report streamed text, then return it in the shape of a complete reply."""
-    message, finish = {}, None
-    with closing(chunks):
+# Qwen's own wording for ending its thoughts early.
+ENOUGH_THINKING = "\n\nConsidering the limited time, I have to give the answer based on this thinking directly now.\n</think>\n\n"
+
+
+def _still_thinking(model, count):
+    """Whether the last `count` tokens are inside a thinking block. The prompt may have opened it."""
+    # Image placeholders have negative IDs.
+    ids = [int(i) for i in model.input_ids[:model.n_tokens][-count - 16:] if i >= 0]
+    written = model.detokenize(ids, special=True).decode("utf-8", "ignore")
+    return written.rfind("<think>") > written.rfind("</think>")
+
+
+def _collect(model, options, stream, budget):
+    """Generate a chat reply, reporting its text, and make the model answer once it has thought for `budget` tokens."""
+    message, thought, finish, began = {}, {}, None, None
+    def text():
+        reasoning, answer = "".join(v for k, v in message.items() if k != "content"), message.get("content", "")
+        return f"<think>{reasoning}" + (f"</think>{answer}" if answer else "") if reasoning else answer
+    count, stopped = 0, False
+    with closing(model.create_chat_completion(stream=True, **options)) as chunks:
         for chunk in chunks:
             choice = chunk["choices"][0]
             finish = choice.get("finish_reason") or finish
             for key, value in choice["delta"].items():
-                if key != "role" and isinstance(value, str):
+                if key != "role" and isinstance(value, str) and value:
+                    began, count = began or time.monotonic(), count + 1
+                    if "seconds" not in thought and ("</think>" in value or key == "content" and len(message) > ("content" in message)):
+                        thought["seconds"] = time.monotonic() - began
                     message[key] = message.get(key, "") + value
-            _report(lambda: message.get("content") or "".join(f"<think>{v}" for v in message.values() if v))
+            if stream:
+                _report(text)
+            if budget and count == budget and "seconds" not in thought and _still_thinking(model, count):
+                stopped = True
+                break
+    if stopped:
+        thought.update(seconds=time.monotonic() - began, stopped=True)
+        # Some builds return thoughts in their own field.
+        separate = next((key for key in message if key != "content"), None)
+        if separate:
+            message[separate] += ENOUGH_THINKING.replace("</think>", "").rstrip()
+        else:
+            message["content"] += ENOUGH_THINKING
+        # The model still holds the prompt and its thoughts, so only the closing sentence is new.
+        prompt = [int(i) for i in model.input_ids[:model.n_tokens]] + model.tokenize(ENOUGH_THINKING.encode(), add_bos=False, special=True)
+        rest = {k: v for k, v in options.items() if k != "messages"}
+        rest["max_tokens"] -= budget
+        with closing(model.create_completion(prompt, stream=True, **rest)) as chunks:
+            for chunk in chunks:
+                choice = chunk["choices"][0]
+                finish = choice.get("finish_reason") or finish
+                message["content"] = message.get("content", "") + choice["text"]
+                if stream:
+                    _report(text)
     tokens = model.tokenize("".join(message.values()).encode(), add_bos=False, special=True)
-    return dict(choices=[dict(message=message, finish_reason=finish)], usage=dict(completion_tokens=len(tokens)))
+    return dict(choices=[dict(message=message, finish_reason=finish)], usage=dict(completion_tokens=len(tokens)), thought=thought)
 
 
 def _comfy_textgen(path, body):
@@ -311,7 +374,8 @@ def _comfy_textgen(path, body):
     _stage("Importing ComfyUI")
     import base64
     from io import BytesIO
-    from comfy_ai import _generate
+    from types import SimpleNamespace
+    from comfy_ai import ThinkingLimit, _generate, _token_ids
     sys.path.insert(0, body["comfy_root"])
     import numpy as np
     from PIL import Image
@@ -332,15 +396,36 @@ def _comfy_textgen(path, body):
             with Image.open(BytesIO(base64.b64decode(url.split(",", 1)[1]))) as image:
                 images.append(torch.from_numpy(np.array(image.convert("RGB"))).float().div_(255).unsqueeze(0))
         preview = nullcontext()
-        if body.get("stream"):
+        limit = SimpleNamespace(written=[], check=None, closing=ENOUGH_THINKING)
+        thought, began, end = {}, None, None
+        if body.get("thinking_budget"):
+            end = _token_ids(clip.tokenize("</think>", min_length=1, skip_template=True))[-1]
+        def seen(ids):
+            nonlocal began
+            began = began or time.monotonic()
+            # Speculative decoding can report several tokens at once.
+            if end is not None and "seconds" not in thought and end in ids[-16:]:
+                thought["seconds"] = time.monotonic() - began
+            if limit.written:
+                ids = limit.written + ids
+            if body.get("stream"):
+                _report(lambda: clip.decode(ids))
+            if limit.check and len(ids) >= body["thinking_budget"]:
+                check, limit.check = limit.check, None
+                if check(ids):
+                    limit.written = list(ids)
+                    thought.update(seconds=time.monotonic() - began, stopped=True)
+                    raise ThinkingLimit
+        if body.get("stream") or body.get("thinking_budget"):
             # Older ComfyUI versions cannot report tokens while generating.
             with suppress(ImportError):
                 from comfy.text_encoders.token_stream import stream_generated_tokens
-                preview = stream_generated_tokens(lambda ids: _report(lambda: clip.decode(ids)))
+                preview = stream_generated_tokens(seen)
         usage = {}
         with torch.inference_mode(), preview:
-            text, reasoning = _generate(clip, body, body["messages"], body["options"], images=images, usage=usage)
-        return dict(text=text, reasoning=reasoning, usage=usage)
+            text, reasoning = _generate(clip, body, body["messages"], body["options"], images=images, usage=usage,
+                                        limit=limit if body.get("thinking_budget") else None)
+        return dict(text=text, reasoning=reasoning, usage=usage, thought=thought)
 
     return generate
 
@@ -381,12 +466,23 @@ def _hf(path, body, context):
                        repetition_penalty=body.get("repetition_penalty", 1.0))
         if options["do_sample"]:
             options.update({k: body[k] for k in ("temperature", "top_k", "top_p", "min_p") if k in body})
+        thought = {}
         if body.get("presence_penalty"):
             def penalize(ids, scores):
                 seen = ids[0, length:].unique()
                 scores[0, seen] -= body["presence_penalty"]
                 return scores
             options["logits_processor"] = [penalize]
+        if body.get("thinking_budget"):
+            forced = _thinking_limit(body["thinking_budget"], tokenizer.decode,
+                                     *(tokenizer(text, add_special_tokens=False).input_ids for text in (ENOUGH_THINKING, "</think>")), thought)
+            def end_thinking(ids, scores):
+                token = forced(ids[0].tolist())
+                if token is not None:
+                    scores[:] = -float("inf")
+                    scores[:, token] = 0
+                return scores
+            options.setdefault("logits_processor", []).append(end_thinking)
         if body.get("stream"):
             def report(ids, scores):
                 _report(lambda: tokenizer.decode(ids[0, length:], skip_special_tokens=True))
@@ -401,7 +497,7 @@ def _hf(path, body, context):
                                    skip_special_tokens=False)
         return dict(choices=[dict(message=dict(content=content),
                                   finish_reason="length" if len(generated) == budget else "stop")],
-                    usage=dict(completion_tokens=len(generated)))
+                    usage=dict(completion_tokens=len(generated)), thought=thought)
 
     return torch.inference_mode()(embed if embedding else generate)
 
@@ -601,6 +697,10 @@ def _record_speed(path, body, layers, result, start, load):
               "GPU" if layers == -1 else f"{layers} GPU layers")
     record(path, kind, device, len(results), seconds,
            sum((r.get("usage") or {}).get("completion_tokens") or 0 for r in results), load)
+    # Replies that never thought have no time.
+    thoughts = [r["thought"] for r in results if (r.get("thought") or {}).get("seconds")]
+    if thoughts:
+        record_thinking(path, body["thinking_level"], device, len(thoughts), sum(t["seconds"] for t in thoughts), sum(t.get("stopped", False) for t in thoughts))
 
 
 def _launch(path, body, context, layers):

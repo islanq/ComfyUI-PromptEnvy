@@ -147,7 +147,17 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const picker = zen.querySelector('select[aria-label="Rewrite template"]');
         const list = zen.querySelector(".pe-zen-options");
         const thinking = thinkingBox("");
-        list.parentElement.after(thinking);
+        thinking.open = readRewrite("thinkingOpen") === true;
+        thinking.ontoggle = () => saveRewrite("thinkingOpen", thinking.open);
+        zen.querySelector(".pe-zen-output > .pe-zen-caption").after(thinking);
+        const showThinking = (text = "", working = false) => {
+            const [summary, box] = thinking.children;
+            thinking.hidden = !text;
+            const words = text.trim().split(/\s+/).length;
+            summary.textContent = working ? "Thinking… " + words + (words === 1 ? " word" : " words") : "Model thinking";
+            box.textContent = text;
+            if (working) box.scrollTop = box.scrollHeight;
+        };
         const dings = dingControls(models, status);
         zen.querySelector(".pe-zen-ding").append(...dings.controls);
         source.value = active.text ?? active.original.slice(active.start, active.end);
@@ -289,7 +299,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             replace.disabled = append.disabled = !review;
             output.value = tokens.textContent = "";
             contextual.render(null);
-            thinking.hidden = true;
+            showThinking();
             dings.show(review?.sent[review.selected]);
             if (!review) return;
             const {choices, apply, notes} = review;
@@ -311,8 +321,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                     el.dataset.preview = String(i === index);
                     el.setAttribute("aria-pressed", String(i === review.selected));
                 }
-                thinking.hidden = !review.reasoning[index];
-                thinking.lastElementChild.textContent = review.reasoning[index] || "";
+                showThinking(review.reasoning[index]);
                 caption();
             };
             zen.refreshTokens = caption;
@@ -340,9 +349,11 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         exit.onpointerdown = event => event.stopPropagation();
         exit.onclick = close;
         grip.append(zenButton, debug.open, exit);
-        zen.showLive = text => {
-            output.value = text;
-            contextual.render(text, active);
+        zen.showLive = ({thought, answer}, unfinished = "") => {
+            output.value = answer;
+            showThinking(thought, !answer && !unfinished);
+            if (tokens.textContent !== unfinished) tokens.textContent = unfinished;
+            contextual.render(answer || null, active);
             for (const box of [output, contextual.view]) box.scrollTop = box.scrollHeight;
         };
         zen.launch = async value => {
@@ -575,13 +586,19 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     remove.onclick = () => editPreset("delete", presets.value, instructions.value);
     choices();
     loadPresets();
+    let partial;
+    // Keep what the model wrote when there is no finished reply to show.
+    function finish() {
+        active.pending = false;
+        if (!active.review) results.replaceChildren(...(partial?.answer ? [live] : []));
+        zen?.render();
+        if (!active.review && partial) zen?.showLive(partial, (partial.answer ? "Unfinished" : "No result") + " · " + status.textContent);
+        position();
+    }
     function stopGenerating() {
         controller.abort();
-        active.pending = false;
-        if (!active.review) results.replaceChildren();
         status.textContent = "Generation cancelled.";
-        zen?.render();
-        position();
+        finish();
     }
     async function request(body, use, runs = 1, preview) {
         controller?.abort();
@@ -589,17 +606,18 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const current = controller = new AbortController();
         active.pending = true;
         active.review = null;
+        partial = undefined;
         live.textContent = "";
         results.replaceChildren(live, button("Cancel", stopGenerating));
         zen?.render();
         status.textContent = "Waiting for local AI…";
         position();
         let pending = body;
-        const showText = text => {
+        const showText = ({thought, answer}) => {
             if (active.review) return;
-            text = preview(text);
-            live.textContent = text;
-            zen?.showLive(text);
+            partial = {thought, answer:preview(answer)};
+            live.textContent = partial.answer || "Thinking…";
+            zen?.showLive(partial);
             position();
         };
         try {
@@ -640,12 +658,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 status.textContent = error.message;
             }
         }
-        if (active && !current.signal.aborted) {
-            active.pending = false;
-            if (!active.review) results.replaceChildren();
-            zen?.render();
-            position();
-        }
+        if (active && !current.signal.aborted) finish();
     }
     edit.onclick = () => { custom.hidden = false; position(); instructions.focus(); };
     run.onclick = () => generate("Custom");
@@ -675,9 +688,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         catch (error) { debug.reset(); debug.add({error:error.message}, config); status.textContent = error.message; return; }
         const params = zen?.sampling();
         if (zen && !params) return;
-        const {runs = 1, thinking = false, ...sampling} = params || {};
+        const {runs = 1, thinking = false, effort, ...sampling} = params || {};
         const independent = !!params && mode === "Alternatives";
-        request({...references, provider, model, context:references.images ? Math.max(context || 0, 4096 * references.images.length) : context, layers, encoder_type:config.encoder_type, use_default_template:config.use_default_template, mtp:config.mtp, thinking, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
+        request({...references, provider, model, context:references.images ? Math.max(context || 0, 4096 * references.images.length) : context, layers, encoder_type:config.encoder_type, use_default_template:config.use_default_template, mtp:config.mtp, thinking, effort, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
             instructions:mode === "Custom" ? instructions.value : "",
             system_prompt:zen?.systemPrompt(), template:zen?.querySelector('select[aria-label="Rewrite template"]').selectedOptions[0]?.text,
             prompt:mask.prompt, ...(zen?.querySelector("[data-context]").checked ?

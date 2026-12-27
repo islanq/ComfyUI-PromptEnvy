@@ -58,7 +58,7 @@ export function generateLocalAI(api, body, onText, {signal, ...options}) {
     if (!["native", "comfy"].includes(body.provider)) return requestLocalAI(api, body, {signal, ...options});
     const request = Date.now().toString(36) + Math.random().toString(36).slice(2);
     const receive = ({detail}) => {
-        if (detail.request === request && !signal.aborted) onText(readableText(detail.text, body.thinking));
+        if (detail.request === request && !signal.aborted) onText(splitThinking(detail.text, body.thinking));
     };
     const stop = () => requestLocalAI(api, {provider:body.provider, action:"cancel", request}).catch(() => {});
     api.addEventListener("promptenvy-ai", receive);
@@ -69,12 +69,11 @@ export function generateLocalAI(api, body, onText, {signal, ...options}) {
     });
 }
 
-// Unfinished replies may still be thinking. Show the answer alone once it starts.
-export function readableText(text, thinking) {
-    const parts = text.split(/<\/think(?:ing)?\s*>/i);
-    if (parts.length > 1) return parts.at(-1).trimStart();
-    const open = /^\s*<think(?:ing)?\s*>\s*/i;
-    return thinking || open.test(text) ? "Thinking…\n\n" + text.replace(open, "") : text;
+// Separate thoughts from the answer while a reply is still being written.
+export function splitThinking(text, thinking) {
+    const parts = text.split(/<\/think(?:ing)?\s*>/i), open = /^\s*<think(?:ing)?\s*>\s*/i;
+    if (parts.length > 1) return {thought:parts.slice(0, -1).join("\n\n").replace(open, "").trim(), answer:parts.at(-1).trimStart()};
+    return thinking || open.test(text) ? {thought:text.replace(open, ""), answer:""} : {thought:"", answer:text};
 }
 
 // The text around a selection, up to a length on each side. Words cut by a limit are left out.

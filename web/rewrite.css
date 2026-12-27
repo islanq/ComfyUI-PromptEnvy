@@ -113,7 +113,7 @@
     .pe-model-main {flex:1 1 auto;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
     .pe-model-list {max-height:none}
 }
-.pe-model-main[hidden],.pe-analytics[hidden],.pe-analytics-charts[hidden],.pe-analytics-tiles[hidden],.pe-analytics-controls button[hidden],.pe-model-filters[hidden],.pe-zen-ding[hidden],.pe-tests [hidden],.pe-analytics label[hidden],.pe-model-source label[hidden] {display:none!important}
+.pe-model-main[hidden],.pe-analytics[hidden],.pe-analytics-charts[hidden],.pe-analytics-tiles[hidden],.pe-analytics-controls button[hidden],.pe-model-filters[hidden],.pe-zen-ding[hidden],.pe-tests [hidden],.pe-zen-quick label.pe-thinking-level[hidden],.pe-analytics label[hidden],.pe-model-source label[hidden] {display:none!important}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-source button[aria-pressed=true],:is(.pe-editor,.pe-quick-prompt) .pe-analytics-controls button[aria-pressed=true] {color:#fff;background:var(--pe-primary);border-color:var(--pe-primary-border)}
 .pe-analytics {--gpu:#338ced;--comfyui:#e76624;--cpu:#00a888;position:relative;flex:1 1 auto;min-height:0;overflow:auto;padding:2px}
 .pe-analytics-controls,.pe-analytics-tiles,.pe-analytics-key {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -174,6 +174,9 @@
 .pe-model-filters span + span {padding-left:14px;border-left:1px solid var(--pe-divider)}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-filters label {display:inline-flex;align-items:center;gap:5px;margin:0;font-size:13px}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-filters input {width:auto;margin:0}
+:is(.pe-editor,.pe-quick-prompt) .pe-thinking-level input[type=range] {width:92px;margin:0;padding:0;accent-color:var(--pe-accent)}
+.pe-thinking-level output {min-width:8.5em}
+.pe-zen-quick label:has(input:disabled) {opacity:.55}
 .pe-zen-ding {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-ding select {width:auto}
 .pe-analytics-tip {position:absolute;z-index:1;display:grid;gap:2px;max-width:270px;padding:8px 10px;pointer-events:none;color:var(--pe-text);background:var(--pe-surface);border:1px solid var(--pe-border);border-radius:var(--pe-radius);box-shadow:0 4px 14px #0008;font-size:12px;overflow-wrap:anywhere}

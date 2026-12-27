@@ -13,7 +13,10 @@ LIMIT = 16 * 1024 * 1024
 
 MAX_PROMPT_LENGTH = 8192
 MAX_CONTEXT_LENGTH = 240
-THINKING_TOKEN_BUDGET = 1536
+# Tokens a model may spend thinking before it has to answer.
+THINKING_EFFORTS = {"light": ("Light", 512), "medium": ("Medium", 1536), "heavy": ("Heavy", 4096), "cram": ("Cram session", 12288)}
+# Room for the sentence that ends thinking early.
+THINKING_CLOSE = 64
 
 AI_ROLE = "You are an expert image generation prompt editor."
 AI_INSTRUCTIONS = {
@@ -199,7 +202,7 @@ def _counted(path, data, result, count=1):
         from .model_info import count_replies
         on = lambda value: "On" if value else "Off"
         values = data.get("sampling") or {}
-        settings = {"Instructions": template[:120], "System prompt": on((data.get("system_prompt") or "").strip()), "Thinking": on(data.get("thinking") is True),
+        settings = {"Instructions": template[:120], "System prompt": on((data.get("system_prompt") or "").strip()), "Thinking": THINKING_EFFORTS[data.get("effort", "medium")][0] if data.get("thinking") is True else "Off",
                     "Temperature": f"{values.get('temperature', DEFAULT_TEMPERATURE):g}" if values.get("do_sample", True) else "No sampling",
                     "Images": on("images" in data)}
         if data["provider"] == "comfy":
@@ -293,6 +296,7 @@ def run(data, *, debug=None):
             if provider == "native":
                 if "messages" in body:
                     body["enable_thinking"] = data.get("thinking") is True
+                    body.update(thinking_budget=data.get("thinking_budget"), thinking_level=data.get("thinking_level"))
                 if vision:
                     body["vision"] = vision
                     if debug is not None:
@@ -325,6 +329,10 @@ def run(data, *, debug=None):
                 not isinstance(t, str) or not 0 < len(t) <= 128 for t in tags):
             raise ValueError("Invalid suggestion list.")
         start = time.monotonic()
+        if data.get("effort", "medium") not in THINKING_EFFORTS:
+            raise ValueError("Choose a thinking level.")
+        level, budget = THINKING_EFFORTS[data.get("effort", "medium")] if data.get("thinking") is True else ("", 0)
+        data = dict(data, thinking_level=level, thinking_budget=budget)
         if action == "rank":
             if not tags:
                 raise ValueError("Add candidate tags before ranking.")
@@ -373,6 +381,8 @@ def run(data, *, debug=None):
 
         if provider == "comfy":
             options = comfy_ai.sampling(data)
+            if budget:
+                options["max_length"] += budget + THINKING_CLOSE
             messages = _build_messages(data, {**options, "temperature": options["temperature"] if options["do_sample"] else 0})
             if debug is not None:
                 debug.update(provider=provider, model=model, seed=options.get("seed"),
@@ -393,7 +403,7 @@ def run(data, *, debug=None):
         messages = _build_messages(data, sampling)
         thinking = data.get("thinking") is True
         if thinking:
-            sampling["max_tokens"] += THINKING_TOKEN_BUDGET
+            sampling["max_tokens"] += budget + THINKING_CLOSE
             if provider == "native":
                 context = data.get("context", 2048)
                 if type(context) is not int or not 512 <= context <= 32768:

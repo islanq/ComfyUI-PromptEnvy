@@ -84,7 +84,7 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
     async function call(action, payload = {}) {
         const response = await generateLocalAI(api, {provider:provider.value, action, debug:true, ...payload,
             ...(native.hidden ? {} : {context:Number(context.value), layers:device.value()})},
-            text => { live.hidden = false; live.textContent = text; }, {signal:controller.signal});
+            ({thought, answer}) => { live.hidden = false; live.textContent = answer || "Thinking…\n\n" + thought; }, {signal:controller.signal});
         const result = await debug.response(response);
         if (!response.ok) {
             const error = Error(result.error || "Local request failed.");
