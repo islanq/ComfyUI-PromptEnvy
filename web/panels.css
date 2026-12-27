@@ -198,7 +198,7 @@ dialog.pe-modal.pe-library {
     width: min(790px, 94vw);
     height: min(540px, 88dvh);
     min-width: min(350px, 95vw);
-    min-height: min(360px, 85dvh);
+    min-height: min(390px, 85dvh);
     padding: 20px;
 }
 
@@ -251,7 +251,16 @@ dialog.pe-modal.pe-library {
 }
 
 .pe-library select[size] {
-    flex: 1;
+    /* A plain 1 means 0%, which falls back to the full list height here. */
+    flex: 1 1 0px;
+    min-height: 140px;
+}
+
+/* Side by side, the list and text give up height first so the buttons below them stay in view. */
+@container (min-width: 631px) {
+    .pe-library :is(select[size], textarea) {
+        min-height: 80px;
+    }
 }
 
 .pe-library option {
