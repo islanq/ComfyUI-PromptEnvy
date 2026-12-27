@@ -8,7 +8,6 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
-import venv
 from zipfile import ZipFile
 
 SOURCE = Path(__file__).resolve().parents[1] / "tools" / "qwen_forge_isolation"
@@ -31,11 +30,24 @@ class ForgeTransportTests(unittest.TestCase):
         cls.temp = TemporaryDirectory()
         cls.root = Path(cls.temp.name)
         environment = cls.root / "runtime"
-        venv.EnvBuilder(with_pip=False).create(environment)
-        if os.name == "nt":
+        embedded = Path(sys.executable).parent
+        if list(embedded.glob("python*._pth")):
+            # Embedded Python has no venv. Copy it, as the real private runtime is also embedded.
+            environment.mkdir()
+            for file in [embedded / "python.exe", *embedded.glob("*.dll"), *embedded.glob("*.pyd"), *embedded.glob("python*.zip")]:
+                shutil.copy2(file, environment)
+            stem = f"python{sys.version_info.major}{sys.version_info.minor}"
+            (environment / f"{stem}._pth").write_text(f"{stem}.zip\n.\nLib/site-packages\n")
+            cls.python = environment / "python.exe"
+            site = environment / "Lib" / "site-packages"
+        elif os.name == "nt":
+            import venv
+            venv.EnvBuilder(with_pip=False).create(environment)
             cls.python = environment / "Scripts" / "python.exe"
             site = environment / "Lib" / "site-packages"
         else:
+            import venv
+            venv.EnvBuilder(with_pip=False).create(environment)
             cls.python = environment / "bin" / "python"
             site = environment / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
         fake = site / "llama_cpp"
@@ -90,7 +102,7 @@ class Qwen3VLChatHandler:
             model = client.Llama(model_path="fake.gguf", chat_handler=handler, unknown_argument=True)
             process = model._process
             try:
-                messages = [{"role":"user", "content":[{"type":"text", "text":"Hello café"},
+                messages = [{"role":"user", "content":[{"type":"text", "text":"Hello café 雪 “snow”"},
                             {"type":"image_url", "image_url":{"url":"data:image/png;base64,abc"}}]}]
                 reply = model.create_chat_completion(messages=messages, seed=123, unsupported_flag=True)
                 self.assertNotEqual(reply["pid"], os.getpid())
