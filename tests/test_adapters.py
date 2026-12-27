@@ -71,3 +71,23 @@ class AdapterTests(TestCase):
         self.assertEqual(self.unpack(model_only), ("raw/a.pt:1.0", None, None))
         with self.assertRaisesRegex(ValueError, "EnvyLoad Adapter"):
             self.unpack(None)
+
+    def test_reference_images(self):
+        generate = package.PromptEnvy().generate
+        source, = self.source("main", "clip", vae="vae")
+        with patch("promptenvy.references.encode", return_value="with images") as encode:
+            plan = generate("sky, <lora:a:1>", "blur", 0, False, False, adapter=source, image="one", image_2="two")[6]
+            self.assertEqual(self.unpack(plan), ("main/a.pt:1.0", "clip/a.pt:1.0", "with images"))
+            encode.assert_called_once_with("clip/a.pt:1.0", "sky", ("one", "two"), "vae")
+            # References describe what to draw, so the negative prompt is encoded as plain text.
+            self.assertEqual(self.unpack(plan, "negative")[2], ("clip/a.pt:1.0", "blur"))
+            # A chained adapter keeps the images and VAE unless the next prompt brings its own.
+            chain, = self.source("second", adapter=plan)
+            for pictures, expected in (({}, ("one", "two")), ({"image_2": "three"}, ("three",))):
+                self.unpack(generate("sea", "", 0, False, False, adapter=chain, **pictures)[6])
+                self.assertEqual(encode.call_args.args[2:], (expected, "vae"))
+            encode.reset_mock()
+            self.unpack(generate("sea", "", 0, False, False, adapter=self.base)[6])
+            encode.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "EnvyLoad Adapter"):
+            generate("sky", "", 0, False, False, image="one")

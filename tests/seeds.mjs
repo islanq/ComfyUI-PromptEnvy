@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { seedSelector, layoutSeeds, queuePreview, broadcastValue, needsSeedJob } from "../web/seeds.js";
+import { seedSelector, layoutSeeds, queuePreview, broadcastValue, needsSeedJob, feedsText } from "../web/seeds.js";
 
 let advances = 0;
 const source = {widgets:[{afterQueued() { advances++; }}]};
@@ -301,3 +301,6 @@ shared.widgets[1].value = 0;
 job.output[9] = {class_type:"EnvySeed",inputs:{identity:"Main",seed:0}};
 await queueApi.queuePrompt(0,job);
 assert.equal(queuedJobs.at(-1).output[9].inputs.seed,0);
+// A preview resolves text, so it must not load models or reference images.
+assert.deepEqual(["caption", "inputs", "adapter", "image", "image_2"].filter(name => feedsText({name, link:1})), ["caption", "inputs"]);
+assert.ok(!feedsText({name:"caption", link:null}));
