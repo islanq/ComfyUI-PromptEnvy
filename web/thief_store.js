@@ -52,7 +52,13 @@ function serializeSnapshot(data) {
     } catch { return JSON.stringify({error:"A Thief source contains widget values that cannot be saved as JSON."}); }
 }
 
-export function thiefSnapshot(node, rootGraph = node.graph?.rootGraph ?? node.graph, inputName = "source") {
+// An error here is passed on to the reader. Throwing would keep the workflow from being queued.
+export function thiefSnapshot(...args) {
+    try { return captureSnapshot(...args); }
+    catch (error) { return JSON.stringify({error:"Could not read the Thief source: " + error.message}); }
+}
+
+function captureSnapshot(node, rootGraph = node.graph?.rootGraph ?? node.graph, inputName = "source") {
     const fail = error => JSON.stringify({error});
     const slot = node.inputs?.findIndex(input => input.name === inputName && input.link != null) ?? -1;
     let thief = slot < 0 ? null : node.getInputNode?.(slot);

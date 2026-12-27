@@ -3,6 +3,29 @@ import json
 import math
 from decimal import Decimal, InvalidOperation
 
+from .console_output import caution
+
+# What a reader outputs when it can't read its widget. Each fits its type, so the next node still accepts it.
+EMPTY = {"STRING": "", "JSON": "null", "INT": 0, "FLOAT": 0.0, "BOOLEAN": False}
+# ComfyUI's own KSampler defaults. An empty sampler name or zero steps would stop the workflow at the sampler.
+SAMPLER_DEFAULTS = {"seed": 0, "steps": 20, "cfg": 8.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0}
+
+
+def warn(node_id, message):
+    """Report a problem in the terminal and in the tab that queued the workflow, without stopping it."""
+    message = f"Envy Thief{f' (node {node_id})' if node_id else ''}: {message}"
+    caution(message)
+    try:
+        from server import PromptServer
+        server = PromptServer.instance
+        server.send_sync("promptenvy-warning", {"message": message}, server.client_id)
+    except Exception:
+        pass  # Without ComfyUI's server, the terminal warning is enough.
+
+
+def reason(exc):
+    return str(exc).rstrip(".") + "."
+
 
 def convert(value, kind):
     if kind == "STRING":
@@ -86,6 +109,19 @@ def regex_widget(snapshot, patterns):
     raise ValueError("No widget matches the regex rules")
 
 
+def named_widget(snapshot, name, kind):
+    widgets = values(snapshot, [name])
+    if name not in widgets:
+        raise ValueError(f"The Thief source has no widget named '{name}'")
+    return convert(widgets[name], kind)
+
+
+def empty(name, kind, exc, node_id):
+    value = EMPTY.get(kind, "")
+    warn(node_id, f"Could not read '{name}' as {kind}. {reason(exc)} Continuing with {json.dumps(value) if value == '' else value}.")
+    return value
+
+
 class ThiefWidget:
     DEPRECATED = True
     CATEGORY = "PromptEnvy"
@@ -101,7 +137,7 @@ class ThiefWidget:
             "widget_name": ("STRING", {"default": "steps"}),
             "data_type": (["INT", "FLOAT", "STRING", "BOOLEAN", "JSON"],),
             "snapshot": ("ENVY_THIEF_DATA",),
-        }, "optional": {"source": ("*", {"forceInput": True, "lazy": True})}}
+        }, "optional": {"source": ("*", {"forceInput": True, "lazy": True})}, "hidden": {"unique_id": "UNIQUE_ID"}}
 
     @classmethod
     def VALIDATE_INPUTS(cls, input_types):
@@ -110,14 +146,12 @@ class ThiefWidget:
     def check_lazy_status(self, **kwargs):
         return []
 
-    def read(self, thief, widget_name, data_type, snapshot, source=None):
-        widgets = values(snapshot, [widget_name])
-        if widget_name not in widgets:
-            raise ValueError(f"The Thief source has no widget named '{widget_name}'")
+    def read(self, thief, widget_name, data_type, snapshot, source=None, unique_id=None):
+        # A wrong name or an unreadable value must not hold up the workflow.
         try:
-            return (convert(widgets[widget_name], data_type),)
-        except (ValueError, TypeError, OverflowError) as exc:
-            raise ValueError(f"Cannot read '{widget_name}' as {data_type}: {exc}") from exc
+            return (named_widget(snapshot, widget_name, data_type),)
+        except Exception as exc:
+            return (empty(widget_name, data_type, exc, unique_id),)
 
 
 class ThiefKSampler(ThiefWidget):
@@ -131,14 +165,25 @@ class ThiefKSampler(ThiefWidget):
             del inputs["required"][key]
         return inputs
 
-    def read(self, thief, snapshot, source=None):
-        names = self.RETURN_NAMES
-        widgets = values(snapshot, names)
-        kinds = ("INT", "INT", "FLOAT", "STRING", "STRING", "FLOAT")
-        for name in names:
-            if name not in widgets:
-                raise ValueError(f"The Thief source has no widget named '{name}'")
-        return tuple(convert(widgets[name], kind) for name, kind in zip(names, kinds))
+    def read(self, thief, snapshot, source=None, unique_id=None):
+        try:
+            widgets = values(snapshot, self.RETURN_NAMES)
+        except Exception as exc:
+            defaults = ", ".join(f"{name} {value}" for name, value in SAMPLER_DEFAULTS.items())
+            warn(unique_id, f"Could not read the sampler settings. {reason(exc)} Continuing with ComfyUI's defaults: {defaults}.")
+            return tuple(SAMPLER_DEFAULTS.values())
+        result, problems = [], []
+        for name, kind in zip(self.RETURN_NAMES, ("INT", "INT", "FLOAT", "STRING", "STRING", "FLOAT")):
+            try:
+                if name not in widgets:
+                    raise ValueError("The Thief source has no such widget")
+                result.append(convert(widgets[name], kind))
+            except Exception as exc:
+                result.append(SAMPLER_DEFAULTS[name])
+                problems.append(f"Could not read '{name}'. {reason(exc)} Continuing with {SAMPLER_DEFAULTS[name]}.")
+        if problems:
+            warn(unique_id, " ".join(problems))
+        return tuple(result)
 
 
 class ThiefReceiver(ThiefWidget):
@@ -155,8 +200,7 @@ class ThiefReceiver(ThiefWidget):
         }, "optional": {"source": ("*", {"forceInput": True, "lazy": True})}}
 
     def read(self, thief, snapshot, source=None):
-        values(snapshot)  # Report an invalid/missing source at the receiver.
-        return (snapshot,)
+        return (snapshot,)  # Each reader reports a missing source, along with the widget it wanted.
 
 
 class ThiefReadWidget(ThiefWidget):
@@ -172,30 +216,30 @@ class ThiefReadWidget(ThiefWidget):
         }, "optional": {
             "rules": ("STRING", {"default": ""}),
             "snapshot": ("STRING", {"default": ""}),
-        }}
+        }, "hidden": {"unique_id": "UNIQUE_ID"}}
 
     def check_lazy_status(self, data=None, snapshot="", **kwargs):
         return ["data"] if not snapshot and data is None else []
 
-    def read(self, widget_name, data_type, data=None, rules="", snapshot=""):
+    def read(self, widget_name, data_type, data=None, rules="", snapshot="", unique_id=None):
         data = snapshot or data
         try:
             config = json.loads(rules or "{}")
             if not isinstance(config, dict):
-                raise ValueError("Expected a rules object")
-        except (ValueError, TypeError) as exc:
-            raise ValueError(f"Invalid widget rules: {exc}") from exc
-        if config.get("regex"):
-            result = convert(regex_widget(data, [widget_name, *config.get("match", [])]), data_type)
-        else:
-            result, = super().read("", widget_name, data_type, data)
-        if data_type == "STRING":
-            from .recipes import pattern as replace_regex
-            for index, rule in enumerate(config.get("replace", []), 1):
-                try:
-                    result = replace_regex(result, rule["pattern"], rule.get("replacement", ""))
-                except ValueError as exc:
-                    raise ValueError(f"String replacement rule {index} failed: {exc}") from exc
+                raise ValueError("The widget rules are not a rules object")
+            if config.get("regex"):
+                result = convert(regex_widget(data, [widget_name, *config.get("match", [])]), data_type)
+            else:
+                result = named_widget(data, widget_name, data_type)
+            replacements = list(config.get("replace", [])) if data_type == "STRING" else []
+        except Exception as exc:
+            return (empty(widget_name, data_type, exc, unique_id),)
+        from .recipes import pattern as replace_regex
+        for index, rule in enumerate(replacements, 1):
+            try:
+                result = replace_regex(result, rule["pattern"], rule.get("replacement", ""))
+            except Exception as exc:
+                warn(unique_id, f"Skipped string replacement rule {index} for '{widget_name}'. {reason(exc)}")
         return (result,)
 
 
@@ -205,7 +249,7 @@ class ThiefReadKSampler(ThiefKSampler):
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"data": ("ENVY_THIEF_SNAPSHOT", {"forceInput": True})}}
+        return {"required": {"data": ("ENVY_THIEF_SNAPSHOT", {"forceInput": True})}, "hidden": {"unique_id": "UNIQUE_ID"}}
 
-    def read(self, data):
-        return super().read("", data)
+    def read(self, data, unique_id=None):
+        return super().read("", data, unique_id=unique_id)

@@ -1256,10 +1256,22 @@ Connect Envy Thief to the node whose widgets you want to read. Optionally set th
 Connect the receiver's **data** output to any number of small readers:
 
 - **Envy Thief · Widget** has a single **widget name / type** row and one typed output. Choose INT, FLOAT, STRING, BOOLEAN, or JSON; JSON returns JSON text as a string.
-- **Widget → Rules** enables Python regex name matching, ordered fallback patterns, and chained string replacements with capture groups such as `\1`. Match rules stop at the first pattern finding a widget; multiple matches are an error. Replacements run in order on STRING outputs only. **Strip paths** and **Strip extension** append ready-made replacements. Rules are stored in the node and saved with the workflow. For example, `^.*_name$` matches `checkpoint_name`, `diffusion_model_name`, and `ckpt_name`; add `^unet_net$` as a fallback for that alias.
+- **Widget → Rules** enables Python regex name matching, ordered fallback patterns, and chained string replacements with capture groups such as `\1`. Match rules stop at the first pattern finding a widget; multiple matches count as unreadable (see below). Replacements run in order on STRING outputs only. **Strip paths** and **Strip extension** append ready-made replacements. Rules are stored in the node and saved with the workflow. For example, `^.*_name$` matches `checkpoint_name`, `diffusion_model_name`, and `ckpt_name`; add `^unet_net$` as a fallback for that alias.
 - **Envy Thief · KSampler** exposes seed, steps, CFG, sampler name, scheduler, and denoise as separate outputs.
 
 Leave the receiver's **thief** field blank for automatic lookup: each Widget reader uses the sole Thief broadcasting its requested widget name, including across subgraphs. One receiver can serve readers targeting different Thieves. If more than one Thief has that widget, specify a name/ID or connect the receiver to a Thief. KSampler automatically selects the sole Thief containing all six sampler settings together. Readers share the receiver's snapshot and require no duplicate source configuration. The earlier combined nodes remain supported as legacy nodes in existing workflows.
+
+A reader that can't find or convert its value doesn't stop the workflow. It continues with an empty value and warns you with a short notice in ComfyUI, in yellow in the terminal, and in the browser console. The warning names the node, the widget and the reason, such as a mistyped name or two Thieves with the same widget.
+
+| Output | Value when it can't be read |
+| --- | --- |
+| STRING | `""` |
+| JSON | `null` |
+| INT, FLOAT | `0` |
+| BOOLEAN | `False` |
+| KSampler reader | ComfyUI's defaults for the settings it can't read: seed 0, 20 steps, CFG 8, euler, simple, denoise 1 |
+
+A string replacement that fails is skipped and the text read so far is kept. The next node can still reject an empty value, for example when a model loader receives `""` as a file name.
 
 Receivers capture the visible widget values when the workflow is queued. A connected widget can display a stored value that differs from its upstream input. Reading a snapshot leaves the watched node passive. Save the workflow to preserve the receiver and reader settings.
 

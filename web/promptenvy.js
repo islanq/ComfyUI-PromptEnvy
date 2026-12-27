@@ -423,6 +423,8 @@ app.registerExtension({
                 tooltip: "Folder relative to your ComfyUI user directory. Switching does not move files. Reload after changing.",
             });
         }
+        // Problems a node worked around while the workflow kept running.
+        api.addEventListener("promptenvy-warning", ({detail}) => warn(detail.message));
         setupHistory(app, api, warn, toggleChanged);
         setupInspector(api, settings, toggleChanged, app);
         for (const key of [monitorSetting, sizeSetting, placementSetting, magnifierSetting, logSetting, forceSetting, watchId, spacesId, wordsId, "PromptEnvy.History.Record"]) {

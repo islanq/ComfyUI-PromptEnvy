@@ -23,6 +23,10 @@ reader.widgets[2].callback();
 assert.equal(reader.outputs[0].type, "STRING");
 reader.getInputNode = () => watched;
 assert.match(JSON.parse(thiefSnapshot(reader)).error, /Connect Envy Thief/);
+// A source that can't be read is passed on as an error instead of blocking the queue.
+reader.getInputNode = () => { throw new Error("broken node"); };
+assert.match(JSON.parse(thiefSnapshot(reader)).error, /broken node/);
+reader.getInputNode = () => watched;
 
 // The receiver owns source lookup and hides the snapshot implementation detail.
 const receiver = {comfyClass:"EnvyThiefReceiver", graph:{_nodes:[thief]},

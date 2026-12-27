@@ -1638,6 +1638,13 @@ with sync_playwright() as pw:
         api.addEventListener = events.addEventListener.bind(events);
         api.apiURL = path => path;
         ext.setup();
+        // A node that worked around a problem shows a notice that fades by itself.
+        const notices = [];
+        app.extensionManager = {toast:{add:notice => notices.push(notice)}};
+        events.dispatchEvent(new CustomEvent("promptenvy-warning", {detail:{message:"Could not read 'stepz'"}}));
+        delete app.extensionManager;
+        if (notices.length !== 1 || notices[0].severity !== "warn" || notices[0].detail !== "Could not read 'stepz'" || !notices[0].life)
+            throw new Error("Missing warning notice: " + JSON.stringify(notices));
         const source = {id:8, comfyClass:"EnvySeed", widgets:[],
             addWidget(type,name,value,callback,options={}) {
                 const w = {type,name,value,callback,options};
