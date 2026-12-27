@@ -66,7 +66,7 @@ To use an image inside a workflow instead of by hand, see [Envy Image Traits](im
 
 ### ComfyUI Text Generation with safetensors
 
-Click **Vision** and open the model list. Under **ComfyUI text encoders**, choose one marked **sees images**, such as `qwen3vl_4b_bf16.safetensors` with **krea2** on a recent ComfyUI build. Keep **Use default template** enabled. Attach one to four images, select **Describe image** or supply instructions, and click **Generate**. No GGUF projector is needed.
+Click **Vision** (the purple eye icon) and open the model list. Under **ComfyUI text encoders**, choose one marked **sees images**, such as `qwen3vl_4b_bf16.safetensors` with **krea2** on a recent ComfyUI build. Keep **Use default template** enabled. Attach one to four images, select **Describe image** or supply instructions, and click **Generate**. No GGUF projector is needed.
 
 Every ComfyUI TextGen request, including text-only Zen and `{local.textGen(...)}`, runs in a separate Python process. The first request loads the encoder, which needs enough free VRAM alongside ComfyUI. Later requests reuse it while it stays loaded. A failed request never retries inside the server. **Force eject** stops the worker. Zen requires an idle workflow queue. Scripts can run within their own queued workflow.
 
@@ -75,7 +75,7 @@ With references attached, Zen refuses to generate if the tokenizer omits image t
 ### GGUF
 
 1. Place a vision-capable GGUF and its matching **mmproj** GGUF together in a dedicated directory such as `ComfyUI/models/LLM/Qwen2.5-VL/`. Keep `mmproj` in the projector filename. Text-only models cannot interpret images.
-2. Click **Vision** next to a prompt field, including an empty field, or open **Images** inside Zen. Choose a GGUF marked **sees images** in the model list.
+2. Click **Vision** (the purple eye icon) next to a prompt field, including an empty field, or open **Images** inside Zen. Choose a GGUF marked **sees images** in the model list.
 3. Add up to four PNG, JPEG, WebP or GIF references by file, drop, clipboard or direct public image URL. The ComfyUI server downloads URLs. Auto reads each projector’s type and width to find one built for the model, preferring one beside it. Older projectors without this information need to be the only one beside the model. Otherwise click **Rescan** in the model list and choose the file under **Advanced image options**.
 4. Choose **Describe image**, **Extract style**, **Extract subject**, **Merge references**, **Reverse prompt**, **Compare prompt** or custom instructions. Generate, review and choose **Replace** to insert at the cursor or replace the selection.
 

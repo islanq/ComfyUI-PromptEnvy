@@ -1,4 +1,4 @@
-import { button, element, field as labeled } from "./components.js";
+import { button, element, field as labeled, iconButton, setIcon } from "./components.js";
 import { browseLoras } from "./lora_browser.js";
 import { loraCard } from "./lora_cache.js";
 import { loraIndex, loraPicture, pathKey, removeTag } from "./lora_store.js";
@@ -72,21 +72,20 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
 
     function header(list, handle) {
         const active = tags.filter(tag => !tag[1]).length;
-        const toggle = button("", () => { collapsed = !collapsed; show(); }, {className:"pe-check"});
+        const toggle = iconButton("caret-down", "", () => { collapsed = !collapsed; show(); });
         function show() {
             panel.toggleAttribute("data-collapsed", collapsed);
             list.hidden = handle.hidden = collapsed;
-            toggle.textContent = collapsed ? "▸ Expand" : "▾ Collapse";
-            toggle.title = collapsed ? "Show the LoRA list" : "Hide the LoRA list";
+            setIcon(toggle, collapsed ? "caret-right" : "caret-down", collapsed ? "Show the LoRA list" : "Hide the LoRA list");
             toggle.setAttribute("aria-expanded", String(!collapsed));
         }
         const menu = element("div", {className:"pe-lora-menu", popover:"auto"});
-        const more = button("⋯", () => {
+        const more = iconButton("dots-three", "More LoRA actions", () => {
             menu.togglePopover();
             const box = more.getBoundingClientRect();
             menu.style.left = Math.max(4, box.right - menu.offsetWidth) + "px";
             menu.style.top = Math.max(4, Math.min(box.bottom + 4, innerHeight - menu.offsetHeight - 4)) + "px";
-        }, {className:"pe-check", title:"More LoRA actions", ariaLabel:"More LoRA actions"});
+        });
         // Opening the menu from its own button would otherwise close and reopen it.
         more.popoverTargetElement = menu;
         const action = (label, title, run, props) => button(label, () => { menu.hidePopover(); run(); }, {title, ...props});
@@ -133,7 +132,7 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
 
     function grip(i, item, list) {
         const path = tags[i][2];
-        const handle = button("⠿", null, {className:"pe-lora-grip", title:"Drag to reorder, or press ↑ or ↓", ariaLabel:"Move " + path});
+        const handle = iconButton("dots-six-vertical", "Move " + path, null, {className:"pe-lora-grip", title:"Drag to reorder, or press ↑ or ↓"});
         let target;
         function mark(next) {
             target = next;
@@ -201,7 +200,7 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
             button("", () => edit(i, {off:!off}), {role:"switch", ariaChecked:String(!off), ariaLabel:"Use " + path,
                 title:off ? "Off. Click to use this LoRA." : "On. Click to turn this LoRA off."}),
             ...weightControls(i),
-            button("×", () => commit(removeTag(text, tags[i])), {className:"pe-lora-remove", title:"Remove from the prompt", ariaLabel:"Remove " + path}));
+            iconButton("x", "Remove " + path, () => commit(removeTag(text, tags[i])), {title:"Remove from the prompt"}));
         row.dataset.off = !!off;
         item.append(row, chips);
         let words = [];

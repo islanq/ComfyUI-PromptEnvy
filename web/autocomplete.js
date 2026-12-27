@@ -22,8 +22,8 @@ export function recommendationModel(node, field) {
 }
 
 export function highlight(field, layer) {
-    const pattern = /(^\s*#.*)|(<lora(?:-off)?:[^>\n]+>)|(__[\w./-]+?__|\{\{\w+\}\}|\$\{\w+\})|(\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\)))|("(?:\\.|[^"\\\n])*"|\\[()])|([()])/gim;
-    const labels = ["Comment (skipped during resolution)", "LoRA tag", "Wildcard or input", "Weight"];
+    const pattern = /(^\s*#.*)|(<lora(?:-off)?:[^>\n]+>)|(__[\w./-]+?__|\{\{\w+\}\}|\$\{\w+\})|(\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\)))|("(?:\\.|[^"\\\n])*"|\\[()])|([()])|([{}|])/gim;
+    const labels = {0:"Comment (skipped during resolution)", 1:"LoRA tag", 2:"Wildcard or input", 3:"Weight", 5:"Unmatched parenthesis", 6:"Choices"};
     const fragment = document.createDocumentFragment();
     let offset = 0;
     const pairs = [];
@@ -50,7 +50,7 @@ export function highlight(field, layer) {
         plain(match.index);
         const token = document.createElement("span");
         const kind = match.slice(1).findIndex(part => part !== undefined);
-        token.title = labels[kind] ?? "Unmatched parenthesis";
+        token.title = labels[kind];
         token.className = "pe-token-" + kind;
         if (match[6]) {
             if (match[0] === "(") pairs.push({token, index:match.index});

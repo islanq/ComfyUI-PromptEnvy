@@ -9,7 +9,7 @@ Choices, wildcard files, conditions, and named inputs.
 - Use `{2::red|1::blue}` for relative weights. Plain choices have weight 1. Nest choices directly, as in `{2::{red|blue}|1::green}`, or reference a file inside a choice.
 - Add UTF-8 files such as `wildcards/styles/night.txt` and reference them with `__styles/night__`. In TXT files each nonblank line is an option. Lines starting with # are ignored. Lines can reference other lists or contain inline choices.
 - Connect strings to `caption` or `input_1` and insert them with `{{caption}}` or `{{input_1}}`. Unconnected values become empty strings. Inserted text participates in expansion.
-- Choose **+ Add cleanup → Basic cleanup** in the desired prompt header to trim comma-separated tags and remove empty tags and exact duplicates in first-seen order. Keep it off for prose or intentional repetition.
+- Choose **Add cleanup → Basic cleanup** in the desired prompt header to trim comma-separated tags and remove empty tags and exact duplicates in first-seen order. Keep it off for prose or intentional repetition.
 
 ## Wildcard file formats
 

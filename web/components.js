@@ -14,9 +14,20 @@ export function button(label, onclick, {icon:name, kind, ...props} = {}) {
     return control;
 }
 
-// Change a button's text and keep its icon.
-export function setLabel(control, label) {
-    control.lastChild.textContent = label;
+// A button that shows only an icon. Its label is read by screen readers and shown on hover.
+export function iconButton(name, label, onclick, {className = "", ...props} = {}) {
+    return button("", onclick, {icon:name, title:label, ariaLabel:label, className:("pe-icon-button " + className).trim(), ...props});
+}
+
+// Change what an icon button shows and does.
+export function setIcon(control, name, label) {
+    control.replaceChildren(icon(name));
+    control.title = control.ariaLabel = label;
+}
+
+// A dropdown with an icon before its text.
+export function iconSelect(name, select) {
+    return element("span", {className:"pe-select"}, icon(name), select, icon("caret-down"));
 }
 
 // An input, select or textarea whose name is read by screen readers.

@@ -1,4 +1,4 @@
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, iconButton, setOptions } from "./components.js";
 import { modelDebug, nativeMonitor, thinkingBox } from "./model_controls.js";
 import { modelPicker } from "./model_picker.js";
 import { presetRequest, readRewrite, rewriteChoices, rewriteDraft, rewriteRequest, rewriteTemplates, runRewrites, saveRewrite,
@@ -461,9 +461,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     }
     for (const [side, template] of Object.entries(templates)) {
         for (const field of [template, fields[side]].filter(Boolean)) {
-            const launch = button(quick ? "Local AI" : "Vision", openAtSelection, {className:"pe-check",
-                title:quick ? "Open Zen with the selected text or the full prompt" :
-                    "Open Zen at the cursor or with the selected text"});
+            const launch = quick ?
+                button("Local AI", openAtSelection, {className:"pe-check", title:"Open Zen with the selected text or the full prompt"}) :
+                iconButton("eye", "Vision", openAtSelection, {kind:"direct", title:"Vision · Open Zen at the cursor or with the selected text"});
             const selectionRange = () => [field.selectionStart, field.selectionEnd];
             let pressedSelection;
             launch.onpointerdown = event => {

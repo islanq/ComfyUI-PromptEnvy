@@ -56,6 +56,55 @@ dialog.pe-modal {
     fill: currentColor;
 }
 
+.pe-modal button.pe-icon-button {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-color: transparent;
+    border-radius: 8px;
+    background: transparent;
+    font-size: 14px;
+}
+
+.pe-modal button.pe-icon-button:hover:enabled {
+    background: var(--pe-hover);
+}
+
+.pe-select {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+
+.pe-select .pe-icon {
+    position: absolute;
+    left: 10px;
+    pointer-events: none;
+}
+
+.pe-select .pe-icon:last-child {
+    right: 9px;
+    left: auto;
+    font-size: 11px;
+}
+
+.pe-select select {
+    appearance: none;
+    height: 34px;
+    padding: 0 30px 0 34px;
+    border: 1px solid var(--pe-control-border);
+    border-radius: 9px;
+    color: inherit;
+    background: var(--pe-control);
+    font: 13px var(--pe-font);
+    cursor: pointer;
+}
+
+.pe-select select:hover:enabled {
+    border-color: var(--pe-accent);
+}
+
 .pe-modal button:disabled {
     opacity: .55;
     cursor: default;

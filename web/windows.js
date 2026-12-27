@@ -1,5 +1,6 @@
 // Dragging, saved size and position, and adjustable columns for PromptEnvy windows.
 import { app } from "../../scripts/app.js";
+import { setIcon } from "./components.js";
 
 export const sizeSetting = "PromptEnvy.Windows.RememberSize";
 export const placementSetting = "PromptEnvy.Windows.RememberPlacement";
@@ -40,7 +41,7 @@ export function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememb
     });
     if (expand) expand.onclick = () => {
         const expanded = dialog.classList.toggle("expanded");
-        expand.textContent = expanded ? "Exit focus" : "Focus";
+        setIcon(expand, expanded ? "corners-in" : "corners-out", expanded ? "Exit focus" : "Focus");
         if (expanded) {
             dialog.style.removeProperty("margin");
             dialog.style.removeProperty("inset");

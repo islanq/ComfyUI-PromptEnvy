@@ -1,6 +1,7 @@
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
 import { autocomplete } from "./autocomplete.js";
+import { iconButton, setIcon } from "./components.js";
 import { loraIndex } from "./lora_store.js";
 import { copyDirectorRows, directorClients, directorName, familyNames, hasAlias, matchPaths, resolveClients } from "./director_store.js";
 import { widget } from "./prompt_node.js";
@@ -32,9 +33,10 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
             const line = document.createElement("div");
             line.innerHTML = `<input aria-label="Variable name" placeholder="Hair" maxlength="64">
                 <input aria-label="Variable template" placeholder="{silver|black} or __lighting__">
-                <span></span><button>Lock</button><button>Reroll</button><button aria-label="Remove variable">×</button>`;
+                <span></span><button>Lock</button><button>Reroll</button><button type="button" class="pe-icon-button"></button>`;
             const [name, template] = line.querySelectorAll("input");
             const [lock, roll, remove] = line.querySelectorAll("button");
+            setIcon(remove, "x", "Remove variable");
             name.value = item.name;
             template.value = item.template;
             name.oninput = () => { item.name = name.value.trim(); changed(); };
@@ -99,8 +101,9 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
                 </div>
                 <input type="number" aria-label="Mapping weight" placeholder="1" step="any" min="-1000" max="1000">
                 <label title="Omit the source LoRA from the matching client"><input type="checkbox"> Disabled</label>
-                <button aria-label="Remove mapping">×</button>`;
+                <button type="button" class="pe-icon-button"></button>`;
             const [name, family, source, path, weight, disabled] = line.querySelectorAll("input");
+            setIcon(line.querySelector("button"), "x", "Remove mapping");
             const [sourceMatches, pathMatches] = line.querySelectorAll("select");
             name.value = item.name;
             family.value = item.family;
@@ -222,7 +225,7 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
             panel.className = "pe-client";
             panel.innerHTML = `<summary><b></b><small></small></summary>
                 <div class="pe-vars"><div>Target family <input list="pe-family-options" placeholder="Use default"></div></div>
-                <section><label><span class="pe-client-caption">Template <button type="button" class="pe-check pe-lora-add">+ LoRA</button></span><textarea></textarea></label>
+                <section><label><span class="pe-client-caption">Template </span><textarea></textarea></label>
                 <label>Resolved preview<textarea readonly></textarea></label></section>`;
             const name = value(client, "name");
             panel.querySelector("b").textContent = name || "Unnamed client";
@@ -237,7 +240,8 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
             panel.open = !!old?.panel.open;
             input.setAttribute("aria-label", name + " client template");
             input.title = ["prompt", "text", "loras"].map(field => "{{" + directorName(node) + "." + field + "}}").join(" · ");
-            panel.querySelector(".pe-lora-add").setAttribute("aria-label", "Add LoRA to " + name);
+            panel.querySelector(".pe-client-caption").append(
+                iconButton("stack-plus", "Add LoRA to " + name, null, {className:"pe-lora-add", kind:"direct"}));
             autocomplete(input, client, "positive", null, true);
             output.setAttribute("aria-label", name + " client preview");
             input.oninput = () => preview(300);

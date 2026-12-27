@@ -1,4 +1,120 @@
 /* Resolve & Preview. Shared window rules come from ui.css. */
+dialog.pe-modal.pe-editor {
+    height: min(720px, 90dvh);
+    border-radius: 16px;
+}
+
+.pe-editor > .pe-modal-header {
+    justify-content: normal;
+    flex: none;
+    margin: -18px -18px 0;
+    padding: 12px 16px 11px 18px;
+    border-bottom: 1px solid var(--pe-divider);
+    background: linear-gradient(color-mix(in srgb, var(--pe-write) 7%, var(--pe-surface)), color-mix(in srgb, var(--pe-write) 3%, var(--pe-surface)));
+}
+
+.pe-editor > .pe-modal-header strong {
+    display: flex;
+    align-items: center;
+    margin-right: 0;
+    font-size: 21px;
+}
+
+/* The thief's head, cut from the full figure and drawn in the brand color. */
+.pe-editor > .pe-modal-header strong::before {
+    width: 28px;
+    height: 31px;
+    margin-right: 10px;
+    border-radius: 0;
+    mask: url("./assets/envy-thief-right.svg#svgView(viewBox(80,110,730,800))") center / contain no-repeat;
+}
+
+.pe-editor > footer {
+    flex: none;
+    margin: 0 -18px -18px;
+    padding: 12px 18px 14px;
+}
+
+.pe-editor > footer button {
+    min-height: 38px;
+    border-radius: 10px;
+}
+
+.pe-editor > footer .pe-icon-button {
+    width: 38px;
+    font-size: 15px;
+}
+
+.pe-editor > footer [data-action=save] {
+    border-color: transparent;
+    background: transparent;
+}
+
+.pe-editor > footer [data-action=save]:hover:enabled {
+    background: var(--pe-hover);
+}
+
+.pe-editor > footer .pe-button-accept {
+    border-color: transparent;
+    font-weight: 600;
+}
+
+/* Prompts, variables, mappings and clients */
+.pe-editor main > details {
+    padding: 9px 14px 12px;
+    border-color: transparent;
+    border-radius: 13px;
+    background: var(--pe-card);
+}
+
+.pe-editor .pe-prompt summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 9px;
+}
+
+.pe-editor .pe-prompt-title {
+    font: 600 16px/1.3 var(--pe-font-title);
+}
+
+.pe-editor .pe-prompt summary > .pe-icon:first-child {
+    font-size: 15px;
+}
+
+.pe-editor .pe-prompt-title + .pe-icon {
+    font-size: 10px;
+    opacity: .6;
+}
+
+.pe-editor .pe-prompt:not([open]) .pe-prompt-title + .pe-icon {
+    rotate: -90deg;
+}
+
+.pe-editor .pe-prompt .pe-select {
+    max-width: 52%;
+    margin-left: auto;
+}
+
+.pe-editor .pe-plan {
+    max-width: 100%;
+}
+
+.pe-editor .pe-prompt label > span {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 28px;
+}
+
+.pe-editor .pe-prompt label > span > button:first-of-type {
+    margin-left: 6px;
+}
+
+.pe-editor .pe-prompt section {
+    padding-top: 4px;
+}
 .pe-editor > header:active {
     cursor: grabbing;
 }
@@ -14,9 +130,9 @@
 
 .pe-editor .pe-code {
     position: relative;
-    margin-top: 7px;
-    background: var(--pe-control);
-    border-radius: 7px;
+    margin-top: 5px;
+    background: var(--pe-field);
+    border-radius: 10px;
 }
 
 .pe-editor .pe-code div {
@@ -29,8 +145,9 @@
 .pe-editor .pe-code textarea,
 .pe-editor .pe-code div {
     margin: 0;
-    padding: 10px;
+    padding: 10px 12px;
     border: 1px solid transparent;
+    border-radius: 10px;
     box-sizing: border-box;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -123,6 +240,10 @@
     color: color-mix(in srgb,currentColor 30%,var(--pe-write));
 }
 
+.pe-editor .pe-token-6 {
+    color: var(--pe-keep);
+}
+
 .pe-editor .pe-token-3 {
     color: color-mix(in srgb,currentColor 30%,var(--pe-refine));
 }
@@ -137,24 +258,8 @@ dialog.pe-editor.expanded {
     cursor: default;
 }
 
-.pe-editor > .pe-modal-header {
-    justify-content: normal;
-}
-
-.pe-editor > .pe-modal-header strong {
-    margin-right: 0;
-}
-
-.pe-editor > .pe-modal-header span {
+.pe-editor > .pe-modal-header strong + span {
     margin-right: auto;
-}
-
-.pe-editor > .pe-modal-header select {
-    padding: 7px;
-    border: 1px solid var(--pe-control-border);
-    border-radius: var(--pe-radius);
-    background: var(--pe-control);
-    color: inherit;
 }
 
 .pe-editor > .pe-modal-header .pe-button-close {
@@ -164,18 +269,42 @@ dialog.pe-editor.expanded {
 .pe-editor .pe-toolbar {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 18px;
+    gap: 7px;
 }
 
 .pe-editor .pe-toolbar > div {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
+    padding: 2px;
+    border-radius: 10px;
+    background: var(--pe-card);
 }
 
 .pe-editor .pe-toolbar button {
-    padding: 5px 9px;
+    min-height: 34px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
     font-size: 13px;
+}
+
+.pe-editor .pe-toolbar button:hover:enabled {
+    background: var(--pe-hover);
+}
+
+.pe-editor .pe-toolbar .pe-icon {
+    font-size: 14.5px;
+}
+
+.pe-editor .pe-count {
+    min-width: 8px;
+    padding: 1px 6px;
+    border-radius: 9px;
+    color: var(--pe-refine);
+    background: color-mix(in srgb, var(--pe-refine) 15%, transparent);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
 }
 
 .pe-editor .pe-editor-finish {
@@ -210,6 +339,11 @@ dialog.pe-editor.expanded {
 
 .pe-editor button[aria-checked=true]::before {
     background: radial-gradient(circle at 26px 10px,white 7px,transparent 8px),var(--pe-primary-border);
+}
+
+/* The label comes before its switch. */
+.pe-editor .pe-toolbar button[role=switch]::before {
+    order: 1;
 }
 
 .pe-editor details.pe-client summary::marker {
@@ -307,7 +441,7 @@ dialog.pe-editor.expanded {
     overflow-wrap: anywhere;
 }
 
-.pe-editor .pe-vars button {
+.pe-editor .pe-vars button:not(.pe-icon-button) {
     padding: 6px 9px;
 }
 
@@ -325,9 +459,9 @@ dialog.pe-editor.expanded {
     color: var(--pe-keep);
 }
 
-.pe-editor > header span {
-    font: 12px var(--pe-font-code);
-    opacity: .8;
+.pe-editor > header strong + span {
+    color: var(--pe-quiet);
+    font-size: 13px;
 }
 
 .pe-editor main {
@@ -340,25 +474,13 @@ dialog.pe-editor.expanded {
     container-type: inline-size;
 }
 
-.pe-editor .pe-plan {
-    float: right;
-    max-width: 52%;
-    height: 23px;
-    padding: 0 8px;
-    cursor: pointer;
-    font: 12px var(--pe-font);
-    background: var(--pe-control);
-    color: inherit;
-    border: 1px solid var(--pe-control-border);
-    border-radius: 6px;
-}
-
 .pe-editor .pe-chain {
     display: flex;
     gap: 6px;
     overflow-x: auto;
+    flex: 1 0 100%;
+    min-width: 0;
     padding-top: 6px;
-    clear: both;
 }
 
 .pe-editor .pe-chain:empty {
@@ -395,27 +517,14 @@ dialog.pe-editor.expanded {
     text-decoration: line-through;
 }
 
-.pe-editor .pe-chip button {
-    border: 0;
-    padding: 2px 5px;
-    background: transparent;
-    font: 15px var(--pe-font);
-}
-
-.pe-editor .pe-chip button:hover {
-    background: var(--pe-hover);
+.pe-editor .pe-chip button.pe-icon-button {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
 }
 
 .pe-editor details[open]:has(.pe-chip) {
-    min-height: 210px;
-}
-
-.pe-editor .pe-plan:hover {
-    border-color: var(--pe-write);
-}
-
-.pe-editor details:nth-child(2) summary::marker {
-    color: var(--pe-remove);
+    min-height: 224px;
 }
 
 .pe-editor label:has(.pe-lora-panel:not(:empty)) {
@@ -444,18 +553,6 @@ dialog.pe-editor.expanded {
 .pe-editor .pe-lora-toolbar small {
     flex: 1;
     min-width: 0;
-}
-
-.pe-editor .pe-lora-toolbar > .pe-check {
-    min-height: 24px;
-    padding: 2px 9px;
-    font-size: 13px;
-}
-
-.pe-editor .pe-lora-toolbar > .pe-check:hover {
-    color: var(--pe-primary-text);
-    border-color: var(--pe-accent);
-    background: var(--pe-primary);
 }
 
 .pe-editor .pe-lora-menu {
@@ -542,13 +639,6 @@ dialog.pe-editor.expanded {
     align-items: center;
 }
 
-.pe-editor .pe-lora-row :is(.pe-lora-grip, .pe-lora-open, .pe-lora-remove) {
-    flex: none;
-    padding: 3px;
-    border: 0;
-    background: none;
-    font: 13px var(--pe-font);
-}
 
 .pe-editor .pe-lora-row .pe-lora-grip {
     cursor: grab;
@@ -556,11 +646,11 @@ dialog.pe-editor.expanded {
     opacity: .6;
 }
 
-.pe-editor .pe-lora-row .pe-lora-remove {
-    font-size: 17px;
-}
-
 .pe-editor .pe-lora-row .pe-lora-open {
+    padding: 3px;
+    border: 0;
+    background: none;
+    font: 13px var(--pe-font);
     display: flex;
     flex: 1;
     gap: 7px;
@@ -627,7 +717,7 @@ dialog.pe-editor.expanded {
 }
 
 .pe-editor details[open]:has(.pe-lora-panel:not([data-collapsed]) .pe-lora-row) {
-    min-height: calc(182px + var(--lora-height,128px));
+    min-height: calc(196px + var(--lora-height,128px));
 }
 
 @container (max-width:630px) {
@@ -637,26 +727,39 @@ dialog.pe-editor.expanded {
 }
 
 .pe-editor output {
-    float: right;
-    font: 12px var(--pe-font-code);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-left: auto;
+    color: var(--pe-quiet);
+    font: 12px var(--pe-font);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
-.pe-editor output[data-level] {
-    padding: 2px 6px;
-    border-radius: 5px;
-    background: var(--pe-tint);
+.pe-editor output[data-limited]::before {
+    --pe-level: var(--pe-write);
+    content: "";
+    width: 46px;
+    height: 5px;
+    border-radius: 9px;
+    background: linear-gradient(var(--pe-level) 0 0) 0 / var(--pe-used) 100% no-repeat, var(--pe-hover);
 }
 
-.pe-editor output[data-level=ok] {
-    background: color-mix(in srgb, var(--pe-write) 17%, transparent);
+.pe-editor output[data-level=near]::before {
+    --pe-level: var(--pe-refine);
+}
+
+.pe-editor output[data-level=over]::before {
+    --pe-level: var(--pe-remove);
 }
 
 .pe-editor output[data-level=near] {
-    background: color-mix(in srgb, var(--pe-refine) 33%, transparent);
+    color: var(--pe-refine);
 }
 
 .pe-editor output[data-level=over] {
-    background: color-mix(in srgb, var(--pe-remove) 31%, transparent);
+    color: var(--pe-remove);
 }
 
 .pe-editor .pe-code textarea {
@@ -678,11 +781,11 @@ dialog.pe-editor.expanded {
 
 @container (max-width:630px) {
     .pe-editor details[open] {
-        min-height: 305px;
+        min-height: 320px;
     }
 
     .pe-editor details[open]:has(.pe-chip) {
-        min-height: 345px;
+        min-height: 360px;
     }
 }
 

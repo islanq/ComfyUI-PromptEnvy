@@ -1,4 +1,4 @@
-import { button, element, setLabel } from "./components.js";
+import { button, element } from "./components.js";
 import { critiquePrompts } from "./critique_rules.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 
@@ -9,7 +9,8 @@ export function attachCritique(editor, templates, previews, current, drag) {
         const resolved = current();
         const fields = resolved ? previews : templates;
         const findings = critiquePrompts(fields.positive.value, fields.negative.value);
-        setLabel(check, "Check prompts · " + findings.length);
+        check.querySelector(".pe-count").textContent = findings.length;
+        check.ariaLabel = "Check prompts, " + findings.length + " found";
         check.title = resolved ? "Review editable previews" : "Review template text";
         return {fields, findings, resolved};
     }
