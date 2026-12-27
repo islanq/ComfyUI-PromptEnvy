@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 import {pathOption, updatePathTooltip} from "./model_paths.js";
 import { checkReference, downloadReference, referenceInputs, visionTemplates } from "./rewrite_store.js";
 
@@ -9,7 +10,7 @@ const visionHelp = {
 export function referencePanel(zen, place, api, picker, empty, models) {
     const box = document.createElement("details");
     box.className = "pe-zen-references";
-    box.innerHTML = `<summary>Images</summary>
+    box.innerHTML = `<summary><span>Images</span><small></small></summary>
         <div data-strip></div>
         <div class="pe-zen-row">
         <button type="button">Add images</button><input type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif">
@@ -30,9 +31,11 @@ export function referencePanel(zen, place, api, picker, empty, models) {
     const strip = box.querySelector("[data-strip]"), note = box.querySelector("[role=status]");
     const images = [];
     let busy = false;
-    const summary = box.querySelector("summary");
+    const summary = box.querySelector("summary"), count = summary.querySelector("small");
+    summary.prepend(icon("images", "direct"));
+    summary.append(icon("caret-right"));
     function render() {
-        summary.textContent = "Images" + (images.length ? " · " + images.length + " of 4" : "");
+        count.textContent = images.length ? images.length + " of 4" : "None added";
         strip.replaceChildren();
         images.forEach((src, i) => {
             const card = document.createElement("button"), img = new Image();

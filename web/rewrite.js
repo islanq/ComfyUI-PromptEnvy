@@ -1,4 +1,5 @@
-import { button, element, field, iconButton, setOptions } from "./components.js";
+import { button, element, field, iconButton, iconSelect, setIcon, setLabel, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { modelDebug, nativeMonitor, thinkingBox } from "./model_controls.js";
 import { modelPicker } from "./model_picker.js";
 import { presetRequest, readRewrite, rewriteChoices, rewriteDraft, rewriteRequest, rewriteTemplates, runRewrites, saveRewrite,
@@ -25,8 +26,10 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     const live = element("p");
     let active, controller;
     const refreshMonitor = nativeMonitor(panel, api, status, () => { if (active) position(); });
+    const modelName = element("span", {textContent:"Model"});
+    setup.replaceChildren(icon("robot", "direct"), modelName, icon("caret-down"));
     const models = modelPicker(api, () => {
-        setup.textContent = models.summary();
+        modelName.textContent = models.summary();
         zen?.syncProvider();
         zen?.syncReferences?.();
         refreshMonitor();
@@ -65,7 +68,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         panel.style.left = Math.max(4, Math.min(box.left, innerWidth - panel.offsetWidth - 6)) + "px";
         panel.style.top = Math.max(4, Math.min(box.bottom + 4, innerHeight - panel.offsetHeight - 8)) + "px";
     }
-    const zenButton = button("Zen", toggleZen, {title:"Open the full rewrite workspace"});
+    const zenButton = iconButton("flower-lotus", "Zen", toggleZen);
     cancel.before(zenButton);
     let zen;
     function leaveZen() {
@@ -74,6 +77,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen.stopLayout();
         panel.style.width = panel.style.height = "";
         cancel.before(zenButton, debug.open);
+        models.box.before(modelBar);
         results.before(status);
         panel.querySelector(".pe-zen-grip").remove();
         for (const key of ["margin","inset","position"]) panel.style.removeProperty(key);
@@ -82,14 +86,14 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         showModels(false);
         refreshMonitor();
         panel.classList.remove("pe-zen", "pe-launch");
-        zenButton.textContent = "Zen";
+        setIcon(zenButton, "flower-lotus", "Zen");
         for (const action of [rewrite, expand, condense, alternatives, edit, stash]) action.hidden = false;
     }
     function toggleZen() {
         if (zen && panel.classList.contains("pe-launch")) {
             panel.classList.remove("pe-launch");
-            panel.querySelector(".pe-zen-grip").firstChild.textContent = "🧘 Zen";
-            zenButton.textContent = "Compact";
+            panel.querySelector(".pe-zen-grip strong").textContent = "Zen";
+            setIcon(zenButton, "corners-in", "Compact");
             zen.render();
             return;
         }
@@ -103,7 +107,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         for (const action of [rewrite, expand, condense, alternatives, edit, stash]) action.hidden = true;
         const editingCustom = !custom.hidden;
         custom.hidden = true;
-        zenButton.textContent = "Compact";
+        setIcon(zenButton, "corners-in", "Compact");
         zen = document.createElement("div");
         zen.className = "pe-zen-body";
         zen.innerHTML = `
@@ -113,8 +117,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             <textarea aria-label="Selected text"></textarea>
             <label class="pe-zen-option" title="Sends up to 240 characters on each side for context"><input type="checkbox" data-context>
                 Let the model read the text around it</label>
-            <div class="pe-zen-instructions"><div class="pe-zen-caption"><strong>Instructions</strong>
-            <select aria-label="Rewrite template"></select></div>
+            <div class="pe-zen-instructions"><div class="pe-zen-caption"><strong>Instructions</strong></div>
             <textarea aria-label="Custom instructions" placeholder="Describe your changes…"></textarea>
             <div class="pe-zen-presets"></div></div></div>
             <div class="pe-zen-output">
@@ -123,7 +126,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             <div class="pe-zen-ding" hidden></div>
             <div hidden><small>Choices · hover to preview, click to select</small><div class="pe-zen-options"></div></div></div></div>
             <div class="pe-zen-actions"><button data-generate>Generate</button>
-            <button disabled>Append</button><button disabled>Replace</button></div>`;
+            <button disabled></button><button disabled></button></div>`;
         panel.append(zen);
         zen.models = models;
         zenControls(panel, zen);
@@ -140,8 +143,11 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         contextual.render(null);
         if (!quick) contextual.row.dataset.launchHidden = "";
         const [generateButton, append, replace] = zen.querySelectorAll(".pe-zen-actions button");
+        setLabel(append, "text-indent", "Append");
+        setLabel(replace, "swap", "Replace");
         append.before(status);
-        const picker = zen.querySelector('select[aria-label="Rewrite template"]');
+        const picker = field("select", "Rewrite template");
+        zen.querySelector(".pe-zen-instructions > .pe-zen-caption").append(iconSelect("pencil-simple", picker));
         const list = zen.querySelector(".pe-zen-options");
         const thinking = thinkingBox("");
         thinking.open = readRewrite("thinkingOpen") === true;
@@ -159,7 +165,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen.querySelector(".pe-zen-ding").append(...dings.controls);
         source.value = active.text ?? active.original.slice(active.start, active.end);
         const applySource = button("Apply text", () => { if (!active?.pending) applySelection(source.value); }, {
-            className:"pe-button-primary", title:"Replace the original selection with this edited text without running AI"});
+            icon:"check-circle", className:"pe-zen-plain", title:"Replace the original selection with this edited text without running AI"});
         source.previousElementSibling.append(applySource);
         source.oninput = () => {
             if (!active) return;
@@ -182,7 +188,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         populateSaved();
         picker.onchange = () => {
             command.value = rewriteTemplates[picker.value] ?? presetText(picker.value.slice(6));
-            generateButton.textContent = "Generate";
+            setLabel(generateButton, "sparkle", "Generate");
             if (picker.value === "Custom") command.focus();
         };
         picker.value = editingCustom ? "Custom" : active.mode || "Rewrite";
@@ -202,10 +208,10 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             } catch {
                 status.textContent = "Could not save default instruction. Check browser storage.";
             }
-        }, {title:"Use these instructions for future text selections in Zen on this browser."});
+        }, {icon:"push-pin", title:"Use these instructions for future text selections in Zen on this browser."});
         command.oninput = () => {
             picker.value = "Custom";
-            generateButton.textContent = "Generate";
+            setLabel(generateButton, "sparkle", "Generate");
         };
         zen.references = referencePanel(zen, zen.querySelector(".pe-zen-instructions"), api, picker, active.start === active.end, models);
         zen.refreshPresets = () => {
@@ -215,13 +221,13 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             else picker.value = "Custom";
             choosePreset();
         };
-        const updatePreset = button("Update preset", replacePreset);
+        const updatePreset = button("Update preset", replacePreset, {icon:"arrows-clockwise"});
         const deletePreset = button("Delete preset", async () => {
             if (!active.pending) await editPreset("delete", selectedPreset, command.value);
-        }, {className:"pe-button-danger"});
+        }, {icon:"trash", kind:"remove"});
         const savePreset = button("Save preset", () => {
             if (!active.pending) editPreset("save", "", command.value);
-        });
+        }, {icon:"floppy-disk"});
         zen.querySelector(".pe-zen-presets").append(savePreset, updatePreset, deletePreset, makeDefault);
         let selectedPreset;
         const choosePreset = () => {
@@ -279,7 +285,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             source.disabled = !!active.pending;
             applySource.disabled = !!active.pending || source.value === active.original.slice(active.start, active.end);
             const review = active.review;
-            generateButton.textContent = active.pending ? "Cancel" : review ? "Regenerate" : "Generate";
+            setLabel(generateButton, active.pending ? "stop" : "sparkle", active.pending ? "Cancel" : review ? "Regenerate" : "Generate");
             if (!review) list.replaceChildren();
             list.parentElement.hidden = !review || (review.choices.length < 2 && !panel.classList.contains("pe-launch"));
             replace.disabled = append.disabled = !review;
@@ -334,7 +340,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         styleClose(exit, "Close Zen");
         exit.onpointerdown = event => event.stopPropagation();
         exit.onclick = close;
-        grip.append(zenButton, debug.open, exit);
+        grip.append(modelBar, zenButton, debug.open, exit);
         zen.showLive = ({thought, answer}, unfinished = "") => {
             output.value = answer;
             showThinking(thought, !answer && !unfinished);
@@ -354,8 +360,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 return showModels(true);
             }
             panel.classList.add("pe-launch");
-            grip.firstChild.textContent = "Launch · " + picker.selectedOptions[0].text;
-            zenButton.textContent = "Open Zen";
+            grip.querySelector("strong").textContent = "Launch · " + picker.selectedOptions[0].text;
+            setIcon(zenButton, "corners-out", "Open Zen");
             contextual.enabled.checked = true;
             generateButton.click();
         };
@@ -390,7 +396,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     panel.onbeforetoggle = e => {
         if (e.newState === "closed") { leaveZen(); controller?.abort(); active = null; }
     };
-    const stash = button("📦", () => {
+    const stash = iconButton("archive", "Add to stash", () => {
         if (!active || active.pending) return;
         const {field, preview, original} = active;
         if (field.value !== original || field.disabled || field.readOnly) return;
@@ -403,18 +409,22 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         field.setRangeText("", start, end, "end");
         field.dispatchEvent(new Event("input", {bubbles:true}));
         field.focus();
-    }, {title:"Add to stash", ariaLabel:"Add to stash"});
+    }, {kind:"keep"});
     cancel.onclick = close;
     cancel.hidden = true;
     zenButton.dataset.expand = "";
     const mini = element("div", {className:"pe-mini"});
     mini.innerHTML = `<select aria-label="Instruction mode"><option>Quick Actions</option><option>User</option></select>
         <select aria-label="Instruction preset"></select>
-        <button title="Launch" aria-label="Launch">🚀</button>
-        <button title="Open Zen" aria-label="Open Zen">🧘</button><button></button>`;
+        <button></button>`;
     const [mode, choice] = mini.querySelectorAll("select");
-    const [launchAction, openZen, dismiss] = mini.querySelectorAll("button");
-    launchAction.before(stash);
+    const dismiss = mini.querySelector("button");
+    const launchAction = iconButton("rocket-launch", "Launch", () => {
+        if (!active || active.pending) return;
+        zenButton.click();
+        zen?.launch(choice.value);
+    }, {kind:"write"});
+    dismiss.before(stash, launchAction, iconButton("flower-lotus", "Open Zen", () => zenButton.click(), {kind:"direct"}));
     styleClose(dismiss, "Close selection menu");
     dismiss.onclick = close;
     panel.prepend(mini);
@@ -431,12 +441,6 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     }
     mode.onchange = () => { saveRewrite("miniMode", mode.value); choices(); };
     choice.onchange = () => saveRewrite("mini." + mode.value, choice.value);
-    openZen.onclick = () => zenButton.click();
-    launchAction.onclick = () => {
-        if (!active || active.pending) return;
-        zenButton.click();
-        zen?.launch(choice.value);
-    };
     dialog.addEventListener("close", close);
     function select(field, side, preview, {allowEmpty = false, range = [field.selectionStart, field.selectionEnd]} = {}) {
         if (document.activeElement !== field || field.readOnly || field.disabled || !dialog.open) return;
@@ -462,7 +466,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     for (const [side, template] of Object.entries(templates)) {
         for (const field of [template, fields[side]].filter(Boolean)) {
             const launch = quick ?
-                button("Local AI", openAtSelection, {className:"pe-check", title:"Open Zen with the selected text or the full prompt"}) :
+                button("Local AI", openAtSelection, {className:"pe-check", icon:"robot", kind:"direct", title:"Open Zen with the selected text or the full prompt"}) :
                 iconButton("eye", "Vision", openAtSelection, {kind:"direct", title:"Vision · Open Zen at the cursor or with the selected text"});
             const selectionRange = () => [field.selectionStart, field.selectionEnd];
             let pressedSelection;

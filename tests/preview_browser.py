@@ -1128,7 +1128,7 @@ with sync_playwright() as pw:
     assert kind.input_value() == "wan"
     assert page.evaluate("JSON.parse(localStorage['PromptEnvy.Rewrite.comfyModel']).encoder_type") == "wan"
     kind.select_option("krea2")
-    toolbar.get_by_role("button", name="📊 Analytics").click()
+    toolbar.get_by_role("button", name="Analytics", exact=True).click()
     analytics = toolbar.get_by_role("region", name="Analytics")
     bar = analytics.get_by_role("button", name="old, 50 tok/s, ComfyUI, 3 runs")
     assert bar.get_attribute("aria-pressed") == "true" and details.is_hidden() and "different lengths" in analytics.inner_text()
@@ -1149,7 +1149,7 @@ with sync_playwright() as pw:
     # A double-click on a point or bar leaves the charts for that model's details.
     analytics.locator("svg g").last.dblclick()
     assert analytics.is_hidden() and details.is_visible()
-    toolbar.get_by_role("button", name="📊 Analytics").click()
+    toolbar.get_by_role("button", name="Analytics", exact=True).click()
     analytics.get_by_role("button", name="old, 64 tok/s, ComfyUI, 1 run").dblclick()
     assert analytics.is_hidden() and model("comfy:old.safetensors").get_attribute("aria-pressed") == "true"
     filters = toolbar.get_by_role("group", name="Filter models")
@@ -1161,7 +1161,7 @@ with sync_playwright() as pw:
     assert model("comfy:old.safetensors").is_visible()
     for name in ("Sees images", "GGUF", "ComfyUI"):
         filters.get_by_label(name).uncheck()
-    toolbar.get_by_role("button", name="📊 Analytics").click()
+    toolbar.get_by_role("button", name="Analytics", exact=True).click()
     analytics.get_by_role("button", name="Error rate", exact=True).click()
     analytics.get_by_role("button", name="old, 0%, 0 of 4 replies").wait_for(timeout=3000)
     analytics.get_by_label("Compare by").select_option("Thinking")
@@ -1187,16 +1187,16 @@ with sync_playwright() as pw:
     filters.get_by_label("Sees images").uncheck()
     analytics.get_by_role("button", name="Writing speed", exact=True).click()
     assert page.evaluate("localCalls.filter(c => c.action === 'speed' && c.provider === 'comfy').map(c => c.encoder_type).join()") == "krea2,krea2"
-    toolbar.get_by_role("button", name="📊 Analytics").click()
+    toolbar.get_by_role("button", name="Analytics", exact=True).click()
     toolbar.get_by_role("button", name="Larger text", exact=True).click()
     assert page.evaluate("document.querySelector('.pe-model-picker').style.zoom") == "1.15"
     toolbar.get_by_role("button", name="Smaller text", exact=True).click()
-    details.get_by_role("button", name="🔓 Unlocked").click()
-    details.get_by_role("button", name="🔒 Locked").wait_for(timeout=3000)
+    details.get_by_role("button", name="Unlocked", exact=True).click()
+    details.get_by_role("button", name="Locked", exact=True).wait_for(timeout=3000)
     delete = details.get_by_role("button", name="Delete…", exact=True)
     assert delete.is_disabled()
-    details.get_by_role("button", name="🔒 Locked").click()
-    details.get_by_role("button", name="🔓 Unlocked").wait_for(timeout=3000)
+    details.get_by_role("button", name="Locked", exact=True).click()
+    details.get_by_role("button", name="Unlocked", exact=True).wait_for(timeout=3000)
     delete.click()
     question = page.get_by_role("dialog", name="Delete model")
     assert "Recycle Bin" in question.inner_text() and question.get_by_role("button", name="Cancel").evaluate("e => e === document.activeElement")

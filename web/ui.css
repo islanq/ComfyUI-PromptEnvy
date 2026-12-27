@@ -71,6 +71,10 @@ dialog.pe-modal {
     background: var(--pe-hover);
 }
 
+.pe-modal input[type=checkbox] {
+    accent-color: var(--pe-accent);
+}
+
 .pe-select {
     position: relative;
     display: inline-flex;

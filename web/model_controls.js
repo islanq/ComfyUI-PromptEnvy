@@ -1,5 +1,5 @@
 // Shared by the Local AI window and Zen.
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, iconButton, setOptions } from "./components.js";
 import { updatePathTooltip } from "./model_paths.js";
 import { readRewrite, requestLocalAI } from "./rewrite_store.js";
 import { createModal, insetAt, loadUIStyles, movableGrip, pinWindow } from "./ui.js";
@@ -34,7 +34,7 @@ export function modelDebug(anchor, editorLayout) {
     resize.onlostpointercapture = () => { sizeDrag = null; };
     view.append(text, resize);
     const batch = [];
-    const open = button("Debug", async () => {
+    const open = iconButton("bug", "Debug", async () => {
         await stylesReady;
         if (!open.isConnected || view.open) return;
         text.textContent = batch.map(({provider,model,seed,messages,inputs,template,images,handler,projector,backend,version,error,http,action}, i) => {
@@ -58,7 +58,7 @@ export function modelDebug(anchor, editorLayout) {
         text.scrollTop = 0;
         constrain();
         window.addEventListener("resize", constrain);
-    }, {title:"Inspect the last model input before backend tokenization"});
+    }, {title:"Debug · Inspect the last model input before backend tokenization"});
     anchor.before(open);
     return {
         open,

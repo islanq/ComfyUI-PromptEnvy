@@ -62,8 +62,6 @@ dialog:is([class^="pe-"], [class*=" pe-"]),
     --pe-primary: #1d3a2c;
     --pe-primary-border: #2f6a4c;
     --pe-primary-text: #c9f7dd;
-    --pe-mark: #c5f5ce;
-    --pe-mark-text: #143b22;
     --pe-quiet: light-dark(#5c6662, #aab5b0);
     --pe-switch-off: #686868;
     --pe-danger: #9b363b;

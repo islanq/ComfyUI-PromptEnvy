@@ -19,6 +19,11 @@ export function iconButton(name, label, onclick, {className = "", ...props} = {}
     return button("", onclick, {icon:name, title:label, ariaLabel:label, className:("pe-icon-button " + className).trim(), ...props});
 }
 
+// Change a button's icon and text.
+export function setLabel(control, name, label) {
+    control.replaceChildren(icon(name), label);
+}
+
 // Change what an icon button shows and does.
 export function setIcon(control, name, label) {
     control.replaceChildren(icon(name));

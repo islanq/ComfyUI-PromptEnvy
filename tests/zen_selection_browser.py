@@ -143,14 +143,14 @@ with sync_playwright() as pw:
     expect(result).to_have_value("polished subject")
     assert page.evaluate("calls.at(-1).prompt") == "new subject"
     # The bell saves the reply with what the model was told, takes a reason, and can be undone.
-    page.get_by_role("button",name="🔔 Didn’t follow instructions").click()
+    page.get_by_role("button",name="Didn’t follow instructions").click()
     page.get_by_label("What went wrong").select_option("Added extra text")
     page.wait_for_function("window.dinged?.length === 2")
     first, second = page.evaluate("dinged")
     assert first["reply"] == "polished subject" and first["settings"]["Instructions"] and first["messages"][0]["content"]
     assert second["id"] == 4 and second["reason"] == "Added extra text"
-    page.get_by_role("button",name="🔔 Recorded").click()
-    page.get_by_role("button",name="🔔 Didn’t follow instructions").wait_for()
+    page.get_by_role("button",name="Recorded").click()
+    page.get_by_role("button",name="Didn’t follow instructions").wait_for()
     assert "reason" not in page.evaluate("dinged.at(-1)")
     projection = page.get_by_role("region",name="Contextual finalized result")
     expect(projection).to_be_visible()
@@ -175,7 +175,7 @@ with sync_playwright() as pw:
     expect(level).to_be_hidden()
     think.check()
     level.fill("3")
-    expect(page.locator(".pe-thinking-level output")).to_have_text("Cram session 🎓")
+    expect(page.locator(".pe-thinking-level output")).to_have_text("Cram session")
     page.get_by_label("Runs",exact=True).fill("1")
     page.get_by_role("button",name="Regenerate",exact=True).click()
     page.wait_for_function("calls.at(-1).effort === 'cram' && calls.at(-1).thinking === true")
