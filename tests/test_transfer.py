@@ -1,3 +1,4 @@
+import os
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -93,6 +94,11 @@ class TransferTests(TestCase):
         for name in ("../bad.txt", "a.py", ".hidden.json", "D:/bad.txt", "/tmp/bad.txt"):
             with self.assertRaises(ValueError):
                 restore(self.other, dict(data, files={name: "x"}), self.target)
-        (self.target / "link").symlink_to(self.source, target_is_directory=True)
+        if os.name == "nt":
+            # Symbolic links need extra rights on Windows. Junctions don't.
+            import _winapi
+            _winapi.CreateJunction(str(self.source), str(self.target / "link"))
+        else:
+            (self.target / "link").symlink_to(self.source, target_is_directory=True)
         with self.assertRaises(ValueError):
             restore(self.other, dict(data, files={"link/bad.txt":"x"}), self.target)

@@ -20,7 +20,6 @@ def worker_environment(runtime):
     env = {key: value for key, value in os.environ.items() if key.upper() in keep}
     system = Path(env.get("SYSTEMROOT", "C:/Windows"))
     env["PATH"] = os.pathsep.join(map(str, [runtime, system / "System32", system]))
-    env["PYTHONUTF8"] = "1"
     env["PIP_CONFIG_FILE"] = os.devnull
     return env
 
@@ -63,7 +62,8 @@ class Llama:
         self._log = self.log_path.open("ab", buffering=0)
         try:
             self._process = subprocess.Popen(
-                [str(executable), "-I", "-u", str(ROOT / "worker.py")],
+                # -I ignores PYTHONUTF8, and Windows would garble accents without UTF-8 mode.
+                [str(executable), "-I", "-X", "utf8", "-u", str(ROOT / "worker.py")],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self._log,
                 text=True, encoding="utf-8", cwd=str(executable.parent),
                 env=worker_environment(executable.parent),
