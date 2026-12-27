@@ -67,7 +67,7 @@ Use a reference image to steer a prompt by style, theme, number of people and mo
 - Changing the prompt or its seed reuses the description. The image is read again only when the image, the model or the traits change.
 - To mix references, chain two nodes through **inputs** and turn on different traits in each, such as **style** from one image and **people** from another. The same trait can’t be on in both.
 - The **text** output lists the descriptions. Connect it to **Preview as Text** to check them.
-- Traits you turn off are not filled in, so remove their placeholders from the prompt. **Resolve & Preview** doesn’t read connected images and leaves the placeholders visible.
+- Traits you turn off are not filled in, so remove their placeholders from the prompt. **Resolve & Preview** queues this node with the other connected inputs, so the first preview can load the vision model.
 - The result is a text description, so it carries over the general look rather than an exact style. Counts are less reliable in crowds.
 
 ### EnvyInfo
