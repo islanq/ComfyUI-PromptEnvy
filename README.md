@@ -35,6 +35,8 @@ The core features need no extra Python packages. GGUF models need `llama-cpp-pyt
 3. Click **Reroll** for another version. Choose **Lock preview** to keep one exactly as shown, or **Save templates** to keep it changing with the seed. A fixed seed repeats a result.
 4. Queue your workflow.
 
+![The PromptEnvy node connected to two CLIP Text Encode nodes](docs/node-promptenvy.png)
+
 To get suggestions based on your own prompts, turn on **Settings → PromptEnvy → History → Record executed prompts**. Recording is off by default.
 
 ## Template syntax
@@ -78,6 +80,18 @@ Build ordered recipes that remove duplicates, fix weights, and replace text, and
 
 ![A cleanup recipe with each change highlighted in the color of its step](docs/recipe-result.png)
 
+### Rewrite with local AI
+
+Open Zen to expand, restyle, or condense any part of a prompt with a model on your own computer. Compare the result with your text before you use it. [Read the local AI guide](docs/local-ai.md).
+
+![Zen with the original text and instructions on the left and the rewrite on the right](docs/zen.png)
+
+### Direct a whole workflow
+
+One PromptEnvy node can drive prompts anywhere in the graph, with no wires. Shared variables and seeds keep every stage in step. [Read the director guide](docs/director.md).
+
+![EnvySeed, a PromptEnvy node with broadcast on, and two Envyous Clients, with no wires between them](docs/node-director.png)
+
 ## Nodes
 
 | Node | What it does |
@@ -96,6 +110,8 @@ Build ordered recipes that remove duplicates, fix weights, and replace text, and
 | **EnvyTrigger**, **Envy GO** | Run one branch with a button |
 | **Envy Thief** | Reads widget values from another node |
 | **EnvyInfo**, **PromptEnvy Save Image** | Inspect generation details and save them in a PNG |
+
+See most of them wired up in [Workflow nodes](docs/workflow.md).
 
 ## Guides
 

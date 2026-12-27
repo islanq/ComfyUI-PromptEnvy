@@ -73,6 +73,8 @@ Training runs on the ComfyUI server without external calls. Only the selected no
 
 ## Explore wording
 
+![Alternative wording suggested for a phrase in the template](wording.png)
+
 Drag the lower-right corner of **Prompt History** or **Dashboard** to resize. Each remembers its own size and position in this browser. Double-click the header to center it.
 
 In **Resolve & Preview**, click **Wording** beside a template or editable preview to check that field against up to 1,000 recent history entries on the same prompt side. Underlines mark phrases with suggestions. Each choice shows the proposed change, supporting context and before/after token counts when available. Click a choice to apply it or **Dismiss** to keep the text. Changing a template requires resolving again. A preview edit leaves the template intact and supports **Undo**. For templates containing wildcards or other syntax, check the resolved preview if it contains plain text.

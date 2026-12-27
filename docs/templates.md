@@ -49,6 +49,8 @@ Use lowercase extensions. If several files share the same relative name, the fir
 
 ## Wildcard lists
 
+![The wildcard editor with the bundled lighting list open](wildcard-editor.png)
+
 For extra wildcard folders, copy [wildcard_paths.example.txt](../user/wildcard_paths.example.txt) to `user/wildcard_paths.txt`. Enter one absolute server folder per line. Blank lines and lines starting with `#` are ignored. Use dedicated wildcard folders only, since all ComfyUI users can read supported files in them. The built-in folder wins duplicate names, followed by extra folders in listed order. Reopen the editor to refresh. External lists are read-only and excluded from full library backups. Individual prompt exports include referenced lists.
 
 **Search wildcards** matches every space-separated fragment anywhere in the folder path or list name, in any order. For example, type `at d brigh` in the Wildcards window and press Enter to open the first match. Use **Test draft** to sample it. In a template or list draft, type `__at d brigh__` and accept a suggestion such as `__atmospheric_details_bright__`. Suggestions start after the opening `__`. Accept the full name before resolving.
@@ -81,6 +83,8 @@ ${if value==pears?A green pear|__lighting__}
 Use `${light=__lighting__}` to draw a wildcard once. Comparisons use exact, case-sensitive text. Only the chosen branch runs. Duplicate definitions, self-references and unknown variables raise an error. Type `${` for suggestions from earlier declarations. For function arguments use `${value}` directly or inside a double-quoted string.
 
 ## Named inputs
+
+![PromptEnvy Input filling a placeholder, with the resolved prompt on the right](node-input.png)
 
 1. Connect a string output (including another PromptEnvy node's positive output) to **PromptEnvy Input → text**.
 2. Name it `subject`, select **replace** and choose **positive**. Connect the node's **inputs** output to the main PromptEnvy node's **inputs** socket.

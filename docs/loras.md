@@ -72,6 +72,8 @@ Select a LoRA with **+ LoRA** or template autocomplete. Up to five personal or d
 
 ## Apply a LoRA stack
 
+![PromptEnvy Apply LoRAs between the model loaders, text encoders, and sampler](node-apply-loras.png)
+
 1. Connect **PromptEnvy → lora_stack** to **PromptEnvy Apply LoRAs → lora_stack**.
 2. Connect your checkpoint or diffusion **MODEL** and optionally your **CLIP** to **PromptEnvy Apply LoRAs**.
 3. Send the modified **MODEL** to the sampler. If you connected **CLIP**, use the returned **CLIP** for both text encoders. With model-only loading, keep your existing encoder wiring.

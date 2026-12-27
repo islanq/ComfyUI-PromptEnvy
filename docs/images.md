@@ -88,6 +88,8 @@ The image fitting, placement and fidelity follow [comfyui-krea2edit](https://git
 
 Drop a PNG, WebP, JPG or JPEG file onto the open PromptEnvy editor, or click **Import image** to open the local image reader, then **Choose image**. Choose a source, review the two text fields and check the templates you want to replace. **Apply to templates** edits the draft. Use **Resolve** to preview or **Save templates** to commit. Empty fields start unchecked, and **Cancel** leaves your draft alone.
 
+![The image reader showing the prompts found in a saved image](import-image.png)
+
 Expand **Embedded workflow · JSON** to inspect the formatted workflow or API prompt, even if a custom node has no recognized prompt fields. **Pop out JSON** opens it in a separate window. Select text, choose **Positive** or **Negative**, then insert at the saved cursor, replace the template, or append. The selection is copied literally, including any quotes or JSON escapes you highlight. Workflow JSON can contain private paths or credentials, so review it before sharing.
 
 - PromptEnvy records offer resolved text and original templates, including individual comparison tiles.

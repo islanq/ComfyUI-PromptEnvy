@@ -18,7 +18,11 @@ Selecting text alone sends nothing to the model. Rewrites send only the selected
 
 Zen puts your text, images and instructions on the left and the result on the right. Narrow windows stack them.
 
+![Zen with the original text and instructions on the left and the rewrite on the right](zen.png)
+
 **Choose a model** with the button at the top. It opens a dashboard of your GGUF files, model folders and ComfyUI text encoders, grouped by family. Click a model to choose it and see its details. **Can’t write text** holds embedding models and other formats that Zen is unlikely to run. Use **Models from** to list Ollama, LM Studio or llama.cpp instead. **Run on** sets CPU, partial GPU or full GPU for GGUF, and **Encoder type** is remembered separately for each ComfyUI encoder. **Rescan** looks for new files. **Use for scripts** saves the model as the default for local script calls. The selection menu uses the same dashboard.
+
+![The model list grouped by family, with details for the chosen model](local-models.png)
 
 - **What it’s good at** — A general note about the family, plus labels from the file, its name and its Hugging Face tags. Models marked **Sees images** can read reference images now. **Needs a projector to see images** means the mmproj file published with the model is missing. Badges on each row show quantization, MTP, vision, thinking you can switch off, reasoning that is always on, and tool calling. Hover one for an explanation. Thinking and tool badges come from the model’s chat template, so a file without one shows none. Zen itself doesn’t use tools.
 - **Speed on this computer** — Average time per reply, tokens per second and loading time, kept separately for speed tests, text, images, Thinking and device. Finished replies from Zen, Local AI and scripts count. **Test speed** loads the model, warms it up, then times the same request with a reply of up to 128 tokens. Rows show tokens per second when known, preferring a speed test. Servers such as Ollama are not timed.

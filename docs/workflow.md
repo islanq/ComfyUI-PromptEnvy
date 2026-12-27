@@ -26,6 +26,8 @@ Checkpoint MODEL + CLIP → EnvyLoad Adapter → PromptEnvy → EnvyAdaptation -
 
 Connect PromptEnvy’s **info** output to **EnvyInfo**. Connect **all_info** to a text display to inspect the full JSON.
 
+![EnvyInfo reading a prompt and seed, and PromptEnvy Save Image storing the metadata](node-info.png)
+
 | Outputs | Contents |
 | --- | --- |
 | prompt, negative, positive_clean, negative_clean | Resolved prompts and versions with LoRA tags removed |
@@ -42,6 +44,10 @@ EnvyInfo reads the queued graph without running extra samplers. Individual socke
 ## Comparison grids
 
 Add **PromptEnvy Sweep** and **PromptEnvy Comparison Grid** to a standard text-to-image workflow. Start with the defaults to compare golden hour, soft window light and moonlight on the same bicycle.
+
+![A sweep over three lighting options shown as one labeled grid.](node-comparison.png)
+
+In this picture, three loaded images stand in for the sampler’s results.
 
 1. Connect Sweep's **positive** and **negative** through separate CLIP Text Encode nodes to KSampler. Use the same checkpoint and a latent batch size of **1**.
 2. Convert KSampler's **seed** widget to an input if needed and connect **sampler_seed**. Keep both Sweep seeds fixed. ComfyUI runs the sampler once per row with the same noise seed.
@@ -60,6 +66,8 @@ Sweeps support up to 32 rows. Start small because decoded images stay in memory.
 ## Conditional workflow controls
 
 Use **PromptEnvy Condition** to turn a resolved prompt or a Director value into a Boolean and an integer index. Each node evaluates one rule. To skip a face detailer unless the prompt mentions a portrait, wire the graph as follows.
+
+![A condition choosing between two images](node-condition.png)
 
 1. Connect PromptEnvy **positive** or an Envyous Client **text** output to the condition's **text** input. Convert the text widget to an input if needed.
 2. Choose **text**, **whole phrase**, and enter `portrait` in **query**. This matches “studio portrait” and ignores “portraiture” and LoRA filenames.
@@ -84,11 +92,15 @@ Test results do not record a generation. PromptEnvy metadata includes resolved D
 
 Connect any output to **source** on a root workflow EnvyTrigger. Click **Queue branch** to run its upstream dependencies with normal ComfyUI caching. Ordinary queues leave the trigger passive. Set a unique **trigger_id** or leave it blank to use the node number. Browser scripts can list IDs with `window.EnvyTrigger.ids()` and queue one with `await window.EnvyTrigger.run("detail")`.
 
+![EnvyTrigger and Envy GO connected to the same image](node-trigger.png)
+
 **Envy GO** runs the same branch from a large canvas button. Set its ID in node properties. In **Resolve & Preview**, choose a **Trigger ID** and click **Execute** to queue that branch.
 
 Uncheck **Move to trigger on execute** to keep the current canvas view when executing from the GUI. The choice is stored on the PromptEnvy node.
 
 ## Envy Thief receivers
+
+![A Thief sharing a sampler’s settings, with a reader showing the step count](node-thief.png)
 
 On the Thief node, right-click → **Properties** → **Appearance** switches between the supplied Thief and Cat artwork. **Size** offers Small, Medium, and Large presets. Drag the node's resize corner for a Custom size. Both appearance and size are saved with the workflow; clicking the artwork opens the source-data inspector.
 
@@ -117,6 +129,8 @@ A string replacement that fails is skipped and the text read so far is kept. The
 Receivers capture the visible widget values when the workflow is queued. A connected widget can display a stored value that differs from its upstream input. Reading a snapshot leaves the watched node passive. Save the workflow to preserve the receiver and reader settings.
 
 ## Seed and cache inspector
+
+![Two runs compared, showing that only the Upscale client and the node after it ran again](seed-cache-inspector.png)
 
 Click **Seed & Cache Inspector** on a PromptEnvy node, choose **Start monitoring**, then close the inspector and queue two jobs. For a controlled test, fix the master seed and change only the Upscale client template between runs. Reopen the inspector when both finish. Choose a **Workflow**, **Run**, and **Compare with** baseline. Filter by **Changed** to see which inputs differ or **Seeds and clients** to review shared seeds.
 

@@ -8,6 +8,8 @@ Record, search, compare, and analyze your prompts.
 
 In **Settings → PromptEnvy → History**, turn on **Record executed prompts** to save prompt pairs, templates, seeds, cleanup settings and timestamps. Recording starts off. The browser saves results when it receives a PromptEnvy execution event. Previewing, editing and headless API calls without a connected editor do not record entries. A cached result uses its existing run ID.
 
+![Prompt History with images, ratings, tags, and actions for each run](history.png)
+
 After a successful job, the connected browser checks ComfyUI job history for the recorded run. Reopen **Prompt History** after completion to see searchable model and LoRA names and links to saved images. PromptEnvy follows downstream connections and reads literal `ckpt_name`, `unet_name` and `lora_name` inputs from those nodes and their dependencies. Merged branches can show several loaders. Custom loaders and dynamically supplied names may be missing. These details are informational and restoring text leaves the workflow loaders unchanged.
 
 The **CLIP** line lists text encoder filenames from connected CLIP loaders, including multi-encoder loaders and matching Director client branches. **Embedded** identifies the checkpoint supplying CLIP when a separate encoder filename is unavailable. These names come from graph connections, independently of the token counter setting. Custom switches, dynamically supplied filenames and inactive paths can make the list incomplete or include unused encoders. The dashboard lists recorded encoders under **Setup → Text encoders**.
@@ -19,6 +21,8 @@ The history search bar and dashboard filters stay pinned while you scroll. Open 
 - **Use exact text** locks both resolved prompts on the current node.
 - **Use templates** restores editable templates and the recorded seed. The current workflow supplies connected inputs.
 - **Reroll** restores templates with the next seed. None of these actions queues a generation.
+
+![Two runs with the same seed side by side, with buttons to prefer one](history-compare.png)
 
 When two entries have the same PromptEnvy seed, choose **Prefer A** or **Prefer B**. Switch sides or use **Clear preference** at any time. The choice follows the prompt pair even if you reverse the comparison order. It applies to the whole run, including every batch image. Matching prompt seeds do not guarantee matching sampler seeds or model settings. Different seeds still support visual comparison.
 

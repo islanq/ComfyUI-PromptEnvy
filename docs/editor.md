@@ -8,11 +8,16 @@ Write templates, preview results, and reuse text.
 
 Hover over a control for a usage tip. **Seed source** selects Local or a shared EnvySeed. Local keeps ComfyUI’s standard **Seed Control** options. For EnvySeed, choose **Random each time** (−1), **New fixed Random** to draw once and switch to **Use Last Seed**, or **Use Last Seed** to keep the last observed value. **Locked** uses the current text literally. Enable **Broadcast** to reveal **Director** and match the **Director** name on your Envyous Clients.
 
+![The PromptEnvy node connected to two CLIP Text Encode nodes](node-promptenvy.png)
+
 Press **Ctrl+Alt+P** to open **Resolve & Preview**. If the workflow has several PromptEnvy nodes, select one first. The optional **metadata** output is a JSON string with both templates, the results, the seed and the settings.
 
 Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Seed & Cache Inspector** to compare queued jobs. Open **Resolve & Preview → Manage recipes** to edit recipes and bundles. For shared variables, turn on **Director broadcast** inside **Resolve & Preview** and expand **Variables**.
 
 ## Preview controls
+
+![Resolve & Preview with templates on the left and results on the right](editor.png)
+
 Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. The Library has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
 
 The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus** temporarily expands the window.
@@ -27,6 +32,8 @@ With linked inputs, you can edit templates and insert snippets. Click **Resolve*
 
 ## Editing prompts
 
+![The small prompt editor suggesting a wildcard name](quick-edit.png)
+
 - Click **Edit Prompt** on the canvas node to work in a small editor. Highlight a range before opening it to edit that selection.
 - Select text in Resolve & Preview and choose **Add to stash** to cut it into browser-stored working notes. Open **Stash** and choose **Insert at cursor** to reuse it.
 - Edit either template in the left column. **Save templates** writes the templates and current local seed to the node and turns off locking. To keep a fixed result instead, click **Resolve**, edit the preview and choose **Lock preview**. Restoring brings back the edited templates.
@@ -37,6 +44,8 @@ With linked inputs, you can edit templates and insert snippets. Click **Resolve*
 ## Check prompts
 
 In **Resolve & Preview**, the **Check prompts** count updates as you type. Open it to review findings, then click either phrase to select it in the editor. The checker reads the editable previews when current and switches to the templates after a template edit or when preview is unavailable. Resolve again to check the actual wildcard picks. Connected text that arrives only during workflow execution cannot be checked here.
+
+![Findings for repeated weights, opposing tags, and a tag used in both prompts](check-prompts.png)
 
 The browser compares comma-separated and newline-separated tags, ignoring differences in case, underscores and spacing. It flags repeated tags, repeated English words, different weights such as `fog, (fog:1.3)`, and tags used in both positive and negative prompts. Active LoRA paths are compared across both sides, including separate model and CLIP strengths. Disabled and all-zero LoRAs are skipped.
 
@@ -72,6 +81,8 @@ Pairs are local to this browser and server address. **Export JSON** downloads a 
 
 Open **Snippets** on the node or **Library** inside Resolve & Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text and mark favorites for quick access.
 
+![The snippet library with a snippet that uses two others](snippets.png)
+
 - **Insert macro** places `{{@studio_light}}` at the cursor. You can also type it directly in either template. Editing the saved snippet affects future resolutions.
 - **Insert text** copies the body into the selected prompt. **Append text** places it at the end. The copied body can still contain references to other snippets.
 - For a nested example, save `portrait_style` with the body `{{caption}}, {{@studio_light}}, {film|digital}`. Use `{{@portrait_style}}` in the positive template. Macros expand before input substitution, wildcard selection and cleanup. Only template text and nested snippets are scanned for macros. Locked output bypasses expansion.
@@ -84,6 +95,8 @@ The browser includes referenced definitions with each queue request. These can a
 ## Memory
 
 Open **Resolve & Preview → Memory**. The panel opens in Session. Choose a scope before saving, or select an entry and use **Copy to project** or **Copy to global**. Copying preserves the source. Entries with identical names are separate snapshots.
+
+![The Memory panel showing a recent wildcard pick](memory.png)
 
 | Scope | Lifetime and visibility |
 | --- | --- |

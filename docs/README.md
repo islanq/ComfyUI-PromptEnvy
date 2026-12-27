@@ -18,3 +18,5 @@
 | [Workflow nodes](workflow.md) | Compare, branch, inspect, and connect. |
 | [Storage and backups](storage.md) | Where your data lives, and how to move it. |
 | [Development](development.md) | Code layout, tests, and extension points. |
+
+Screenshots use made-up prompts and drawn images. Your windows show your own files.

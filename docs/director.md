@@ -11,6 +11,10 @@ Give a **PromptEnvy** node a unique `director` name (default `Main`). Set its se
 2. Eligible clients appear automatically. **Fetch clients** beside the client count refreshes the list while retaining drafts for clients still present. Standalone, muted, bypassed and other groups’ clients are excluded.
 3. Expand a client below **Negative prompt** to edit its template and preview its seed and resolved text. **Save templates** or **Lock preview** saves the client templates alongside the main prompts. Locking only freezes the main prompts. Closing discards template drafts.
 
+![EnvySeed, a PromptEnvy node with broadcast on, and two Envyous Clients, with no wires between them](node-director.png)
+
+![A shared variable and the Hair client, each with its resolved result](director-editor.png)
+
 Turning broadcast off hides the rows and stops directing that group. Switch clients to Standalone if they need to run without a broadcasting director.
 
 Try these four clients with one director.
