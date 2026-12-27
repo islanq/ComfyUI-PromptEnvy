@@ -98,7 +98,7 @@ export function promptPanel(side) {
     const preview = field("textarea", side + " preview");
     const suggest = button("Suggestions", null, {className:"pe-check", ariaLabel:"Suggestions for " + side});
     const addLora = button("+ LoRA", null, {className:"pe-check pe-lora-add", ariaLabel:"Add LoRA to " + side,
-        title:"Search LoRA paths or type <lora: in the template"});
+        title:"Browse your LoRAs or type <lora: in the template"});
     const row = element("section", {},
         // Naming the template keeps a click on the panel resize handle from activating the first button in its label.
         element("label", {htmlFor:template.id}, element("span", {}, "Template", suggest, addLora, meter()), template),

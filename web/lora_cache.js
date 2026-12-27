@@ -33,7 +33,21 @@ export function watchCatalog(fn) {
     return () => listeners.delete(fn);
 }
 
+// Name, picture and trigger words of one LoRA. Reads the file only when the catalog has not.
+const cards = new Map();
+export async function loraCard(api, name) {
+    const known = current?.metadata.get(name);
+    if (known) return known;
+    if (!cards.has(name)) cards.set(name, api.fetchApi("/promptenvy/history", {method:"POST",
+        headers:{"Content-Type":"application/json"}, body:JSON.stringify({action:"lora_catalog", names:[name]})}).then(async response => {
+        if (!response.ok) throw Error("LoRA information unavailable");
+        return (await response.json()).items[0];
+    }).catch(error => { cards.delete(name); throw error; }));
+    return cards.get(name);
+}
+
 export function editCatalog(api, name, changes) {
+    cards.delete(name);
     const meta = current?.metadata.get(name);
     if (!meta) return;
     Object.assign(meta, changes);

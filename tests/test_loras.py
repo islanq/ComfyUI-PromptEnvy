@@ -1,3 +1,7 @@
+from contextlib import closing
+import json
+import os
+import sqlite3
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -117,6 +121,26 @@ class LoRATests(TestCase):
             path.with_suffix(".civitai.info").write_text("bad")
             self.assertFalse(metadata(path)["triggers"])
 
+    def test_lora_usage(self):
+        from promptenvy.history import history
+        with TemporaryDirectory() as tmp:
+            file = Path(tmp) / "light.safetensors"
+            file.touch()
+            os.utime(file, (1700000000, 1700000000))
+            folders = Mock()
+            folders.get_filename_list.return_value = ["A\\light.safetensors", "gone.pt"]
+            folders.get_full_path.side_effect = lambda kind, name: str(file) if "light" in name else None
+            db = Path(tmp) / "db"
+            with patch.dict(sys.modules, folder_paths=folders):
+                history(db, "POST", dict(action="lora_usage"))
+                with closing(sqlite3.connect(db)) as con, con:
+                    for run in "ab":
+                        con.execute("INSERT INTO prompts (run, payload) VALUES (?,?)",
+                                    (run, json.dumps({"context": {"loras": ["A/light.safetensors", "removed.pt"]}})))
+                result = history(db, "POST", dict(action="lora_usage"))
+        self.assertEqual(result["uses"], {"A\\light.safetensors": 2})
+        self.assertEqual(result["modified"], {"A\\light.safetensors": 1700000000000})
+
     def test_lora_memory_and_recommendations(self):
         from promptenvy.history import history
         with TemporaryDirectory() as tmp:
@@ -133,7 +157,6 @@ class LoRATests(TestCase):
             info(words=["light_style", "sun"])
             self.assertEqual(info()["words"], ["light_style", "sun"])
             self.assertEqual(info("other")["words"], [])
-            self.assertNotIn("partners", info(hints=True))
             with self.assertRaises(ValueError):
                 info(words=["{a|b}"])
             for i, rating in enumerate([0, 5, 1]):
@@ -154,6 +177,14 @@ class LoRATests(TestCase):
             self.assertEqual(result["bases"], {name:"Krea2", "sky.pt":"SDXL"})
             self.assertEqual(result["partners"], [dict(name="sky.pt", uses=2, liked=1, weight=0.5)])
             self.assertEqual(result["current"]["weight"], .8)
+            # A tag without its folder still counts.
+            text = "<lora:light:0.4>, <lora-off:sky.pt:3>"
+            history(root/"me", "POST", dict(positive=text, negative="", templates=dict(positive=text, negative=""), locked=False,
+                    cleanup=False, seed=9, run="9"*32, context=dict(loras=[name], models=["krea.safetensors"])))
+            stats = info()["stats"]
+            self.assertTrue(stats.pop("last"))
+            self.assertEqual(stats, dict(runs=4, total=4, liked=1, rated=2, average=.7, lowest=.4, highest=.8,
+                                         weights=[(.8, 3), (.4, 1)], models=[("krea.safetensors", 1)]))
             info(words=[])
             self.assertFalse(info()["words"])
 

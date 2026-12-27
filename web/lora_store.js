@@ -1,4 +1,4 @@
-// LoRA files, tags and stacks. Keep DOM code in lora_browser.js, lora_info.js, lora_search.js and loras.js.
+// LoRA files, tags and stacks. Keep DOM code in lora_browser.js, lora_details.js, lora_search.js and loras.js.
 import { editCatalog, populateCatalog } from "./lora_cache.js";
 import { savedAt } from "./save_notice.js";
 
@@ -80,14 +80,22 @@ export async function loraRequest(api, data, signal) {
     return result;
 }
 
-export async function readLora(api, name, {words, hints, original_url, personal_notes} = {}) {
+// Address of a LoRA's chosen sample or the picture beside its file.
+export function loraPicture(api, item) {
+    return item.preview && !(item.selected >= 0) ?
+        api.apiURL("/promptenvy/lora-thumbnail?" + new URLSearchParams({name:item.path ?? item.name})) : item.cover;
+}
+
+export async function readLora(api, name, {words} = {}) {
     const response = await api.fetchApi("/promptenvy/history", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"lora_info", name, words, hints, original_url, personal_notes}), signal:AbortSignal.timeout(15000),
+        body:JSON.stringify({action:"lora_info", name, words}), signal:AbortSignal.timeout(15000),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "LoRA information unavailable");
-    if (words || original_url !== undefined || personal_notes !== undefined) savedAt(response);
-    if (words) editCatalog(api, name, {words:result.words ?? words});
+    if (words) {
+        savedAt(response);
+        editCatalog(api, name, {words:result.words ?? words});
+    }
     return result;
 }
