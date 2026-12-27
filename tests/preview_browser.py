@@ -848,7 +848,10 @@ with sync_playwright() as pw:
         route.fulfill(content_type="image/svg+xml", headers={"Access-Control-Allow-Origin":"*"},
                       body='<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="teal"/></svg>')
     page.route("https://image.civitai.com/**", picture)
-    collect.click()
+    assert collect.evaluate("""button => {
+        button.click();
+        return document.querySelector(".pe-community nav").inert;
+    }"""), "The sidebar waits, so Stop stays in reach"
     community.get_by_text("750 prompts from 1,000 images", exact=False).wait_for()
     requests = page.evaluate("communityRequests.filter(r => r.action === 'collect')")
     assert requests[0] == dict(action="collect", family="Krea2", tags=[], rating="R", sort="Most Collected")

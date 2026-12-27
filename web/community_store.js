@@ -1,4 +1,4 @@
-// Community collections, the embedding in use and Civitai settings. Keep DOM code in community.js.
+// Community collections, the embedding in use and Civitai settings. The window is in community.js.
 import { app } from "../../scripts/app.js";
 import { envyWarn } from "./console.js";
 import { Embedding } from "./embedding.js";
@@ -8,6 +8,8 @@ export const civitaiKeyId = "PromptEnvy.Community.CivitaiKey";
 export const ratingId = "PromptEnvy.Community.MaximumRating";
 export const balanceId = "PromptEnvy.Community.Balance";
 export const ratings = ["PG", "PG-13", "R", "X", "XXX"];
+// The fewest prompts to train on.
+export const minimum = 50;
 const activeKey = "PromptEnvy.Community.Embedding";
 let active;
 
@@ -51,6 +53,9 @@ export function activeEmbedding(side, family) {
     if (side !== "positive" || !active) return;
     if (!family || active.family === "Mixed" || family === active.family || (family === "Flux" && active.family.startsWith("Flux"))) return active;
 }
+
+// A number with its unit, such as "1 prompt" or "1,200 prompts".
+export const count = (n, noun) => n.toLocaleString() + " " + noun + (n === 1 ? "" : "s");
 
 // What to call a collection, vault or embedding.
 export function collectionName({name, family, tags}) {
