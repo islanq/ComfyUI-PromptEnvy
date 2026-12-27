@@ -15,6 +15,7 @@ import time
 from urllib.parse import quote
 
 from .lora_lookup import _fetch
+from .user_files import file_sha256
 from .vision import gguf_fields
 
 DATABASE = Path(__file__).resolve().parent / "user" / "local_models.sqlite3"
@@ -63,15 +64,12 @@ def _digest(db, path):
     row = db.execute("SELECT sha FROM hashes WHERE file=? AND revision=?", (key, revision)).fetchone()
     if row:
         return row[0]
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        while chunk := stream.read(4 * 1024 * 1024):
-            digest.update(chunk)
+    digest = file_sha256(path)
     if _revision(path) != revision:
         raise ValueError("Model changed during hashing. Try again.")
     with db:
-        db.execute("INSERT OR REPLACE INTO hashes VALUES(?,?,?)", (key, revision, digest.hexdigest()))
-    return digest.hexdigest()
+        db.execute("INSERT OR REPLACE INTO hashes VALUES(?,?,?)", (key, revision, digest))
+    return digest
 
 
 def family(*names):

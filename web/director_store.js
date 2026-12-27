@@ -1,5 +1,6 @@
 // Find Director clients and resolve them with shared variables and LoRA mappings. No interface code here.
 import { widget } from "./prompt_node.js";
+import { postJSON, readReply } from "./requests.js";
 
 export function copyDirectorRows(rows) {
     // ComfyUI can wrap workflow properties in proxies. Copy the flat settings
@@ -34,10 +35,6 @@ export function matchPaths(paths, query) {
 }
 
 export async function resolveClients(api, request, signal) {
-    const response = await api.fetchApi("/promptenvy/director", {method:"POST",
-        signal:AbortSignal.any([signal, AbortSignal.timeout(30000)]),
-        headers:{"Content-Type":"application/json"}, body:JSON.stringify(request)});
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
-    return result;
+    return readReply(await postJSON(api, "/promptenvy/director", request,
+        {signal:AbortSignal.any([signal, AbortSignal.timeout(30000)])}));
 }

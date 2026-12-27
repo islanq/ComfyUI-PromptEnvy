@@ -1,4 +1,5 @@
 // Recorded runs, node comparisons and cache statistics. Keep DOM code in inspector.js.
+import { postJSON, queuedJob, readReply } from "./requests.js";
 import { imageURL } from "./textgen_outputs.js";
 
 export function workflowIdentity(workflow, graph) {
@@ -14,12 +15,18 @@ export function workflowIdentity(workflow, graph) {
 }
 
 async function inspectorData(api, query, record) {
-    const response = await api.fetchApi("/promptenvy/inspector" + (query ? "?" + new URLSearchParams(query) : ""),
-        record ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(record)}
-            : {cache:"no-store"});
-    const data = await response.json();
-    if (!response.ok) throw Error(data.error || "Inspector storage unavailable");
-    return data;
+    const url = "/promptenvy/inspector" + (query ? "?" + new URLSearchParams(query) : "");
+    return readReply(await (record ? postJSON(api, url, record) : api.fetchApi(url, {cache:"no-store"})),
+        "Inspector storage unavailable");
+}
+
+// Note the nodes ComfyUI skipped because their results were cached. A node keeps the first time it was seen.
+function markCached(run, detail, time) {
+    for (const value of detail.nodes || []) {
+        const id = String(value);
+        run.cached.add(id);
+        if (!run.timestamps.has(id) && Number.isFinite(time)) run.timestamps.set(id, time);
+    }
 }
 
 function savedRun(run) {
@@ -316,11 +323,7 @@ export function setupInspector(api, settings, toggleChanged, app) {
     api.addEventListener("execution_cached", ({detail}) => {
         const run = runs.find(r => r.id === detail?.prompt_id);
         if (!run) return;
-        for (const value of detail.nodes || []) {
-            const id = String(value);
-            run.cached.add(id);
-            if (!run.timestamps.has(id)) run.timestamps.set(id, Date.now());
-        }
+        markCached(run, detail, Date.now());
         redraw();
     });
     api.addEventListener("executing", ({detail}) => {
@@ -367,12 +370,7 @@ export function setupInspector(api, settings, toggleChanged, app) {
         } catch (error) { run.storageError = error.message; }
         redraw();
     }
-    async function getHistory(id) {
-        const response = await api.fetchApi("/history/" + encodeURIComponent(id), {
-            cache:"no-store", signal:AbortSignal.timeout(5000),
-        });
-        if (response.ok) return (await response.json())[id];
-    }
+    const getHistory = id => queuedJob(api, id, {cache:"no-store", signal:AbortSignal.timeout(5000)});
     async function watchHistory(run) {
         while (runs.includes(run) && run.state === "Running") {
             await new Promise(resolve => setTimeout(resolve, 3000));
@@ -423,12 +421,7 @@ export function setupInspector(api, settings, toggleChanged, app) {
                 }
                 for (const [event, detail] of messages) {
                     if (event !== "execution_cached") continue;
-                    for (const value of detail.nodes || []) {
-                        const id = String(value);
-                        run.cached.add(id);
-                        if (!run.timestamps.has(id) && Number.isFinite(detail.timestamp))
-                            run.timestamps.set(id, detail.timestamp);
-                    }
+                    markCached(run, detail, detail.timestamp);
                 }
                 const workflow = job.prompt[3]?.extra_pnginfo?.workflow;
                 const workflowId = workflowIdentity(workflow, graph);

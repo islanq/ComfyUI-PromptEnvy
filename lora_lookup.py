@@ -1,6 +1,5 @@
 """Explicit, single-file lookups. Never upload the model or its local name."""
 import base64
-import hashlib
 import html
 from http.client import HTTPException
 from io import BytesIO
@@ -12,6 +11,7 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 from .lora_info import _words
 from .lora_browser import _name, _path, _revision, _jpeg, describe, ensure_matches, set_original_url, set_personal_notes
+from .user_files import file_sha256
 
 
 IMAGE_HOSTS = {"image.civitai.com", "image.civitai.red", "blobs-b2.civitai.com", "blobs-b2.civitai.red"}
@@ -151,11 +151,7 @@ def lookup(db, folders, data):
         result.update(selected=index, cover=images[max(0, index)])
         db.execute("UPDATE lora_matches SET payload=? WHERE name=? AND revision=?", (json.dumps(result), *key))
     else:
-        sha = hashlib.sha256()
-        with path.open("rb") as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                sha.update(chunk)
-        digest = sha.hexdigest()
+        digest = file_sha256(path)
         try:
             title, notes, urls, version_id, original_url, triggers = _match(provider, digest, data.get("repo"))
         except (TypeError, AttributeError, KeyError, json.JSONDecodeError, RecursionError) as exc:

@@ -1,6 +1,7 @@
 """Per-ComfyUI-user prompt history. Connections are scoped to one request."""
 import json
 import hashlib
+import re
 from datetime import datetime
 from .storage import records
 from .dashboard import dashboard, alternatives, prompt_texts
@@ -11,7 +12,6 @@ from contextlib import closing
 
 def validate_snapshot(data):
     """Accept only editable Director fields, without resolving files on import."""
-    import re
     from .director import _literal, _seed, mapping_table
 
     if (not isinstance(data, dict) or data.get("version") != 1 or
@@ -175,6 +175,39 @@ def preference(db, data):
     return {"winner": row["winner"] if row else None}
 
 
+def entry(row):
+    """A saved prompt as the history window reads it: its columns and payload in one object."""
+    fields = dict(row)
+    fields.update(json.loads(fields.pop("payload")))
+    return fields
+
+
+def run_id(data):
+    run = data.get("run")
+    if not isinstance(run, str) or len(run) != 32:
+        raise ValueError("Invalid run")
+    return run
+
+
+def locked_payload(db, run):
+    """Read a run's payload for editing, or None if the run is gone.
+
+    Takes the write lock first, so another request can't change the payload before it is saved.
+    """
+    db.execute("BEGIN IMMEDIATE")
+    row = db.execute("SELECT payload FROM prompts WHERE run=?", (run,)).fetchone()
+    return json.loads(row["payload"]) if row else None
+
+
+def save_payload(db, run, payload):
+    db.execute("UPDATE prompts SET payload=? WHERE run=?", (json.dumps(payload, ensure_ascii=False), run))
+
+
+def without_archive(image):
+    """An image record without its archived copy, to compare records of the same picture."""
+    return {key: value for key, value in image.items() if key != "archive"}
+
+
 def history(path, method, data):
     if not isinstance(data, dict):
         raise ValueError("Invalid history request")
@@ -231,12 +264,7 @@ def history(path, method, data):
         if method == "POST" and data.get("action") == "preference":
             return preference(db, data)
         if method == "GET" and data.get("export") == "1":
-            entries = []
-            for row in db.execute("SELECT * FROM prompts ORDER BY id"):
-                entry = dict(row)
-                entry.update(json.loads(entry.pop("payload")))
-                entries.append(entry)
-            return {"entries": entries}
+            return {"entries": [entry(row) for row in db.execute("SELECT * FROM prompts ORDER BY id")]}
         if method == "POST" and data.get("action") == "import":
             for row in records(data, "history"):
                 payload = json.dumps(validate(row), ensure_ascii=False)
@@ -258,39 +286,30 @@ def history(path, method, data):
                            (run, payload, row["favorite"], rating, tags, created))
             return {"changed": db.total_changes}
         if method == "POST" and data.get("action") == "remove_image":
-            run = data.get("run")
-            if not isinstance(run, str) or len(run) != 32:
-                raise ValueError("Invalid run")
+            run = run_id(data)
             image = validate_context({"images": [data.get("image")]})["images"][0]
             image.pop("archive", None)
-            db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT payload FROM prompts WHERE run=?", (run,)).fetchone()
-            if not row:
+            payload = locked_payload(db, run)
+            if payload is None:
                 return {"updated": False}
-            payload = json.loads(row["payload"])
             context = payload.get("context", {})
             images = context.get("images", [])
-            remaining = [item for item in images if {k: v for k, v in item.items() if k != "archive"} != image]
+            remaining = [item for item in images if without_archive(item) != image]
             if len(remaining) != len(images):
                 context["images"] = remaining
                 payload.setdefault("removed_images", []).append(image)
-                db.execute("UPDATE prompts SET payload=? WHERE run=?",
-                           (json.dumps(payload, ensure_ascii=False), run))
+                save_payload(db, run, payload)
             return {"updated": True}
         if method == "POST" and data.get("action") == "context":
-            run = data.get("run")
-            if not isinstance(run, str) or len(run) != 32:
-                raise ValueError("Invalid run")
+            run = run_id(data)
             context = validate_context(data.get("context"))
-            db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT payload FROM prompts WHERE run=?", (run,)).fetchone()
-            if not row:
+            payload = locked_payload(db, run)
+            if payload is None:
                 return {"updated": False}
-            payload = json.loads(row["payload"])
             removed = payload.get("removed_images", [])
             context["images"] = [
                 image for image in context["images"]
-                if {k: v for k, v in image.items() if k != "archive"} not in removed
+                if without_archive(image) not in removed
             ]
             if any(image.get("type") == "temp" for image in context["images"]):
                 from .image_archive import archive_history
@@ -303,18 +322,15 @@ def history(path, method, data):
             if previous and previous != snapshot:
                 identity = json.dumps([run, snapshot], sort_keys=True, ensure_ascii=False)
                 run = hashlib.sha256(identity.encode()).hexdigest()[:32]
-                db.execute("INSERT OR IGNORE INTO prompts(run,payload) VALUES (?,?)", (run, row["payload"]))
+                db.execute("INSERT OR IGNORE INTO prompts(run,payload) VALUES (?,?)", (run, json.dumps(payload, ensure_ascii=False)))
             if snapshot and payload.get("locked") and "original" in snapshot:
                 payload["templates"] = snapshot["original"]
             payload["context"] = context
-            db.execute("UPDATE prompts SET payload=? WHERE run=?",
-                       (json.dumps(payload, ensure_ascii=False), run))
+            save_payload(db, run, payload)
             return {"updated": True}
         if method == "POST":
             payload = json.dumps(validate(data), ensure_ascii=False)
-            run = data.get("run")
-            if not isinstance(run, str) or len(run) != 32:
-                raise ValueError("Invalid run")
+            run = run_id(data)
             db.execute("INSERT OR IGNORE INTO prompts(run,payload) VALUES (?,?)", (run, payload))
             return {"saved": True}
         if method in ("PATCH", "DELETE"):
@@ -353,9 +369,4 @@ def history(path, method, data):
             ORDER BY id DESC LIMIT 21 OFFSET ?""",
                           (int(data.get("favorites") == "1"), term, term,
                            max(0, min(int(data.get("offset", 0)), 10**9)))).fetchall()
-        entries = []
-        for row in rows[:20]:
-            entry = dict(row)
-            entry.update(json.loads(entry.pop("payload")))
-            entries.append(entry)
-        return {"entries": entries, "more": len(rows) > 20}
+        return {"entries": [entry(row) for row in rows[:20]], "more": len(rows) > 20}

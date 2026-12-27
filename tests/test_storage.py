@@ -35,6 +35,18 @@ class StorageTests(TestCase):
             with self.assertRaises(ValueError):
                 database(self.manager, None, "history")
 
+    def test_import_history_with_archived_images(self):
+        path = self.root / "history"
+        image = dict(filename="a.png", subfolder="", archive="a" * 64)
+        context = dict(models=[], loras=[], images=[image])
+        history(path, "POST", dict(action="import", filename="h.json",
+                                   content=json.dumps([dict(positive="fog", context=context)])))
+        exported = history(path, "GET", {"export": "1"})
+        self.assertEqual(exported["entries"][0]["context"]["images"], [image])
+        copy = self.root / "copy"
+        history(copy, "POST", dict(action="import", filename="h.json", content=json.dumps(exported)))
+        self.assertEqual(history(copy, "GET", {})["entries"][0]["context"]["images"], [image])
+
     def test_snippet_formats(self):
         path = self.root / "snippets"
         for suffix, content in (("csv", 'name,text,category,favorite\nlight,"red, blue",style,true'),

@@ -1,6 +1,7 @@
 // Dragging, saved size and position, and adjustable columns for PromptEnvy windows.
 import { app } from "../../scripts/app.js";
 import { setIcon } from "./components.js";
+import { insetAt, pinWindow } from "./ui.js";
 
 export const sizeSetting = "PromptEnvy.Windows.RememberSize";
 export const placementSetting = "PromptEnvy.Windows.RememberPlacement";
@@ -30,10 +31,7 @@ export function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememb
         if (/^[\d.]+px$/.test(prefs[prop])) dialog.style[prop] = prefs[prop];
     }
     if (rememberSize) boxes.forEach((box, i) => { box.style.height = prefs.boxes?.[i] ?? ""; });
-    if (prefs.inset) {
-        dialog.style.setProperty("margin", "0", "important");
-        dialog.style.setProperty("inset", prefs.inset, "important");
-    }
+    if (prefs.inset) pinWindow(dialog, prefs.inset);
     if (!prefs.view || prefs.view[0] > innerWidth || prefs.view[1] > innerHeight) refit?.();
     panels.forEach((panel, i) => {
         panel.open = prefs.open?.[i] ?? !dialog.classList.contains("pe-catalog");
@@ -46,8 +44,7 @@ export function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememb
             dialog.style.removeProperty("margin");
             dialog.style.removeProperty("inset");
         } else if (prefs.inset) {
-            dialog.style.setProperty("margin", "0", "important");
-            dialog.style.setProperty("inset", prefs.inset, "important");
+            pinWindow(dialog, prefs.inset);
         }
         window.dispatchEvent(new Event("resize"));
     };
@@ -133,8 +130,7 @@ export function enableDragging(dialog) {
         const { width, height } = dialog.getBoundingClientRect();
         const left = Math.max(0, Math.min(x, window.innerWidth - width));
         const top = Math.max(0, Math.min(y, window.innerHeight - height));
-        dialog.style.setProperty("margin", "0", "important");
-        dialog.style.setProperty("inset", top + "px auto auto " + left + "px", "important");
+        pinWindow(dialog, insetAt(left, top));
     }
 
     header.onpointerdown = event => {

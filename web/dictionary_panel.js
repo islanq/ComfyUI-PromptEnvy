@@ -1,7 +1,7 @@
 import { button, element, field } from "./components.js";
 import { bundledTags, normalize, personalId, personalWords, saveWords, searchTags, uniqueWords } from "./dictionary.js";
 import { savedAt } from "./save_notice.js";
-import { createModal, loadUIStyles, openModal } from "./ui.js";
+import { confirmClose, createModal, loadUIStyles, openModal } from "./ui.js";
 
 export async function editWords(settings, enableDragging, format) {
     await loadUIStyles();
@@ -29,8 +29,7 @@ export async function editWords(settings, enableDragging, format) {
         text, status, element("footer", {}, save));
     const initial = text.value;
     const discard = () => text.value === initial || confirm("Discard dictionary changes?");
-    dialog.querySelector(".pe-button-close").onclick = () => { if (discard()) dialog.close(); };
-    dialog.oncancel = event => { if (!discard()) event.preventDefault(); };
+    confirmClose(dialog, discard);
 
     function render() {
         const words = uniqueWords(text.value);

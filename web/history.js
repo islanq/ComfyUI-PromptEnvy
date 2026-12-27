@@ -1,9 +1,9 @@
 import { button, element, field, setOptions } from "./components.js";
-import { envyWarn } from "./console.js";
+import { showWarning } from "./console.js";
 import { openDashboard } from "./dashboard.js";
 import { restoreDirector } from "./director_snapshot.js";
 import { forgetPersonal, historyImageUrl, personalIndex, recordId, recordRuns, refreshLearning, request, trackJobs, trainPersonal, weightId } from "./history_store.js";
-import { downloadJSON } from "./save_notice.js";
+import { downloadJSON, readChosenFile } from "./save_notice.js";
 import { createModal, loadUIStyles, openModal, showPrompt } from "./ui.js";
 
 export function personalControls(panel, node, side, api, reopen) {
@@ -73,10 +73,7 @@ export function setupHistory(app, api, warn, announceSetting) {
 }
 
 export function attachHistory(node, app, api, apply, enableDragging) {
-    const warn = detail => {
-        envyWarn(detail);
-        app.extensionManager?.toast?.add({severity: "warn", summary: "PromptEnvy", detail, life: 7000});
-    };
+    const warn = detail => showWarning(app, detail);
     const previous = node.onExecuted;
     node.onExecuted = function(message, ...args) {
         previous?.call(this, message, ...args);
@@ -276,13 +273,10 @@ async function openHistory(node, app, api, apply, enableDragging, warn) {
     }
 
     async function importFile() {
-        const source = file.files[0];
-        if (!source) return;
-        file.value = "";
         try {
-            if (source.size > 8388608) throw new Error("Choose a file up to 8 MiB.");
-            const content = new TextDecoder("utf-8", {fatal: true}).decode(await source.arrayBuffer());
-            const result = await request(api, "POST", {action: "import", filename: source.name, content});
+            const chosen = await readChosenFile(file);
+            if (!chosen) return;
+            const result = await request(api, "POST", {action: "import", ...chosen});
             search.value = "";
             favorites.checked = false;
             await load();

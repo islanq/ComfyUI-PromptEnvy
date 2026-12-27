@@ -1,6 +1,7 @@
 // Test a condition node's rule on the server. Keep node code in promptenvy.js.
 import { macroData } from "./library_store.js";
 import { widget } from "./prompt_node.js";
+import { postJSON, readReply } from "./requests.js";
 
 // Matching history entries, counted when the workflow is queued or the rule is tested.
 export async function conditionHistory(api, node) {
@@ -44,9 +45,5 @@ async function conditionInputs(api, node) {
 
 export async function testCondition(api, node) {
     const payload = await conditionInputs(api, node);
-    const response = await api.fetchApi("/promptenvy/condition", {method:"POST",
-        headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)});
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Rule test failed");
-    return data;
+    return readReply(await postJSON(api, "/promptenvy/condition", payload), "Rule test failed");
 }

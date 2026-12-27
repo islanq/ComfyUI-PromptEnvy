@@ -1,4 +1,7 @@
-"""Machine-local configuration and per-profile ComfyUI settings snapshots."""
+"""Machine-local configuration, per-profile ComfyUI settings snapshots and safe file handling.
+
+The native AI worker loads this file on its own, so it can't import other PromptEnvy files.
+"""
 import asyncio
 import hashlib
 import json
@@ -43,16 +46,32 @@ def migrate(root=ROOT):
                 logging.exception("[EnvyPrompt] Could not migrate %s", source)
 
 
-def _atomic(path, content):
-    temp = None
+def file_sha256(path):
+    """Hash a file in pieces, so a model of many gigabytes never has to fit in memory."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        while chunk := stream.read(4 * 1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def replace_file(path, content, *, keep_mode=False):
+    """Write bytes beside the file, then swap them in, so a failed write leaves the old file whole.
+
+    The new file is readable only by its owner. Use keep_mode to carry over the old file's permissions.
+    """
+    temporary = None
     try:
         with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-            temp = Path(stream.name)
+            temporary = Path(stream.name)
             stream.write(content)
-        os.replace(temp, path)
+        if keep_mode:
+            os.chmod(temporary, path.stat().st_mode & 0o777)
+        os.replace(temporary, path)
     finally:
-        if temp:
-            temp.unlink(missing_ok=True)
+        # Gone already unless something failed before the swap.
+        if temporary:
+            temporary.unlink(missing_ok=True)
 
 
 def write_config(path, content):
@@ -65,8 +84,8 @@ def write_config(path, content):
             previous = path.read_bytes()
             if previous == content:
                 return
-            _atomic(path.with_name(path.name + ".bak"), previous)
-        _atomic(path, content)
+            replace_file(path.with_name(path.name + ".bak"), previous)
+        replace_file(path, content)
 
 
 def snapshot(profile, settings, root=ROOT):

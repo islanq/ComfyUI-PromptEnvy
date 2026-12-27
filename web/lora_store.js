@@ -1,5 +1,6 @@
 // LoRA files, tags and stacks. Keep DOM code in lora_browser.js, lora_details.js, lora_search.js and loras.js.
 import { editCatalog, populateCatalog } from "./lora_cache.js";
+import { postJSON, readReply } from "./requests.js";
 import { savedAt } from "./save_notice.js";
 
 export const pathKey = name => name.replaceAll("\\", "/");
@@ -71,11 +72,8 @@ export function populateLoras(api, force = false) {
 }
 
 export async function loraRequest(api, data, signal) {
-    const response = await api.fetchApi("/promptenvy/history", {
-        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data), signal,
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Could not load LoRA data");
+    const response = await postJSON(api, "/promptenvy/history", data, {signal});
+    const result = await readReply(response, "Could not load LoRA data");
     if (data.action === "lora_lookup" || ["save", "rename", "favorite"].includes(data.operation)) savedAt(response);
     return result;
 }
@@ -87,12 +85,9 @@ export function loraPicture(api, item) {
 }
 
 export async function readLora(api, name, {words} = {}) {
-    const response = await api.fetchApi("/promptenvy/history", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"lora_info", name, words}), signal:AbortSignal.timeout(15000),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "LoRA information unavailable");
+    const response = await postJSON(api, "/promptenvy/history", {action:"lora_info", name, words},
+        {signal:AbortSignal.timeout(15000)});
+    const result = await readReply(response, "LoRA information unavailable");
     if (words) {
         savedAt(response);
         editCatalog(api, name, {words:result.words ?? words});

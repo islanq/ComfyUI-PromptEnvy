@@ -1,6 +1,6 @@
 import { button, element, field as labeled } from "./components.js";
 import { freshLoraIndex, loraPathsFile, loraRoots } from "./lora_store.js";
-import { downloadFile } from "./save_notice.js";
+import { downloadBlob } from "./save_notice.js";
 
 // Upkeep for the LoRA library. refresh(true) reads every file's details again. signal ends a scan with the window.
 export function managePanel({api, request, refresh, signal}) {
@@ -41,11 +41,7 @@ export function managePanel({api, request, refresh, signal}) {
             message.textContent = " Enter absolute paths without quotes.";
             return;
         }
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(new Blob([text], {type:"text/plain"}));
-        link.download = "lora_paths.txt";
-        downloadFile(link);
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        downloadBlob(new Blob([text], {type:"text/plain"}), "lora_paths.txt");
         message.textContent = " If the file already exists, append the new lines to it.";
     }
     async function findDuplicates() {

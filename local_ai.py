@@ -5,8 +5,9 @@ import math
 import os
 import re
 import time
-import tempfile
 import threading
+
+from .user_files import replace_file, write_config
 
 PORTS = {"ollama": 11434, "lmstudio": 1234, "llamacpp": 8080}
 LIMIT = 16 * 1024 * 1024
@@ -512,7 +513,6 @@ def manage_system_prompt(path, data):
             return {"prompt": None}
     if data.get("action") != "save" or not isinstance(data.get("prompt"), str):
         raise ValueError("System prompt must be text.")
-    from .user_files import write_config
     prompt = data["prompt"]
     write_config(path, prompt.encode("utf-8"))
     return {"prompt": prompt}
@@ -576,14 +576,5 @@ def manage_presets(path, data):
                     presets.append(entry)
         if len(presets) > 1000:
             raise ValueError("Maximum 1000 presets.")
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                             delete=False) as file:
-                temporary = file.name
-                json.dump(store, file, ensure_ascii=False, indent=2)
-            os.replace(temporary, path)
-        finally:
-            if temporary and os.path.exists(temporary):
-                os.unlink(temporary)
+        replace_file(path, json.dumps(store, ensure_ascii=False, indent=2).encode("utf-8"))
         return store

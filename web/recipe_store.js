@@ -1,4 +1,6 @@
 // Cleanup recipes and bundles saved in this browser. Keep DOM code in recipes.js, recipe_chain.js and pre_preview.js.
+import { postJSON, readReply } from "./requests.js";
+
 export const operations = {
     spacing: ["Normalize spacing"],
     template_spacing: ["Trim and normalize spaces · keep line breaks"],
@@ -87,14 +89,9 @@ export function recipeProblem(draft) {
 }
 
 export async function cleanBeforePreview(api, text, plan, dryRun = false, signal = AbortSignal.timeout(10000)) {
-    const response = await api.fetchApi("/promptenvy/pre-preview", {
-        method:"POST", headers:{"Content-Type":"application/json"}, signal,
-        body:JSON.stringify({positive:text.positive ?? "", negative:text.negative ?? "",
-            recipe:JSON.stringify(plan), dryRun}),
-    });
-    const result = await response.json();
-    if (!response.ok) throw Error(result.error || "Could not run pre-preview cleanup.");
-    return result;
+    return readReply(await postJSON(api, "/promptenvy/pre-preview", {
+        positive:text.positive ?? "", negative:text.negative ?? "", recipe:JSON.stringify(plan), dryRun,
+    }, {signal}), "Could not run pre-preview cleanup.");
 }
 
 // Show the prompt before and after each step without changing it.
@@ -102,11 +99,6 @@ export async function dryRunRecipe(api, sample, side, steps, prePreview) {
     const pair = await sample();
     const plan = {positive:[], negative:[], [side]:steps};
     if (prePreview) return cleanBeforePreview(api, pair, plan, true);
-    const response = await api.fetchApi("/promptenvy/resolve", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({...pair, cleanup:true, dryRun:true, recipe:JSON.stringify(plan)}),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Dry run failed");
-    return result;
+    return readReply(await postJSON(api, "/promptenvy/resolve",
+        {...pair, cleanup:true, dryRun:true, recipe:JSON.stringify(plan)}), "Dry run failed");
 }

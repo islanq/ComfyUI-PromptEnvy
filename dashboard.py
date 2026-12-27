@@ -25,18 +25,24 @@ def prompt_texts(db):
     return {side: list(found) for side, found in texts.items()}
 
 
+def date_range(days):
+    """Today in UTC, with the first day and the day after the last one to select, for "7", "30" or "all" days."""
+    today = datetime.now(timezone.utc).date()
+    start = "0001-01-01" if days == "all" else str(today - timedelta(days=int(days)-1))
+    return today, start, str(today + timedelta(days=1))
+
+
 def dashboard(db, query):
     days = query.get("days", "30")
     side = query.get("side", "positive")
     order = query.get("order", "uses")
     if days not in ("7", "30", "all") or side not in ("positive", "negative") or order not in ("uses", "likes"):
         raise ValueError("Invalid dashboard filters")
-    today = datetime.now(timezone.utc).date()
-    start = "0001-01-01" if days == "all" else str(today - timedelta(days=int(days)-1))
+    today, start, end = date_range(days)
     rows = db.execute("""SELECT created, payload, favorite, rating,
         EXISTS(SELECT 1 FROM preferences WHERE winner=p.run) AS won
         FROM prompts p WHERE created >= ? AND created < ?
-        ORDER BY created DESC, id DESC LIMIT ?""", (start, str(today + timedelta(days=1)), RUNS + 1)).fetchall()
+        ORDER BY created DESC, id DESC LIMIT ?""", (start, end, RUNS + 1)).fetchall()
     totals, activity = Counter(), Counter()
     gallery, prompts = [], {}
     groups = {key: defaultdict(Counter) for key in ("tags", "picks", "models", "loras", "clips")}
@@ -97,11 +103,10 @@ def alternatives(db, data):
     targets = set(inputs) - {""}
     if not targets or len(parts) > 64:
         raise ValueError("Enter 1 to 64 comma-separated phrases.")
-    today = datetime.now(timezone.utc).date()
-    start = "0001-01-01" if days == "all" else str(today - timedelta(days=int(days)-1))
+    _, start, end = date_range(days)
     rows = db.execute("""SELECT payload FROM prompts WHERE created >= ? AND created < ?
                          ORDER BY created DESC, id DESC LIMIT 1000""",
-                      (start, str(today + timedelta(days=1))))
+                      (start, end))
     contexts = defaultdict(Counter)
     originals = {}
     uses = Counter()

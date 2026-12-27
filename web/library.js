@@ -1,7 +1,7 @@
 import { button, element, field, setOptions } from "./components.js";
 import { matchSnippets, snippets } from "./library_store.js";
-import { downloadJSON } from "./save_notice.js";
-import { createModal, loadUIStyles, openModal } from "./ui.js";
+import { downloadJSON, readChosenFile } from "./save_notice.js";
+import { confirmClose, createModal, loadUIStyles, openModal } from "./ui.js";
 
 export async function openLibrary(api, enableDragging, insert, initial = "positive") {
     await loadUIStyles();
@@ -42,8 +42,7 @@ export async function openLibrary(api, enableDragging, insert, initial = "positi
     dialog.append(element("div", {className:"pe-container"}, main), status, element("footer", {}, side,
         button("Insert text", () => use(text.value)), button("Append text", () => use(text.value, true)), macro));
     const discard = () => !dirty || confirm("Discard unsaved snippet changes?");
-    dialog.querySelector(".pe-button-close").onclick = () => { if (discard()) dialog.close(); };
-    dialog.oncancel = event => { if (!discard()) event.preventDefault(); };
+    confirmClose(dialog, discard);
 
     function render() {
         setOptions(list, matchSnippets(items, search.value, only.checked).map(item =>
@@ -75,13 +74,9 @@ export async function openLibrary(api, enableDragging, insert, initial = "positi
         finally { main.inert = false; }
     }
     async function importFile() {
-        const source = file.files[0];
-        if (!source) return;
-        file.value = "";
         try {
-            if (source.size > 8388608) throw new Error("Choose a file up to 8 MiB.");
-            const content = new TextDecoder("utf-8", {fatal: true}).decode(await source.arrayBuffer());
-            await update({action: "import", filename: source.name, content});
+            const chosen = await readChosenFile(file);
+            if (chosen) await update({action: "import", ...chosen});
         } catch (error) { status.textContent = error.message; }
     }
     function use(value, append = false) {

@@ -1,5 +1,6 @@
 // Prompt bundles and profile backups. Keep DOM code in transfer.js.
 import { recipeEntries } from "./recipe_store.js";
+import { readReply } from "./requests.js";
 
 const recipeStore = "PromptEnvy.recipes.v1";
 const pairStore = "promptenvy.pairs.v1";
@@ -68,9 +69,7 @@ export async function transferRequest(api, data) {
         method:"POST", headers:{"Content-Type":"application/json"}, body,
     });
     if (response.status === 413) throw Error("Bundle exceeds the ComfyUI upload limit.");
-    const result = await response.json();
-    if (!response.ok) throw Error(result.error || "Transfer failed.");
-    return {result, response};
+    return {result:await readReply(response, "Transfer failed."), response};
 }
 
 export async function exportBundle(api, settings, action, templates) {

@@ -1,7 +1,6 @@
 """Local LoRA fingerprints and reconciliation of imported prompts."""
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
-import hashlib
 import logging
 from pathlib import Path
 import re
@@ -9,7 +8,7 @@ import sqlite3
 from threading import Lock, Thread
 from contextlib import closing
 
-from .user_files import ROOT
+from .user_files import ROOT, file_sha256
 
 EXTENSIONS = {".safetensors", ".sft", ".ckpt", ".pt", ".pth", ".bin"}
 
@@ -79,13 +78,10 @@ def fingerprints(folders, *, scan=False):
                 if rev != cached_rev:
                     if not scan:
                         continue
-                    sha = hashlib.sha256()
-                    with path.open("rb") as stream:
-                        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                            sha.update(chunk)
+                    digest = file_sha256(path)
+                    # Skip a file that changed while it was being read.
                     if rev != revision():
                         continue
-                    digest = sha.hexdigest()
                     with db:
                         db.execute("INSERT OR REPLACE INTO fingerprints VALUES (?,?,?)", (key, rev, digest))
                 groups[digest].append(name)
