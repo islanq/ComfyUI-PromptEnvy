@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {watchTextGenOutputs} from "../web/textgen_outputs.js";
-import {setupInspector} from "../web/inspector_store.js";
+import {setupInspector} from "../web/inspector_recorder.js";
 
 const api = new EventTarget();
 const prompt = {

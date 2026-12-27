@@ -9,7 +9,7 @@ import { configure, setupWords } from "./dictionary.js";
 import { closePreview, configurePrePreview, openEditor } from "./editor.js";
 import { attachHistory, setupHistory } from "./history.js";
 import { openInspector } from "./inspector.js";
-import { monitorSetting, setupInspector } from "./inspector_store.js";
+import { monitorSetting, setupInspector } from "./inspector_recorder.js";
 import { insertSnippet, openLibrary } from "./library.js";
 import { macroData } from "./library_store.js";
 import { loraCopyMenu } from "./lora_copy.js";
