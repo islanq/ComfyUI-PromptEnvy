@@ -26,6 +26,7 @@ const binding = {comfyClass:"PromptEnvyInput",widgets:[widget("target","negative
     ...parent("text",{widgets:[widget("value","bad hands")]})};
 assert.equal(inputTags(parent("inputs",binding),"positive","").size,0);
 assert.ok(inputTags(parent("inputs",binding),"negative","").has("bad hands"));
+assert.ok(inputTags(parent("inputs",{comfyClass:"EnvyImageTraits",...parent("inputs",binding)}),"negative","").has("bad hands"));
 const entry = (tag,model,boost=1) => ({positive:new Set(tag.split(",")),models:[model],boost});
 const rows = rankContext([
     entry("portrait,moonlight","Krea2/base.safetensors",2),

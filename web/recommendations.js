@@ -72,7 +72,8 @@ export function inputTags(node, side, text) {
         if (text.includes("{{" + key + "}}")) collect(parentAt(node, key));
     }
     let binding = parentAt(node, "inputs");
-    for (let i = 0; binding?.comfyClass === "PromptEnvyInput" && i < 64; i++) {
+    for (let i = 0; ["PromptEnvyInput", "EnvyImageTraits"].includes(binding?.comfyClass) && i < 64; i++) {
+        // Image traits are known only after a run, but nodes before them can hold text.
         const target = promptWidget(binding, "target");
         if ((target === side || target === "both") && (promptWidget(binding, "mode") !== "replace" ||
             text.includes("{{" + promptWidget(binding, "name") + "}}"))) collect(parentAt(binding, "text"));
