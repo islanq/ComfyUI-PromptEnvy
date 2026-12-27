@@ -1,4 +1,5 @@
-import { button, element, field as labeled } from "./components.js";
+import { button, element, field as labeled, iconButton, panelSection } from "./components.js";
+import { icon } from "./icons.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 import { field, widgetRules } from "./thief_store.js";
 
@@ -10,23 +11,22 @@ export async function openWidgetRules(node, changed, enableDragging) {
     const regex = element("input", {type:"checkbox", checked:config.regex});
     const toggle = element("label", {className:"pe-thief-regex-toggle"}, regex, "Use regex for widget names");
     const help = element("p", {textContent:"Match rules run top to bottom as fallbacks. The first matching rule must identify one widget. Without regex, the first field is an exact widget name. Python regex syntax."});
-    const matchList = labeled("section", "Widget match rules");
-    const replaceList = labeled("section", "String replacement rules");
+    const matchList = labeled("div", "Widget match rules", {role:"group", className:"pe-thief-rule-list"});
+    const replaceList = labeled("div", "String replacement rules", {role:"group", className:"pe-thief-rule-list"});
     const text = (value, label, change, placeholder) => {
         const input = labeled("input", label, {type:"text", value, placeholder, oninput:() => change(input.value)});
         return input;
     };
     const controls = (row, list, index, render) => {
-        const up = button("↑", () => {
+        const up = iconButton("arrow-fat-up", "Move rule up", () => {
             [list[index - 1], list[index]] = [list[index], list[index - 1]];
             render();
-        }, {title:"Move rule up", ariaLabel:"Move rule up", disabled:index === 0});
-        const down = button("↓", () => {
+        }, {disabled:index === 0});
+        const down = iconButton("arrow-fat-down", "Move rule down", () => {
             [list[index], list[index + 1]] = [list[index + 1], list[index]];
             render();
-        }, {title:"Move rule down", ariaLabel:"Move rule down", disabled:index === list.length - 1});
-        const remove = button("×", () => { list.splice(index, 1); render(); }, {title:"Remove rule", ariaLabel:"Remove rule",
-            className:"pe-thief-rule-remove", disabled:list === patterns && list.length === 1});
+        }, {disabled:index === list.length - 1});
+        const remove = iconButton("trash", "Remove rule", () => { list.splice(index, 1); render(); }, {kind:"remove", disabled:list === patterns && list.length === 1});
         row.append(up, down, remove);
     };
     const renderMatches = () => {
@@ -49,12 +49,12 @@ export async function openWidgetRules(node, changed, enableDragging) {
             replaceList.append(row);
         });
     };
-    const addMatch = button("+ Match rule", () => {patterns.push("");renderMatches();});
-    const addReplace = button("+ Replacement", () => {config.replace.push({pattern:"",replacement:""});renderReplacements();});
+    const addMatch = button("Match rule", () => {patterns.push("");renderMatches();}, {icon:"plus-circle", kind:"write"});
+    const addReplace = button("Replacement", () => {config.replace.push({pattern:"",replacement:""});renderReplacements();}, {icon:"plus-circle", kind:"write"});
     const presets = element("div", {className:"pe-thief-rule-actions"}, addReplace,
-        button("Strip paths", () => {config.replace.push({pattern:String.raw`^.*[\\/]`,replacement:""});renderReplacements();}),
-        button("Strip extension", () => {config.replace.push({pattern:String.raw`\.[^./\\]+$`,replacement:""});renderReplacements();}));
-    const title = element("h3", {textContent:"String replacements · applied in order · STRING outputs only"});
+        button("Strip paths", () => {config.replace.push({pattern:String.raw`^.*[\\/]`,replacement:""});renderReplacements();}, {icon:"folder", kind:"refine"}),
+        button("Strip extension", () => {config.replace.push({pattern:String.raw`\.[^./\\]+$`,replacement:""});renderReplacements();}, {icon:"broom", kind:"refine"}));
+    const order = element("small", {textContent:"Applied in order. STRING outputs only."});
     const cancel = button("Cancel", () => dialog.close());
     const apply = button("Apply rules", () => {
         node.graph?.beforeChange?.();
@@ -64,9 +64,12 @@ export async function openWidgetRules(node, changed, enableDragging) {
         changed();
         node.graph?.afterChange?.();
         dialog.close();
-    }, {className:"pe-button-primary"});
+    }, {icon:"check-circle", className:"pe-button-accept"});
     const footer = element("footer", {}, element("small", {textContent:"Stored in this node; save your workflow to keep the rules."}), cancel, apply);
-    dialog.append(toggle, help, matchList, addMatch, title, replaceList, presets, footer);
+    dialog.querySelector("header").prepend(icon("funnel", "direct"));
+    dialog.append(
+        panelSection("Find the widget", "magnifying-glass", "keep", toggle, help, matchList, addMatch),
+        panelSection("Replace text", "swap", "refine", order, replaceList, presets), footer);
     renderMatches();
     renderReplacements();
     openModal(dialog, enableDragging);
