@@ -1,6 +1,7 @@
 import { element, markChoice } from "./components.js";
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { activeEmbedding, balance } from "./community_store.js";
 import { envyWarn } from "./console.js";
 import { normalize } from "./dictionary.js";
 import { loadPredictions, predictWords } from "./history_store.js";
@@ -163,15 +164,18 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         loadPredictions(api)?.then(() => {
             if (field.value === text && field.selectionEnd === end && document.activeElement === field) suggest(manual, true);
         });
-        return predictWords(side, field.value.slice(0, end), suggestionLimit(), manual);
+        const embedding = activeEmbedding(side, recommendationModel(node, field).family);
+        return predictWords(side, field.value.slice(0, end), suggestionLimit(), manual, embedding && {embedding, balance:balance()});
     }
     // Accepting a word adds a space and offers the one after it.
-    function wordOption({text, prompts, partner}, start, end) {
+    function wordOption({text, prompts, partner, source}, start, end) {
         const option = document.createElement("button");
         option.type = "button";
         option.className = "pe-next-word";
         option.append(text, element("small", {textContent:partner ? "goes with " + partner : prompts + (prompts === 1 ? " prompt" : " prompts")}));
-        option.title = partner ? "Often in your prompts that mention " + partner : "Next in " + prompts + " of your recorded prompts";
+        if (source === "community" || source === "both") option.classList.add("pe-from-community");
+        option.title = source === "community" ? "Community · often used with " + partner : source === "both" ? "You and the community · often used with " + partner :
+            partner ? "Often in your prompts that mention " + partner : "Next in " + prompts + " of your recorded prompts";
         option.onpointerdown = event => event.preventDefault();
         option.onclick = () => {
             const space = /^\s/.test(field.value.slice(end));

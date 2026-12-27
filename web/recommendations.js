@@ -121,20 +121,17 @@ export function explainSuggestion(row) {
 }
 
 // Keep the strongest matching context per source so long prompts do not dominate.
-export function blendSuggestions(history, lab, used, upstream, overlap, learnedWeight, personal = false) {
-    if (!lab || (!overlap && !learnedWeight)) return history;
+export function blendSuggestions(history, lab, used, upstream, weight) {
+    if (!lab || !weight) return history;
     const rows = new Map(history.map(row => [row.tag, row.sources ? {...row, sources:{...row.sources}} : {...row}]));
     const seeds = new Set([...used, ...upstream].map(t =>
         t.replace(/^\(([^():]+)(?::-?[\d.]+)?\)$/, "$1").replaceAll("_", " ")));
     const terms = lab.terms.filter(t => seeds.has(t.tag));
-    const preferences = personal && new Map(lab.terms.map(t => [t.tag, t.preference]));
+    const preferences = new Map(lab.terms.map(t => [t.tag, t.preference]));
     function boost(tag, source, score, evidence) {
-        if (personal) {
-            source = "Personal " + source.toLowerCase();
-            const factor = preferences.get(tag) || 1;
-            score *= factor;
-            if (factor > 1) evidence += " · preference ×" + factor.toFixed(2);
-        }
+        const factor = preferences.get(tag) || 1;
+        score *= factor;
+        if (factor > 1) evidence += " · preference ×" + factor.toFixed(2);
         if (!score || seeds.has(tag)) return;
         const row = rows.get(tag) || {tag, score:0};
         row.sources ??= {};
@@ -146,13 +143,13 @@ export function blendSuggestions(history, lab, used, upstream, overlap, learnedW
     }
     if (!terms.length && lab.documents) {
         for (const t of lab.terms)
-            boost(t.tag, "Frequency", 8 * overlap * t.count / lab.documents, t.count + "/" + lab.documents + " tag sets");
+            boost(t.tag, "Personal frequency", 8 * weight * t.count / lab.documents, t.count + "/" + lab.documents + " tag sets");
     }
     for (const t of terms) {
         for (const n of t.neighbors)
-            boost(n.tag, "Overlap", 12 * overlap * n.cosine, n.cosine.toFixed(2) + " with " + t.tag + " · " + n.shared + " shared");
+            boost(n.tag, "Personal overlap", 12 * weight * n.cosine, n.cosine.toFixed(2) + " with " + t.tag + " · " + n.shared + " shared");
         for (const n of lab.trained?.neighbors[t.tag] || [])
-            boost(n.tag, "Learned", 12 * learnedWeight * n.cosine, n.cosine.toFixed(2) + " with " + t.tag);
+            boost(n.tag, "Personal learned", 12 * weight * n.cosine, n.cosine.toFixed(2) + " with " + t.tag);
     }
     return [...rows.values()].sort((a,b) => b.score - a.score || a.tag.localeCompare(b.tag));
 }

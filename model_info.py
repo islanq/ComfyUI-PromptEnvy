@@ -2,6 +2,7 @@
 from contextlib import closing
 import ctypes
 from functools import lru_cache
+import hashlib
 import html
 import json
 import logging
@@ -13,7 +14,6 @@ import sqlite3
 import time
 from urllib.parse import quote
 
-from .community import _digest, _revision
 from .lora_lookup import _fetch
 from .vision import gguf_fields
 
@@ -50,6 +50,28 @@ TAG_NOTES = {
 
 
 REASONS = ("Ignored instructions", "Added extra text", "Wrong format", "Refused", "Something else")
+
+
+def _revision(path):
+    stat = path.stat()
+    return f"{stat.st_size}/{stat.st_mtime_ns}/{stat.st_ctime_ns}"
+
+
+def _digest(db, path):
+    revision = _revision(path)
+    key = hashlib.sha256(str(path.resolve()).encode()).hexdigest()
+    row = db.execute("SELECT sha FROM hashes WHERE file=? AND revision=?", (key, revision)).fetchone()
+    if row:
+        return row[0]
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(4 * 1024 * 1024):
+            digest.update(chunk)
+    if _revision(path) != revision:
+        raise ValueError("Model changed during hashing. Try again.")
+    with db:
+        db.execute("INSERT OR REPLACE INTO hashes VALUES(?,?,?)", (key, revision, digest.hexdigest()))
+    return digest.hexdigest()
 
 
 def family(*names):

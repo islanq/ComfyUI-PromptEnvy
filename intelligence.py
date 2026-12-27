@@ -1,4 +1,4 @@
-"""Local, per-collection baseline for the Intelligence Lab."""
+"""Tag associations learned from recorded prompts."""
 from collections import defaultdict
 from math import sqrt
 import re
@@ -22,10 +22,7 @@ def analyze(rows):
     # Each bit represents one distinct positive prompt, regardless of image count.
     documents = set()
     vectors = defaultdict(int)
-    weights = defaultdict(list)
     for row in rows:
-        for resource in row["loras"]:
-            weights[resource["version"]].append(resource["weight"])
         document = _document(row)
         if not document or document in documents:
             continue
@@ -49,12 +46,7 @@ def analyze(rows):
         neighbors.sort(key=lambda n: (-n["cosine"], -n["shared"], n["tag"]))
         terms.append(dict(tag=tag, count=counts[tag], neighbors=neighbors[:8]))
 
-    loras = []
-    for version in sorted(weights, key=lambda v: (-len(weights[v]), v))[:10]:
-        known = [w for w in weights[version] if w is not None]
-        loras.append(dict(version=version, images=len(weights[version]), recorded=len(known),
-                          mean=round(sum(known) / len(known), 3) if known else None))
-    return dict(documents=len(documents), unique=len(counts), terms=terms, loras=loras)
+    return dict(documents=len(documents), unique=len(counts), terms=terms)
 
 
 def _fit(docs, terms, weights=None):
@@ -92,41 +84,6 @@ def _fit(docs, terms, weights=None):
     return dict(dimensions=size, vectors=dict(zip(labels, vectors.round(6).tolist())), neighbors=neighbors)
 
 
-def train(rows):
-    docs = {_document(row) for row in rows} - {frozenset()}
-    if len(docs) < 10:
-        raise ValueError("Collect at least 10 distinct positive tag sets before training.")
-    model = _fit(docs, analyze(rows)["terms"])
-    # Evaluate a separate fit, keeping creators together and excluding copied prompts.
-    authors = sorted({row["author"] for row in rows if row["author"]})
-    if len(authors) < 5:
-        return model
-    held = set(authors[::5])
-    retained = set(authors) - held
-    learning = [row for row in rows if row["author"] in retained]
-    seen = {_document(row) for row in learning}
-    seen.discard(frozenset())
-    test = {_document(row) for row in rows if row["author"] in held} - seen
-    terms = analyze(learning)["terms"]
-    try:
-        learned = _fit(seen, terms)["neighbors"]
-    except ValueError:
-        return model
-    baseline = {term["tag"]: term["neighbors"] for term in terms}
-    scores = dict(queries=0, overlap=0, learned=0)
-    for doc in test:
-        known = doc.intersection(baseline)
-        if len(known) < 2:
-            continue
-        for tag in known:
-            scores["queries"] += 1
-            for name, table in (("overlap", baseline), ("learned", learned)):
-                scores[name] += int(any(n["tag"] in known for n in table[tag]))
-    if scores["queries"]:
-        model["evaluation"] = scores
-    return model
-
-
 def personal(db, side):
     """Build a transient, side-specific index without writing history or raw examples."""
     if side not in ("positive", "negative"):
@@ -137,7 +94,7 @@ def personal(db, side):
     documents = {}
     examples = []
     for prompt, favorite, rating, preferred in rows:
-        example = dict(positive=prompt, loras=[])
+        example = dict(positive=prompt)
         doc = _document(example)
         if not doc:
             continue

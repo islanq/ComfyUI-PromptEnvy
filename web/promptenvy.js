@@ -406,7 +406,7 @@ app.registerExtension({
                 finally { await settings.setSettingValue(forceSetting, false); }
             }});
         setTimeout(() => populateLoras(api).catch(error => envyWarn("LoRA index", error)), 1000);
-        setupCommunity(app.ui.settings);
+        setupCommunity(app.ui.settings, api);
         for (const [key, name, hint] of [
             ["TextModel", "TextGen model", "Installed text encoder filename or relative path."],
             ["EncoderType", "TextGen encoder type", "ComfyUI CLIP type. Defaults to krea2 when available."],

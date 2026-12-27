@@ -20,6 +20,12 @@ def clauses(text):
     return [words for words in map(WORD.findall, CLAUSE.split(text)) if words]
 
 
+def telling_phrases(parts):
+    """Every run of one to three words that starts and ends with a telling one."""
+    return {" ".join(gram) for words in parts for size in (1, 2, 3) for gram in zip(*(words[i:] for i in range(size)))
+            if gram[0] not in COMMON and gram[-1] not in COMMON and not all(word.isdigit() for word in gram)}
+
+
 class Corpus:
     def __init__(self, prompts):
         """Count prompts containing each word and recurring phrase. prompts maps text to whether it was liked."""

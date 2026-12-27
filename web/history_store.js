@@ -9,7 +9,7 @@ export const recordId = "PromptEnvy.History.Record";
 export const weightId = "PromptEnvy.History.Learning";
 let recent = [];
 let personalIndexes = new WeakMap();
-let predictions;
+let predictions, loading;
 globalThis.window?.addEventListener("promptenvy-history-changed", () => {
     personalIndexes = new WeakMap();
     predictions = undefined;
@@ -37,13 +37,20 @@ export async function request(api, method, data = {}) {
 export function loadPredictions(api) {
     if (predictions) return;
     const learning = predictions = {positive:new Predictions(), negative:new Predictions()};
-    return request(api, "GET", {texts:1}).then(texts => {
+    return loading = request(api, "GET", {texts:1}).then(texts => {
         for (const side of ["positive", "negative"]) for (const text of texts[side]) learning[side].add(text);
     }).catch(error => envyWarn("Could not load history for predictions", error));
 }
 
-export function predictWords(side, left, limit, eager) {
-    return predictions?.[side]?.suggest(left, limit, eager);
+// Everything learned from one side of the history, once it has loaded.
+export async function historyWording(api, side) {
+    loadPredictions(api);
+    await loading;
+    return predictions[side];
+}
+
+export function predictWords(side, left, limit, eager, community) {
+    return predictions?.[side]?.suggest(left, limit, eager, community);
 }
 
 export function personalIndex(node, side) {

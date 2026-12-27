@@ -40,6 +40,25 @@ function phrases(keys) {
     return found;
 }
 
+// What an embedding offers for a prompt.
+export function wordingFor(embedding, left) {
+    const keys = read(left).map(token => token.key);
+    return embedding.related(phrases(keys).map(({words}) => words.join(" ")), new Set([...keys, ...common]));
+}
+
+// The first rows that share no word.
+function distinct(rows, limit) {
+    const chosen = [], used = new Set();
+    for (const row of rows) {
+        const words = row.text.toLowerCase().split(" ");
+        if (chosen.length === limit) break;
+        if (words.some(word => used.has(word))) continue;
+        for (const word of words) used.add(word);
+        chosen.push(row);
+    }
+    return chosen;
+}
+
 export class Predictions {
     texts = [];
     seen = new Set();
@@ -133,13 +152,31 @@ export class Predictions {
     }
 
     // Next words, plus wording that goes with the rest of the prompt when a new part starts.
-    suggest(left, limit = 6, eager = false) {
+    // community is an optional {embedding, balance}, from 0 for only this history to 1 for only the embedding.
+    suggest(left, limit = 6, eager = false, community = undefined) {
         const next = this.predict(left, limit, eager);
         if (!/(?:[,.;]\s+|\n\s*)$/.test(left) || unfinished.test(left)) return next;
-        const words = next?.words.slice(0, 2) ?? [];
-        const offered = new Set([...words, next?.phrase].map(row => row?.text.toLowerCase()));
-        words.push(...this.related(left, limit).filter(row => !offered.has(row.text.toLowerCase())));
-        return words.length ? {words:words.slice(0, limit), phrase:next?.phrase, start:left.length} : next;
+        // Next words only ever come from this history, so a full community balance drops them here.
+        const own = community?.balance === 1 ? undefined : next;
+        const words = own?.words.slice(0, 2) ?? [];
+        const offered = new Set([...words, own?.phrase].map(row => row?.text.toLowerCase()));
+        words.push(...this.goesWith(left, limit, community).filter(row => !offered.has(row.text.toLowerCase())));
+        return words.length ? {words:words.slice(0, limit), phrase:own?.phrase, start:left.length} : own;
+    }
+
+    goesWith(left, limit, community) {
+        if (!community?.balance) return this.related(left, limit);
+        // Dividing by the place in each source's own list shares the suggestions out by the balance,
+        // where comparing scores would let one source take every place.
+        const rows = new Map();
+        for (const [source, weight, found] of [["yours", 1 - community.balance, this.related(left, limit)],
+            ["community", community.balance, distinct(wordingFor(community.embedding, left), limit)]]) {
+            found.forEach((row, i) => {
+                const key = row.text.toLowerCase(), old = rows.get(key), score = weight / (i + 1);
+                if (score) rows.set(key, {...row, ...old, score:score + (old?.score ?? 0), source:old ? "both" : source, [source]:score});
+            });
+        }
+        return distinct([...rows.values()].sort((a, b) => b.score - a.score), limit);
     }
 
     // Wording for a new part of the prompt, from the earlier prompts sharing the most unusual words and phrases with it.
@@ -149,7 +186,8 @@ export class Predictions {
             const owners = this.owning(words);
             if (owners.size < 3) continue;
             context.set(words.join(" "), owners);
-            const rarity = Math.log(total / owners.size);
+            // Wording in every prompt still counts a little.
+            const rarity = Math.log((total + 1) / owners.size);
             for (const owner of owners) weights.set(owner, (weights.get(owner) ?? 0) + rarity);
         }
         const used = new Set(read(left).map(token => token.key));
@@ -176,13 +214,13 @@ export class Predictions {
             if (chosen.length === limit || row.score <= 0) break;
             if (!chosen.some(other => other.words.some(word => row.words.includes(word)))) chosen.push(row);
         }
-        return chosen.map(({words, places}) => {
+        return chosen.map(({words, places, score}) => {
             const [place] = places, users = this.owning(words);
             // Name the wording already in the prompt that this appears with more than usual.
             const lift = owners => [...users].filter(owner => owners.has(owner)).length / users.size - owners.size / total;
             const [partner] = [...context].map(([text, owners]) => [text, lift(owners)])
                 .reduce((a, b) => b[1] > a[1] || b[1] === a[1] && b[0].length > a[0].length ? b : a);
-            return {text:this.texts[this.owners[place]].slice(this.starts[place], this.ends[place + words.length - 1]).replace(/[ \t]+/g, " "), partner};
+            return {text:this.texts[this.owners[place]].slice(this.starts[place], this.ends[place + words.length - 1]).replace(/[ \t]+/g, " "), partner, score};
         });
     }
 
