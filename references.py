@@ -25,7 +25,11 @@ def _fit(image, pixels, step=1):
     return _resize(image, math.sqrt(pixels / (image.shape[1] * image.shape[2])), step)
 
 
-def _check(clip, vae):
+def _vision(image):
+    return _resize(image, VISION_EDGE / max(image.shape[1:3]))
+
+
+def _condition(clip, text, images, *, numbered=True, latents=False):
     try:
         from comfy.ldm.krea2.model import SingleStreamDiT
         from comfy.text_encoders.krea2 import KREA2_TEMPLATE, Krea2Tokenizer
@@ -33,23 +37,33 @@ def _check(clip, vae):
         raise ValueError("Update ComfyUI to use reference images with Krea 2.") from exc
     if not isinstance(getattr(clip, "tokenizer", None), Krea2Tokenizer):
         raise ValueError("Reference images need a Krea 2 CLIP. Load a Qwen3-VL 4B encoder that includes vision with type krea2.")
-    if vae is not None and "default_ref_method" not in SingleStreamDiT.__init__.__code__.co_varnames:
-        raise ValueError("Update ComfyUI to use reference LoRAs with Krea 2, or disconnect the VAE from EnvyLoad Adapter.")
-    return KREA2_TEMPLATE
+    if latents and "default_ref_method" not in SingleStreamDiT.__init__.__code__.co_varnames:
+        raise ValueError("Update ComfyUI to 0.29.0 or later to use reference LoRAs with Krea 2.")
+    pictures = "".join((f"Picture {number}: " if numbered else "") + "<|vision_start|><|image_pad|><|vision_end|>"
+                       for number in range(1, len(images) + 1))
+    return clip.encode_from_tokens_scheduled(clip.tokenize(pictures + text, images=images, llama_template=KREA2_TEMPLATE))
+
+
+def _attach(condition, latents, method):
+    # Krea 2 ignores reference latents unless a method is named.
+    from node_helpers import conditioning_set_values
+    return conditioning_set_values(condition, {"reference_latents": latents, "reference_latents_method": method})
+
+
+def _pictures(images):
+    return [image[:1, :, :, :3] for image in images]
 
 
 def encode(clip, text, images, vae=None):
-    template = _check(clip, vae)
-    images = [image[:1, :, :, :3] for image in images]
+    images = _pictures(images)
     if vae is None:
-        seen = [_resize(image, VISION_EDGE / max(image.shape[1:3])) for image in images]
-    else:
-        seen = [_fit(image, TRAINED_VISION_PIXELS) for image in images]
-    pictures = "".join(f"Picture {number}: <|vision_start|><|image_pad|><|vision_end|>" for number in range(1, len(images) + 1))
-    condition = clip.encode_from_tokens_scheduled(clip.tokenize(pictures + text, images=seen, llama_template=template))
-    if vae is None:
-        return condition
-    from node_helpers import conditioning_set_values
-    latents = [vae.encode(_fit(image, TRAINED_LATENT_PIXELS, 16)) for image in images]
-    # Krea 2 ignores reference latents unless a method is named. This is the one the LoRAs were trained with.
-    return conditioning_set_values(condition, {"reference_latents": latents, "reference_latents_method": "index_timestep_zero"})
+        return _condition(clip, text, [_vision(image) for image in images])
+    condition = _condition(clip, text, [_fit(image, TRAINED_VISION_PIXELS) for image in images], latents=True)
+    return _attach(condition, [vae.encode(_fit(image, TRAINED_LATENT_PIXELS, 16)) for image in images], "index_timestep_zero")
+
+
+def encode_edit(clip, text, images, edit):
+    from .identity_edit import fit
+    images = _pictures(images)
+    condition = _condition(clip, text, [_vision(image) for image in images], numbered=False, latents=True)
+    return _attach(condition, [edit.vae.encode(fit(image, *edit.size)) for image in images], "index")

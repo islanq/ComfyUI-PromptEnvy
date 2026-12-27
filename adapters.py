@@ -15,6 +15,7 @@ class Adapter:
     negative: str | None = None
     vae: object = None
     images: tuple = ()
+    edit: object = None
 
 
 def bind(adapter, stack, positive, negative=None, images=()):
@@ -73,7 +74,12 @@ class EnvyAdaptationLoader:
         model, clip = applied
         condition = None
         if clip is not None and text is not None:
-            if adapter.images and not negative:
+            if adapter.images and adapter.edit:
+                from .identity_edit import patch
+                from .references import encode_edit
+                condition = encode_edit(clip, text, adapter.images, adapter.edit)
+                model = patch(model, adapter.edit)
+            elif adapter.images and not negative:
                 from .references import encode
                 condition = encode(clip, text, adapter.images, adapter.vae)
             else:

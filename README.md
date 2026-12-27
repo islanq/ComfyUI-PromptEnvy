@@ -119,10 +119,37 @@ Krea 2’s text encoder can see, so it can read a reference image directly inste
 - Connect **model** and **condition** from **EnvyAdaptation - Loader** to the sampler.
 - Refer to the images as `Picture 1` and `Picture 2`, for example `two friends in a night market, in the style of Picture 1`. An image used alone is always `Picture 1`.
 - Load the encoder with type **krea2**. The file must include its vision weights.
-- The style LoRA was trained for Krea 2 Turbo with one or two images. This method needs a ComfyUI version from July 18, 2026 or later. Leave **vae** empty when you aren’t using a reference LoRA.
+- The style LoRA was trained for Krea 2 Turbo with one or two images. This method needs ComfyUI 0.29.0 or later. Leave **vae** empty when you aren’t using a reference LoRA.
 - References apply only to the positive prompt. Broadcast clients don’t receive them.
 - PromptEnvy’s text outputs can’t carry images, so connecting an image without an adapter stops the run with an explanation.
-- Image masks are not supported. Neither are identity editing LoRAs, which arrange the reference differently.
+- Image masks are not supported.
+
+### Envy Identity Edit
+
+Change a photo while keeping the person recognizable, or place a person into a scene. This uses the [Krea 2 Identity Edit LoRAs](https://huggingface.co/conradlocke/krea2-identity-edit) and needs ComfyUI 0.29.0 or later. No other node pack is required.
+
+![Envy Identity Edit between PromptEnvy and EnvyAdaptation - Loader](docs/identity-edit.png)
+
+1. Set up the adapter route and connect your photo to PromptEnvy’s **image**. For two images, connect the scene to **image** and the person to **image_2**.
+2. Connect PromptEnvy’s **adapter** output to **Envy Identity Edit**, and its output to **EnvyAdaptation - Loader**.
+3. Connect the VAE, and the same empty latent as the sampler. The photo is fitted to that size without stretching. Stay at or below 2 megapixels.
+4. Write the change as the prompt and add one LoRA, such as `Dress her in a red raincoat. <lora:krea2_identity_edit_v2:1>`.
+
+| Task | LoRA | Suggested settings |
+| --- | --- | --- |
+| Restage one person | Identity Edit V2 | **fidelity** 2, either **placement** |
+| Place a person into a scene | Identity Edit V2 | **fidelity** 2–3, **scene_fidelity** 1, **restage freely** |
+| Recolor, add or restyle | General Edit V2 | **fidelity** 4, **match layout** |
+| Remove something | General Edit V2 on Krea 2 Raw | **fidelity** 4, 20 steps, CFG 3 |
+
+- These settings come from the LoRA author, who recommends 8 steps and CFG 1 on Turbo for the other tasks.
+- **fidelity** sets how strongly the output follows the person, or the only image. 1 leaves it unchanged. High values resist edits.
+- At CFG above 1, connect a second loader set to **negative** and leave the negative prompt empty. It sees the images too.
+- Use one LoRA at a time. Both at full strength produce noise.
+- **Envy Identity Edit** has its own VAE input, and ignores the one on EnvyLoad Adapter. Without a connected image it does nothing.
+- The V2 LoRAs are free for personal, non-commercial use. Commercial use needs a license from their author.
+
+The image fitting, placement and fidelity follow [comfyui-krea2edit](https://github.com/lbouaraba/comfyui-krea2edit) (Apache-2.0).
 
 ### Director and Envyous Clients
 

@@ -19,6 +19,7 @@ from .storage import database
 from .snippets import decode, expand, library
 from .inputs import PromptEnvyInput, merge
 from .image_traits import EnvyImageTraits
+from .identity_edit import EnvyIdentityEdit
 from .director import EnvyousClient, prepare, preview_clients, resolve_variables, mapping_table, map_loras
 
 
@@ -205,6 +206,7 @@ NODE_CLASS_MAPPINGS = {"EnvyThief": EnvyThief, "EnvyGo": EnvyGo, "EnvyTrigger": 
                        "EnvyThiefReceiver": ThiefReceiver, "EnvyThiefReadWidget": ThiefReadWidget,
                        "EnvyThiefReadKSampler": ThiefReadKSampler,
                        "EnvyLoadImageURL": EnvyLoadImageURL, "EnvyImageTraits": EnvyImageTraits,
+                       "EnvyIdentityEdit": EnvyIdentityEdit,
                        "EnvySeedRepeater": EnvySeedRepeater, "EnvyInfo": EnvyInfo,
                        "EnvySeed": EnvySeed, "PromptEnvySeedPreview": SeedPreview,
                        "EnvyousClient": EnvyousClient, "PromptEnvy": PromptEnvy, "PromptEnvyInput": PromptEnvyInput,
@@ -212,7 +214,7 @@ NODE_CLASS_MAPPINGS = {"EnvyThief": EnvyThief, "EnvyGo": EnvyGo, "EnvyTrigger": 
                        "EnvyAdaptationLoader": adapters.EnvyAdaptationLoader,
                        "PromptEnvyApplyLoRAs": loras.ApplyLoRAs}
 NODE_DISPLAY_NAME_MAPPINGS = {"EnvyThief": "Envy Thief", "EnvyGo": "Envy GO", "EnvyLoadImageURL": "Envy Load Image URL",
-                              "EnvyImageTraits": "Envy Image Traits",
+                              "EnvyImageTraits": "Envy Image Traits", "EnvyIdentityEdit": "Envy Identity Edit",
                               "EnvyThiefWidget": "Envy Thief · Widget (legacy)", "EnvyThiefKSampler": "Envy Thief · KSampler (legacy)",
                               "EnvyThiefReceiver": "Envy Thief · Receiver", "EnvyThiefReadWidget": "Envy Thief · Widget",
                               "EnvyThiefReadKSampler": "Envy Thief · KSampler",
