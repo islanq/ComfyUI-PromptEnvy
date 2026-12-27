@@ -118,7 +118,8 @@ function findSteps(graph, output, needed) {
     return (graph?._nodes ?? []).flatMap(node => {
         if (needed && !needed.has(String(node.id))) return [];
         const inputs = output?.[node.id]?.inputs;
-        if (!repeaterState(node) || !isStepping(inputs?.mode) || !Number.isSafeInteger(inputs.seed)) return [];
+        // A wired seed or offset is a link here, and only the server knows its value.
+        if (!repeaterState(node) || !isStepping(inputs?.mode) || ![inputs.seed, inputs.offset].every(Number.isSafeInteger)) return [];
         return [{node, ...inputs}];
     });
 }

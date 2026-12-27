@@ -305,3 +305,18 @@ assert.equal(queuedJobs.at(-1).output[9].inputs.seed,0);
 // A preview resolves text, so it must not load models or reference images.
 assert.deepEqual(["caption", "inputs", "adapter", "image", "image_2"].filter(name => feedsText({name, link:1})), ["caption", "inputs"]);
 assert.ok(!feedsText({name:"caption", link:null}));
+
+// A stepping repeater stays put when its offset comes from a wire, because only the server knows that value.
+select.callback("Local");
+base.value = 40;
+select.callback(select.options.values[1]);
+operation.value = "Increment";
+operation.callback();
+repeater.id = 10;
+shared.graph._nodes.push(repeater);
+const stepJob = offset => ({workflow:{},output:{10:{class_type:"EnvySeedRepeater",inputs:{source:"9",seed:base.value,mode:"Increment",offset}}}});
+const first = base.value;
+assert.equal((await queueApi.queuePrompt(0,stepJob(3))).prompt_id,String(queuedJobs.length));
+assert.equal(base.value,first + 3);
+assert.equal((await queueApi.queuePrompt(0,stepJob(["4",0]))).prompt_id,String(queuedJobs.length));
+assert.equal(base.value,first + 3);
