@@ -1,0 +1,128 @@
+[← PromptEnvy](../README.md) · [All guides](README.md)
+
+# Prompt editor
+
+Write templates, preview results, and reuse text.
+
+## Node controls
+
+Hover over a control for a usage tip. **Seed source** selects Local or a shared EnvySeed. Local keeps ComfyUI’s standard **Seed Control** options. For EnvySeed, choose **Random each time** (−1), **New fixed Random** to draw once and switch to **Use Last Seed**, or **Use Last Seed** to keep the last observed value. **Locked** uses the current text literally. Enable **Broadcast** to reveal **Director** and match the **Director** name on your Envyous Clients.
+
+![The PromptEnvy node connected to two CLIP Text Encode nodes](node-promptenvy.png)
+
+Press **Ctrl+Alt+P** to open **Resolve & Preview**. If the workflow has several PromptEnvy nodes, select one first. The optional **metadata** output is a JSON string with both templates, the results, the seed and the settings.
+
+Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Seed & Cache Inspector** to compare queued jobs. Open **Resolve & Preview → Manage recipes** to edit recipes and bundles. For shared variables, turn on **Director broadcast** inside **Resolve & Preview** and expand **Variables**.
+
+## Preview controls
+
+![Resolve & Preview with templates on the left and results on the right](editor.png)
+
+Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. The Library has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
+
+The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus** temporarily expands the window.
+
+The tools sit in four groups: insert, saved work, cleanup and checks, and Director. Tab enters the row once, then the arrow keys, Home and End move between buttons. Actions on the current preview stay at the bottom.
+
+With local inputs, opening the editor resolves the current templates on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed. Undo and redo navigate up to 30 recent resolutions within the dialog. Closing discards uncommitted changes.
+
+**Lock preview** writes both results and the local preview seed into the node, enables literal output and saves the original fields in workflow properties. Reopen the editor and click **Restore templates** to return to the original text, seed, cleanup and lock settings. Switching off the lock manually leaves the current text in place. Workflow files can contain both versions.
+
+With linked inputs, you can edit templates and insert snippets. Click **Resolve** to evaluate upstream inputs. Saving or locking preserves the external seed connection.
+
+## Editing prompts
+
+![The small prompt editor suggesting a wildcard name](quick-edit.png)
+
+- Click **Edit Prompt** on the canvas node to work in a small editor. Highlight a range before opening it to edit that selection.
+- Select text in Resolve & Preview and choose **Add to stash** to cut it into browser-stored working notes. Open **Stash** and choose **Insert at cursor** to reuse it.
+- Edit either template in the left column. **Save templates** writes the templates and current local seed to the node and turns off locking. To keep a fixed result instead, click **Resolve**, edit the preview and choose **Lock preview**. Restoring brings back the edited templates.
+- Type `__` in a standard PromptEnvy node text box or in the preview editor’s template column to suggest local wildcard files, including subfolders. Narrow the list by typing, move with the arrow keys and accept with Tab, Enter or a click. Escape dismisses suggestions. Leave the field and return to refresh the list. Suggestions include `wildcards/` and configured extra folders. The resolved preview column accepts literal text only.
+- Select text in any editable field and press Ctrl+↑ or Ctrl+↓ (⌘ on Mac) to adjust emphasis by 0.1. Selecting a complete expression such as `(cat:1.2)` adjusts its existing weight.
+- Hover over highlighted wildcards, inputs, weights, LoRA tags and comment lines for hints. Lines beginning with `#` after optional spaces or tabs are highlighted and skipped during resolution, including API calls, random draws and wildcard lookups. Inline hashes remain literal. Wildcard files still skip comment lines.
+
+## Check prompts
+
+In **Resolve & Preview**, the **Check prompts** count updates as you type. Open it to review findings, then click either phrase to select it in the editor. The checker reads the editable previews when current and switches to the templates after a template edit or when preview is unavailable. Resolve again to check the actual wildcard picks. Connected text that arrives only during workflow execution cannot be checked here.
+
+![Findings for repeated weights, opposing tags, and a tag used in both prompts](check-prompts.png)
+
+The browser compares comma-separated and newline-separated tags, ignoring differences in case, underscores and spacing. It flags repeated tags, repeated English words, different weights such as `fog, (fog:1.3)`, and tags used in both positive and negative prompts. Active LoRA paths are compared across both sides, including separate model and CLIP strengths. Disabled and all-zero LoRAs are skipped.
+
+A small set of English phrase pairs flags possible contradictions, mixed styles and similar wording. For example, `day, night` is flagged in a positive prompt. Excluding both in a negative prompt is allowed. Unresolved choices, macros and wildcard expressions are skipped. These are local rules and can miss prose or intentional emphasis. Findings never change text or block generation.
+
+## Token counter
+
+Select **Settings → PromptEnvy → Tokens → Text encoder family**. This changes the four editor counters only. Your workflow still chooses the actual encoder. Select by family regardless of parameter count, precision or quantization.
+
+| Setting | Typical encoder | Text budget |
+| --- | --- | --- |
+| CLIP-L (default) | Standard CLIP | 75 per 77-position chunk |
+| LongCLIP | Extended CLIP with 248 positions | 246 per chunk |
+| Qwen 2.5 / 3 / VL / Krea 2 | Qwen 2.5-VL, Qwen 3, Qwen 3-VL, Krea 2 | User-defined |
+| Qwen 3.5 | Qwen 3.5 including 9B variants | User-defined |
+| T5-XXL | Standard T5-XXL | User-defined |
+| UMT5-XXL | Wan multilingual T5-XXL | User-defined |
+| Gemma 2 | Gemma 2 2B | User-defined |
+
+**Non-CLIP text token budget** defaults to zero for counts only. Set a positive content budget for your workflow to enable warnings. Amber begins at 86% and red indicates overflow or multiple CLIP chunks. Check the resolved preview to include expanded wildcards.
+
+For Gemma 2 and UMT5, PromptEnvy looks for a matching local safetensors filename beginning with `gemma2` or `umt5` (ignoring underscores and hyphens) and reads only its embedded `spiece_model`. To override discovery, set **SentencePiece encoder filename** to the exact filename relative to the ComfyUI text encoder directory. Clear it when switching families. Other profiles use ComfyUI's bundled tokenizer files. If a tokenizer is missing, the counter displays **unavailable**.
+
+Counting sends the four fields to your ComfyUI server after a typing pause. Counts exclude special tokens, padding, chat templates, image inputs and custom embedding expansion. Custom vocabularies and workflow-specific processing can change the final encoder length.
+
+## Prompt pairs
+
+In **Resolve & Preview → Pairs**, enter a name and choose **Save current templates** to capture both editor templates together. Saving an existing name asks before replacing it. Select a saved pair to review both sides, then choose **Replace both templates**. An empty side clears that template. The seed and cleanup chains stay unchanged. Resolve again to refresh the preview or choose **Save templates** to update the node.
+
+Pairs are local to this browser and server address. **Export JSON** downloads a JSON array with `name`, `positive` and `negative` strings per pair. **Import JSON** accepts up to 8 MiB, skips duplicate names and rejects the whole file if any entry is invalid. Wildcard and macro references remain in the text. Transfer the referenced lists and snippets separately.
+
+## Snippet library and macros
+
+Open **Snippets** on the node or **Library** inside Resolve & Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text and mark favorites for quick access.
+
+![The snippet library with a snippet that uses two others](snippets.png)
+
+- **Insert macro** places `{{@studio_light}}` at the cursor. You can also type it directly in either template. Editing the saved snippet affects future resolutions.
+- **Insert text** copies the body into the selected prompt. **Append text** places it at the end. The copied body can still contain references to other snippets.
+- For a nested example, save `portrait_style` with the body `{{caption}}, {{@studio_light}}, {film|digital}`. Use `{{@portrait_style}}` in the positive template. Macros expand before input substitution, wildcard selection and cleanup. Only template text and nested snippets are scanned for macros. Locked output bypasses expansion.
+- **Export JSON** downloads all saved snippets. **Import file** accepts an array such as `[{"name":"studio_light","text":"soft light","category":"Lighting","favorite":true}]`. Existing names are skipped. Invalid entries cancel the entire import.
+
+By default the library lives in the current ComfyUI user's `PromptEnvy/snippets.sqlite3`. Names accept letters A–Z, digits, underscores, dots and hyphens, starting with a letter, digit or underscore. Missing names, circular references and excessive expansion raise errors. Snippets are limited to 16,384 characters each and nesting to 16 levels.
+
+The browser includes referenced definitions with each queue request. These can appear in API exports and image metadata. A shared workflow using live macros needs the matching snippets in the recipient's library. For direct API calls pass the optional `macros` input as a JSON **string** mapping names to bodies, such as `{"studio_light":"soft light"}`.
+
+## Memory
+
+Open **Resolve & Preview → Memory**. The panel opens in Session. Choose a scope before saving, or select an entry and use **Copy to project** or **Copy to global**. Copying preserves the source. Entries with identical names are separate snapshots.
+
+![The Memory panel showing a recent wildcard pick](memory.png)
+
+| Scope | Lifetime and visibility |
+| --- | --- |
+| Session | Shared by tabs and workflows in the current ComfyUI profile until the server process restarts. Refreshing the browser keeps it. |
+| Project | Enter a name and click **Open project**. Workflows using the same case-sensitive name in this profile share the entries. The node remembers the last project name when you save the workflow. |
+| Global | Available to all workflows in this ComfyUI profile. |
+
+Project and global entries live in the profile's `PromptEnvy/memory.sqlite3`. Each scope holds 100 named entries. Delete removes just the selected copy. Memory is separate from recorded history and the macro library.
+
+- **Snippets** — Select text in either template before opening Memory or type a snippet in the panel. Give it a name and choose **Save snippet**. To reuse it, place the cursor in the desired template, open Memory and insert the entry.
+- **Recent picks** — The browser automatically sends wildcard selections from preview resolutions and node execution messages to Session, even with history recording off. Up to 20 distinct picks are kept separately from named entries. Picks are the selected wildcard options and can still contain nested syntax.
+- **Save variables** — With Director broadcast enabled, save the current definitions, reroll counters and locks. Restoring replaces the variable list after confirmation. Unlocked variables resolve against the current seed. Client connections and LoRA mappings stay as they are.
+- **Save preview** — Save both templates, the exact editable preview text and prompt seed. Restoring replaces the editor draft after confirmation. Choose **Lock preview** to keep the exact result, or **Resolve** to use current recipes, variables and lists.
+
+Opening a project never applies entries automatically. Save templates or lock the preview to commit restored drafts to the node.
+
+## Global window and LoRA settings
+
+Under **ComfyUI Settings → PromptEnvy**, **Remember window size** and **Remember window placement** are independently enabled by default. Changes apply when you reopen a window.
+
+- **Magnify text while selecting** is on by default. Drag to select text in a PromptEnvy window and an enlarged view of it follows the pointer. Touchscreens keep their own magnifier.
+- **Force LoRA populate** starts a full background refresh and switches off when finished. Use it after replacing files or changing sidecars under existing filenames.
+- **Display LoRAs loaded** is off by default. Enable it to print a line such as `[EnvyPrompt] loaded: Krea2/lighting.safetensors:0.75` in the ComfyUI server and browser consoles when PromptEnvy Apply LoRAs or EnvyAdaptation Loader applies a LoRA. The number is the model weight. Reusing a cached loader result does not run the loader again.
+- Startup silently restores saved settings. Changing a PromptEnvy boolean setting or the node’s **Locked** or **Broadcast** switch reports **ACTIVATED** or **DEACTIVATED** in both consoles. The purple `[EnvyPrompt]` prefix identifies these messages. Set `NO_COLOR` to disable terminal coloring. The LoRA logging switch controls load messages independently of these confirmations.
+
+## ComfyUI main menu
+
+- **File → ⟳ Reboot ComfyUI** (**Ctrl+Alt+R**) asks for confirmation. Save your workflow and let queued jobs finish first. On localhost, 127.0.0.1 or [::1], PromptEnvy restarts Python with the original launch arguments. Remote connections require ComfyUI-Manager and reboot permission.
+- **Edit → Refresh EnvyPrompt Wildcards** rescans the built-in and configured wildcard folders even when watching is off. Resolve again to update existing previews.
