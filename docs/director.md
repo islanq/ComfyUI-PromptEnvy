@@ -44,6 +44,10 @@ Add **EnvySeed** and give it an identity such as `EnvySeed 01`. PromptEnvy and E
 - **⏸️ New Fixed Random Seed** draws once and keeps the value. You can also type a fixed integer from 0 to 9007199254740991.
 - **♻️ Use Last Seed** starts disabled on EnvySeed. While the seed field stays at `-1`, the button shows the latest random draw as soon as the server prepares the queue, even for wireless broadcasts. You do not need to wait for the image to finish. Click it to fix that seed and reset the button until the next random draw. Use this after a random preview to repeat it on the next run.
 
+**Resolve & Preview** shows the same source, seed and three actions above the prompts, so you can change a broadcast seed without going back to the node.
+
+![Seed source, broadcast seed and the three seed actions above the prompts in Resolve & Preview](seed-bar.png)
+
 Editing a broadcast from a receiver changes the source immediately for everyone, even if you close the editor without saving templates. Connected and broadcast clients use the supplied seed directly.
 
 **Resolve** and **Reroll** request a fresh evaluation of connected inputs. The editor shows **External Seed** and compares successive results. A repeated value suggests a fixed source. A changed value could also come from a counter. The source controls whether its value advances. Standard seed controls advance before the preview is submitted. Resolve and Reroll copy the returned seed back to supported writable seed widgets on the connected node, including through simple reroutes. The rgthree Seed node keeps its random (`-1`), increment (`-2`) or decrement (`-3`) mode. Its last-seed display shows the draw used by the preview. Read-only outputs and edits made while waiting are left alone.

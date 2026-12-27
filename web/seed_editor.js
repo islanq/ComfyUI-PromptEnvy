@@ -1,5 +1,9 @@
 // Seed controls inside PromptEnvy windows.
-import { act, choose, linkedSlot, onSeedEdited, seedActions, seedSource, seedWidget, setSeed, sourceLabel, sources } from "./seeds.js";
+import { button, field, iconSelect, setOptions } from "./components.js";
+import { act, choose, linkedSlot, onSeedEdited, seedSource, seedWidget, setSeed, sourceLabel, sources } from "./seeds.js";
+
+// The seedActions, in the same order.
+const actions = [["Randomize each time", "dice-three", "write"], ["New fixed random seed", "push-pin", "refine"], ["Use last seed", "clock-counter-clockwise", "keep"]];
 
 const editorSeeds = new WeakMap();
 onSeedEdited(source => {
@@ -15,41 +19,29 @@ export function seedEditor(node, container, changed) {
         if (input) input.value = seedWidget(updated, "seed").value;
         changed();
     });
-    area.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center";
+    area.className = "pe-panel-row pe-seed-bar";
     container.append(area);
     function draw() {
         area.replaceChildren();
         const source = seedSource(node);
         if (linkedSlot(node) < 0 && sources(node).length) {
-            const select = document.createElement("select");
-            select.setAttribute("aria-label", "Seed source");
-            for (const label of ["Local", ...sources(node).map(sourceLabel)]) select.add(new Option(label, label));
+            const select = field("select", "Seed source");
+            setOptions(select, ["Local", ...sources(node).map(sourceLabel)].map(label => [label, label]));
             select.value = source ? sourceLabel(source) : "Local";
             select.onchange = () => { choose(node, select.value); draw(); changed(); };
-            area.append(select);
+            area.append(iconSelect("broadcast", select));
         }
-        area.style.display = source || area.childElementCount ? "flex" : "none";
+        area.hidden = !source && !area.childElementCount;
         if (!source) return;
-        const input = document.createElement("input");
-        input.type = "number";
-        input.min = "-1";
-        input.max = String(Number.MAX_SAFE_INTEGER);
-        input.style.width = "170px";
-        input.setAttribute("aria-label", "Broadcast seed");
-        input.value = seedWidget(source, "seed").value;
+        const input = field("input", "Broadcast seed", {type:"number", min:"-1", max:String(Number.MAX_SAFE_INTEGER),
+            value:seedWidget(source, "seed").value});
         input.onchange = () => {
             try { setSeed(source, input.valueAsNumber); }
             catch (e) { alert(e.message); draw(); }
         };
-        area.append(input);
-        seedActions.forEach((text, i) => {
-            const button = document.createElement("button");
-            button.textContent = text;
-            button.onclick = () => {
-                try { act(source, i); } catch (e) { alert(e.message); }
-            };
-            area.append(button);
-        });
+        area.append(input, ...actions.map(([label, name, kind], i) => button(label, () => {
+            try { act(source, i); } catch (e) { alert(e.message); }
+        }, {icon:name, kind})));
     }
     draw();
     return area;

@@ -180,29 +180,75 @@ dialog.pe-modal.pe-editor {
     text-underline-offset: 3px;
 }
 
-.pe-editor .pe-wording-review button:first-child {
-    float: right;
-    padding: 4px 8px;
+.pe-editor .pe-wording-review header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 
-.pe-editor .pe-wording-review > button:not(:first-child):not([data-vocab]) {
-    width: 100%;
-    text-align: left;
+.pe-editor .pe-wording-review header b {
+    flex: 1;
+    font: 700 17px/1.3 var(--pe-font-title);
+}
+
+.pe-editor .pe-wording-review p {
+    margin: 8px 0;
+    color: var(--pe-quiet);
+}
+
+.pe-editor .pe-wording-review section {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 8px;
     margin-top: 8px;
+    padding: 6px;
+    border-radius: 10px;
+    background: var(--pe-card);
+}
+
+.pe-editor .pe-wording-review section > button {
+    display: block;
+    width: 100%;
+    border-color: transparent;
+    background: none;
+    text-align: left;
     white-space: normal;
     overflow-wrap: anywhere;
 }
 
-.pe-editor .pe-word-actions button {
-    padding: 3px 8px;
-    margin: 4px 6px 0 0;
-    font-size: 12px;
+.pe-editor .pe-wording-review section > button:hover {
+    background: var(--pe-hover);
 }
 
 .pe-editor .pe-wording-review small {
+    color: var(--pe-quiet);
+}
+
+.pe-editor .pe-wording-review small:empty {
+    display: none;
+}
+
+.pe-editor .pe-wording-review button small {
     display: block;
-    opacity: .8;
     margin-top: 4px;
+}
+
+.pe-editor .pe-wording-tokens {
+    padding-inline: 10px;
+    font-variant-numeric: tabular-nums;
+}
+
+.pe-word-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.pe-editor .pe-word-actions button {
+    padding: 3px 8px;
+    font-size: 12px;
 }
 
 .pe-editor .pe-depth-0 {

@@ -297,8 +297,10 @@
 input[aria-label="Partial GPU layers"] {width:5em}
 
 dialog.pe-modal.pe-update-preset {
-    width:min(460px,90vw);height:min(270px,90dvh);min-width:min(300px,95vw);min-height:min(200px,95dvh);
+    width:min(460px,90vw);height:min(250px,90dvh);min-width:min(300px,95vw);min-height:min(200px,95dvh);
     overflow:auto;resize:both!important;
 }
-.pe-update-preset[open] {display:flex;flex-direction:column;gap:12px}
-.pe-update-preset select {display:block;width:100%;margin-top:6px}
+.pe-update-preset[open] {display:flex;flex-direction:column;gap:12px;padding-top:14px}
+.pe-update-preset .pe-select {display:flex;margin-top:6px}
+.pe-update-preset .pe-select select {width:100%}
+.pe-update-preset small {color:var(--pe-quiet)}
