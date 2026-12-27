@@ -1,4 +1,4 @@
-import { element } from "./components.js";
+import { element, panelSection } from "./components.js";
 import { pathKey } from "./lora_store.js";
 
 const percent = (part, whole) => Math.round(100 * part / whole) + "%";
@@ -6,7 +6,8 @@ const fileTitle = path => pathKey(path).split("/").pop().replace(/\.[^.]+$/, "")
 
 // How one LoRA was used in the last 1000 recorded runs.
 export function loraStats({stats}) {
-    const section = element("section", {className:"pe-lora-stats"}, element("b", {textContent:"Your stats"}));
+    const section = panelSection("Your stats", "chart-bar", "keep");
+    section.className = "pe-lora-stats";
     if (!stats.runs) {
         section.append(element("small", {textContent:"No recorded runs use this LoRA yet."}));
         return section;

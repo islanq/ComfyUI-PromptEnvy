@@ -1,4 +1,4 @@
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, iconSelect, panelSection, setOptions } from "./components.js";
 import { familyCheck } from "./recommendations.js";
 import { loraStats } from "./lora_stats.js";
 import { readLora } from "./lora_store.js";
@@ -31,7 +31,6 @@ export function loraDetails({api, item, context, prompt, request, changed, close
         catch (error) { status.textContent = error.message; }
         finally { body.inert = false; }
     }
-    const section = (label, ...children) => element("section", {}, element("b", {textContent:label}), ...children);
     const labeled = (label, control) => element("label", {}, label, control);
 
     function triggerWords(words) {
@@ -57,7 +56,7 @@ export function loraDetails({api, item, context, prompt, request, changed, close
             toggle.hidden = weight === undefined && usual === 1;
             now.textContent = weight !== undefined ? "Now at " + weight + "." : usual == null ? "No recorded weight yet." : "Not in the prompt.";
         }
-        return {show, box:section("Usual weight", element("div", {className:"pe-lora-chips"}, apply, toggle), now)};
+        return {show, box:panelSection("Usual weight", "barbell", "refine", element("div", {className:"pe-lora-chips"}, apply, toggle), now)};
     }
 
     function partners() {
@@ -75,7 +74,7 @@ export function loraDetails({api, item, context, prompt, request, changed, close
             }};
         });
         return {show:() => chips.forEach(chip => chip.show()),
-            box:section("Often used with", element("div", {className:"pe-lora-chips"}, ...chips.map(({chip}) => chip)),
+            box:panelSection("Often used with", "users-three", "direct", element("div", {className:"pe-lora-chips"}, ...chips.map(({chip}) => chip)),
                 element("small", {textContent:"Family checks use metadata and cannot guarantee compatibility."}))};
     }
 
@@ -91,8 +90,9 @@ export function loraDetails({api, item, context, prompt, request, changed, close
                 await store("edit", {alias:alias.value, original_url:url.value, personal_notes:notes.value});
                 return "Saved.";
             });
-        }}, section("My notes", notes, labeled("My triggers", words), labeled("Display name", alias), labeled("Web page", url)),
-        element("button", {textContent:"Save"}));
+        }}, panelSection("My notes", "note-pencil", "write", notes, labeled("My triggers", words), labeled("Display name", alias),
+            labeled("Web page", url),
+            button("Save", null, {type:"submit", icon:"floppy-disk", className:"pe-button-accept"})));
     }
 
     async function store(provider, extra = {}) {
@@ -130,16 +130,16 @@ export function loraDetails({api, item, context, prompt, request, changed, close
                 " Saves the matched name, notes and up to six sample thumbnails. No model or prompt is uploaded.";
         }
         describe();
-        const box = section("Online details");
+        const box = panelSection("Online details", "globe-simple", "keep");
         if (/^https?:\/\//i.test(item.original_url)) box.append(element("a", {href:item.original_url, textContent:item.original_url,
             target:"_blank", rel:"noopener noreferrer"}));
         if (item.notes) box.append(element("p", {textContent:item.notes}));
-        box.append(gallery(), source, repo, privacy, element("div", {className:"pe-lora-chips"},
+        box.append(gallery(), iconSelect("globe-simple", source), repo, privacy, element("div", {className:"pe-lora-chips"},
             button("Look up", () => run("Checking file and fetching samples…", async () => {
                 await store(source.value, {repo:repo.value.trim()});
                 return "Exact match saved. " + (item.sampleStatus || "");
-            })),
-            button("Clear match", () => run("Loading…", async () => { await store("clear"); return "Match cleared."; }), {hidden:!item.provider})));
+            }), {icon:"magnifying-glass", kind:"keep"}),
+            button("Clear match", () => run("Loading…", async () => { await store("clear"); return "Match cleared."; }), {icon:"trash", kind:"remove", hidden:!item.provider})));
         return box;
     }
 
@@ -148,7 +148,7 @@ export function loraDetails({api, item, context, prompt, request, changed, close
         const triggers = triggerWords([...new Set([...data.words, ...data.triggers])]);
         const weight = weightSection();
         const parts = [triggers, weight];
-        const first = section("Trigger words", triggers.box);
+        const first = panelSection("Trigger words", "lightning", "write", triggers.box);
         if (!data.words.length && !data.triggers.length) first.append(element("small", {textContent:"None found. Add your own under My notes."}));
         body.replaceChildren(first, weight.box, loraStats(data));
         if (data.partners.length) {

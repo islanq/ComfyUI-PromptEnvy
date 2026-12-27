@@ -1,26 +1,26 @@
-import { button, element, field as labeled } from "./components.js";
+import { button, element, field as labeled, panelSection, setLabel } from "./components.js";
 import { freshLoraIndex, loraPathsFile, loraRoots } from "./lora_store.js";
 import { downloadBlob } from "./save_notice.js";
 
 // Upkeep for the LoRA library. refresh(true) reads every file's details again. signal ends a scan with the window.
 export function managePanel({api, request, refresh, signal}) {
     const status = element("div", {role:"status"});
-    const reload = button("Check for new files", () => update(false));
-    const reread = button("Reload all details", () => update(true));
-    const duplicates = button("Find duplicates", findDuplicates);
+    const reload = button("Check for new files", () => update(false), {icon:"arrows-clockwise", kind:"write"});
+    const reread = button("Reload all details", () => update(true), {icon:"database", kind:"write"});
+    const duplicates = button("Find duplicates", findDuplicates, {icon:"copy", kind:"keep"});
     const scanStatus = element("div", {role:"status"});
     const duplicateResults = element("pre", {hidden:true});
     const input = labeled("textarea", "Additional LoRA folders", {rows:3, placeholder:"D:\\Models\\LoRAs"});
     const message = element("small", {role:"alert"});
-    const section = (title, text, ...children) => element("section", {}, element("b", {textContent:title}), element("p", {textContent:text}), ...children);
+    const section = (title, name, kind, text, ...children) => panelSection(title, name, kind, element("p", {textContent:text}), ...children);
     const panel = element("section", {className:"pe-lora-view pe-lora-manage"},
-        section("Refresh", "Check for new files after adding or removing LoRAs. Reload all details after replacing files or changing the information beside them.",
+        section("Refresh", "arrows-clockwise", "write", "Check for new files after adding or removing LoRAs. Reload all details after replacing files or changing the information beside them.",
             element("div", {className:"stack"}, reload, reread)),
-        section("Duplicates", "Finds LoRAs that are exact copies of each other. The first scan reads every file, so it can take a while. Nothing is deleted.",
+        section("Duplicates", "copy", "keep", "Finds LoRAs that are exact copies of each other. The first scan reads every file, so it can take a while. Nothing is deleted.",
             duplicates, scanStatus, duplicateResults),
-        section("LoRA folders", "When two folders hold the same relative path, the first one listed wins.", status),
-        section("Add folders", "Enter one absolute server path per line. Save the file as user/lora_paths.txt inside PromptEnvy and restart ComfyUI.",
-            input, button("Download lora_paths.txt", download), message));
+        section("LoRA folders", "folder", "refine", "When two folders hold the same relative path, the first one listed wins.", status),
+        section("Add folders", "folder-open", "direct", "Enter one absolute server path per line. Save the file as user/lora_paths.txt inside PromptEnvy and restart ComfyUI.",
+            input, button("Download lora_paths.txt", download, {icon:"download-simple", kind:"direct"}), message));
     async function update(everything) {
         reload.disabled = reread.disabled = true;
         freshLoraIndex(api).catch(() => { /* refresh() reports it. */ });
@@ -49,7 +49,7 @@ export function managePanel({api, request, refresh, signal}) {
         duplicateResults.hidden = true;
         const start = Date.now();
         function showProgress() {
-            duplicates.textContent = "Scanning…";
+            setLabel(duplicates, "timer", "Scanning…");
             scanStatus.textContent = "Scanning LoRA files · " + Math.floor((Date.now() - start) / 1000) + "s elapsed";
         }
         showProgress();
@@ -74,7 +74,7 @@ export function managePanel({api, request, refresh, signal}) {
             scanStatus.textContent = "Duplicate scan failed. " + (error.message || String(error));
         } finally {
             clearInterval(timer);
-            duplicates.textContent = "Find duplicates";
+            setLabel(duplicates, "copy", "Find duplicates");
             duplicates.disabled = false;
         }
     }

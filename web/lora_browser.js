@@ -1,4 +1,5 @@
-import { button, element, field as labeled, setOptions, toolbar } from "./components.js";
+import { button, element, field as labeled, iconButton, iconSelect, iconToggle, isOn, searchBox, setIcon, setLabel, setOptions, toolbar } from "./components.js";
+import { icon } from "./icons.js";
 import { editCatalog, populateCatalog, watchCatalog } from "./lora_cache.js";
 import { loraDetails } from "./lora_details.js";
 import { managePanel } from "./lora_manage.js";
@@ -32,11 +33,11 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         }});
     const filter = labeled("select", "Model family", {disabled:true, onchange:() => render(true)});
     setOptions(filter, [["All families", ""]]);
-    const only = element("input", {type:"checkbox", onchange:() => render(true)});
+    const only = iconToggle("star", "Favorites only", () => render(true));
     const sort = labeled("select", "Sort LoRAs", {onchange:() => { saveView({sort:sort.value}); render(true); }});
     setOptions(sort, [["Name A–Z", "name"], ["Newest first", "newest"], ["Most used", "used"]]);
     sort.value = view.sort;
-    const compact = button("List", () => { saveView({list:!view.list}); showView(); }, {title:"Show one LoRA per line"});
+    const compact = iconButton("rows", "", () => { saveView({list:!view.list}); showView(); });
     const folders = element("nav", {className:"pe-lora-tree", ariaLabel:"LoRA folders"});
     const status = element("div", {role:"status"});
     const grid = element("main", {onscroll:() => {
@@ -62,9 +63,11 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         if (await load(force)) status.textContent = "Up to date. " + items.length + " LoRAs found.";
     }, signal:abort.signal});
     const browse = element("section", {className:"pe-lora-view"},
-        element("nav", {}, search, filter, sort, element("label", {}, only, " Favorites"), compact), library, counter);
+        element("nav", {}, searchBox(search), iconSelect("cube", filter), iconSelect("sort-descending", sort), only, compact), library, counter);
     const views = {Browse:browse, Stacks:stacks.panel, Manage:manage.panel};
-    const tabs = Object.keys(views).map(label => button(label, () => showTab(label)));
+    const tabs = [["Browse", "squares-four", "write"], ["Stacks", "stack", "direct"], ["Manage", "wrench", "refine"]]
+        .map(([label, name, kind]) => button(label, () => showTab(label), {icon:name, kind}));
+    dialog.querySelector("header").prepend(icon("stack", "direct"));
     dialog.append(toolbar("LoRA window", {Pages:tabs}), ...Object.values(views), status);
 
     function showTab(label) {
@@ -79,11 +82,12 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
     }
     function showView() {
         grid.classList.toggle("pe-lora-list", view.list);
-        compact.ariaPressed = String(view.list);
+        setIcon(compact, view.list ? "squares-four" : "rows", view.list ? "Show LoRAs as cards" : "Show one LoRA per line");
     }
 
     function heading() {
-        title.textContent = "LoRA browser · " + field.getAttribute("aria-label") + " · " + tags().length + " in prompt";
+        title.replaceChildren("LoRA browser",
+            element("small", {textContent:field.getAttribute("aria-label") + " · " + tags().length + " in prompt"}));
         stacks.update();
     }
     async function collection(operation, changes = {}) {
@@ -189,9 +193,10 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         },
     };
     function thumbnail(item) {
-        const frame = element("figure", {textContent:"No preview"});
+        const frame = element("figure");
+        setLabel(frame, "image", "No preview");
         if (item.preview || item.cover) frame.replaceChildren(element("img", {
-            loading:"lazy", alt:item.title || item.path, onerror:() => { frame.textContent = "Preview unavailable"; },
+            loading:"lazy", alt:item.title || item.path, onerror:() => { setLabel(frame, "image", "Preview unavailable"); },
             src:loraPicture(api, item),
         }));
         return frame;
@@ -201,10 +206,11 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         const main = button("", () => toggle(item), {className:"pe-lora-card", ariaLabel:"Add " + item.path});
         const facts = element("small");
         main.append(thumbnail(item), element("b", {textContent:label}), facts, element("small", {className:"pe-lora-path", textContent:item.path}));
-        const star = button("★", () => collection("favorite", {name:item.path, enabled:!favorites.has(pathKey(item.path))}),
-            {className:"pe-card-icon", ariaLabel:"Favorite " + item.path});
+        const star = iconButton("star", "Favorite " + item.path, () => collection("favorite", {name:item.path, enabled:!favorites.has(pathKey(item.path))}),
+            {className:"pe-card-icon pe-toggle"});
         const el = element("article", {}, main, star,
-            button("ⓘ", () => selected === item.path ? closeDetails() : showDetails(item), {className:"pe-card-icon", title:"Details", disabled:!item.loaded, ariaLabel:"Details for " + label}));
+            iconButton("info", "Details for " + label, () => selected === item.path ? closeDetails() : showDetails(item),
+                {className:"pe-card-icon", title:"Details", disabled:!item.loaded}));
         function update(present) {
             const favorite = favorites.has(pathKey(item.path)), uses = usage.uses[item.path], date = usage.modified[item.path];
             star.ariaPressed = String(favorite);
@@ -230,7 +236,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
     function render(reset = false) {
         if (reset) shown = batch;
         const terms = search.value.toLowerCase().split(/[\s\\/]+/).filter(Boolean);
-        hits = items.filter(item => (!only.checked || favorites.has(pathKey(item.path))) && item.pathKey.startsWith(folder) &&
+        hits = items.filter(item => (!isOn(only) || favorites.has(pathKey(item.path))) && item.pathKey.startsWith(folder) &&
             (!filter.value || item.family === filter.value) && terms.every(t => item.key.includes(t))).sort(orders[sort.value]);
         const next = hits.slice(0, shown).map(cardFor);
         const present = inPrompt();
@@ -265,7 +271,8 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
                     folder = path;
                     drawFolders();
                     render(true);
-                }, {ariaCurrent:String(path === folder), title:path || "All LoRAs"});
+                }, {icon:!path ? "stack" : folder.startsWith(path) ? "folder-open" : "folder", kind:path ? "refine" : "direct",
+                    ariaCurrent:String(path === folder), title:path || "All LoRAs"});
                 choice.style.paddingInlineStart = 8 + 12 * Math.max(0, path.split("/").length - 2) + "px";
                 choice.append(element("small", {textContent:counts.get(path)}));
                 return choice;
