@@ -1,5 +1,7 @@
 /* Colors and sizes shared by PromptEnvy windows. ComfyUI's theme comes first, then our fallback. */
-dialog:is([class^="pe-"], [class*=" pe-"]) {
+/* The LoRA list also opens from prompt boxes on the node, outside any window. */
+dialog:is([class^="pe-"], [class*=" pe-"]),
+.pe-lora-search {
     --pe-surface: var(--comfy-menu-bg, #17191b);
     --pe-control: var(--comfy-input-bg, #202326);
     --pe-text: var(--input-text, #eee);

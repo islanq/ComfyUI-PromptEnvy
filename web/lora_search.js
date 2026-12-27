@@ -1,12 +1,15 @@
 import { button, element, markChoice } from "./components.js";
 import { browseLoras } from "./lora_browser.js";
 import { freshLoraIndex, loraIndex } from "./lora_store.js";
+import { loadUIStyles } from "./ui.js";
 
 // Offer LoRA names while one is typed inside a tag. The trigger button opens the browser instead.
 export function loraSearch(field, api, limit, trigger, enableDragging, getContext) {
     const list = element("div", {className:"pe-suggestions", role:"listbox", ariaLabel:"Matching LoRAs"});
     const menu = element("div", {className:"pe-lora-search", popover:"auto"}, list);
     let session, selected = 0;
+    // On the node, the list can open before any PromptEnvy window has loaded the styles.
+    loadUIStyles();
     function close() {
         session = null;
         if (menu.isConnected) {
