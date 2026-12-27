@@ -225,7 +225,7 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
             else if (untested) setLabel(testAll, "play", "Test " + untested + (untested === 1 ? " model" : " models"));
             else testAll.replaceChildren();
             testAll.disabled = busy && !testing;
-            prompts.draw(found, embedders, chosen, testing);
+            prompts.draw(found, embedders, chosen, testing, busy);
             paint();
         },
     };

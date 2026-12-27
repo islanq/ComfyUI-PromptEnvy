@@ -1196,6 +1196,12 @@ with sync_playwright() as pw:
     analytics.get_by_label("Fox", exact=True).uncheck()
     filters.get_by_label("Sees images").check()
     analytics.get_by_label("Temperatures").fill("0, 0.7")
+    # Tests can't start while other work runs, and can start again afterwards.
+    press = """names => { for (const name of names) [...document.querySelectorAll('.pe-model-picker button')].find(b => b.textContent === name).click(); }"""
+    for before, after in (("Unlocked", "Locked"), ("Locked", "Unlocked")):
+        page.evaluate(press, [before, "Run 2 replies"])
+        toolbar.locator(".pe-model-options button", has_text=re.compile(f"^{after}$")).wait_for(state="attached")
+        expect(analytics.get_by_role("button", name="Run 2 replies")).to_be_enabled()
     analytics.get_by_role("button", name="Run 2 replies").click()
     ranked = analytics.get_by_role("group", name="Models by similarity").get_by_role("button")
     expect(ranked).to_have_count(2)

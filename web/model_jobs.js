@@ -25,6 +25,7 @@ export function modelJobs(picker) {
     // Run a test that its own button can stop. picker.testing is set until it ends.
     function runTest(message, task) {
         if (picker.testing) return picker.testing.abort();
+        if (picker.busy) return;
         const {signal} = picker.testing = new AbortController();
         work(message, async () => {
             try { return await task(signal); }
