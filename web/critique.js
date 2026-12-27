@@ -1,6 +1,16 @@
-import { button, element } from "./components.js";
+import { button, element, panelSection } from "./components.js";
 import { critiquePrompts } from "./critique_rules.js";
+import { icon } from "./icons.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
+
+// Any other finding shows a warning sign.
+const findingIcons = {
+    "Repeated tag":["copy", "keep"], "Repeated word":["copy", "keep"], "Repeated LoRA":["copy", "keep"],
+    "Different weights":["scales", "refine"], "Different LoRA strengths":["scales", "refine"],
+    "Opposing tags":["swap", "direct"], "Similar wording":["quotes", "keep"],
+    "Both positive and negative":["warning-circle", "remove"],
+};
+const sideIcons = {positive:["plus-circle", "write"], negative:["minus-circle", "remove"]};
 
 export function attachCritique(editor, templates, previews, current, drag) {
     const check = editor.querySelector('[data-action="critique"]');
@@ -33,8 +43,9 @@ export function attachCritique(editor, templates, previews, current, drag) {
 
         const panel = createModal("Prompt check", "pe-panel pe-panel-small pe-critique", "Close Prompt check");
         panel.dataset.layout = "PromptEnvy.pe-editor.pe-lists.pe-critique.layout.v1";
+        panel.querySelector("header").prepend(icon("list-checks", "write"));
         panel.append(status, element("div", {className:"pe-panel-scroll"}, ...findings.slice(0,100).map(({title, hits}) =>
-            element("div", {}, element("strong", {textContent:title}), element("br"), ...hits.map(phrase)))));
+            panelSection(title, ...findingIcons[title] ?? ["warning-circle", "refine"], element("div", {className:"pe-panel-row"}, ...hits.map(phrase))))));
 
         function phrase(hit) {
             return button(hit.side + " · " + (hit.raw.length > 80 ? hit.raw.slice(0,77) + "…" : hit.raw), () => {
@@ -47,7 +58,7 @@ export function attachCritique(editor, templates, previews, current, drag) {
                 target.closest("details").open = true;
                 target.focus();
                 target.setSelectionRange(hit.start, hit.end);
-            });
+            }, {icon:sideIcons[hit.side][0], kind:sideIcons[hit.side][1]});
         }
         openModal(panel, drag);
     };

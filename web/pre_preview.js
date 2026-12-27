@@ -1,4 +1,5 @@
-import { button, element } from "./components.js";
+import { button, element, iconSelect } from "./components.js";
+import { icon } from "./icons.js";
 import { flattenRecipe, readRecipes, recipeLabel } from "./recipe_store.js";
 import { openRecipes } from "./recipes.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
@@ -20,21 +21,22 @@ export async function openPrePreviewSettings(api, enableDragging, saved, sample,
             status.textContent = "Cleanup applied.";
         } catch (error) { status.textContent = error.message; }
         finally { runNow.disabled = false; }
-    }, {hidden:!run});
+    }, {icon:"play", kind:"write", hidden:!run});
     const save = button("Save settings", () => {
         if (apply(draft) === false) {
             status.textContent = "This node is no longer in the workflow.";
             return;
         }
         dialog.close();
-    }, {className:"pe-button-primary"});
+    }, {icon:"floppy-disk", className:"pe-button-accept"});
 
     const dialog = createModal("Pre-preview cleanup", "pe-pre-preview");
+    dialog.querySelector("header").prepend(icon("broom", "refine"));
     dialog.append(
         element("p", {textContent:"Clean the template text before wildcard, script and seed resolution. Assign a recipe or bundle to either prompt."}),
-        element("label", {}, "Positive template ", selects.positive),
-        element("label", {hidden:!showNegative}, "Negative template ", selects.negative), status,
-        element("footer", {}, button("Manage recipes", () => openRecipes(api, enableDragging, sample, false, {prePreview:true})), runNow, save),
+        element("label", {}, "Positive template", iconSelect("plus-circle", selects.positive)),
+        element("label", {hidden:!showNegative}, "Negative template", iconSelect("minus-circle", selects.negative)), status,
+        element("footer", {}, button("Manage recipes", () => openRecipes(api, enableDragging, sample, false, {prePreview:true}), {icon:"cooking-pot", kind:"refine"}), runNow, save),
     );
     const choices = {};
     let draft = {...saved};
