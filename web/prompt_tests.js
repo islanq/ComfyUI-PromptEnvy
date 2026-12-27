@@ -1,4 +1,4 @@
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, iconButton, iconSelect, setLabel, setOptions } from "./components.js";
 import { shortName as short, testJobs, testScores, testTemperatures } from "./model_store.js";
 import { readRewrite, saveRewrite } from "./rewrite_store.js";
 import { downloadJSON } from "./save_notice.js";
@@ -16,15 +16,15 @@ export function promptTests({ask, pick, run}) {
         const test = Object.fromEntries(fields.map(([key]) => [key, inputs[key].value]));
         change(editing ? {id:editing, test} : {tests:[test]}, "Test saved.").then(saved => { if (saved) form.hidden = true; });
     }}, ...fields.map(([key, label]) => element("label", {}, label, inputs[key])),
-        element("div", {}, element("button", {type:"submit", textContent:"Save test", className:"pe-button-primary"}), button("Cancel", () => { form.hidden = true; })));
+        element("div", {}, button("Save test", null, {type:"submit", icon:"floppy-disk", className:"pe-button-primary"}), button("Cancel", () => { form.hidden = true; })));
     const file = element("input", {type:"file", accept:".json,application/json", hidden:true, onchange:loadFile});
-    const saveFile = button("Save file", () => downloadJSON(tests.map(({id, ...test}) => test), "prompt-tests.json", 2));
+    const saveFile = button("Save file", () => downloadJSON(tests.map(({id, ...test}) => test), "prompt-tests.json", 2), {icon:"export", kind:"direct"});
     const temperatures = field("input", "Temperatures", {value:readRewrite("testTemperatures") ?? "0", size:9, title:"Separate several with commas, such as 0, 0.7. At 0 a model repeats the same reply.",
         oninput:() => { saveRewrite("testTemperatures", temperatures.value); label(); }});
     const thinking = field("select", "Thinking in tests", {onchange:() => label()});
     setOptions(thinking, [["Off", "off"], ["On", "on"], ["Off and on", "both"]]);
     const embedder = field("select", "Score with", {onchange:() => { saveRewrite("testEmbedder", embedder.value); paint(); }, title:"The embedding model that compares each reply with its expected result"});
-    const start = button("", () => run(jobs(), embedder.value), {className:"pe-button-primary"});
+    const start = button("", () => run(jobs(), embedder.value), {className:"pe-button-accept"});
     const rescore = button("", () => run([], embedder.value, unscored().map(result => result.id)));
     const status = element("p", {role:"status"});
     const bars = element("div", {className:"pe-analytics-bars", role:"group", ariaLabel:"Models by similarity"});
@@ -34,11 +34,11 @@ export function promptTests({ask, pick, run}) {
             element("small", {textContent:"Longer is closer, up to 1. ⚠ marks replies that seem to add text around the result."}), bars),
         element("div", {}, element("h4", {textContent:"Replies"}), replies));
     const view = element("div", {className:"pe-tests", hidden:true},
-        element("div", {className:"pe-analytics-controls"}, button("+ Add test", () => edit()), button("Add examples", () => change({examples:true}, "Examples added.")),
-            button("Load file…", () => file.click(), {title:"A JSON list of tests with name, instructions, prompt and expected"}), saveFile, file),
+        element("div", {className:"pe-analytics-controls"}, button("Add test", () => edit(), {icon:"plus-circle", kind:"write"}), button("Add examples", () => change({examples:true}, "Examples added."), {icon:"sparkle", kind:"write"}),
+            button("Load file…", () => file.click(), {icon:"folder-open", kind:"refine", title:"A JSON list of tests with name, instructions, prompt and expected"}), saveFile, file),
         form, list,
-        element("div", {className:"pe-analytics-controls"}, element("label", {}, "Temperatures ", temperatures), element("label", {}, "Thinking ", thinking),
-            element("label", {}, "Score with ", embedder), start, rescore), status, charts);
+        element("div", {className:"pe-analytics-controls"}, element("label", {}, "Temperatures ", temperatures), element("label", {}, "Thinking ", iconSelect("brain", thinking)),
+            element("label", {}, "Score with ", iconSelect("graph", embedder)), start, rescore), status, charts);
 
     async function change(body, message) {
         try {
@@ -67,10 +67,10 @@ export function promptTests({ask, pick, run}) {
     const unscored = () => results.filter(result => result.embedder !== pathOf(embedder.value));
     function label() {
         const count = jobs().length, waiting = unscored().length;
-        start.textContent = busy ? "Stop" : "Run " + count + (count === 1 ? " reply" : " replies");
+        setLabel(start, busy ? "stop" : "play", busy ? "Stop" : "Run " + count + (count === 1 ? " reply" : " replies"));
         start.disabled = !busy && (!count || !embedder.value);
         rescore.hidden = !!busy || !waiting || !embedder.value;
-        rescore.textContent = "Score " + waiting + " saved " + (waiting === 1 ? "reply" : "replies");
+        setLabel(rescore, "graph", "Score " + waiting + " saved " + (waiting === 1 ? "reply" : "replies"));
     }
 
     function paint() {
@@ -81,8 +81,8 @@ export function promptTests({ask, pick, run}) {
                 paint();
             }});
             return element("div", {}, element("label", {title:test.instructions || test.system_prompt}, box, test.name),
-                button("Edit", () => edit(test), {ariaLabel:"Edit " + test.name}),
-                button("Remove", () => { if (window.confirm("Remove " + test.name + " and its results?")) change({id:test.id, remove:true}, "Test removed."); }, {ariaLabel:"Remove " + test.name}));
+                iconButton("pencil-simple", "Edit " + test.name, () => edit(test), {kind:"refine"}),
+                iconButton("trash", "Remove " + test.name, () => { if (window.confirm("Remove " + test.name + " and its results?")) change({id:test.id, remove:true}, "Test removed."); }, {kind:"remove"}));
         }));
         if (!tests.length) list.append(element("p", {textContent:"Add a prompt and the result you expect, load a file, or start with the examples."}));
         label();

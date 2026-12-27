@@ -1,5 +1,5 @@
 // Shared by the Local AI window and Zen.
-import { button, element, field, iconButton, searchBox, setLabel, setOptions } from "./components.js";
+import { button, element, field, iconButton, iconSelect, searchBox, setLabel, setOptions } from "./components.js";
 import { icon } from "./icons.js";
 import { updatePathTooltip } from "./model_paths.js";
 import { readRewrite, requestLocalAI } from "./rewrite_store.js";
@@ -141,7 +141,7 @@ export function nativeMonitor(panel, api, anchor, reposition) {
 export function gpuPicker(input, initial) {
     const select = field("select", "GGUF device");
     setOptions(select, ["CPU", "Partial GPU", "Full GPU"].map(text => [text, text]));
-    input.before(select);
+    input.before(iconSelect("cpu", select));
     input.min = 1;
     input.setAttribute("aria-label", "Partial GPU layers");
     function reset(value) {
