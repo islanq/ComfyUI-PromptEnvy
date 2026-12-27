@@ -28,15 +28,15 @@ The window has three pages. **Browse** finds and adds LoRAs, **Stacks** holds sa
 Click **Add LoRA** beside a template. The browser opens with the cursor in its search box. Click a card to add that LoRA, and click it again to remove it. Adding it back restores its last weight. Press **Enter** in the search box to add the first match. **Save templates** commits the edits to the node.
 
 - Choose a folder on the left to see only its LoRAs and subfolders. Scroll down to load more.
-- Sort by **Name A–Z**, **Newest first** (file date) or **Most used** (your last 1,000 recorded runs). **List** shows one LoRA per line. Both choices are remembered.
+- Sort by **Name A–Z**, **Newest first** (file date) or **Most used** (your last 1,000 recorded runs). The button at the end of the row switches between cards and one LoRA per line. Both choices are remembered.
 
-- Open **ⓘ** on a card, or click a LoRA's name under the template, to show its details beside the grid. Trigger words and your usual weight come first, and one click puts either in the prompt. **Your stats** shows runs, average weight, weight range, last use, usual weights, models and the share of rated runs you liked, from your last 1,000 recorded runs. Stats stay on your computer. Press **Esc** to close the details.
+- Open the info icon on a card, or click a LoRA's name under the template, to show its details beside the grid. Trigger words and your usual weight come first, and one click puts either in the prompt. **Your stats** shows runs, average weight, weight range, last use, usual weights, models and the share of rated runs you liked, from your last 1,000 recorded runs. Stats stay on your computer. Press **Esc** to close the details.
 - **My notes** holds your notes, trigger words, display name and web page for the LoRA. **Save** stores all four.
 - Search by relative path, title, author, family or trigger phrase in any word order. Indexing starts in the background at startup. On the first scan, filenames appear first and the family dropdown becomes available when indexing completes. Closing the browser does not interrupt the scan. The latest completed catalog is cached in browser storage where available. Reopening checks for added or removed filenames. Full metadata refreshes run on startup or opening if the catalog is over a day old. The previous results stay available during refresh. The family filter groups known base model labels and keeps missing metadata under **Unknown**. A family label does not guarantee compatibility.
-- Select **★** to favorite a LoRA. Check **Favorites** to show only starred entries. **Manage → Check for new files** finds added or removed LoRAs. **Reload all details** also reads every file's metadata again.
+- Click the star on a card to favorite a LoRA. Click the star beside the sort list to show only favorites. **Manage → Check for new files** finds added or removed LoRAs. **Reload all details** also reads every file's metadata again.
 - Place a local image beside a model, for example `lighting.preview.png` or `lighting.jpg` next to `lighting.safetensors`. The browser supports PNG, JPEG and WebP previews up to 32 MiB and 24 megapixels. It generates thumbnails locally. Cards without usable previews still support search and insertion.
 - On **Stacks**, name the LoRAs in your prompt and choose **Save current stack**. This captures up to 64 literal tags in order, including weights and disabled states. Using an existing name asks before replacing that stack.
-- Each stack is a card listing its LoRAs and weights. **Add** puts them at the end of the prompt and skips LoRAs already there, unless you clear **Skip LoRAs already in the prompt when adding**. **Replace** swaps the prompt's LoRAs for the stack and keeps your other text. LoRAs missing from your folders are marked. Stacks are saved in the active ComfyUI profile.
+- Each stack is a card listing its LoRAs and weights. **Add** puts them at the end of the prompt and skips LoRAs already there, unless you clear **Skip LoRAs already in the prompt when adding**. **Replace** swaps the prompt's LoRAs for the stack and keeps your other text. The pencil renames a stack and the trash can deletes it. LoRAs missing from your folders are marked. Stacks are saved in the active ComfyUI profile.
 
   ![Saved stacks as cards with Add and Replace](lora-stacks.png)
 
@@ -45,11 +45,11 @@ Click **Add LoRA** beside a template. The browser opens with the cursor in its s
 
 ### Friendly names and optional online lookup
 
-Cards use the model name in a local Civitai sidecar when available, then the filename with underscores replaced by spaces. Embedded training titles remain searchable. **ⓘ** shows the original path and embedded title.
+Cards use the model name in a local Civitai sidecar when available, then the filename with underscores replaced by spaces. Embedded training titles remain searchable. The info icon shows the original path and embedded title.
 
 Use **Manage → Find duplicates** in the LoRA browser to group identical files and populate `user/lora_hashes.sqlite3` in the PromptEnvy extension folder. Later scans reuse fingerprints for unchanged files. Local tags can use a unique filename without a folder. Civitai prompt imports reuse indexed SHA-256 hashes and can match remote tag names with different folders, separators or Krea2/KR2 spelling. Ambiguous and unresolved imports appear in API debug. Run the duplicate scan again after adding or replacing LoRAs to make their hashes available to imports.
 
-Open **ⓘ** on a card and choose **Look up** under **Online details** to save a verified match. Browsing and refreshing stay local. The server reads the file to compute SHA-256. It never uploads the model, local path or prompt.
+Open the info icon on a card and choose **Look up** under **Online details** to save a verified match. Browsing and refreshing stay local. The server reads the file to compute SHA-256. It never uploads the model, local path or prompt.
 
 - **civitai.com** and **civitai.red** receive the hash. PromptEnvy checks it against the returned files and saves the published model name and version notes, falling back to the model description. The selected host must support the public by-hash API. API redirects and sign-in are unsupported.
 - **huggingface.co** requires a public `owner/repository`. PromptEnvy compares the repository’s LFS hashes locally and uses the repository name, README excerpt and available cover, preview and sample images, including files in the samples, examples and images folders. Repositories with multiple models share the same title and notes.

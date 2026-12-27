@@ -1,4 +1,4 @@
-import { button, element, field } from "./components.js";
+import { button, element, field, iconButton } from "./components.js";
 import { loraPicture, pathKey, stackTags } from "./lora_store.js";
 import { showPrompt } from "./ui.js";
 
@@ -6,7 +6,7 @@ import { showPrompt } from "./ui.js";
 export function stackPanel({api, find, tags, collection, add, replace}) {
     let stacks;
     const name = field("input", "Stack name", {type:"text", maxLength:100, placeholder:"Name for the LoRAs in your prompt", required:true});
-    const save = element("button", {textContent:"Save current stack"});
+    const save = button("Save current stack", null, {type:"submit", icon:"floppy-disk", className:"pe-button-accept"});
     const avoid = element("input", {type:"checkbox", checked:true});
     const cards = element("div", {className:"pe-stack-cards"});
     const panel = element("section", {className:"pe-lora-view"},
@@ -41,19 +41,20 @@ export function stackPanel({api, find, tags, collection, add, replace}) {
             head.replaceChildren(element("form", {className:"stack", onsubmit:event => {
                 event.preventDefault();
                 collection("rename", {old_name:stack.name, name:input.value.trim()});
-            }}, input, element("button", {textContent:"Save"}), button("Cancel", () => draw(stacks))));
+            }}, input, button("Save", null, {type:"submit", icon:"floppy-disk"}), button("Cancel", () => draw(stacks))));
             input.select();
         }
         const action = (label, title, run, props) => button(label, run, {title, ariaLabel:label + " " + stack.name, ...props});
+        const small = (name, label, title, run, kind) => iconButton(name, label + " " + stack.name, run, {title, kind});
         return element("article", {className:"pe-stack-card"}, head, element("ul", {}, ...stackTags(stack.tags.join(" ")).map(row)),
             element("footer", {},
-                action("Add", "Add these LoRAs to the prompt", () => add(stack.tags, avoid.checked), {className:"pe-button-primary"}),
-                action("Replace", "Swap the prompt's LoRAs for these", () => replace(stack.tags)),
-                action("Rename", "Rename this stack", rename),
-                action("Delete", "Delete this stack", async event => {
+                action("Add", "Add these LoRAs to the prompt", () => add(stack.tags, avoid.checked), {icon:"plus-circle", className:"pe-button-primary"}),
+                action("Replace", "Swap the prompt's LoRAs for these", () => replace(stack.tags), {icon:"swap", kind:"write"}),
+                small("pencil-simple", "Rename", "Rename this stack", rename),
+                small("trash", "Delete", "Delete this stack", async event => {
                     if (await showPrompt({title:"Delete stack", message:"Delete “" + stack.name + "”? Your LoRA files stay.", event, action:"Delete", danger:true}))
                         collection("delete", {name:stack.name});
-                })));
+                }, "remove")));
     }
     function draw(next = stacks) {
         if (!next) return;

@@ -1467,9 +1467,9 @@ with sync_playwright() as pw:
     order.select_option("newest")
     assert "MOSS/Style/lighting.safetensors" in cards.first.inner_text()
     order.select_option("name")
-    catalog.get_by_text("List", exact=True).click()
+    catalog.get_by_label("Show one LoRA per line").click()
     assert cards.first.bounding_box()["height"] < 60
-    catalog.get_by_text("List", exact=True).click()
+    catalog.get_by_label("Show LoRAs as cards").click()
     about = cards.first.get_by_title("Details", exact=True)
     about.click()
     lookup_panel = catalog.locator(".pe-lora-details")
@@ -1527,7 +1527,7 @@ with sync_playwright() as pw:
     count = page.evaluate("catalogCalls")
     catalog = browse()
     assert page.evaluate("catalogCalls") == count
-    catalog.get_by_label("Favorites").check()
+    catalog.get_by_label("Favorites only").click()
     assert catalog.locator("main article").count() == 1
     pages.get_by_text("Stacks").click()
     stack = catalog.locator(".pe-stack-card")
