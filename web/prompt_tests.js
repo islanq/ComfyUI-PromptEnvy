@@ -7,7 +7,7 @@ const fields = [["name", "Name", "input"], ["system_prompt", "System prompt (opt
     ["prompt", "Prompt", "textarea"], ["expected", "Expected result", "textarea"]];
 // Saved prompts with expected results, run on the models the dashboard is showing.
 export function promptTests({ask, pick, run}) {
-    let rows = [], current, tests = [], results = [], editing, busy;
+    let rows = [], current, tests = [], results = [], editing, busy, blocked;
     const skipped = new Set();
     const list = element("div", {className:"pe-tests-list", role:"group", ariaLabel:"Prompt tests"});
     const inputs = Object.fromEntries(fields.map(([key, label, tag]) => [key, field(tag, label)]));
@@ -68,7 +68,8 @@ export function promptTests({ask, pick, run}) {
     function label() {
         const count = jobs().length, waiting = unscored().length;
         setLabel(start, busy ? "stop" : "play", busy ? "Stop" : "Run " + count + (count === 1 ? " reply" : " replies"));
-        start.disabled = !busy && (!count || !embedder.value);
+        start.disabled = blocked || !busy && (!count || !embedder.value);
+        rescore.disabled = blocked;
         rescore.hidden = !!busy || !waiting || !embedder.value;
         setLabel(rescore, "graph", "Score " + waiting + " saved " + (waiting === 1 ? "reply" : "replies"));
     }
@@ -110,10 +111,12 @@ export function promptTests({ask, pick, run}) {
 
     return {
         view, load:message => change({}, message),
-        draw(found, embedders, chosenRow, running) {
+        // Tests can be stopped while they run, but not started during other work.
+        draw(found, embedders, chosenRow, running, working) {
             rows = Object.assign([...found], {embedders});
             current = chosenRow;
             busy = running;
+            blocked = working && !running;
             const previous = embedder.value || readRewrite("testEmbedder");
             setOptions(embedder, embedders.map(row => [short(row.name), row.model]));
             embedder.value = embedders.some(row => row.model === previous) ? previous : embedders[0]?.model ?? "";

@@ -1,5 +1,5 @@
 // Local models: choices, filters, ranking, measurements and prompt tests.
-// Keep DOM code in model_picker.js, model_analytics.js and prompt_tests.js.
+// Keep DOM code in the other model files and prompt_tests.js.
 import { generateLocalAI, readRewrite, requestLocalAI, saveRewrite } from "./rewrite_store.js";
 
 export const unusable = "Can’t write text";
