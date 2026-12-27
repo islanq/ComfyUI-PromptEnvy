@@ -189,6 +189,11 @@ def resolve_variables(raw, seed):
             "family": _literal(config, "family")}
 
 
+def _links(fields):
+    """The connected inputs among a node's fields, as [node ID, output index]."""
+    return [value for value in fields.values() if isinstance(value, list) and len(value) == 2]
+
+
 def _upstream(prompt, node):
     pending, visited = [node], set()
     while pending:
@@ -198,94 +203,83 @@ def _upstream(prompt, node):
         visited.add(key)
         entry = prompt.get(key)
         if isinstance(entry, dict) and isinstance(entry.get("inputs"), dict):
-            pending.extend(str(link[0]) for link in entry["inputs"].values()
-                           if isinstance(link, list) and len(link) == 2 and type(link[1]) is int)
+            pending.extend(str(source) for source, slot in _links(entry["inputs"]) if type(slot) is int)
     return visited
 
 
-def prepare(data, *, preview=False, broadcaster_prompt=None):
-    prompt = data.get("prompt", {})
-    if not isinstance(prompt, dict):
-        return data
-    apply_display(data)
-    bind_seeds(prompt)
-    directors = defaultdict(list)
-    definitions = {}
-    # Only add a graph dependency for clients with a consumed adapter output.
-    adapter_slot = EnvyousClient.RETURN_NAMES.index("adapter")
-    consumers = {str(link[0]) for node in prompt.values() if isinstance(node, dict)
-                 and isinstance(node.get("inputs"), dict) for link in node["inputs"].values()
-                 if isinstance(link, list) and len(link) == 2 and link[1] == adapter_slot}
-    bases = {}
-    defaults = {}
-    variables, errors, tables = {}, {}, {}
-    groups = defaultdict(lambda: defaultdict(list))
-    clients = []
-    for node_id, node in prompt.items():
-        if not isinstance(node, dict) or not isinstance(node.get("inputs"), dict):
-            continue
-        fields = node["inputs"]
-        group = fields.get("director", "Main")
-        group = group.strip() if isinstance(group, str) else ""
-        if node.get("class_type") == "PromptEnvy" and fields.get("broadcast", True) is True:
-            directors[group].append((str(node_id), fields.get("seed")))
-            bases[group] = fields.get("adapter")
-            definitions[group] = fields.get("variables", "[]")
-            if isinstance(fields.get("seed"), list):
-                continue
-            if fields.get("variables"):
-                try:
-                    state = resolve_variables(_literal(fields, "variables"), fields.get("seed"))
-                    tables[group] = mapping_table(state, client=True)
-                    defaults[group] = state["family"]
-                    variables[group] = state["values"]
-                    fields["variables"] = json.dumps(state, ensure_ascii=False)
-                except (ValueError, OSError) as exc:
-                    errors[group] = str(exc)
-        elif node.get("class_type") == CLIENT:
-            fields.pop("snapshot", None)
-            fields.pop("director_prompt", None)
-            clients.append((str(node_id), group, fields, str(node_id) in consumers))
-            name = fields.get("name")
-            if fields.get("mode") == "Envyous Client" and isinstance(name, str):
-                groups[group][name.strip()].append(fields)
+class _Group:
+    """The PromptEnvy nodes that broadcast under one Director name, and the clients that follow them."""
 
-    memo = {}
-    broadcast_fields = {}
-    if broadcaster_prompt is not None:
-        tags = []
-        _, text, _ = extract(broadcaster_prompt, "", tags=tags)
-        broadcast_fields = {"prompt": broadcaster_prompt, "text": text, "loras": ", ".join(tags)}
+    def __init__(self, name):
+        self.name = name
+        self.directors = []
+        self.clients = defaultdict(list)
+        self.adapter = None
+        # The Director's variables as saved, then their resolved values and the LoRA settings saved with them.
+        self.variables = None
+        self.values = {}
+        self.table = {}
+        self.family = ""
+        self.error = None
+        # The Director's finished prompt, by the reference that stands for it. Only known in a preview or while running.
+        self.broadcast = {}
+        self.resolved = {}
 
-    def shared(group, name, trail=()):
-        if not group or len(directors[group]) != 1:
-            raise ValueError(f"Enable Director broadcast on exactly one PromptEnvy node named '{group}'")
+    @property
+    def director(self):
+        """The ID and seed of the group's only Director, or None twice without exactly one."""
+        return self.directors[0] if self.name and len(self.directors) == 1 else (None, None)
+
+    def add_director(self, node_id, fields):
+        self.directors.append((node_id, fields.get("seed")))
+        self.adapter = fields.get("adapter")
+        self.variables = fields.get("variables", "[]")
+        # With a connected seed, clients resolve the variables once the seed is known.
+        if isinstance(fields.get("seed"), list) or not fields.get("variables"):
+            return
+        try:
+            state = resolve_variables(_literal(fields, "variables"), fields.get("seed"))
+            self.table = mapping_table(state, client=True)
+            self.family = state["family"]
+            self.values = state["values"]
+            fields["variables"] = json.dumps(state, ensure_ascii=False)
+        except (ValueError, OSError) as exc:
+            self.error = str(exc)
+
+    def is_unique(self, name):
+        return len(self.clients.get(name, ())) == 1
+
+    def resolve(self, name, trail=()):
+        """The text and seed of a variable or client. `trail` holds the references that led to it."""
+        if not self.name or len(self.directors) != 1:
+            raise ValueError(f"Enable Director broadcast on exactly one PromptEnvy node named '{self.name}'")
         if not re.fullmatch(r"[A-Za-z_]\w*", name):
             raise ValueError("Use a client name like Hair_Color without spaces")
         if name in trail or len(trail) >= 32:
             raise ValueError("Circular or deep client reference " + " → ".join((*trail, name)))
-        if group in errors:
-            raise ValueError(errors[group])
-        if name in variables.get(group, {}):
-            if groups[group].get(name):
+        if self.error is not None:
+            raise ValueError(self.error)
+        if name in self.values:
+            if self.clients.get(name):
                 raise ValueError(f"Variable and client share the name {name}")
-            return variables[group][name], 0
-        key = group, name
-        if key not in memo:
-            matches = groups[group][name]
-            if len(matches) != 1:
-                raise ValueError(f"Expected exactly one client named '{name}' in '{group}'")
-            fields = matches[0]
-            seed = client_seed(directors[group][0][1], name, fields)
+            return self.values[name], 0
+        # Every client that refers to this one gets the same text.
+        if name not in self.resolved:
+            if not self.is_unique(name):
+                raise ValueError(f"Expected exactly one client named '{name}' in '{self.name}'")
+            fields = self.clients[name][0]
+            seed = client_seed(self.director[1], name, fields)
             template = _literal(fields, "template")
-            values = {ref: shared(group, ref, (*trail, name))[0]
+            values = {ref: self.resolve(ref, (*trail, name))[0]
                       for ref in dict.fromkeys(VARIABLE.findall(without_comments(template)))}
-            broadcaster = {(group, field): text for field, text in broadcast_fields.items()}
-            memo[key] = resolve(template, seed, values, broadcaster=broadcaster), seed
-        return memo[key]
+            self.resolved[name] = resolve(template, seed, values, broadcaster=self.broadcast), seed
+        return self.resolved[name]
 
-    def dependencies(group, fields):
-        # Only capture reachable clients so unrelated edits keep their cache keys.
+    def reachable(self, fields):
+        """This client, then every client its template refers to, directly or not.
+
+        Leaving out the others keeps ComfyUI's cached result when an unrelated client changes.
+        """
         pending, visited, peers = [fields], set(), []
         while pending:
             peer = pending.pop()
@@ -296,67 +290,128 @@ def prepare(data, *, preview=False, broadcaster_prompt=None):
             template = peer.get("template")
             if isinstance(template, str):
                 for ref in VARIABLE.findall(without_comments(template)):
-                    pending.extend(groups[group].get(ref, []))
+                    pending.extend(self.clients.get(ref, []))
         return peers
 
-    for node_id, group, fields, uses_adapter in clients:
-        director_id, master = directors[group][0] if group and len(directors[group]) == 1 else (None, None)
-        standalone = fields.get("mode") == "Standalone"
-        if not standalone and uses_adapter and "adapter" not in fields and isinstance(bases.get(group), list):
-            fields["adapter"] = bases[group].copy()
-        external = isinstance(master, list) and len(master) == 2 and str(master[0]) in prompt
+
+def _find_groups(prompt):
+    """Sort the graph into groups. Returns them by Director name, and each client as (ID, group, fields)."""
+    groups, clients = {}, []
+    for node_id, node in prompt.items():
+        if not isinstance(node, dict) or not isinstance(node.get("inputs"), dict):
+            continue
+        fields = node["inputs"]
+        name = fields.get("director", "Main")
+        name = name.strip() if isinstance(name, str) else ""
+        group = groups.setdefault(name, _Group(name))
+        if node.get("class_type") == "PromptEnvy" and fields.get("broadcast", True) is True:
+            group.add_director(str(node_id), fields)
+        elif node.get("class_type") == CLIENT:
+            fields.pop("snapshot", None)
+            fields.pop("director_prompt", None)
+            clients.append((str(node_id), group, fields))
+            if fields.get("mode") == "Envyous Client" and isinstance(fields.get("name"), str):
+                group.clients[fields["name"].strip()].append(fields)
+    return groups, clients
+
+
+def _broadcast_problem(prompt, node_id, group, fields, peers, preview):
+    """Why this client can't use the Director's prompt, or None. Connects the prompt if a queued client needs it."""
+    references = {match["broadcaster"] for peer in peers if isinstance(peer.get("template"), str)
+                  for match in BROADCAST_PROMPT.finditer(without_comments(peer["template"]))}
+    if not references:
+        return None
+    if fields.get("mode") == "Standalone" or references != {group.name}:
+        return f"Use Envyous Client mode and {{{{{group.name}.prompt}}}} for this Director"
+    if preview:
+        return None if group.broadcast else "Resolve the Director prompt to preview this client."
+    director_id = group.director[0]
+    if node_id in _upstream(prompt, director_id):
+        return "Circular dependency between the Director and client."
+    fields["director_prompt"] = [director_id, 0]
+    return None
+
+
+def _deferred(group, fields, peers, master):
+    """A snapshot the client resolves when it runs, because it waits for connected seeds or the Director's prompt."""
+    records = []
+    for index, peer in enumerate(peers):
+        record = {key: peer[key] for key in ("name", "template", "family", "seed_mode", "seed_value") if key in peer}
+        if isinstance(record.get("seed_value"), list):
+            record["seed_mode"] = "fixed"
+            # The client's own seed is connected already. The others need a socket each.
+            if index:
+                fields[f"peer_seed_{index}"] = record["seed_value"]
+        records.append(record)
+    return dict(deferred=True, peers=records, variables=group.variables, master=master)
+
+
+def _client_result(group, fields):
+    if fields.get("mode") == "Standalone":
+        seed = _seed(fields.get("seed_value", 0))
+        text = resolve(_literal(fields, "template"), seed, {})
+        if MAPPED.search(text):
+            raise ValueError("Switch to Envyous Client mode to use LoRA mappings")
+    else:
+        text, seed = group.resolve(_literal(fields, "name").strip())
+        family = _literal(fields, "family").strip() or group.family
+        text = map_loras(text, group.table, family, client=True)
+    return dict(text=text, seed=seed)
+
+
+def _snapshot(prompt, node_id, group, fields, preview):
+    """What a client puts out: its text and seed, an error, or what it needs to resolve itself later."""
+    standalone = fields.get("mode") == "Standalone"
+    master = group.director[1]
+    if standalone or master is not None:
+        name = fields.get("name")
+        if not standalone and isinstance(name, str) and not group.is_unique(name.strip()):
+            return dict(error="Expected exactly one client named " + name)
+        peers = [fields] if standalone else group.reachable(fields)
+        problem = _broadcast_problem(prompt, node_id, group, fields, peers, preview)
+        if problem:
+            return dict(error=problem)
+        connected = isinstance(master, list) and len(master) == 2 and str(master[0]) in prompt
+        if connected and not standalone:
+            fields["master_seed"] = master
+        if ("director_prompt" in fields or (connected and not standalone)
+                or any(isinstance(peer.get("seed_value"), list) for peer in peers)):
+            return _deferred(group, fields, peers, None if connected else master)
+    try:
+        return _client_result(group, fields)
+    except (ValueError, OSError) as exc:
+        # A broken unused branch should not prevent another output from running.
+        return dict(error=str(exc))
+
+
+def prepare(data, *, preview=False, broadcaster_prompt=None):
+    """Give every client in a queued graph its snapshot, so all of them share one draw of each value.
+
+    A preview has no graph to run, so it passes the Director's finished prompt as `broadcaster_prompt`.
+    """
+    prompt = data.get("prompt", {})
+    if not isinstance(prompt, dict):
+        return data
+    apply_display(data)
+    bind_seeds(prompt)
+    # Only add a graph dependency for clients with a consumed adapter output.
+    adapter_slot = EnvyousClient.RETURN_NAMES.index("adapter")
+    adapter_users = {str(source) for node in prompt.values() if isinstance(node, dict) and isinstance(node.get("inputs"), dict)
+                     for source, slot in _links(node["inputs"]) if slot == adapter_slot}
+    groups, clients = _find_groups(prompt)
+    if broadcaster_prompt is not None:
+        tags = []
+        _, text, _ = extract(broadcaster_prompt, "", tags=tags)
+        for name, group in groups.items():
+            group.broadcast = {(name, "prompt"): broadcaster_prompt, (name, "text"): text, (name, "loras"): ", ".join(tags)}
+
+    for node_id, group, fields in clients:
+        if (fields.get("mode") != "Standalone" and node_id in adapter_users and "adapter" not in fields
+                and isinstance(group.adapter, list)):
+            fields["adapter"] = group.adapter.copy()
         if isinstance(fields.get("seed_value"), list):
             fields["seed_mode"] = "fixed"
-        if standalone or master is not None:
-            peers = [fields] if standalone else dependencies(group, fields)
-            if not standalone and isinstance(fields.get("name"), str) and len(groups[group][fields["name"].strip()]) != 1:
-                fields["snapshot"] = json.dumps(dict(error="Expected exactly one client named " + fields["name"]))
-                continue
-            references = {match["broadcaster"] for peer in peers if isinstance(peer.get("template"), str)
-                          for match in BROADCAST_PROMPT.finditer(without_comments(peer["template"]))}
-            if references:
-                if standalone or references != {group}:
-                    fields["snapshot"] = json.dumps(dict(
-                        error=f"Use Envyous Client mode and {{{{{group}.prompt}}}} for this Director"))
-                    continue
-                if preview and broadcaster_prompt is None:
-                    fields["snapshot"] = json.dumps(dict(error="Resolve the Director prompt to preview this client."))
-                    continue
-                if not preview:
-                    if node_id in _upstream(prompt, director_id):
-                        fields["snapshot"] = json.dumps(dict(error="Circular dependency between the Director and client."))
-                        continue
-                    fields["director_prompt"] = [director_id, 0]
-            if "director_prompt" in fields or (external and not standalone) or any(isinstance(p.get("seed_value"), list) for p in peers):
-                if external and not standalone:
-                    fields["master_seed"] = master
-                records = []
-                for index, peer in enumerate(peers):
-                    record = {key: peer[key] for key in ("name", "template", "family", "seed_mode", "seed_value")
-                              if key in peer}
-                    if isinstance(record.get("seed_value"), list):
-                        record["seed_mode"] = "fixed"
-                        if index:
-                            fields[f"peer_seed_{index}"] = record["seed_value"]
-                    records.append(record)
-                fields["snapshot"] = json.dumps(dict(deferred=True, peers=records, variables=definitions.get(group),
-                                                      master=None if external else master))
-                continue
-        try:
-            if fields.get("mode") == "Standalone":
-                seed = _seed(fields.get("seed_value", 0))
-                text = resolve(_literal(fields, "template"), seed, {})
-                if MAPPED.search(text):
-                    raise ValueError("Switch to Envyous Client mode to use LoRA mappings")
-            else:
-                text, seed = shared(group, _literal(fields, "name").strip())
-                family = _literal(fields, "family").strip() or defaults.get(group, "")
-                text = map_loras(text, tables.get(group, {}), family, client=True)
-            result = dict(text=text, seed=seed)
-        except (ValueError, OSError) as exc:
-            # A broken unused branch should not prevent another output from running.
-            result = dict(error=str(exc))
-        fields["snapshot"] = json.dumps(result, ensure_ascii=False)
+        fields["snapshot"] = json.dumps(_snapshot(prompt, node_id, group, fields, preview), ensure_ascii=False)
     bind_info(prompt)
     return data
 
