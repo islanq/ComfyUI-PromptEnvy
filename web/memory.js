@@ -1,4 +1,5 @@
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, iconButton, iconSelect, panelSection, setLabel, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { memoryStore } from "./memory_store.js";
 import { savedAt } from "./save_notice.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
@@ -14,45 +15,48 @@ export async function openMemory(api, node, drag, actions) {
         run("list");
     }});
     setOptions(scope, [["Session", "session"], ["Project", "project"], ["Global", "global"]]);
-    const project = element("input", {maxLength:80, placeholder:"Project name", value:store.project});
+    const project = field("input", "Project name", {maxLength:80, placeholder:"Project name", value:store.project});
     const hint = element("p");
-    const list = field("select", "Memory entries", {onchange:() => {
+    const list = field("select", "Memory entries", {size:5, onchange:() => {
         store.index = Number(list.value);
         render();
     }});
     const preview = field("textarea", "Memory preview", {readOnly:true});
-    const use = button("Use entry", restore);
-    const toProject = button("Copy to project", () => copy("project"));
-    const toGlobal = button("Copy to global", () => copy("global"));
-    const remove = button("Delete", () => {
+    const use = button("Use entry", restore, {className:"pe-button-accept"});
+    const toProject = button("Copy to project", () => copy("project"), {icon:"folder", kind:"refine"});
+    const toGlobal = button("Copy to global", () => copy("global"), {icon:"globe-simple", kind:"keep"});
+    const remove = iconButton("trash", "Delete", () => {
         if (confirm("Delete this entry from " + store.scope + "?")) run("delete", {id:store.selected.id});
-    });
+    }, {kind:"remove"});
     const name = field("input", "Memory name", {maxLength:100, placeholder:"Entry name"});
     const snippet = field("textarea", "Temporary snippet", {
         placeholder:"Type a snippet or use selected template text", value:actions.selection,
     });
-    const savePreview = button("Save preview", () => save("preview", actions.snapshot));
+    const savePreview = button("Save preview", () => save("preview", actions.snapshot), {icon:"eye", kind:"write"});
     const status = element("p", {role:"status"});
 
     const panel = createModal("Memory", "pe-panel pe-memory", "Close Memory");
     // Windows saved before this panel had its own class keep their size and position.
     panel.dataset.layout = "PromptEnvy.pe-editor.pe-memory.layout.v1";
+    panel.querySelector("header").prepend(icon("brain", "keep"));
+    const row = (...controls) => element("div", {className:"pe-memory-row"}, ...controls);
     panel.append(
-        element("div", {}, scope, element("label", {}, "Project ", project),
-            button("Open project", () => run("list", {}, "project"))),
-        hint, list, preview,
-        element("div", {}, use, " ", toProject, " ", toGlobal, " ", remove),
-        element("strong", {textContent:"Save to current scope"}), name, snippet,
-        element("footer", {}, button("Save snippet", () => save("snippet", snippet.value)),
-            button("Save variables", () => save("variables", actions.variables)), savePreview),
+        row(iconSelect("archive", scope), project,
+            button("Open project", () => run("list", {}, "project"), {icon:"folder-open", kind:"refine"})),
+        hint,
+        element("main", {className:"pe-panel-scroll"},
+            panelSection("Saved entries", "archive", "keep", list, preview, row(use, toProject, toGlobal, remove)),
+            panelSection("Save to current scope", "floppy-disk", "write", name, snippet,
+                row(button("Save snippet", () => save("snippet", snippet.value), {icon:"text-t", kind:"write"}),
+                    button("Save variables", () => save("variables", actions.variables), {icon:"brackets-curly", kind:"direct"}), savePreview))),
         status,
     );
 
     function render() {
         const item = store.selected, allowed = store.allowed;
         preview.value = !item ? "" : typeof item.value === "string" ? item.value : JSON.stringify(item.value, null, 2);
-        use.textContent = item?.kind === "variables" ? "Restore variables" :
-            item?.kind === "preview" ? "Restore preview" : "Insert into " + actions.side;
+        setLabel(use, ...item?.kind === "variables" ? ["brackets-curly", "Restore variables"] :
+            item?.kind === "preview" ? ["eye", "Restore preview"] : ["text-t", "Insert into " + actions.side]);
         use.disabled = !allowed.use;
         remove.disabled = !allowed.remove;
         toGlobal.disabled = !allowed.copyToGlobal;
@@ -78,6 +82,7 @@ export async function openMemory(api, node, drag, actions) {
             store.accept(items, target, destination);
             scope.value = target;
             setOptions(list, items.length ? items.map((item, i) => [item.kind + " · " + item.name, i]) : [["No entries yet", ""]]);
+            list.selectedIndex = 0;
             if (action === "add") status.textContent = "Saved to " + target + ".";
         } catch (error) {
             status.textContent = error.message;

@@ -3,6 +3,7 @@ import { app } from "../../scripts/app.js";
 import { openCommunity } from "./community.js";
 import { activeEmbedding, collectionName } from "./community_store.js";
 import { button, element } from "./components.js";
+import { icon } from "./icons.js";
 import { personalControls } from "./history.js";
 import { personalIndex } from "./history_store.js";
 import { insertSnippet } from "./library.js";
@@ -30,13 +31,14 @@ export function showRecommendations(field, side, node, used, context, upstream) 
         showRecommendations(field, side, node, used, context, upstream);
     };
     const community = button("Community", () => openCommunity(api, context, enableDragging, app.ui.settings)
-        .addEventListener("close", () => { if (panel.open) reopen(); }));
+        .addEventListener("close", () => { if (panel.open) reopen(); }), {icon:"users-three", kind:"keep"});
     const ai = button("Local AI", () => openLocalAI(api, field, side, results, enableDragging, value => {
         panel.close();
         field.setSelectionRange(0, field.value.length);
         insertSnippet(field, value, false);
-    }, editorLayout));
-    panel.querySelector(".pe-button-close").before(community, ai);
+    }, editorLayout), {icon:"robot", kind:"direct"});
+    const header = panel.querySelector("header");
+    header.prepend(icon("sparkle", "write"));
 
     const hint = element("p", {textContent:[context.model || (context.ambiguous ? "Multiple models" : "Model unknown"),
         context.label ? "Director · " + context.label : context.family && "Inferred · " + context.family,
@@ -44,6 +46,7 @@ export function showRecommendations(field, side, node, used, context, upstream) 
     const list = element("div", {className:"pe-panel-scroll"});
     panel.append(hint, list);
     personalControls(panel, node, side, api, reopen);
+    header.after(element("div", {className:"pe-suggestion-tools"}, community, ai));
 
     if (!results.length) list.textContent = emptyReason(node, side, active);
     if (active) {
@@ -56,13 +59,20 @@ export function showRecommendations(field, side, node, used, context, upstream) 
         insertSnippet(field, value, true);
     }
 
+    // A suggestion with the evidence for it.
+    function suggestion(text, reason, value, name, kind) {
+        const row = button("", () => insert(value), {icon:name, kind, className:"pe-suggestion"});
+        row.append(element("span", {}, text, element("small", {textContent:reason})));
+        return row;
+    }
+
     async function suggestLoras() {
         const section = element("section");
         list.append(section);
         try {
             const loras = await installedLoras(api, active, context, field.value);
-            for (const {path, weight, reason} of loras) section.append(
-                button("+ LoRA · " + path, () => insert("<lora:" + path + ":" + weight + ">")), element("small", {textContent:reason}));
+            for (const {path, weight, reason} of loras)
+                section.append(suggestion(path, reason, "<lora:" + path + ":" + weight + ">", "stack", "direct"));
             if (!loras.length) section.textContent = "No new local LoRA matches. Run Civitai lookup in the LoRA browser to match versions.";
         } catch {
             section.textContent = "Local LoRA matches unavailable.";
@@ -71,7 +81,7 @@ export function showRecommendations(field, side, node, used, context, upstream) 
 
     for (const row of results.slice(0, suggestionLimit())) {
         const tag = formatTag(row.tag);
-        list.append(button(tag, () => insert(tag)), element("small", {textContent:explainSuggestion(row)}));
+        list.append(suggestion(tag, explainSuggestion(row), tag, "plus-circle", "write"));
     }
     openModal(panel, enableDragging);
 }
