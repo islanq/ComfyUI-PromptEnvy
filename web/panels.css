@@ -1132,7 +1132,7 @@ dialog.pe-modal.pe-ai {
     gap: 6px;
 }
 
-.pe-ai .pe-panel-row label :is(select, input[type=number]) {
+.pe-ai .pe-panel-row label input[type=number] {
     height: 34px;
     box-sizing: border-box;
     padding: 0 10px;
