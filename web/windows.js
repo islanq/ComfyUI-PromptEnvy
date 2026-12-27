@@ -4,7 +4,8 @@ import { app } from "../../scripts/app.js";
 export const sizeSetting = "PromptEnvy.Windows.RememberSize";
 export const placementSetting = "PromptEnvy.Windows.RememberPlacement";
 
-export function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememberPanels = true) {
+export function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememberPanels = true, {boxes = [], refit} = {}) {
+    delete dialog.dataset.nudged;
     const panels = rememberPanels ? Array.from(dialog.querySelectorAll("details")) : [];
     const expand = dialog.querySelector("[data-action=expand]");
     let prefs = {};
@@ -14,19 +15,25 @@ export function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememb
     if (!rememberPlacement) delete prefs.inset;
     function save() {
         if ((!dialog.open && !dialog.matches(":popover-open")) || dialog.classList.contains("expanded")) return;
+        // A window moved to fit a smaller browser goes back to where the user left it.
+        const {inset, view} = "nudged" in dialog.dataset || dialog.style.inset === prefs.inset ? prefs :
+            {inset:dialog.style.inset, view:[innerWidth, innerHeight]};
         prefs = {
             width: rememberSize ? dialog.style.width : undefined, height: rememberSize ? dialog.style.height : undefined,
-            inset: rememberPlacement ? dialog.style.inset : undefined, open: panels.map(panel => panel.open),
+            boxes: rememberSize ? boxes.map(box => box.style.height) : undefined,
+            inset: rememberPlacement ? inset : undefined, view, open: panels.map(panel => panel.open),
         };
         try { localStorage.setItem(key, JSON.stringify(prefs)); } catch {}
     }
     if (rememberSize) for (const prop of ["width", "height"]) {
         if (/^[\d.]+px$/.test(prefs[prop])) dialog.style[prop] = prefs[prop];
     }
+    if (rememberSize) boxes.forEach((box, i) => { box.style.height = prefs.boxes?.[i] ?? ""; });
     if (prefs.inset) {
         dialog.style.setProperty("margin", "0", "important");
         dialog.style.setProperty("inset", prefs.inset, "important");
     }
+    if (!prefs.view || prefs.view[0] > innerWidth || prefs.view[1] > innerHeight) refit?.();
     panels.forEach((panel, i) => {
         panel.open = prefs.open?.[i] ?? !dialog.classList.contains("pe-catalog");
         panel.ontoggle = save;
@@ -44,7 +51,7 @@ export function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememb
         window.dispatchEvent(new Event("resize"));
     };
     const observer = new MutationObserver(save);
-    observer.observe(dialog, {attributes: true, attributeFilter: ["style"]});
+    for (const target of [dialog, ...boxes]) observer.observe(target, {attributes: true, attributeFilter: ["style"]});
     if (dialog.popover) return () => {
         save();
         observer.disconnect();
@@ -136,11 +143,14 @@ export function enableDragging(dialog) {
         header.setPointerCapture(event.pointerId);
     };
     header.onpointermove = event => {
-        if (drag?.id === event.pointerId) place(event.clientX - drag.x, event.clientY - drag.y);
+        if (drag?.id !== event.pointerId) return;
+        delete dialog.dataset.nudged;
+        place(event.clientX - drag.x, event.clientY - drag.y);
     };
     header.onlostpointercapture = () => { drag = null; };
     header.ondblclick = event => {
         if (event.target.closest("button")) return;
+        delete dialog.dataset.nudged;
         dialog.style.removeProperty("margin");
         dialog.style.removeProperty("inset");
     };
@@ -148,6 +158,8 @@ export function enableDragging(dialog) {
     function constrain() {
         if (!dialog.style.margin) return;
         const box = dialog.getBoundingClientRect();
+        if (box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight) return;
+        dialog.dataset.nudged = "";
         place(box.left, box.top);
     }
     const observer = new ResizeObserver(constrain);

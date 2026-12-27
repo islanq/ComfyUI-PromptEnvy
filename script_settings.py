@@ -9,6 +9,7 @@ _current = ContextVar("promptenvy_civitai", default=None)
 _worker = ContextVar("promptenvy_worker", default=False)
 _profiles = OrderedDict()
 _lock = Lock()
+KEEP_MINUTES = 5
 
 
 def in_worker():
@@ -34,6 +35,11 @@ def resolution_order():
     return _current.get()[3] if _current.get() else "As written"
 
 
+def keep_loaded():
+    """Minutes to keep a local model after a request. 0 frees it right away."""
+    return _current.get()[5] if _current.get() else KEEP_MINUTES
+
+
 def middleware(manager):
     from aiohttp import web
 
@@ -41,7 +47,7 @@ def middleware(manager):
     async def bind(request, handler):
         path = request.path.removeprefix("/api")
         if request.method != "POST" or path not in (
-            "/prompt", "/promptenvy/api-debug", "/promptenvy/resolve", "/promptenvy/director", "/promptenvy/list", "/promptenvy/condition"
+            "/prompt", "/promptenvy/api-debug", "/promptenvy/resolve", "/promptenvy/director", "/promptenvy/local-ai", "/promptenvy/list", "/promptenvy/condition"
         ):
             return await handler(request)
         profile = manager.get_request_user_id(request)
@@ -54,7 +60,9 @@ def middleware(manager):
         defaults = tuple(str(saved.get("PromptEnvy.Scripts." + k) or "").strip()
                          for k in ("TextModel", "EncoderType", "GGUFModel"))
         layers = saved.get("PromptEnvy.Scripts.GGUFLayers", 0)
-        value += ((*defaults, layers),)
+        minutes = saved.get("PromptEnvy.LocalAI.KeepLoaded", KEEP_MINUTES)
+        minutes = min(max(minutes, 0), 60) if type(minutes) in (int, float) else KEEP_MINUTES
+        value += ((*defaults, layers), minutes)
         marker = _current.set(value)
         try:
             return await handler(request)

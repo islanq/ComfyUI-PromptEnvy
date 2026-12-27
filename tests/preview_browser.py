@@ -1,4 +1,5 @@
 """Optional Chromium smoke test. Run from the repository root with Playwright installed."""
+import re
 from browser import extension, launch, serve_extension, web
 from test_node import package
 from playwright.sync_api import expect, sync_playwright
@@ -38,7 +39,7 @@ with sync_playwright() as pw:
                body='<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"/>'))
     page.evaluate("""() => {
     window.app={registerExtension(ext){window.ext=ext}};
-    window.api={apiURL:path=>path, async fetchApi(url,opts){
+    window.api=Object.assign(new EventTarget(), {apiURL:path=>path, async fetchApi(url,opts){
         if(url.endsWith("/promptenvy/setting")) {
             window.settingRequest = JSON.parse(opts.body);
             return {ok:true};
@@ -58,7 +59,34 @@ with sync_playwright() as pw:
             }
             (window.localCalls ??= []).push(data);
             if (data.action === "models" && data.provider === "comfy")
-                return {ok:true,json:()=>({models:[data.refresh ? "new.safetensors" : "old.safetensors"],encoder_types:["krea2"]})};
+                return {ok:true,json:()=>({models:data.refresh ? ["new.safetensors"] : ["old.safetensors","twin.safetensors"],encoder_types:["krea2","wan"],paths:{"old.safetensors":"/enc/old"},
+                    details:{"old.safetensors":{family:"Qwen3-VL",note:"Built to read images.",writes:true,vision:"ready",vision_tensors:315,locked:false,recycles:true,contents:{files:1,bytes:5e9},strengths:["Long text"],quant:"Q4_K_M",mtp:true,thinking:"switch",tools:true,
+                        bytes:5e9,lengths:[{device:"ComfyUI",runs:5,words:48.2,characters:286}],thoughts:[{kind:"Medium",device:"ComfyUI",runs:4,think:6.4,stopped:1}],dings:window.dings ?? [],replies:[{settings:{Instructions:"Custom",Thinking:"Off"},count:3},{settings:{Instructions:"Custom",Thinking:"On"},count:1}],speeds:[{kind:"Text",device:"ComfyUI",runs:3,seconds:1.24,rate:50,load:2,loads:1,recent:[{seconds:1,rate:45,load:2},{seconds:1.4,rate:55,load:null}]}],card:null}}})};
+            if (data.action === "speed") return {ok:true,json:()=>({speeds:[{kind:"Speed test",device:"ComfyUI",runs:1,seconds:2,rate:64,load:3,loads:1,recent:[]}]})};
+            if (data.action === "tests") {
+                window.promptTests ??= [];
+                if (data.examples) promptTests = [{id:1,name:"Tags",system_prompt:"",instructions:"Return only tags.",prompt:"a fox",expected:"red fox"}];
+                if (data.tests) promptTests = [...promptTests, ...data.tests.map(test => ({...test, id:promptTests.length + 1}))];
+                return {ok:true,json:()=>({tests:promptTests,results:window.promptResults ?? []})};
+            }
+            if (data.action === "evaluate") {
+                (window.promptResults ??= []).push({id:promptResults.length + 1,file:"/enc/old",test:data.test,settings:{Temperature:String(data.temperature),Thinking:data.thinking ? "On" : "Off"},
+                    reply:data.temperature ? "red fox" : "Here is a descriptive scene of a red fox",seconds:1,created:"now",embedder:null,score:null});
+                return {ok:true,json:()=>({id:promptResults.length})};
+            }
+            if (data.action === "score") {
+                for (const result of promptResults) if (data.ids.includes(result.id)) Object.assign(result, {embedder:"/embed/bge.gguf",score:result.settings.Temperature === "0" ? 0.8 : 0.9});
+                return {ok:true,json:()=>({scored:data.ids.length})};
+            }
+            if (data.action === "ding") {
+                window.dings = data.id ? data.reason ? dings.map(ding => ({...ding, reason:data.reason})) : [] :
+                    [{id:1,settings:data.settings,created:"2026-12-26 12:00",reason:"Ignored instructions",reply:data.reply,messages:data.messages,sampling:data.sampling}];
+                return {ok:true,json:()=>({id:1,dings})};
+            }
+            if (data.action === "lock") return {ok:true,json:()=>({locked:data.locked})};
+            if (data.action === "delete") return {ok:true,json:()=>({deleted:true,recycled:true})};
+            if (data.action === "lookup") return {ok:true,json:()=>({family:"Qwen3-VL",writes:true,vision:"ready",strengths:[],speeds:[],
+                card:{repo:"maker/model",digest:"abc",text:"<b>Vivid</b> captions.",base:"",license:"mit",downloads:1200,likes:3}})};
             if (data.independent) {
                 const i = data.sampling.seed - 321;
                 if (i === 1) return {ok:false, json:()=>({retryable:true,error:"Incomplete response"})};
@@ -66,7 +94,7 @@ with sync_playwright() as pw:
             }
             if (data.provider === "native" && data.action === "models") return {ok:true,json:()=>({
                 models:["a","b"], roots:["/models/LLM"], missing:[], entries:{
-                    a:{label:"Chat · chat.gguf",role:"Chat"}, b:{label:"Embedding · bge.gguf",role:"Embedding"}
+                    a:{label:"Chat · chat.gguf",role:"Chat"}, b:{label:"Embedding · bge.gguf",role:"Embedding",path:"/embed/bge.gguf"}
                 }
             })};
             return {ok:true,json:()=>data.action === "models" ? {models:["embed","one","two"]} :
@@ -124,7 +152,7 @@ with sync_playwright() as pw:
         if(url.endsWith("/wildcards")) return {ok:true,json:()=>["lighting"]};
         try { const value=await preview(JSON.parse(opts.body)); return {ok:true,json:()=>value} }
         catch(e){return {ok:false,json:()=>({error:e.message})}}
-    }};
+    }});
     window.nodeLayout=()=>({size:[300,400],computeSize(){return [300,400]},setSize(size){this.size=size}});
     window.node={comfyClass:"PromptEnvy",properties:{},widgets:Object.entries({
       positive:"{cat|dog}",negative:"blur",seed:4,cleanup:false,locked:false,broadcast:false
@@ -789,6 +817,10 @@ with sync_playwright() as pw:
     ai.get_by_text("Native AI: test.gguf · Loading · CPU · 9s").wait_for()
     ai.get_by_text("Force eject").click()
     page.wait_for_function("window.ejected === 'test-id'")
+    page.evaluate("window.nativeJob = {job:'kept-id',model:'test.gguf',phase:'Loaded',device:'CPU',expires:290}")
+    ai.get_by_text("Native AI: test.gguf · Loaded · frees in 5 min").wait_for()
+    ai.get_by_role("button", name="Free VRAM", exact=True).click()
+    page.wait_for_function("window.ejected === 'kept-id'")
     ai.get_by_label("Chat model", exact=True).select_option(index=1)
     assert ai.get_by_label("Chat model", exact=True).input_value() == "a"
     ai.get_by_label("GGUF device").select_option("Partial GPU")
@@ -831,7 +863,7 @@ with sync_playwright() as pw:
     toolbar.get_by_role("button", name="Open Zen", exact=True).click()
     zen.get_by_label("Custom instructions").fill("Use natural lighting")
     page.once("dialog", lambda prompt: prompt.accept("Lighting"))
-    action("Save preset").click()
+    zen.get_by_role("button", name="Save preset", exact=True).click()
     action("Generate").click()
     action("Append").click()
     assert page.evaluate("localCalls.at(-1).instructions === 'Use natural lighting'")
@@ -886,21 +918,132 @@ with sync_playwright() as pw:
     assert popup.bounding_box() == preset_box
     popup.get_by_role("button", name="Update preset").click()
     page.wait_for_function("window.updatedPreset?.name === 'Lighting'")
-    toolbar.get_by_role("button", name="Model", exact=True).click()
-    toolbar.get_by_role("button", name="Discover", exact=True).click()
+    choose_model = toolbar.locator(".pe-model-bar > button")
+    def model(key): return toolbar.locator(f'.pe-model-row[data-model="{key}"]')
+    source = toolbar.get_by_label("Model source", exact=True)
+    search = toolbar.get_by_label("Search models", exact=True)
+    def rescan():
+        toolbar.get_by_role("button", name="Rescan", exact=True).click()
+        page.wait_for_function("![...document.querySelectorAll('.pe-model-source button')].some(b => b.disabled)")
+    choose_model.click()
+    assert source.input_value() == "ollama" and search.evaluate("el => el === document.activeElement")
+    rescan()
     assert page.evaluate("localCalls.at(-1).refresh")
-    zen.locator("[data-engine]").select_option("comfy")
-    encoder = zen.get_by_label("Native text encoder", exact=True)
-    encoder.select_option("old.safetensors")
-    zen.get_by_role("button", name="Discover", exact=True).click()
-    encoder.locator("option[value='new.safetensors']").wait_for(state="attached", timeout=3000)
-    assert encoder.input_value() == "" and "old.safetensors" not in encoder.inner_text()
-    zen.locator("[data-engine]").select_option("local")
-    toolbar.get_by_role("button", name="Model", exact=True).click()
-    search = toolbar.get_by_label("Search rewrite model", exact=True)
+    source.select_option("host")
+    model("comfy:old.safetensors").click()
+    assert "old · ComfyUI" in choose_model.inner_text()
+    assert model("comfy:old.safetensors").get_attribute("aria-pressed") == "true" and zen.is_hidden()
+    details = toolbar.get_by_role("region", name="Model details")
+    assert "50 tok/s" in model("comfy:old.safetensors").inner_text() and "Built to read images." in details.inner_text()
+    badges = model("comfy:old.safetensors").locator(".pe-model-badge")
+    assert [badge.get_attribute("aria-label") or badge.inner_text() for badge in badges.all()] == ["Q4_K_M", "MTP", "Sees images", "Thinking", "Tool calling"]
+    assert "315 vision tensors" in details.inner_text()
+    assert "Average think time · Medium 6.4 s (stopped at the limit in 1 of 4)" in details.inner_text()
+    assert "Average reply · 48 words · 286 characters (5 replies)" in details.inner_text()
+    # Each encoder keeps its own type.
+    kind = toolbar.get_by_label("Encoder type", exact=True)
+    kind.select_option("wan")
+    model("comfy:twin.safetensors").click()
+    assert kind.input_value() == "krea2"
+    kind.select_option("krea2")
+    model("comfy:old.safetensors").click()
+    assert kind.input_value() == "wan"
+    assert page.evaluate("JSON.parse(localStorage['PromptEnvy.Rewrite.comfyModel']).encoder_type") == "wan"
+    kind.select_option("krea2")
+    toolbar.get_by_role("button", name="📊 Analytics").click()
+    analytics = toolbar.get_by_role("region", name="Analytics")
+    bar = analytics.get_by_role("button", name="old, 50 tok/s, ComfyUI, 3 runs")
+    assert bar.get_attribute("aria-pressed") == "true" and details.is_hidden() and "different lengths" in analytics.inner_text()
+    bar.focus()
+    assert "recent 45 tok/s to 55 tok/s" in analytics.locator(".pe-analytics-tip").inner_text()
+    analytics.get_by_role("button", name="Think time", exact=True).click()
+    analytics.get_by_role("button", name="old, 6.4 s, ComfyUI, 4 runs").wait_for(timeout=3000)
+    assert analytics.get_by_label("Level", exact=True).input_value() == "Medium"
+    analytics.get_by_role("button", name="Reply length", exact=True).click()
+    longest = analytics.get_by_role("button", name="old, 48 words, ComfyUI, 5 runs")
+    longest.focus()
+    assert "286 characters" in analytics.locator(".pe-analytics-tip").inner_text() and analytics.get_by_label("Level", exact=True).is_hidden()
+    analytics.get_by_role("button", name="Loading time", exact=True).click()
+    analytics.get_by_role("button", name="old, 2.0 s, ComfyUI, 1 run").wait_for(timeout=3000)
+    analytics.get_by_role("button", name="Writing speed", exact=True).click()
+    analytics.get_by_role("button", name=re.compile("^Test ")).click()
+    analytics.get_by_role("button", name="twin, 64 tok/s, ComfyUI, 1 run").wait_for(timeout=3000)
+    # A double-click on a point or bar leaves the charts for that model's details.
+    analytics.locator("svg g").last.dblclick()
+    assert analytics.is_hidden() and details.is_visible()
+    toolbar.get_by_role("button", name="📊 Analytics").click()
+    analytics.get_by_role("button", name="old, 64 tok/s, ComfyUI, 1 run").dblclick()
+    assert analytics.is_hidden() and model("comfy:old.safetensors").get_attribute("aria-pressed") == "true"
+    filters = toolbar.get_by_role("group", name="Filter models")
+    filters.get_by_label("Sees images").check()
+    assert model("comfy:old.safetensors").is_visible() and model("comfy:twin.safetensors").count() == 0
+    filters.get_by_label("GGUF").check()
+    assert toolbar.get_by_text("No models match.").is_visible()
+    filters.get_by_label("ComfyUI").check()
+    assert model("comfy:old.safetensors").is_visible()
+    for name in ("Sees images", "GGUF", "ComfyUI"):
+        filters.get_by_label(name).uncheck()
+    toolbar.get_by_role("button", name="📊 Analytics").click()
+    analytics.get_by_role("button", name="Error rate", exact=True).click()
+    analytics.get_by_role("button", name="old, 0%, 0 of 4 replies").wait_for(timeout=3000)
+    analytics.get_by_label("Compare by").select_option("Thinking")
+    assert analytics.get_by_role("button", name="old · On, 0%, 0 of 1 reply").is_visible()
+    # Prompt tests run on the models shown, then rank them by similarity.
+    analytics.get_by_role("button", name="Prompt tests", exact=True).click()
+    analytics.get_by_role("button", name="Add examples").click()
+    analytics.get_by_label("Tags", exact=True).wait_for()
+    analytics.get_by_role("button", name="+ Add test").click()
+    for name, text in (("Name", "Fox"), ("Instructions", "Return only the prompt."), ("Prompt", "fox"), ("Expected result", "a red fox")):
+        analytics.locator("form").get_by_label(name, exact=True).fill(text)
+    analytics.get_by_role("button", name="Save test").click()
+    analytics.get_by_label("Fox", exact=True).uncheck()
+    filters.get_by_label("Sees images").check()
+    analytics.get_by_label("Temperatures").fill("0, 0.7")
+    analytics.get_by_role("button", name="Run 2 replies").click()
+    ranked = analytics.get_by_role("group", name="Models by similarity").get_by_role("button")
+    expect(ranked).to_have_count(2)
+    assert ranked.first.get_attribute("aria-label") == "old, Temperature 0.7 · Thinking Off, similarity 0.90, 1 of 1 tests"
+    assert ranked.last.get_attribute("aria-label").endswith("similarity 0.80, 1 of 1 tests, 1 with extra text")
+    analytics.locator(".pe-tests details summary").first.click()
+    assert "red fox" in analytics.locator(".pe-tests details pre").first.inner_text()
+    filters.get_by_label("Sees images").uncheck()
+    analytics.get_by_role("button", name="Writing speed", exact=True).click()
+    assert page.evaluate("localCalls.filter(c => c.action === 'speed' && c.provider === 'comfy').map(c => c.encoder_type).join()") == "krea2,krea2"
+    toolbar.get_by_role("button", name="📊 Analytics").click()
+    toolbar.get_by_role("button", name="Larger text", exact=True).click()
+    assert page.evaluate("document.querySelector('.pe-model-picker').style.zoom") == "1.15"
+    toolbar.get_by_role("button", name="Smaller text", exact=True).click()
+    details.get_by_role("button", name="🔓 Unlocked").click()
+    details.get_by_role("button", name="🔒 Locked").wait_for(timeout=3000)
+    delete = details.get_by_role("button", name="Delete…", exact=True)
+    assert delete.is_disabled()
+    details.get_by_role("button", name="🔒 Locked").click()
+    details.get_by_role("button", name="🔓 Unlocked").wait_for(timeout=3000)
+    delete.click()
+    question = page.get_by_role("dialog", name="Delete model")
+    assert "Recycle Bin" in question.inner_text() and question.get_by_role("button", name="Cancel").evaluate("e => e === document.activeElement")
+    page.keyboard.press("Escape")
+    assert question.count() == 0 and details.is_visible()
+    toolbar.get_by_role("group", name="Model family").get_by_role("button", name="Qwen3-VL 1", exact=True).click()
+    assert toolbar.locator(".pe-model-row").count() == 1
+    details.get_by_role("button", name="Look up", exact=True).click()
+    details.get_by_text("<b>Vivid</b> captions.").wait_for(timeout=3000)
+    assert details.get_by_role("link", name="maker/model").get_attribute("href") == "https://huggingface.co/maker/model"
+    delete.click()
+    question.get_by_role("button", name="Delete", exact=True).click()
+    toolbar.get_by_text("moved to the Recycle Bin").wait_for(timeout=3000)
+    assert page.evaluate("localCalls.filter(c => c.action === 'delete').map(c => c.model)") == ["old.safetensors"]
+    model("comfy:new.safetensors").wait_for(timeout=3000)
+    assert model("comfy:old.safetensors").count() == 0 and "Choose a model" in choose_model.inner_text()
+    source.select_option("ollama")
+    model("ollama:one").wait_for(timeout=3000)
     search.fill("ne o")
     search.press("Enter")
+    assert "one · Ollama" in choose_model.inner_text()
+    search.press("Escape")
+    assert search.is_hidden() and choose_model.evaluate("el => el === document.activeElement")
     zen.locator("[data-context]").check()
+    zen.get_by_text("Generation settings", exact=True).click()
     zen.get_by_label("Runs", exact=True).fill("2")
     zen.get_by_label("AI seed").fill("123")
     action("Generate").click()
@@ -965,6 +1108,7 @@ with sync_playwright() as pw:
     zen.locator("input[type=file]").set_input_files([
         dict(name="test.png", mimeType="image/png", buffer=base64.b64decode(png))] * 2)
     zen.get_by_text("Remove 2").click(timeout=3000)
+    zen.get_by_text("Advanced image options", exact=True).click()
     zen.get_by_label("Vision handler").select_option("qwen3")
     zen.get_by_label("Vision backend").select_option("jamepeng")
     zen.get_by_label("Runs", exact=True).fill("1")
@@ -976,8 +1120,9 @@ with sync_playwright() as pw:
     assert template.input_value().startswith("scene ")
     template.fill("")
     template.locator("xpath=ancestor::label[1]").get_by_text("Vision", exact=True).click()
-    zen.locator("[data-engine]").select_option("comfy")
-    zen.get_by_label("Native text encoder", exact=True).select_option("old.safetensors")
+    choose_model.click()
+    model("comfy:old.safetensors").click()
+    toolbar.get_by_role("button", name="Done", exact=True).click()
     assert zen.get_by_label("Vision projector").is_hidden()
     assert zen.get_by_label("Vision backend").is_hidden()
     zen.locator("input[type=file]").set_input_files(dict(name="test.png", mimeType="image/png", buffer=base64.b64decode(png)))

@@ -8,77 +8,62 @@ export const visionTemplates = {
     "Compare prompt": "Revise the supplied prompt to match the visible reference. Correct discrepancies and return only the improved prompt.",
 };
 
-export function referencePanel(zen, row, api, picker, empty) {
+const visionHelp = {
+    projector:"This model needs its projector file to see images. Download the mmproj GGUF published with it into the same folder, then rescan.",
+    "":"This model can’t see images. Choose one marked “sees images”.",
+};
+
+export function referencePanel(zen, place, api, picker, empty, models) {
     const box = document.createElement("details");
-    box.style.cssText = "height:auto;flex:none;min-height:0;padding:8px";
-    box.innerHTML = `<summary>Reference images · GGUF</summary>
-        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0">
+    box.className = "pe-zen-references";
+    box.innerHTML = `<summary>Images</summary>
+        <div data-strip></div>
+        <div class="pe-zen-row">
         <button type="button">Add images</button><input type="file" hidden multiple accept="image/png,image/jpeg,image/webp,image/gif">
-        <input type="url" placeholder="Direct image URL" style="flex:1;min-width:130px"><button type="button">Load URL</button>
-        </div><div data-strip style="display:flex;flex-wrap:wrap;gap:8px"></div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0">
-        <label style="min-width:0;flex:1">Projector <select aria-label="Vision projector" style="max-width:100%"></select></label>
-        <button type="button">Rescan projectors</button>
+        <input type="url" aria-label="Image URL" placeholder="or paste an image URL"><button type="button">Load URL</button>
+        </div>
+        <details><summary>Advanced image options</summary><div class="pe-zen-fields">
+        <label>Max edge <select aria-label="Vision resolution"><option>512</option><option>768</option><option selected>1024</option><option>1536</option></select></label>
+        <label>Projector <select aria-label="Vision projector"></select></label>
         <label>Handler <select aria-label="Vision handler"><option value="auto">Auto</option><option value="qwen3">Qwen3-VL</option><option value="qwen35">Qwen3.5</option><option value="mtmd">MTMD</option>
         <option value="qwen25">Qwen2.5-VL</option><option value="llava15">LLaVA 1.5</option><option value="llava16">LLaVA 1.6</option></select></label>
-        <label>Max edge <select aria-label="Vision resolution"><option>512</option><option>768</option><option selected>1024</option><option>1536</option></select></label>
-        <label>Vision backend <select aria-label="Vision backend"><option value="auto">Auto</option>
+        <label>Backend <select aria-label="Vision backend"><option value="auto">Auto</option>
         <option value="default">Default GGUF</option><option value="jamepeng">Private · JamePeng</option></select></label>
-        </div><div role="status"></div>`;
-    row.after(box);
-    const [add, load, scan] = box.querySelectorAll("button");
+        </div></details><div role="status"></div>`;
+    place.before(box);
+    const [add, load] = box.querySelectorAll("button");
     const [file, url] = box.querySelectorAll("input");
-    const [projector, handler, edge, backend] = box.querySelectorAll("select");
+    const [edge, projector, handler, backend] = box.querySelectorAll("select");
     const strip = box.querySelector("[data-strip]"), note = box.querySelector("[role=status]");
     const images = [];
     let busy = false;
     const summary = box.querySelector("summary");
     function render() {
-        summary.textContent = "Reference images · " + (comfy() ? "Isolated TextGen" : "GGUF") + " · " + images.length + "/4";
+        summary.textContent = "Images" + (images.length ? " · " + images.length + " of 4" : "");
         strip.replaceChildren();
         images.forEach((src, i) => {
             const card = document.createElement("button"), img = new Image();
             img.src = src;
-            img.style.cssText = "height:78px;width:100px;object-fit:contain;display:block";
             card.append(img, "Remove " + (i+1));
             card.onclick = () => { images.splice(i, 1); render(); };
             strip.append(card);
         });
     }
-    const engine = row.querySelector("[data-engine]");
-    const comfy = () => engine.value === "comfy";
     let help;
-    function sync() {
-        for (const control of [projector.parentElement, handler.parentElement, backend.parentElement, scan])
-            control.hidden = comfy();
-        help = comfy() ? "Vision safetensors · runs in a separate process. Keep the workflow idle and allow free VRAM."
-            : "Drop or paste up to four images. Use a vision GGUF with its matching mmproj.";
+    zen.syncReferences = () => {
+        for (const control of [projector, handler, backend]) control.parentElement.hidden = models.usesComfy();
+        help = visionHelp[models.vision()] ?? "Drop or paste up to four images.";
         note.textContent = help;
+        const previous = projector.value;
+        const found = models.projectors();
+        projector.replaceChildren(new Option("Auto · match model", ""),
+            ...Object.entries(found).map(([key, path]) => pathOption(path.split(/[\\/]/).pop(), key, path, path)));
+        projector.value = found[previous] ? previous : "";
         render();
-        if (!comfy() && box.open && projector.options.length === 1) scan.click();
-    }
-    engine.addEventListener("change", sync);
-    sync();
+    };
+    zen.syncReferences();
     projector.addEventListener("pointerenter", () => updatePathTooltip(projector));
     projector.addEventListener("change", () => updatePathTooltip(projector));
-    projector.add(new Option("Auto · one beside model", ""));
-    scan.onclick = async () => {
-        scan.disabled = true;
-        try {
-            const response = await api.fetchApi("/promptenvy/local-ai", {method:"POST", cache:"no-store",
-                headers:{"Content-Type":"application/json"},body:JSON.stringify({provider:"native",action:"models",refresh:true})});
-            const data = await response.json();
-            if (!response.ok) throw Error(data.error || "Discovery failed.");
-            const previous = projector.value;
-            const options = Object.entries(data.projectors || {});
-            projector.replaceChildren(new Option("Auto · one beside model",""), ...options.map(([key,path]) => pathOption(path.split(/[\\/]/).pop(), key, path, path)));
-            if (data.projectors?.[previous]) projector.value = previous;
-            if (comfy()) return;
-            note.textContent = options.length ? help : "No mmproj GGUF found. Add one beside your model and rescan.";
-        } catch (error) { note.textContent = error.message; }
-        finally { scan.disabled = false; }
-    };
-    box.ontoggle = () => { if (!comfy() && box.open && projector.options.length === 1) scan.click(); };
     async function attach(files, remote = false) {
         if (busy) return;
         box.open = true;
@@ -136,7 +121,7 @@ export function referencePanel(zen, row, api, picker, empty) {
         }
         if (config.provider === "comfy")
             return {images:images.map(src => src.split(",")[1]), image_edge:Number(edge.value)};
-        if (config.provider !== "native") throw Error("Choose PromptEnvy Local AI → ComfyUI folders and a vision GGUF, or remove the references.");
+        if (config.provider !== "native") throw Error("Images need a model on this computer. Choose one marked “sees images”, or remove the images.");
         return {images:images.map(src => src.split(",")[1]), image_edge:Number(edge.value),
             projector:projector.value, vision_handler:handler.value, vision_backend:backend.value};
     };

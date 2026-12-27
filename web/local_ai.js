@@ -1,7 +1,7 @@
 import { button, element, field as labeled, setOptions } from "./components.js";
 import { gpuPicker, modelDebug, modelSearch, nativeMonitor, thinkingBox } from "./model_controls.js";
 import { modelOption } from "./model_paths.js";
-import { readRewrite, requestLocalAI, saveRewrite } from "./rewrite_store.js";
+import { generateLocalAI, readRewrite, saveRewrite } from "./rewrite_store.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 
 export const providers = [["ComfyUI folders", "native"], ["Ollama", "ollama"], ["LM Studio", "lmstudio"], ["llama.cpp", "llamacpp"]];
@@ -9,7 +9,7 @@ export const providers = [["ComfyUI folders", "native"], ["Ollama", "ollama"], [
 export async function openLocalAI(api, field, side, results, drag, apply, editorLayout) {
     await loadUIStyles();
     const original = field.value;
-    let entries = {};
+    let entries = {}, controller;
     const clearResults = () => { evidence.textContent = ""; outputs.replaceChildren(); };
 
     const provider = labeled("select", "AI provider", {onchange:() => {
@@ -22,7 +22,7 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
     const layers = element("input", {type:"number", min:-1, max:256, value:0, onchange:chooseModel});
     const roots = element("div", {className:"pe-ai-roots"});
     const native = element("div", {}, element("label", {}, "Context ", context), element("label", {}, "GGUF ", layers),
-        element("small", {textContent:"Unload after each request"}),
+        element("small", {textContent:"The model stays loaded between requests. Change this in Settings → PromptEnvy."}),
         element("details", {}, element("summary", {textContent:"Model folders and backends"}),
             element("p", {textContent:"For extra folders add one absolute path per line to PromptEnvy’s user/ai_paths.txt, then discover again. Hugging Face runs on CPU."}), roots));
     const device = gpuPicker(layers, readRewrite("model")?.layers ?? 0);
@@ -38,6 +38,8 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
     const thinking = element("input", {type:"checkbox"});
     const expand = button("Expand prompt", () => run(expandPrompt));
     const status = element("p", {role:"status"});
+    const live = element("p", {hidden:true});
+    const cancel = button("Cancel", () => controller.abort(), {hidden:true});
     const outputs = element("section", {className:"pe-ai-results"});
 
     const panel = createModal("Local AI · " + side, "pe-panel pe-panel-small pe-ai", "Close Local AI");
@@ -50,7 +52,7 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
         element("label", {}, "Candidate tags · rank up to 32, expand with the first 8", candidates),
         element("div", {}, embed, " ", rank), evidence,
         element("div", {}, chat, " ", compare, element("label", {}, thinking, " Thinking"), expand),
-        status, outputs,
+        status, cancel, live, outputs,
     );
     const searches = [embed, chat, compare].map(modelSearch);
 
@@ -80,8 +82,9 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
             label:chat.selectedOptions[0].text, context:Number(context.value), layers:device.value()});
     }
     async function call(action, payload = {}) {
-        const response = await requestLocalAI(api, {provider:provider.value, action, debug:true, ...payload,
-            ...(native.hidden ? {} : {context:Number(context.value), layers:device.value()})});
+        const response = await generateLocalAI(api, {provider:provider.value, action, debug:true, ...payload,
+            ...(native.hidden ? {} : {context:Number(context.value), layers:device.value()})},
+            ({thought, answer}) => { live.hidden = false; live.textContent = answer || "Thinking…\n\n" + thought; }, {signal:controller.signal});
         const result = await debug.response(response);
         if (!response.ok) {
             const error = Error(result.error || "Local request failed.");
@@ -96,13 +99,18 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
         debug.reset();
         const controls = [discover, rank, expand, provider, embed, chat, compare, prompt, candidates, context, layers, device.select];
         controls.forEach(el => { el.disabled = true; });
+        controller = new AbortController();
+        const {signal} = controller;
+        cancel.hidden = false;
         status.textContent = "Waiting for the local server…";
         try { await task(); }
         catch (error) {
+            if (signal.aborted) { status.textContent = "Cancelled."; return; }
             if (!error.logged) debug.add({error:error.message}, {provider:provider.value});
             status.textContent = error.message;
         }
         finally {
+            cancel.hidden = live.hidden = true;
             controls.forEach(el => { el.disabled = false; });
             ready();
         }
@@ -138,6 +146,7 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
         for (const model of new Set([chat.value, compare.value].filter(Boolean))) {
             if (!panel.open) return;
             status.textContent = "Running " + name(model) + "…";
+            live.hidden = true;
             outputs.append(resultCard(model, await call("expand", {...input, model})));
         }
         status.textContent = "Review wording, wildcards and LoRA syntax before replacing the template.";
@@ -158,6 +167,7 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
     }
     reset();
     openModal(panel, drag);
+    panel.addEventListener("close", () => controller?.abort());
     nativeMonitor(panel, api, status);
     discover.click();
 }

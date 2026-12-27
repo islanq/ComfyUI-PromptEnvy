@@ -1,13 +1,24 @@
 import base64
 from io import BytesIO
 from pathlib import Path
+import struct
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+import unittest
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from test_node import package
 from promptenvy import local_ai, native_ai, vision
+
+
+def setUpModule():
+    from promptenvy import model_info
+    folder = TemporaryDirectory()
+    unittest.addModuleCleanup(folder.cleanup)
+    database = patch.object(model_info, "DATABASE", Path(folder.name, "models.sqlite3"))
+    database.start()
+    unittest.addModuleCleanup(database.stop)
 
 
 class VisionTests(TestCase):
@@ -42,13 +53,76 @@ class VisionTests(TestCase):
                 with patch.object(native_ai, "_stage"), patch.object(native_ai, "_load_llama", return_value=backend), \
                      patch.dict("sys.modules", llama_cpp=SimpleNamespace(llama_chat_format=SimpleNamespace(
                          Qwen25VLChatHandler=handler))):
-                    native_ai._gguf(*launch.call_args.args)
+                    request = launch.call_args.args
+                    native_ai._gguf(*request)(request[1])
                 handler.assert_called_once_with(clip_model_path=str(projector), verbose=False)
                 call = backend.Llama.return_value.create_chat_completion.call_args.kwargs
                 parts = call["messages"][-1]["content"]
                 self.assertEqual([p["type"] for p in parts], ["image_url","image_url","text"])
                 self.assertTrue(parts[0]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
                 self.assertIn("Describe", parts[2]["text"])
+
+    def test_match_projector(self):
+        def text(value):
+            return struct.pack("<Q", len(value)) + value.encode()
+
+        def gguf(name, **fields):
+            data = b"GGUF" + struct.pack("<IQQ", 3, 0, len(fields))
+            for key, value in fields.items():
+                data += text(key.replace("__", "."))
+                if isinstance(value, list):
+                    data += struct.pack("<IIQ", 9, 7, len(value)) + bytes(value)
+                else:
+                    data += struct.pack("<I", 8) + text(value) if isinstance(value, str) else struct.pack("<II", 4, value)
+            path = root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(data)
+            return path
+
+        def model(name, kind, width):
+            return gguf(name, general__architecture=kind, **{kind + "__embedding_length": width})
+
+        def projector(name, kind, width, deepstack=True):
+            return gguf(name, general__architecture="clip", clip__vision__projection_dim=width, clip__projector_type=kind,
+                        clip__vision__is_deepstack_layers=[False, deepstack])
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            small = model("chat/Tuned-VL-4B.Q4.gguf", "qwen3vl", 2560)
+            large = model("chat/Tuned-VL-8B.Q4.gguf", "qwen3vl", 4096)
+            llama = model("text/Llama.gguf", "llama", 4096)
+            found = {"base": projector("other/mmproj-Base-4B.gguf", "qwen3vl_merger", 2560),
+                     "tuned": projector("other/Tuned-VL-4B.mmproj.gguf", "qwen3vl_merger", 2560),
+                     "large": projector("other/mmproj-8B.gguf", "qwen3vl_merger", 4096)}
+            self.assertEqual(vision.match_projector(small, found), "tuned")
+            self.assertEqual(vision.match_projector(large, found), "large")
+            self.assertIsNone(vision.match_projector(llama, found))
+            found["beside"] = projector("chat/mmproj.gguf", "qwen3vl_merger", 2560)
+            self.assertEqual(vision.match_projector(small, found), "beside")
+            self.assertEqual(vision.match_projector(large, found), "large")
+            newer = model("chat/Qwen3.5-9B.gguf", "qwen35", 4096)
+            found["newer"] = projector("chat/mmproj-9B.gguf", "qwen3vl_merger", 4096, deepstack=False)
+            self.assertEqual(vision.match_projector(newer, found), "newer")
+            self.assertEqual(vision.match_projector(large, found), "large")
+            # The only projector in a shared folder may belong to another model.
+            shared = model("chat/Llama.gguf", "llama", 4096)
+            only = {"beside": found["beside"]}
+            self.assertIsNone(vision.match_projector(shared, only))
+            self.assertIsNone(vision.match_projector(large, only))
+            only["old"] = projector("chat/mmproj-old.gguf", "mlp", 768)
+            self.assertEqual(vision.match_projector(shared, only), "old")
+            self.assertEqual(vision.abilities(small, found), dict(writes=True, vision="ready", vision_tensors=0, projector="mmproj.gguf"))
+            self.assertEqual(vision.abilities(large, only), dict(writes=True, vision="ready", vision_tensors=0, projector="mmproj-old.gguf"))
+            del only["old"]
+            self.assertEqual(vision.abilities(large, only), dict(writes=True, vision="projector", vision_tensors=0))
+            self.assertEqual(vision.abilities(llama, only), dict(writes=True, vision="", vision_tensors=0))
+            self.assertFalse(vision.abilities(model("t5.gguf", "t5encoder", 4096), only)["writes"])
+            # Renamed models are still recognized by their architecture.
+            renamed = model("chat/mine.gguf", "qwen3vl", 2560)
+            result = vision.prepare(dict(images=self.images), renamed, found)
+            self.assertEqual((result["handler"], result["projector"]), ("qwen3", str(found["beside"])))
+            with self.assertRaisesRegex(ValueError, "Llama.gguf"):
+                vision.prepare(dict(images=self.images), llama, found)
 
     def test_invalid_references(self):
         projectors = {"a":Path("mmproj-A.gguf"), "b":Path("mmproj-B.gguf")}
@@ -103,9 +177,36 @@ class VisionTests(TestCase):
                 self.assertEqual(native_ai._vision_root(dict(handler="qwen35")), root)
                 self.assertIsNone(native_ai._vision_root(dict(handler="qwen3", backend="default")))
                 self.assertIsNone(native_ai._vision_root(dict(handler="qwen25")))
+                self.assertIsNone(native_ai._vision_root(dict(handler=None)))
                 with self.assertRaises(ValueError):
                     vision.prepare(dict(images=self.images, vision_backend=str(root)),
                                    Path("chat.gguf"), {"p":Path("mmproj.gguf")})
+
+    def test_qwen35_text(self):
+        body = dict(messages=[])
+        for name, family in (("qwen35", "qwen35"), ("qwen35moe", "qwen35"), ("qwen3", None), (None, None)):
+            with patch.object(native_ai, "gguf_info", return_value=(name, 1)), \
+                 patch.object(native_ai, "_launch") as launch:
+                native_ai.infer(Path("chat.gguf"), body, {})
+            self.assertEqual(launch.call_args.args[1].get("family"), family)
+
+        formats = SimpleNamespace(Jinja2ChatFormatter=Mock(), chat_formatter_to_chat_completion_handler=lambda f: f)
+        model = Mock(metadata={"tokenizer.chat_template":"{{ enable_thinking }}"}, chat_format="", chat_handler=None)
+        with patch.dict("sys.modules", llama_cpp=SimpleNamespace(llama_chat_format=formats)):
+            for thinking in (True, False):
+                native_ai._set_chat_format(model, "a.gguf", thinking)
+                model.chat_handler(messages=[])
+                formats.Jinja2ChatFormatter.return_value.assert_called_with(enable_thinking=thinking, messages=[])
+            for name, template, chat_format, replaced in (
+                    ("wizardlm-llama2-13b.gguf", {}, "llama-2", True), ("Llama-2-7B-Chat.gguf", {}, "llama-2", False),
+                    ("mistral.gguf", {"tokenizer.chat_template":"[INST]"}, "mistral-instruct", False)):
+                plain = Mock(metadata=template, chat_format=chat_format, chat_handler=None)
+                native_ai._set_chat_format(plain, name, False)
+                self.assertEqual(plain.chat_handler is not None, replaced)
+        import jinja2
+        prompt = jinja2.Template(native_ai.PLAIN_TEMPLATE).render(bos_token="<s>", messages=[
+            dict(role="system", content="Edit."), dict(role="user", content="fog")])
+        self.assertEqual(prompt, "<s>Edit. USER: fog ASSISTANT:")
 
     def test_inspect_weights(self):
         with TemporaryDirectory() as tmp:
@@ -114,6 +215,7 @@ class VisionTests(TestCase):
             file.write_bytes(len(header).to_bytes(8, "little") + header + b"unused")
             (file.parent / "tokenizer.json").touch()
             self.assertEqual(vision.inspect_weights(file), (1, ["config.json", "preprocessor_config.json"]))
+            self.assertEqual(vision.encoder_abilities(file), dict(writes=True, vision="ready", mtp=False, vision_tensors=1))
             file.write_bytes((2**40).to_bytes(8, "little"))
             with self.assertRaises(ValueError):
                 vision.inspect_weights(file)
@@ -158,7 +260,8 @@ def load_clip(ckpt_paths, clip_type, embedding_directory, disable_dynamic=False)
             catalog = dict(models=[model.name], encoder_types=["krea2"])
             data = dict(provider="comfy", model=model.name, encoder_type="krea2", prompt="",
                         action="rewrite", mode="Custom", instructions="Describe", side="positive")
-            with patch.dict("sys.modules", folder_paths=folders, server=server), \
+            self.addCleanup(native_ai.release)
+            with patch.object(native_ai, "_record_speed"), patch.dict("sys.modules", folder_paths=folders, server=server), \
                  patch.object(comfy_ai, "discover", return_value=catalog), \
                  patch.object(comfy_ai, "_generate", side_effect=AssertionError("in-process call")):
                 for n in (1, 2):
@@ -167,13 +270,13 @@ def load_clip(ckpt_paths, clip_type, embedding_directory, disable_dynamic=False)
                     self.assertNotEqual(int(result["text"].split()[1]), os.getpid())
                     self.assertTrue(result["text"].endswith(f"images {n}"))
                     self.assertEqual(debug["images"], [[1024,512]]*n)
-                    self.assertEqual(native_ai.status()["phase"], "Idle")
+                    self.assertEqual(native_ai.status()["phase"], "Loaded")
                 debug = {}
                 text = local_ai.run(dict(data, prompt="sky", use_default_template=False), debug=debug)["text"]
                 self.assertNotEqual(int(text.split()[1]), os.getpid())
                 self.assertTrue(text.endswith("images 0"))
                 self.assertEqual(debug["backend"], "Isolated TextGen")
-                self.assertEqual(native_ai.status()["phase"], "Idle")
+                self.assertEqual(native_ai.status()["phase"], "Loaded")
                 queue.get_tasks_remaining.return_value = 1
                 with self.assertRaisesRegex(ValueError, "queue"):
                     local_ai.run(dict(data, images=self.images))

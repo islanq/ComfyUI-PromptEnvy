@@ -121,16 +121,21 @@ export function movableGrip(panel, grip) {
         grip.onpointermove = move => {
             if (move.pointerId !== e.pointerId) return;
             move.stopPropagation();
+            delete panel.dataset.nudged;
             place(move.clientX - dx, move.clientY - dy);
         };
         grip.onlostpointercapture = () => { grip.onpointermove = null; };
     };
     const constrain = () => {
         const box = panel.getBoundingClientRect();
-        if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight)
-            place(Math.max(0, Math.min(box.left, innerWidth - box.width)),
-                  Math.max(0, Math.min(box.top, innerHeight - box.height)));
+        if (box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight) return;
+        panel.dataset.nudged = "";
+        place(Math.max(0, Math.min(box.left, innerWidth - box.width)),
+              Math.max(0, Math.min(box.top, innerHeight - box.height)));
     };
-    grip.ondblclick = () => place((innerWidth-panel.offsetWidth)/2, (innerHeight-panel.offsetHeight)/2);
+    grip.ondblclick = () => {
+        delete panel.dataset.nudged;
+        place((innerWidth-panel.offsetWidth)/2, (innerHeight-panel.offsetHeight)/2);
+    };
     return constrain;
 }

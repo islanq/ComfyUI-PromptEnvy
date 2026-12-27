@@ -42,13 +42,38 @@ export function protectRewrite(text, start, end) {
             throw Error("The model changed prompt syntax. Try regenerating.");
         return result;
     }
-    return {prompt, restore, protected:parts.length > 0};
+    // Unfinished text can end inside a marker, or have lost one.
+    const preview = value => value.replace(/@@PE(\d+)@@/g, (marker, i) => parts[i] ?? marker).replace(/@@?(?:P(?:E\d*@?)?)?$/, "");
+    return {prompt, restore, preview, protected:parts.length > 0};
 }
 
 export function requestLocalAI(api, body, options = {}) {
     return api.fetchApi("/promptenvy/local-ai", {
         method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body), ...options,
     });
+}
+
+// Generate with a model on the ComfyUI host. Shows the text as it grows and stops the model on abort.
+export function generateLocalAI(api, body, onText, {signal, ...options}) {
+    if (!["native", "comfy"].includes(body.provider)) return requestLocalAI(api, body, {signal, ...options});
+    const request = Date.now().toString(36) + Math.random().toString(36).slice(2);
+    const receive = ({detail}) => {
+        if (detail.request === request && !signal.aborted) onText(splitThinking(detail.text, body.thinking));
+    };
+    const stop = () => requestLocalAI(api, {provider:body.provider, action:"cancel", request}).catch(() => {});
+    api.addEventListener("promptenvy-ai", receive);
+    signal.addEventListener("abort", stop, {once:true});
+    return requestLocalAI(api, {...body, request, client_id:api.clientId}, {signal, ...options}).finally(() => {
+        api.removeEventListener("promptenvy-ai", receive);
+        signal.removeEventListener("abort", stop);
+    });
+}
+
+// Separate thoughts from the answer while a reply is still being written.
+export function splitThinking(text, thinking) {
+    const parts = text.split(/<\/think(?:ing)?\s*>/i), open = /^\s*<think(?:ing)?\s*>\s*/i;
+    if (parts.length > 1) return {thought:parts.slice(0, -1).join("\n\n").replace(open, "").trim(), answer:parts.at(-1).trimStart()};
+    return thinking || open.test(text) ? {thought:text.replace(open, ""), answer:""} : {thought:"", answer:text};
 }
 
 // The text around a selection, up to a length on each side. Words cut by a limit are left out.

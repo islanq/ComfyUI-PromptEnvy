@@ -13,7 +13,10 @@ LIMIT = 16 * 1024 * 1024
 
 MAX_PROMPT_LENGTH = 8192
 MAX_CONTEXT_LENGTH = 240
-THINKING_TOKEN_BUDGET = 1536
+# Tokens a model may spend thinking before it has to answer.
+THINKING_EFFORTS = {"light": ("Light", 512), "medium": ("Medium", 1536), "heavy": ("Heavy", 4096), "cram": ("Cram session", 12288)}
+# Room for the sentence that ends thinking early.
+THINKING_CLOSE = 64
 
 AI_ROLE = "You are an expert image generation prompt editor."
 AI_INSTRUCTIONS = {
@@ -166,6 +169,49 @@ def _validate_reply(data, text):
             raise IncompleteReply("The model repeated the original text without meaningful changes.")
 
 
+DETAILS = ("models", "lookup", "lock", "delete", "ding")
+# The same request for every model, long enough to compare writing speed.
+SPEED_TEST = dict(action="rewrite", mode="Custom", side="positive", prompt="a cabin in snow at dawn, soft light", runs=1, thinking=False,
+                  instructions="Write a long, detailed story of at least 400 words about this scene.",
+                  sampling=dict(max_length=128, do_sample=False), speed_test=True)
+
+
+def _details(data, paths, abilities, folders, projectors=()):
+    """Describe every model, or act on one that is in the current list."""
+    from . import model_info
+    action = data["action"]
+    if action == "models":
+        return model_info.describe(paths, {key: abilities(path) for key, path in paths.items()})
+    path = paths.get(data.get("model"))
+    if path is None:
+        raise ValueError("Model unavailable. Rescan models.")
+    if action == "lock":
+        return model_info.lock(path, data.get("locked"))
+    if action == "ding":
+        return model_info.ding(path, data)
+    if action == "delete":
+        roots = [folders.models_dir, *(p for key in folders.folder_names_and_paths for p in folders.get_folder_paths(key))]
+        return model_info.delete(path, [p for p in (*paths.values(), *projectors) if p != path], roots)
+    return model_info.lookup(path, abilities(path))
+
+
+def _counted(path, data, result, count=1):
+    """Count Zen's replies under the settings that may affect how well a model follows instructions."""
+    template = data.get("template")
+    if isinstance(template, str) and count:
+        from .model_info import count_replies
+        on = lambda value: "On" if value else "Off"
+        values = data.get("sampling") or {}
+        settings = {"Instructions": template[:120], "System prompt": on((data.get("system_prompt") or "").strip()), "Thinking": THINKING_EFFORTS[data.get("effort", "medium")][0] if data.get("thinking") is True else "Off",
+                    "Temperature": f"{values.get('temperature', DEFAULT_TEMPERATURE):g}" if values.get("do_sample", True) else "No sampling",
+                    "Images": on("images" in data)}
+        if data["provider"] == "comfy":
+            settings.update({"Encoder type": data["encoder_type"], "Chat template": on(data.get("use_default_template", True) is True)})
+        count_replies(path, settings, count)
+        result["settings"] = settings
+    return result
+
+
 def run(data, *, debug=None):
     if not isinstance(data, dict) or data.get("provider") not in (*PORTS, "native", "comfy"):
         raise ValueError("Select a local provider.")
@@ -174,6 +220,11 @@ def run(data, *, debug=None):
     vision = None
     if "images" in data and (provider not in ("native", "comfy") or action != "rewrite"):
         raise ValueError("Reference images require a local GGUF or ComfyUI vision encoder.")
+    if provider in ("comfy", "native") and action == "cancel":
+        from . import native_ai
+        if not isinstance(data.get("request"), str):
+            raise ValueError("Choose a request to cancel.")
+        return native_ai.cancel(data["request"])
     if provider == "comfy" and action in ("status", "eject"):
         from . import native_ai
         if action == "eject":
@@ -183,15 +234,35 @@ def run(data, *, debug=None):
     if provider == "native" and action in ("status", "eject"):
         from .native_ai import status, eject
         return status() if action == "status" else eject(data.get("job"))
-    if action not in ("models", "rank", "expand", "rewrite"):
+    if action == "tests":
+        from .prompt_tests import manage
+        return manage(data)
+    test = None
+    if action == "evaluate":
+        if provider not in ("native", "comfy"):
+            raise ValueError("Prompt tests work only with files on this computer.")
+        from .prompt_tests import request, save
+        test, data = data, request(data)
+        action = "rewrite"
+    if action == "speed":
+        if provider not in ("native", "comfy"):
+            raise ValueError("Speed tests work only with files on this computer.")
+        data = dict({k: data[k] for k in ("provider", "model", "layers", "encoder_type", "request") if k in data}, **SPEED_TEST)
+        action = "rewrite"
+    if action not in (*DETAILS, "rank", "score", "expand", "rewrite"):
         raise ValueError("Unknown local AI action.")
     try:
         if provider == "comfy":
             from . import comfy_ai
             catalog = comfy_ai.discover(refresh=action == "models" and data.get("refresh") is True)
-            if action == "models":
-                return catalog
-            if action == "rank":
+            if action in DETAILS:
+                import folder_paths
+                from pathlib import Path
+                from .vision import encoder_abilities
+                paths = {name: Path(path) for name, path in catalog.get("paths", {}).items() if path}
+                details = _details(data, paths, encoder_abilities, folder_paths)
+                return dict(catalog, details=details) if action == "models" else details
+            if action in ("rank", "score"):
                 raise ValueError("ComfyUI text generation does not support ranking.")
             models = catalog["models"]
         elif provider == "native":
@@ -199,14 +270,24 @@ def run(data, *, debug=None):
             from .native_ai import discover, infer
             projectors = {}
             catalog, paths = discover(folder_paths, projectors)
-            if action == "models":
+            if action in DETAILS:
+                from .vision import abilities
+                details = _details(data, paths, lambda path: abilities(path, projectors), folder_paths, projectors.values())
+                if action != "models":
+                    return details
+                for key, entry in catalog["entries"].items():
+                    entry.update(details[key])
                 return catalog
             models = catalog["models"]
         else:
             models = sorted({m["id"] for m in _request(provider, "models")["data"]
                              if isinstance(m["id"], str) and 0 < len(m["id"]) <= 512})
             if action == "models":
-                return dict(models=models)
+                from .model_info import FAMILIES, family
+                return dict(models=models, details={name: dict(family=(label := family(name)), note=FAMILIES.get(label, ("", ""))[1])
+                                                    for name in models})
+            if action in DETAILS:
+                raise ValueError("This works only with files on this computer.")
 
         def complete(endpoint, body):
             if debug is not None:
@@ -215,6 +296,7 @@ def run(data, *, debug=None):
             if provider == "native":
                 if "messages" in body:
                     body["enable_thinking"] = data.get("thinking") is True
+                    body.update(thinking_budget=data.get("thinking_budget"), thinking_level=data.get("thinking_level"))
                 if vision:
                     body["vision"] = vision
                     if debug is not None:
@@ -227,6 +309,11 @@ def run(data, *, debug=None):
         tags = data.get("tags", [])
         if model not in models:
             raise ValueError("Model unavailable. Discover models again.")
+        if action == "score":
+            if provider != "native":
+                raise ValueError("Prompt tests work only with files on this computer.")
+            from .prompt_tests import score
+            return score(data.get("ids"), paths[model], lambda texts: [_unit(r["embedding"]) for r in complete("embeddings", dict(model=model, input=texts))["data"]])
         override = isinstance(data.get("system_prompt"), str) and bool(data["system_prompt"].strip())
         if "images" in data:
             if provider == "native":
@@ -242,6 +329,10 @@ def run(data, *, debug=None):
                 not isinstance(t, str) or not 0 < len(t) <= 128 for t in tags):
             raise ValueError("Invalid suggestion list.")
         start = time.monotonic()
+        if data.get("effort", "medium") not in THINKING_EFFORTS:
+            raise ValueError("Choose a thinking level.")
+        level, budget = THINKING_EFFORTS[data.get("effort", "medium")] if data.get("thinking") is True else ("", 0)
+        data = dict(data, thinking_level=level, thinking_budget=budget)
         if action == "rank":
             if not tags:
                 raise ValueError("Add candidate tags before ranking.")
@@ -270,7 +361,7 @@ def run(data, *, debug=None):
                 runs.append(dict(seed=seed, messages=messages))
             return runs
 
-        def replies(runs, results):
+        def replies(path, runs, results):
             rows = []
             for item, result in zip(runs, results):
                 row = {"seed": item["seed"]}
@@ -286,10 +377,12 @@ def run(data, *, debug=None):
                 except (ValueError, IncompleteReply) as error:
                     row.update(error=str(error))
                 rows.append(row)
-            return dict(results=rows)
+            return _counted(path, data, dict(results=rows), sum("text" in row for row in rows))
 
         if provider == "comfy":
             options = comfy_ai.sampling(data)
+            if budget:
+                options["max_length"] += budget + THINKING_CLOSE
             messages = _build_messages(data, {**options, "temperature": options["temperature"] if options["do_sample"] else 0})
             if debug is not None:
                 debug.update(provider=provider, model=model, seed=options.get("seed"),
@@ -298,15 +391,19 @@ def run(data, *, debug=None):
                 raise ValueError("Choose an installed encoder type.")
             if count > 1:
                 runs = batch(dict(options, temperature=options["temperature"] if options["do_sample"] else 0))
-                return replies(runs, comfy_ai.infer(data, messages, options, debug=debug, runs=runs))
+                return replies(catalog.get("paths", {}).get(model), runs, comfy_ai.infer(data, messages, options, debug=debug, runs=runs))
             text, reasoning = comfy_ai.infer(data, messages, options, debug=debug)
+            if "speed_test" in data:
+                from .model_info import speeds
+                return dict(speeds=speeds(catalog["paths"][model]))
             _validate_reply(data, text)
-            return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2), tokens=None)
+            reply = dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2), tokens=None)
+            return save(catalog["paths"][model], test, data, reply) if test else _counted(catalog.get("paths", {}).get(model), data, reply)
         sampling = _sampling(data, provider)
         messages = _build_messages(data, sampling)
         thinking = data.get("thinking") is True
         if thinking:
-            sampling["max_tokens"] += THINKING_TOKEN_BUDGET
+            sampling["max_tokens"] += budget + THINKING_CLOSE
             if provider == "native":
                 context = data.get("context", 2048)
                 if type(context) is not int or not 512 <= context <= 32768:
@@ -315,14 +412,26 @@ def run(data, *, debug=None):
         body = dict(model=model, stream=False, **sampling, messages=messages)
         if count > 1 and provider == "native":
             body["runs"] = batch(sampling)
-            return replies(body["runs"], complete("chat/completions", body)["results"])
+            return replies(paths[model], body["runs"], complete("chat/completions", body)["results"])
+        if "speed_test" in data:
+            from .model_info import speeds
+            complete("chat/completions", dict(body, speed_test=True))
+            return dict(speeds=speeds(paths[model]))
         result = complete("chat/completions", body)
         if debug is not None and vision and result.get("vision_info"):
             debug.update(result["vision_info"])
         text, reasoning = _split_reply(result["choices"][0], thinking=thinking)
         _validate_reply(data, text)
-        return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2),
-                    tokens=(result.get("usage") or {}).get("completion_tokens"))
+        reply = dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2),
+                     tokens=(result.get("usage") or {}).get("completion_tokens"))
+        if test:
+            return save(paths[model], test, data, reply)
+        return _counted(paths[model], data, reply) if provider == "native" else reply
+    except IncompleteReply:
+        if not test:
+            raise
+        # An unfinished reply is a result too. Leaving it out would raise the model's average.
+        return save((catalog["paths"] if provider == "comfy" else paths)[model], test, data, dict(text="", seconds=round(time.monotonic() - start, 2)))
     except (TypeError, KeyError, AttributeError, IndexError) as exc:
         raise ValueError("Unexpected local model response. Check the model type.") from exc
 
@@ -380,8 +489,10 @@ def _split_reply(choice, thinking=True):
         start = tag.end()
     answer.append(text[start:].strip())
     final = "\n".join(filter(None, answer))
-    if inside or not final or choice.get("finish_reason") == "length":
-        raise IncompleteReply("No complete final answer. Enable Thinking in Zen or increase Max length and context.")
+    if inside or choice.get("finish_reason") == "length":
+        raise IncompleteReply("The reply was cut off. Increase Max length" + (" or turn Thinking off." if thinking or inside else "."))
+    if not final:
+        raise IncompleteReply("The model returned an empty reply. Try again or choose another model.")
     return final, "\n\n".join(dict.fromkeys(filter(None, parts)))
 
 

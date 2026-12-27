@@ -1,12 +1,24 @@
 import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Thread
+import unittest
 from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
 from promptenvy import local_ai
+
+
+def setUpModule():
+    from promptenvy import model_info
+    folder = TemporaryDirectory()
+    unittest.addModuleCleanup(folder.cleanup)
+    database = patch.object(model_info, "DATABASE", Path(folder.name, "models.sqlite3"))
+    database.start()
+    unittest.addModuleCleanup(database.stop)
 
 
 class LocalAITests(TestCase):
@@ -205,23 +217,26 @@ class LocalAITests(TestCase):
     def test_eject_native_worker(self):
         from concurrent.futures import ThreadPoolExecutor
         from pathlib import Path
-        from tempfile import TemporaryDirectory
+        from fake_backend import fake_llama
         import time
         from promptenvy import native_ai
 
-        with TemporaryDirectory() as tmp, patch.dict(os.environ, PYTHONPATH=tmp):
-            Path(tmp, "llama_cpp.py").write_text("""
+        with fake_llama("""
 import time
 class Llama:
+    metadata = {}
+    chat_format = ""
     def __init__(self, model_path, **kwargs):
         self.path = model_path
+    def reset(self):
+        pass
     def create_chat_completion(self, **kwargs):
         if self.path.endswith('slow.gguf'):
             time.sleep(15)
         return {"done": True}
     def close(self):
         pass
-""")
+""") as tmp:
             body = dict(messages=[], max_tokens=32, temperature=0.4)
             with ThreadPoolExecutor(1) as pool:
                 task = pool.submit(native_ai.infer, Path(tmp, "slow.gguf"), body, {})
@@ -243,17 +258,18 @@ class Llama:
 
     def test_worker_os_error_details(self):
         from pathlib import Path
-        from tempfile import TemporaryDirectory
+        from fake_backend import fake_llama
         from contextlib import redirect_stderr
         from io import StringIO
         from promptenvy import native_ai
 
-        with TemporaryDirectory() as tmp, patch.dict(os.environ, PYTHONPATH=tmp):
-            Path(tmp, "llama_cpp.py").write_text("""
+        with fake_llama("""
 class Llama:
+    metadata = {}
+    chat_format = ""
     def __init__(self, **kwargs):
         raise OSError("[WinError 126] missing CUDA DLL")
-""")
+""") as tmp:
             log = StringIO()
             with redirect_stderr(log), self.assertRaisesRegex(
                     ValueError, "Loading GGUF .* Qwen.gguf .* OSError: .*WinError 126.*CUDA DLL"):
@@ -375,7 +391,7 @@ def llama_supports_gpu_offload(): return False
             self.assertEqual(result["text"], "mist")
             self.assertEqual(result["reasoning"], "notes")
             body = call.call_args.args[2]
-            self.assertEqual(body["max_tokens"], 2048)
+            self.assertEqual(body["max_tokens"], 512 + 1536 + local_ai.THINKING_CLOSE)
             self.assertIn("/think", body["messages"][0]["content"])
 
     def test_seeded_alternatives_with_thinking(self):

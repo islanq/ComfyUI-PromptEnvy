@@ -6,6 +6,8 @@ export function setModelPathMode(value) {
     mode = modelPathModes.includes(value) ? value : "Always";
 }
 
+export const pathMode = () => mode;
+
 export function pathOption(label, id, path, fullLabel = path ? label + " · " + path : label) {
     const option = new Option(mode === "Always" ? fullLabel : label, id);
     if (path) {

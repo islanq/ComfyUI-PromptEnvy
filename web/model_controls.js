@@ -1,7 +1,7 @@
 // Shared by the Local AI window and Zen.
 import { button, element, field, setOptions } from "./components.js";
 import { updatePathTooltip } from "./model_paths.js";
-import { readRewrite, requestLocalAI, saveRewrite } from "./rewrite_store.js";
+import { readRewrite, requestLocalAI } from "./rewrite_store.js";
 import { createModal, loadUIStyles, movableGrip } from "./ui.js";
 
 // Keep only the current batch in the open editor. Never log prompt text.
@@ -64,6 +64,7 @@ export function modelDebug(anchor, editorLayout) {
     }, {title:"Inspect the last model input before backend tokenization"});
     anchor.before(open);
     return {
+        open,
         reset() { batch.length = 0; },
         add(data, request = {}, http) {
             if (!data.debug && !data.error) return;
@@ -83,17 +84,8 @@ export function modelDebug(anchor, editorLayout) {
 // Keep the native worker reachable even after a previous editor was dismissed.
 export function nativeMonitor(panel, api, anchor, reposition) {
     const label = element("span");
-    const eject = button("Force eject", null, {hidden:true,
-        title:"Stop this PromptEnvy native request on the ComfyUI host and release its model"});
+    const eject = button("Force eject", null, {hidden:true});
     const bar = element("div", {className:"pe-monitor"}, label, eject);
-    if (reposition) {
-        const flip = button("‹ ›", () => {
-            saveRewrite("engine", readRewrite("engine") === "comfy" ? "local" : "comfy");
-            refresh();
-        }, {title:"Switch between Local AI and ComfyUI TextGen", ariaLabel:"Switch between Local AI and ComfyUI TextGen"});
-        flip.dataset.switch = "";
-        bar.append(flip);
-    }
     anchor.before(bar);
     let timer, revision = 0;
     const visible = () => panel.open || panel.matches(":popover-open");
@@ -101,11 +93,11 @@ export function nativeMonitor(panel, api, anchor, reposition) {
         const version = ++revision;
         clearTimeout(timer);
         if (!visible()) return;
-        const comfy = (panel.querySelector("[data-engine]")?.value ?? (reposition && readRewrite("engine"))) === "comfy";
+        const comfy = reposition && readRewrite("engine") === "comfy";
 
         if (job) {
             eject.disabled = true;
-            label.textContent = "Stopping native worker… ";
+            label.textContent = "Releasing local model… ";
         }
         try {
             const response = await requestLocalAI(api, {provider:comfy ? "comfy" : "native", action:job ? "eject" : "status", job},
@@ -114,13 +106,22 @@ export function nativeMonitor(panel, api, anchor, reposition) {
             if (revision !== version || !visible()) return;
             if (!response.ok) throw Error(data.error || "Native status unavailable");
             const config = readRewrite("model");
-            const name = comfy ? (data.model || panel.querySelector('[aria-label="Native text encoder"]')?.value || readRewrite("comfyModel")?.model || "No text encoder selected") : data.model || (config?.provider === "native" ?
+            const name = data.model || (config?.provider === "native" ?
                 config.label?.split(" · ")[1] || config.label || config.model : config?.label || config?.model || "No local model selected");
             const phase = element("strong", {textContent:data.phase || "Idle"});
             phase.dataset.phase = data.phase || "";
-            label.replaceChildren((comfy ? "ComfyUI Text Generation: " : "Native AI: ") + name + " · ", phase,
+            // The selection menu names its model beside this status, so only name a different one.
+            const chosen = (comfy ? readRewrite("comfyModel")?.model : config?.label ?? config?.model) ?? "";
+            const title = !reposition ? "Native AI: " + name + " · " :
+                data.model && !chosen.includes(data.model) ? data.model + " · " : "";
+            label.replaceChildren(title, phase,
                 comfy ? (data.seconds != null ? " · " + data.seconds + "s" : "") :
-                data.job ? " · " + data.device + " · " + data.seconds + "s " : "");
+                data.seconds != null ? " · " + data.device + " · " + data.seconds + "s " : "");
+            const loaded = data.phase === "Loaded";
+            if (loaded) label.append(" · frees in " + (data.expires < 60 ? data.expires + "s " : Math.ceil(data.expires / 60) + " min "));
+            eject.textContent = loaded ? "Free VRAM" : "Force eject";
+            eject.title = loaded ? "Unload this model now. The next request loads it again." :
+                "Stop this PromptEnvy native request on the ComfyUI host and release its model";
             eject.hidden = !data.job;
             eject.disabled = data.phase === "Ejecting";
             eject.onclick = () => refresh(data.job);
