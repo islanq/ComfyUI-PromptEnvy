@@ -42,6 +42,34 @@ Paste a direct public HTTP or HTTPS image link into **url** or connect **EnvyInf
 
 Enable **save_original** to keep the original file in `input/PromptEnvy/`. Identical downloads share one file. Supports PNG, JPEG, WebP and GIF up to 32 MiB and 32 megapixels. Animated images use the first frame. Avoid private links or tokens because workflows can store URLs.
 
+### Envy Image Traits
+
+Use a reference image to steer a prompt by style, theme, number of people and more. A vision model describes the traits you choose, and you place them in your template.
+
+![Envy Image Traits connected to the PromptEnvy inputs socket](docs/image-traits.png)
+
+1. Connect **Load Image** or **Envy Load Image URL** to **image**, and the node’s **inputs** output to **PromptEnvy → inputs**.
+2. For Krea 2, connect the **CLIP** your workflow already loads and keep **model** on **Connected CLIP**. No second model is loaded. The encoder file must include its vision weights, such as `qwen3vl_4b_fp8_scaled.safetensors`.
+3. Turn on the traits you want and insert them by name, for example `{{people}} in a night market, {{theme}}, {{style}}`.
+
+| Trait | Describes |
+| --- | --- |
+| `{{people}}` | How many people are visible |
+| `{{subject}}` | The main subject and what it is doing |
+| `{{style}}` | Medium, technique and rendering style |
+| `{{theme}}` | Genre, theme and mood |
+| `{{setting}}` | Place, time and surroundings |
+| `{{lighting}}` | Light sources, direction and quality |
+| `{{colors}}` | Main colors and palette |
+| `{{composition}}` | Framing, camera angle and depth of field |
+
+- To use another encoder, choose it under **model**. The list shows the text encoders Zen marks **sees images**. PromptEnvy loads it in a separate process, moves ComfyUI’s models out of VRAM first, and unloads it afterward. GGUF models are available in Zen but not here.
+- Changing the prompt or its seed reuses the description. The image is read again only when the image, the model or the traits change.
+- To mix references, chain two nodes through **inputs** and turn on different traits in each, such as **style** from one image and **people** from another. The same trait can’t be on in both.
+- The **text** output lists the descriptions. Connect it to **Preview as Text** to check them.
+- Traits you turn off are not filled in, so remove their placeholders from the prompt. **Resolve & Preview** doesn’t read connected images and leaves the placeholders visible.
+- The result is a text description, so it carries over the general look rather than an exact style. Counts are less reliable in crowds.
+
 ### EnvyInfo
 
 Connect PromptEnvy’s **info** output to **EnvyInfo**. Existing sockets retain their positions. Connect **all_info** to a text display to inspect the full JSON.
@@ -525,6 +553,8 @@ Click **Generate** or press Ctrl+Enter in the instructions box. **Alternatives**
 **Replace** and **Append** use the selected result.
 
 ### Zen reference images
+
+To use an image inside a workflow instead of by hand, see [Envy Image Traits](#envy-image-traits).
 
 #### ComfyUI Text Generation with safetensors
 
@@ -1099,7 +1129,7 @@ The condition checks whole words or phrases in the text already resolved on that
 1. Connect a string output (including another PromptEnvy node's positive output) to **PromptEnvy Input → text**.
 2. Name it `subject`, select **replace** and choose **positive**. Connect the node's **inputs** output to the main PromptEnvy node's **inputs** socket.
 3. Try `{{subject}}, {if portrait?__lighting__|wide angle}` as the positive template.
-4. To add another name, insert another PromptEnvy Input in the chain. Each node accepts the previous bundle through **inputs**.
+4. To add another name, insert another PromptEnvy Input or [Envy Image Traits](#envy-image-traits) in the chain. Each node accepts the previous bundle through **inputs**.
 
 **Replace** fills matching placeholders. **Prepend** and **append** add comma-separated text in chain order without a placeholder. Target either prompt or both. Each input's cleanup runs before merging. The main cleanup runs after expansion. Locking bypasses the whole chain's effect on the prompts.
 
