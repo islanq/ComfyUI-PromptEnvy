@@ -22,7 +22,7 @@ import { cleanBeforePreview } from "./recipe_store.js";
 import { openRecipes } from "./recipes.js";
 import { inputTags } from "./recommendations.js";
 import { savedAt } from "./save_notice.js";
-import { broadcastValue, externalSeed, needsSeedJob, queuePreview, seedSource } from "./seeds.js";
+import { broadcastValue, externalSeed, feedsText, needsSeedJob, queuePreview, seedSource } from "./seeds.js";
 import { seedEditor } from "./seed_editor.js";
 import { attachStash } from "./stash.js";
 import { formatTag, remember } from "./suggestions.js";
@@ -218,7 +218,7 @@ async function renderEditor(session) {
     button("lists").onclick = () => browseLists(dialog, seed);
     watchWildcards(dialog, status);
     attachImageImport(dialog, button("import-image"), templates, enableDragging, api);
-    const connected = node.inputs?.some(input => input.link != null && input.name !== "adapter");
+    const connected = node.inputs?.some(feedsText);
     const connectedHint = "Resolve or Reroll queues the connected prompt inputs only.";
     const count = liveCounts(dialog);
     let resolution, interrupted;

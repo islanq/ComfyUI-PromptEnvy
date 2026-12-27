@@ -55,6 +55,8 @@ class PromptEnvy:
                 "variables": ("PROMPTENVY_VARIABLES",),
                 "adapter": (adapters.TYPE,),
                 "seed_source": ("PROMPTENVY_SEED_SOURCE",),
+                "image": ("IMAGE", {"tooltip": "Krea 2 reference for the positive prompt. Needs the adapter route. Refer to it as Picture 1."}),
+                "image_2": ("IMAGE", {"tooltip": "A second Krea 2 reference. Refer to it as Picture 2, or Picture 1 when used alone."}),
             },
         }
 
@@ -71,7 +73,7 @@ class PromptEnvy:
         return wildcard_signature(WILDCARDS)
 
     @script_settings.scoped
-    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False, variables="[]", adapter=None, seed_source="", api_snapshot=None):
+    def generate(self, positive, negative, seed, cleanup, locked, input_1="", caption="", inputs=(), unique_id=None, macros="{}", recipe="", trace=None, director="Main", broadcast=False, variables="[]", adapter=None, seed_source="", api_snapshot=None, image=None, image_2=None):
         direct = {"input_1": input_1, "caption": caption}
         pos, neg = positive, negative
         sources = json.loads(api_snapshot) if locked and api_snapshot else []
@@ -115,7 +117,8 @@ class PromptEnvy:
             "positive": pos, "negative": neg,
         }, ensure_ascii=False)
         stack, positive_clean, negative_clean = loras.extract(pos, neg)
-        plan = adapters.bind(adapter, stack, positive_clean, negative_clean)
+        images = [picture for picture in (image, image_2) if picture is not None]
+        plan = adapters.bind(adapter, stack, positive_clean, negative_clean, images)
         extra = {"api_sources": sources} if sources else {}
         if plan is not None and adapter.stack:
             extra["adapter_loras"] = plan.stack

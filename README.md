@@ -68,7 +68,7 @@ Use a reference image to steer a prompt by style, theme, number of people and mo
 - To mix references, chain two nodes through **inputs** and turn on different traits in each, such as **style** from one image and **people** from another. The same trait can’t be on in both.
 - The **text** output lists the descriptions. Connect it to **Preview as Text** to check them.
 - Traits you turn off are not filled in, so remove their placeholders from the prompt. **Resolve & Preview** queues this node with the other connected inputs, so the first preview can load the vision model.
-- The result is a text description, so it carries over the general look rather than an exact style. Counts are less reliable in crowds.
+- The result is a text description, so it carries over the general look rather than an exact style. Counts are less reliable in crowds. To give Krea 2 the image itself, see [Krea 2 reference images](#krea-2-reference-images).
 
 ### EnvyInfo
 
@@ -104,6 +104,25 @@ Checkpoint MODEL + CLIP → EnvyLoad Adapter → PromptEnvy → EnvyAdaptation -
 - Enable **Director broadcast** and give the client the same Director name. With its **adapter** input empty and output connected, the client inherits the Director’s incoming adapter at queue time. For example, a main prompt with a lighting LoRA and a client with a detail LoRA each start from the same source. Only lighting affects the main result and only detail affects the client. An explicit client input takes priority. Standalone clients need their own input.
 - **Chaining** an adapter into EnvyLoad Adapter replaces the base model, inherits CLIP unless overridden and keeps earlier LoRA instructions. A subsequent prompt appends its own LoRAs and replaces the text. Use a fresh source for independent branches or incompatible model families.
 - **Model only** works without CLIP. In that case leave **clip** and **condition** disconnected. An adapter passed directly from source to loader has no prompt to encode. Existing text, seed, metadata and stack outputs keep their original positions.
+
+### Krea 2 reference images
+
+Krea 2’s text encoder can see, so it can read a reference image directly instead of a description. Use the adapter route above and connect one or two images to **image** and **image_2** on PromptEnvy.
+
+![A reference image connected to PromptEnvy through the adapter route](docs/reference-images.png)
+
+| Method | Connect | Good for |
+| --- | --- | --- |
+| Vision only | Images, with no VAE or LoRA | Loose likeness and theme |
+| Style reference | Images, a VAE on **EnvyLoad Adapter → vae** and [Ostris’s style reference LoRA](https://huggingface.co/ostris/krea2_turbo_style_reference) in the prompt, such as `<lora:krea2_style_reference:1>` | Applying an image’s style to a new prompt |
+
+- Connect **model** and **condition** from **EnvyAdaptation - Loader** to the sampler.
+- Refer to the images as `Picture 1` and `Picture 2`, for example `two friends in a night market, in the style of Picture 1`. An image used alone is always `Picture 1`.
+- Load the encoder with type **krea2**. The file must include its vision weights.
+- The style LoRA was trained for Krea 2 Turbo with one or two images. This method needs a ComfyUI version from July 18, 2026 or later. Leave **vae** empty when you aren’t using a reference LoRA.
+- References apply only to the positive prompt. Broadcast clients don’t receive them.
+- PromptEnvy’s text outputs can’t carry images, so connecting an image without an adapter stops the run with an explanation.
+- Image masks are not supported. Neither are identity editing LoRAs, which arrange the reference differently.
 
 ### Director and Envyous Clients
 
