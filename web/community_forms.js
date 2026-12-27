@@ -78,9 +78,10 @@ function tagPicker(api, status) {
 // Search Civitai one batch at a time, until enough images are found, none are left or Stop is clicked.
 // The request describes a new collection, or has only the ID of one to continue.
 export async function collect(community, request, amount, token) {
-    const {main, panel, status} = community;
+    const {list, main, panel, status} = community;
     if (community.working) return;
-    community.working = true;
+    // Opening another page would hide the progress and the Stop button.
+    community.working = list.inert = true;
     let stopping = false, set;
     const stop = button("Stop", () => { stopping = true; stop.disabled = true; });
     const bar = element("progress", {max:amount, value:0, ariaLabel:"Images searched"});
@@ -99,7 +100,7 @@ export async function collect(community, request, amount, token) {
             await next({id:set.id});
         }
     } catch (error) { status.textContent = error.message; }
-    community.working = false;
+    community.working = list.inert = false;
     if (!panel.open) return;
     const problem = status.textContent;
     set ??= community.sets.find(other => other.id === request.id);
