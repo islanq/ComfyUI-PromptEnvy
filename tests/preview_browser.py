@@ -679,6 +679,14 @@ with sync_playwright() as pw:
     click("library")
     library = page.locator(".pe-library")
     library.wait_for()
+    # Default size, then the smallest: the buttons under both columns stay in view without scrolling.
+    for height in ("", "1px"):
+        library.evaluate("(dialog, height) => { dialog.style.height = height; }", height)
+        view = library.locator(".pe-container").bounding_box()
+        for name in ("New", "Import file", "Export JSON", "Save snippet", "Delete"):
+            button = library.get_by_role("button", name=name, exact=True).bounding_box()
+            assert button["y"] + button["height"] <= view["y"] + view["height"] + 1, name + " is cut off"
+    library.evaluate("dialog => { dialog.style.height = ''; }")
     box = library.bounding_box()
     page.mouse.move(box["x"] + box["width"] - 4, box["y"] + box["height"] - 4)
     page.mouse.down()
