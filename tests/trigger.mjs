@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import {triggerBranch, triggers} from "../web/trigger.js";
+import {triggers} from "../web/trigger.js";
+import {triggerBranch} from "../web/trigger_store.js";
 const graph = {_nodes:[]};
 const node = {graph, comfyClass:"EnvyTrigger", id:3, widgets:[{name:"trigger_id",value:"detail"}]};
 graph._nodes.push(node);

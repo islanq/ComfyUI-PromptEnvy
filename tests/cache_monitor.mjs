@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {setupInspector, monitorSetting} from "../web/inspector.js";
+import {setupInspector, monitorSetting} from "../web/inspector_store.js";
 const api = new EventTarget();
 let setting, reads = 0;
 setupInspector(api, {

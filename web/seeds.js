@@ -1,3 +1,4 @@
+// Seed sources, draws, previews and the seed widgets on nodes. Keep DOM code in seed_editor.js.
 const lastSeeds = new WeakMap();
 const lastButtons = new WeakMap();
 const liveDraws = new WeakMap();
@@ -29,15 +30,18 @@ function resetLast(source) {
 }
 
 const selectedSeeds = new WeakMap();
-const editorSeeds = new WeakMap();
+let seedEdited = () => {};
 const seedControls = new WeakMap();
-const seedWidget = (node, key) => node?.widgets?.find(w => w.name === key);
-const sourceLabel = n => (seedWidget(n, "identity")?.value || "EnvySeed") + "  #" + n.id;
-const sources = node => (node.graph?._nodes || []).filter(n =>
+// Call back with an EnvySeed after its value changes. seed_editor.js uses this to redraw open editors.
+export function onSeedEdited(callback) { seedEdited = callback; }
+
+export const seedWidget = (node, key) => node?.widgets?.find(w => w.name === key);
+export const sourceLabel = n => (seedWidget(n, "identity")?.value || "EnvySeed") + "  #" + n.id;
+export const sources = node => (node.graph?._nodes || []).filter(n =>
     n.comfyClass === "EnvySeed" && ![2,4].includes(n.mode));
-const linkedSlot = node => node.inputs?.findIndex(i =>
+export const linkedSlot = node => node.inputs?.findIndex(i =>
     i.name === (node.comfyClass === "EnvyousClient" ? "seed_value" : "seed") && i.link != null) ?? -1;
-const seedActions = ["🎲 Randomize each time", "⏸️ New Fixed Random Seed", "♻️ Use Last Seed"];
+export const seedActions = ["🎲 Randomize each time", "⏸️ New Fixed Random Seed", "♻️ Use Last Seed"];
 
 function randomSeed() {
     const [hi, lo] = crypto.getRandomValues(new Uint32Array(2));
@@ -58,7 +62,7 @@ export function seedSource(node) {
     return current;
 }
 
-function setSeed(source, value) {
+export function setSeed(source, value) {
     if (!Number.isSafeInteger(value) || value < -1) throw Error("Enter -1 or a nonnegative safe integer.");
     const field = seedWidget(source, "seed");
     if (!field) throw Error("Select an available EnvySeed.");
@@ -70,16 +74,16 @@ function setSeed(source, value) {
     source.graph?.afterChange?.();
     source.setDirtyCanvas?.(true, true);
     refreshSeeds(source.graph);
-    for (const area of document.querySelectorAll("[data-seed-editor]")) editorSeeds.get(area)?.(source);
+    seedEdited(source);
 }
 
-function act(source, index) {
+export function act(source, index) {
     const value = index === 0 ? -1 : index === 1 ? randomSeed() : lastSeeds.get(source);
     if (value === undefined) throw Error("Resolve or queue this seed once before using its last value.");
     setSeed(source, value);
 }
 
-function choose(node, label) {
+export function choose(node, label) {
     const source = sources(node).find(n => sourceLabel(n) === label);
     node.graph?.beforeChange?.();
     node.properties.promptEnvySeedId = source ? String(source.id) : "local";
@@ -361,55 +365,6 @@ async function seedHistory(api, id, attempts, signal) {
         if (job?.outputs) return job;
     }
     throw Error("Waiting for seed preview timed out. Check the ComfyUI queue.");
-}
-
-export function seedEditor(node, container, changed) {
-    const area = document.createElement("div");
-    area.dataset.seedEditor = "";
-    editorSeeds.set(area, updated => {
-        if (seedSource(node) !== updated) return;
-        const input = area.querySelector("input");
-        if (input) input.value = seedWidget(updated, "seed").value;
-        changed();
-    });
-    area.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;align-items:center";
-    container.append(area);
-    function draw() {
-        area.replaceChildren();
-        const source = seedSource(node);
-        if (linkedSlot(node) < 0 && sources(node).length) {
-            const select = document.createElement("select");
-            select.setAttribute("aria-label", "Seed source");
-            for (const label of ["Local", ...sources(node).map(sourceLabel)]) select.add(new Option(label, label));
-            select.value = source ? sourceLabel(source) : "Local";
-            select.onchange = () => { choose(node, select.value); draw(); changed(); };
-            area.append(select);
-        }
-        area.style.display = source || area.childElementCount ? "flex" : "none";
-        if (!source) return;
-        const input = document.createElement("input");
-        input.type = "number";
-        input.min = "-1";
-        input.max = String(Number.MAX_SAFE_INTEGER);
-        input.style.width = "170px";
-        input.setAttribute("aria-label", "Broadcast seed");
-        input.value = seedWidget(source, "seed").value;
-        input.onchange = () => {
-            try { setSeed(source, input.valueAsNumber); }
-            catch (e) { alert(e.message); draw(); }
-        };
-        area.append(input);
-        seedActions.forEach((text, i) => {
-            const button = document.createElement("button");
-            button.textContent = text;
-            button.onclick = () => {
-                try { act(source, i); } catch (e) { alert(e.message); }
-            };
-            area.append(button);
-        });
-    }
-    draw();
-    return area;
 }
 
 const clientValues = new WeakMap();

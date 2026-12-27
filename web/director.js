@@ -4,7 +4,8 @@ import { autocomplete } from "./autocomplete.js";
 import { loraIndex } from "./lora_store.js";
 import { copyDirectorRows, directorClients, directorName, familyNames, hasAlias, matchPaths, resolveClients } from "./director_store.js";
 import { widget } from "./prompt_node.js";
-import { broadcastValue, externalSeed, needsSeedJob, seedEditor } from "./seeds.js";
+import { broadcastValue, externalSeed, needsSeedJob } from "./seeds.js";
+import { seedEditor } from "./seed_editor.js";
 
 export function attachDirector(dialog, node, button, getSeed, getPositive, splitRow, signal, onChange) {
     const toggle = button("broadcast"), fetchClients = button("fetch");

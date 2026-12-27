@@ -4,10 +4,12 @@ import { openApiDebug } from "./api_debug.js";
 import { autocomplete } from "./autocomplete.js";
 import { setupCommunity } from "./community_store.js";
 import { envyLog, envyWarn } from "./console.js";
+import { conditionHistory, testCondition } from "./condition_store.js";
 import { configure, setupWords } from "./dictionary.js";
 import { closePreview, configurePrePreview, openEditor } from "./editor.js";
 import { attachHistory, setupHistory } from "./history.js";
-import { monitorSetting, openInspector, setupInspector } from "./inspector.js";
+import { openInspector } from "./inspector.js";
+import { monitorSetting, setupInspector } from "./inspector_store.js";
 import { insertSnippet, openLibrary } from "./library.js";
 import { macroData } from "./library_store.js";
 import { loraCopyMenu } from "./lora_copy.js";
@@ -18,13 +20,15 @@ import { apply, names, widget } from "./prompt_node.js";
 import { mainMenu } from "./main_menu.js";
 import { openPromptInput, trackCanvasPromptSelection } from "./quick_prompt.js";
 import { layoutSeeds, repeaterSelector, seedSelector, setupRepeater, setupSeedNode, watchSeeds } from "./seeds.js";
+import { announceSetting, toggleChanged, trackSetting } from "./settings_store.js";
 import { stashConfirmSetting } from "./stash_store.js";
 import { maxId, spacesId, wordsId } from "./suggestions.js";
 import { watchTextGenOutputs } from "./textgen_outputs.js";
-import { setupThiefReceiver, thiefSnapshot } from "./thief.js";
+import { setupThiefReceiver } from "./thief.js";
 import { setupThiefAppearance } from "./thief_appearance.js";
 import { openThiefReadout } from "./thief_readout.js";
-import { budgetId, encoderId, families, filenameId } from "./token_counts.js";
+import { thiefSnapshot } from "./thief_store.js";
+import { budgetId, encoderId, families, filenameId } from "./token_store.js";
 import { triggers } from "./trigger.js";
 import { watchId } from "./wildcard_panel.js";
 import { magnifierSetting, setupMagnifier } from "./magnifier.js";
@@ -33,45 +37,12 @@ import { enableDragging, placementSetting, sizeSetting } from "./windows.js";
 const logSetting = "PromptEnvy.LoRAs.DisplayLoaded";
 const forceSetting = "PromptEnvy.LoRAs.ForcePopulate";
 
-const toggleStates = new Map();
-function toggleChanged(id, name, enabled) {
-    const previous = toggleStates.get(id);
-    toggleStates.set(id, enabled);
-    if (typeof previous !== "boolean" || previous === enabled) return false;
-    announceSetting(id, name, enabled);
-    return true;
-}
-
-function announceSetting(id, name, enabled, silent = false) {
-    if (typeof enabled !== "boolean") return;
-    if (!silent) envyLog(name + ": " + (enabled ? "ACTIVATED" : "DEACTIVATED"));
-    api.fetchApi("/promptenvy/setting", {method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({key:id.split(".").at(-1), enabled, silent, client_id:api.clientId})})
-        .then(response => { if (!response.ok) throw Error("Restart ComfyUI to enable console updates."); })
-        .catch(error => envyWarn("setting", error));
-}
-
-async function conditionHistory(node) {
-    if (widget(node, "source")?.value !== "history matches") return "";
-    if (node.inputs?.some(i => ["key","source"].includes(i.name) && i.link != null))
-        throw new Error("History matches requires a local source and key.");
-    const q = widget(node,"key")?.value || "";
-    const response = await api.fetchApi("/promptenvy/history?" + new URLSearchParams({count:"1", q}), {cache:"no-store"});
-    const data = await response.json();
-    if (!response.ok || !Number.isSafeInteger(data.count)) throw new Error("History count unavailable");
-    return String(data.count);
-}
-
 function attachCondition(node) {
     let revision = 0;
     const test = widget(node, "history_count");
     if (!test) return;
     test.callback = async () => {
         const ticket = ++revision;
-        const rule = Object.fromEntries(["source","operator","query","key","invert","true_index","false_index","text"]
-            .map(key => [key, widget(node,key)?.value]));
-        const payload = {rule, links:{}};
-        let upstream;
         function show(label) {
             if (ticket !== revision) return;
             test.label = label;
@@ -79,29 +50,7 @@ function attachCondition(node) {
         }
         try {
             show("Testing…");
-            rule.history_count = await conditionHistory(node);
-            for (const [slot,input] of (node.inputs || []).entries()) {
-                if (input.link == null) continue;
-                const parent = node.getInputNode(slot);
-                const link = node.getInputLink?.(slot) ?? node.graph?.links?.[input.link];
-                if (!["text","metadata","lora_stack"].includes(input.name) || parent?.comfyClass !== "PromptEnvy" ||
-                    !link || (upstream && upstream !== parent) || parent.inputs?.some(i => i.link != null))
-                    throw new Error("Queue to test connected inputs. Preview supports one direct PromptEnvy source with local settings.");
-                upstream = parent;
-                payload.links[input.name] = link.origin_slot;
-            }
-            if (upstream) {
-                const values = Object.fromEntries(["positive","negative","seed","cleanup","locked","broadcast"]
-                    .map(key => [key, widget(upstream,key)?.value]));
-                const props = upstream.properties;
-                payload.upstream = {...values, macros:await macroData(api, values), recipe:props.promptEnvyRecipe || "",
-                    variables:JSON.stringify({definitions:props.promptEnvyVariables || [],
-                        family:props.promptEnvyFamily || "", mappings:props.promptEnvyMappings || []})};
-            }
-            const response = await api.fetchApi("/promptenvy/condition", {method:"POST",
-                headers:{"Content-Type":"application/json"}, body:JSON.stringify(payload)});
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.error || "Rule test failed");
+            const data = await testCondition(api, node);
             show("Test · " + data[2]);
         } catch (error) {
             if (ticket !== revision) return;
@@ -329,7 +278,7 @@ app.registerExtension({
             PROMPTENVY_HISTORY_COUNT(node, name) {
                 const field = node.addWidget("button", name, "", () => {}, {serialize:true});
                 field.label = "Test rule";
-                field.serializeValue = () => conditionHistory(node);
+                field.serializeValue = () => conditionHistory(api, node);
                 return {widget:field};
             },
             PROMPTENVY_VARIABLES(node, name) {
@@ -477,7 +426,7 @@ app.registerExtension({
         setupHistory(app, api, warn, toggleChanged);
         setupInspector(api, settings, toggleChanged, app);
         for (const key of [monitorSetting, sizeSetting, placementSetting, magnifierSetting, logSetting, forceSetting, watchId, spacesId, wordsId, "PromptEnvy.History.Record"]) {
-            toggleStates.set(key, settings.getSettingValue(key));
+            trackSetting(key, settings.getSettingValue(key));
         }
         setupWords(app.ui.settings);
         let timer;

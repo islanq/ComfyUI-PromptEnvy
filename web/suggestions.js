@@ -4,7 +4,7 @@ import { activeEmbedding, balance } from "./community_store.js";
 import { matches, normalize, personalMatches } from "./dictionary.js";
 import { learned, personalIndex } from "./history_store.js";
 import { wordingFor } from "./predictions.js";
-import { blendSuggestions, familyCheck, inputTags, modelContext } from "./recommendations.js";
+import { blendSuggestions, familyCheck, inputTags } from "./recommendations.js";
 
 // Keep learned tags scoped to one node and the lifetime of this page.
 const historyByNode = new WeakMap();
@@ -65,13 +65,8 @@ export function editorSuggestions(node, side, used, upstream, context) {
     return [...merged.values()].sort((a, b) => b.score - a.score);
 }
 
-export function recommendationModel(node, field) {
-    const editor = field?.closest(".pe-editor");
-    const active = editor?.querySelector('[data-action="broadcast"]')?.getAttribute("aria-checked") === "true";
-    return modelContext(node, active ? editor.querySelector('[aria-label="Default family"]')?.value : "");
-}
-
-export function predict(node, side, text, end, manual, field) {
+// getContext returns the model the prompt is for. It is only called when learned tags are in use.
+export function predict(node, side, text, end, manual, getContext) {
     const left = text.slice(0, end);
     const fragment = left.slice(Math.max(left.lastIndexOf(","), left.lastIndexOf("\n")) + 1).trimStart();
     if ((!manual && fragment.length < 2) || !/^[\p{L}\p{N}_ '-]*$/u.test(fragment)
@@ -96,7 +91,7 @@ export function predict(node, side, text, end, manual, field) {
     }
     const reasons = new Map();
     if (personalIndex(node, side) || activeEmbedding(side) || app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) {
-        for (const row of editorSuggestions(node, side, used, upstream, recommendationModel(node, field))) {
+        for (const row of editorSuggestions(node, side, used, upstream, getContext())) {
             add(row.tag, row.score);
             if (scores.has(row.tag)) reasons.set(row.tag, row);
         }

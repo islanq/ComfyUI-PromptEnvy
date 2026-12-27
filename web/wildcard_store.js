@@ -9,9 +9,16 @@ const hints = {
     ".markdown": "Use a bulleted or numbered list.",
 };
 
-export async function wildcardNames(api) {
-    const response = await api.fetchApi("/promptenvy/wildcards");
+export async function wildcardNames(api, options) {
+    const response = await api.fetchApi("/promptenvy/wildcards", options);
     if (!response.ok) throw new Error();
+    return response.json();
+}
+
+// Lists changed since a version, and the revision of the named list. An empty version returns every list.
+export async function wildcardChanges(api, {version = "", name = ""}, signal) {
+    const response = await api.fetchApi("/promptenvy/wildcards/watch?" + new URLSearchParams({version, name}), {cache: "no-store", signal});
+    if (!response.ok) throw Error();
     return response.json();
 }
 

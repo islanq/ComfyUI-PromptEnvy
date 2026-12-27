@@ -1,12 +1,5 @@
 import {pathOption, updatePathTooltip} from "./model_paths.js";
-export const visionTemplates = {
-    "Describe image": "Describe the reference as a precise visual prompt including subject, setting, framing and lighting.",
-    "Extract style": "Describe only the visual style, palette, lighting, lens and composition of the reference.",
-    "Extract subject": "Describe the main subject, appearance, pose and expression without the background.",
-    "Merge references": "Combine the subject of image 1 with the visual style and surroundings of the other references in one coherent prompt.",
-    "Reverse prompt": "Infer a concise image generation prompt that could reproduce the reference. Avoid guessing model names or settings.",
-    "Compare prompt": "Revise the supplied prompt to match the visible reference. Correct discrepancies and return only the improved prompt.",
-};
+import { checkReference, downloadReference, referenceInputs, visionTemplates } from "./rewrite_store.js";
 
 const visionHelp = {
     projector:"This model needs its projector file to see images. Download the mmproj GGUF published with it into the same folder, then rescan.",
@@ -70,16 +63,11 @@ export function referencePanel(zen, place, api, picker, empty, models) {
         busy = true;
         try {
             if (remote) {
-                const response = await api.fetchApi("/promptenvy/reference-image", {method:"POST",
-                    headers:{"Content-Type":"application/json"},body:JSON.stringify({url:url.value.trim()})});
-                if (!response.ok) throw Error((await response.json()).error || "Download failed.");
-                files = [await response.blob()];
+                files = [await downloadReference(api, url.value.trim())];
                 url.value = "";
             }
             for (const blob of files) {
-                if (images.length >= 4) throw Error("Remove a reference before adding more.");
-                if (blob.size > 32*1024*1024 || !/^image\/(png|jpeg|webp|gif)$/.test(blob.type))
-                    throw Error("Use PNG, JPEG, WebP or GIF up to 32 MiB.");
+                checkReference(blob, images.length);
                 const image = await createImageBitmap(blob);
                 try {
                     const scale = Math.min(1, 1536 / Math.max(image.width, image.height));
@@ -119,10 +107,7 @@ export function referencePanel(zen, place, api, picker, empty, models) {
             if (empty || Object.hasOwn(visionTemplates, picker.value)) throw Error("Add a reference image first.");
             return {};
         }
-        if (config.provider === "comfy")
-            return {images:images.map(src => src.split(",")[1]), image_edge:Number(edge.value)};
-        if (config.provider !== "native") throw Error("Images need a model on this computer. Choose one marked “sees images”, or remove the images.");
-        return {images:images.map(src => src.split(",")[1]), image_edge:Number(edge.value),
-            projector:projector.value, vision_handler:handler.value, vision_backend:backend.value};
+        return referenceInputs(config.provider, images, Number(edge.value),
+            {projector:projector.value, vision_handler:handler.value, vision_backend:backend.value});
     };
 }

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { compareBalance, compareWording } from "../web/community_insights.js";
-import { Embedding } from "../web/embedding.js";
+import { compareBalance, compareWording, Embedding } from "../web/embedding.js";
 import { Predictions } from "../web/predictions.js";
 
 const rows = {"rocky coast":[127, 0], "crashing waves":[126, 10], "waves":[127, 5], "city street":[0, 127], "neon signs":[8, 126], "the sea":[90, 90]};

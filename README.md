@@ -1186,3 +1186,12 @@ Connect the receiver's **data** output to any number of small readers:
 Leave the receiver's **thief** field blank for automatic lookup: each Widget reader uses the sole Thief broadcasting its requested widget name, including across subgraphs. One receiver can serve readers targeting different Thieves. If more than one Thief has that widget, specify a name/ID or connect the receiver to a Thief. KSampler automatically selects the sole Thief containing all six sampler settings together. Readers share the receiver's snapshot and require no duplicate source configuration. The earlier combined nodes remain supported as legacy nodes in existing workflows.
 
 Receivers capture the visible widget values when the workflow is queued. A connected widget can display a stored value that differs from its upstream input. Reading a snapshot leaves the watched node passive. Save the workflow to preserve the receiver and reader settings.
+
+## Code layout for maintainers
+
+The Python files hold the nodes, prompt logic and server routes. The interface is plain JavaScript in `web/`, split in two:
+
+- **Logic** — `*_store.js` and a few rule files such as `predictions.js` and `seeds.js`. They hold state, calculations and server requests, and never touch the page.
+- **Windows and controls** — every other script. They draw the interface and call the logic files.
+
+`node tests/separation.mjs` fails if a logic file touches the page or a window file sends its own server request. Run it with the other `tests/*.mjs` files after changing `web/`.

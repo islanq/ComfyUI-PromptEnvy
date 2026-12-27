@@ -7,11 +7,19 @@ import { normalize } from "./dictionary.js";
 import { loadPredictions, predictWords } from "./history_store.js";
 import { loadWording, phraseMatches } from "./wording_store.js";
 import { loraSearch } from "./lora_search.js";
-import { explainSuggestion } from "./recommendations.js";
+import { explainSuggestion, modelContext } from "./recommendations.js";
 import { scriptCatalog, scriptContext, scriptOptions } from "./script_search.js";
-import { formatTag, predict, recommendationModel, suggestionLimit, wordsId } from "./suggestions.js";
+import { formatTag, predict, suggestionLimit, wordsId } from "./suggestions.js";
 import { wildcardAt, wildcardMatches } from "./wildcard_search.js";
+import { wildcardNames } from "./wildcard_store.js";
 import { enableDragging } from "./windows.js";
+
+// The model a prompt field is for, including the family chosen in the open editor.
+export function recommendationModel(node, field) {
+    const editor = field?.closest(".pe-editor");
+    const active = editor?.querySelector('[data-action="broadcast"]')?.getAttribute("aria-checked") === "true";
+    return modelContext(node, active ? editor.querySelector('[aria-label="Default family"]')?.value : "");
+}
 
 export function highlight(field, layer) {
     const pattern = /(^\s*#.*)|(<lora(?:-off)?:[^>\n]+>)|(__[\w./-]+?__|\{\{\w+\}\}|\$\{\w+\})|(\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\)))|("(?:\\.|[^"\\\n])*"|\\[()])|([()])/gim;
@@ -108,9 +116,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     async function load() {
         loading = true;
         try {
-            const response = await api.fetchApi("/promptenvy/wildcards", {cache: "no-store"});
-            if (!response.ok) throw new Error();
-            const list = await response.json();
+            const list = await wildcardNames(api, {cache: "no-store"});
             if (!Array.isArray(list) || !list.every(n => typeof n === "string")) throw new Error();
             choices = list;
         } catch {
@@ -205,7 +211,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         const hits = prefix ? [] : phraseMatches(field.value, side).filter(m => m.start < end && end <= m.end);
         const words = editing && ordinary && !hits.length && !wordingOnly && nextWords(end, manual);
         const prediction = hits.length ? {start:hits[0].start, stop:hits[0].end, terms:hits.slice(0,suggestionLimit()).map(m=>m.target)} :
-            ordinary && !wordingOnly && predict(node, side, field.value, end, manual, field);
+            ordinary && !wordingOnly && predict(node, side, field.value, end, manual, () => recommendationModel(node, field));
         if (wordingOnly && !hits.length) return;
         if (ordinary && !prediction && !words) return;
         (field.closest("dialog") || document.body).append(menu);
