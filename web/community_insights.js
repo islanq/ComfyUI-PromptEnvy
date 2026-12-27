@@ -1,6 +1,7 @@
 // Plain-language analytics for a trained collection, and a box to try the balance on any text.
-import { element, field } from "./components.js";
+import { element, field, panelSection } from "./components.js";
 import { compareBalance, compareWording, offered } from "./embedding.js";
+import { icon } from "./icons.js";
 
 const percent = value => value > 0 && value < .01 ? "<1%" : Math.round(value * 100) + "%";
 
@@ -60,15 +61,15 @@ export function mountInsights({set, embedding, personal, inUse, slider}) {
     const {score, common, prompts, phrases} = set.trained, wording = compareWording(personal, embedding), known = personal.texts.length;
     const normal = set.prompts - set.promoted - set.downvoted - set.omitted;
     const steered = 3 * (set.promoted + set.extra), weight = steered + normal + set.downvoted / 4;
-    const tile = (value, label, detail) => {
+    const tile = (name, kind, value, label, detail) => {
         const number = element("strong", {textContent:value});
-        return {number, view:element("div", {}, number, element("b", {textContent:label}), element("small", {textContent:detail}))};
+        return {number, view:element("div", {}, icon(name, kind), number, element("b", {textContent:label}), element("small", {textContent:detail}))};
     };
-    const say = tile("", "say in your suggestions", inUse ? "In use now. The rest comes from your history." : "Preview only. Click Use for suggestions to turn it on.");
+    const say = tile("scales", "direct", "", "say in your suggestions", inUse ? "In use now. The rest comes from your history." : "Preview only. Click Use for suggestions to turn it on.");
     const tiles = element("div", {className:"pe-insight-tiles"},
-        tile(prompts.toLocaleString(), "prompts studied", "By " + set.creators.toLocaleString() + " creators. The busiest made " + percent(set.busiest) + ".").view,
-        tile(percent(weight ? steered / weight : 0), "steered by your favorites", steered ? "Promoted and vault prompts count three times." : "Promote prompts or add a vault to steer it.").view,
-        tile(phrases.toLocaleString(), "words and phrases learned", known ? percent(wording.unused) + " of its 200 most common are new to you." : "Compared with your history once you record prompts.").view,
+        tile("quotes", "keep", prompts.toLocaleString(), "prompts studied", "By " + set.creators.toLocaleString() + " creators. The busiest made " + percent(set.busiest) + ".").view,
+        tile("star", "refine", percent(weight ? steered / weight : 0), "steered by your favorites", steered ? "Promoted and vault prompts count three times." : "Promote prompts or add a vault to steer it.").view,
+        tile("brain", "write", phrases.toLocaleString(), "words and phrases learned", known ? percent(wording.unused) + " of its 200 most common are new to you." : "Compared with your history once you record prompts.").view,
         say.view);
 
     const text = field("textarea", "Try a phrase or prompt", {rows:2, placeholder:"Type part of a prompt", value:embedding.names[embedding.words.findIndex(words => words.length > 1)] ?? embedding.names[0]});
@@ -101,19 +102,17 @@ export function mountInsights({set, embedding, personal, inUse, slider}) {
     })) : element("p", {textContent:empty}));
     update();
     return element("div", {className:"pe-insights"}, tiles,
-        element("section", {},
-            element("b", {textContent:"Try it: what would be suggested next?"}), text,
+        panelSection("Try it: what would be suggested next?", "pencil-simple", "write", text,
             element("p", {textContent:"Move the balance slider at the top and watch the list change. Longer bars rank higher."}),
             legend(), summary, list.view, dropped),
-        element("section", {},
-            element("b", {textContent:"Is it any good?"}),
+        panelSection("Is it any good?", "check-circle", "refine",
             element("p", {textContent:score === null ? "Too few creators to test fairly. Collect more prompts to get a score." :
                 (lead > .05 ? "Yes. It guesses " + percent(lead) + " better than always offering the most common wording." :
                     lead < -.05 ? "Not yet. Always offering the most common wording does better. Collect more prompts or use fewer tags." :
                     "About as well as always offering the most common wording. More prompts or fewer tags may help.")}),
             score === null ? "" : element("ol", {}, guess("This embedding", score, "pe-theirs"), guess("Most common wording", common, "pe-neutral")),
             score === null ? "" : element("small", {textContent:"Tested on creators it had never seen: given half of a prompt, how many of its 6 suggestions did they really use in the rest?"})),
-        known ? element("section", {}, element("b", {textContent:"How your style differs"}),
+        known ? panelSection("How your style differs", "git-diff", "direct",
             element("p", {textContent:"The share of prompts using each phrase, in your " + known.toLocaleString() + " recorded prompts and in this training."}), legend(),
             element("div", {className:"pe-insight-columns"},
                 difference("The community uses these more", wording.community, "Nothing stands out."),

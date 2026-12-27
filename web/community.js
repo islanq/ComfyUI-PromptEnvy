@@ -4,10 +4,12 @@ import { activeEmbedding, balance, balanceId, collectionName, communityRequest, 
 import { showCollection } from "./community_collection.js";
 import { showMerge, showNewCollection, showNewVault } from "./community_forms.js";
 import { button, element, field } from "./components.js";
+import { icon } from "./icons.js";
 import { createModal, openModal } from "./ui.js";
 
 export function openCommunity(api, context, drag, settings) {
     const panel = createModal("Community", "pe-panel pe-pages pe-community", "Close Community");
+    panel.querySelector("header").prepend(icon("users-three", "keep"));
     panel.dataset.layout = "PromptEnvy.pe-editor.pe-lists.pe-community.layout.v2";
     const using = element("p", {className:"pe-community-using"});
     const list = element("nav", {ariaLabel:"Collections"});
@@ -93,7 +95,9 @@ function balanceSlider(settings, status) {
         slider.setAttribute("aria-valuetext", yours.textContent + ", " + theirs.textContent);
     }
     show();
-    return {slider, view:element("label", {title:"How suggestions mix while a community embedding is in use"}, yours, slider, theirs)};
+    return {slider, view:element("label", {title:"How suggestions mix while a community embedding is in use"},
+        element("span", {className:"pe-community-title"}, icon("clock-counter-clockwise", "write"), yours), slider,
+        element("span", {className:"pe-community-title"}, theirs, icon("users-three", "keep")))};
 }
 
 // The forms and collections on the left, and which embedding is in use above them.
@@ -104,13 +108,15 @@ function drawSidebar(community, using) {
     const form = (label, name, open, props) => button(label, open, {ariaCurrent:String(current === name), ...props});
     const row = set => collectionRow(community, set, active);
     list.replaceChildren(
-        form("+ New collection", "new", community.showNew),
-        form("Merge collections…", "merge", community.showMerge, {disabled:sets.length < 2, title:"Combine two or more into a new one"}),
+        form("New collection", "new", community.showNew, {icon:"plus-circle", kind:"write"}),
+        form("Merge collections…", "merge", community.showMerge, {icon:"arrows-merge", kind:"direct", disabled:sets.length < 2, title:"Combine two or more into a new one"}),
         ...sets.filter(set => set.kind !== "vault").map(row),
         element("b", {textContent:"Training vaults"}),
-        droppable(community, form("+ New vault", "vault", () => community.showNewVault()), ({set, item}) => community.showNewVault(set, item)),
+        droppable(community, form("New vault", "vault", () => community.showNewVault(), {icon:"plus-circle", kind:"refine"}), ({set, item}) => community.showNewVault(set, item)),
         ...vaults.map(vault => droppable(community, row(vault), drop => saveDropped(community, vault, drop))));
 }
+
+const kindIcons = {search:["books", "write"], merged:["arrows-merge", "direct"], vault:["star", "refine"]};
 
 function collectionRow(community, set, active) {
     const open = () => community.run("", async () => {
@@ -122,7 +128,7 @@ function collectionRow(community, set, active) {
     });
     const training = !set.trained ? "Not trained" : set.changed ? "Train again" : "Trained";
     return element("button", {type:"button", ariaCurrent:String(set.id === community.current), onclick:open},
-        element("span", {textContent:collectionName(set)}),
+        element("span", {className:"pe-community-title"}, icon(...kindIcons[set.kind] ?? kindIcons.search), collectionName(set)),
         set.id === active?.id ? element("span", {className:"pe-in-use", textContent:"● In use"}) : "",
         element("small", {textContent:count(set.prompts, "prompt") + " · " + training}));
 }

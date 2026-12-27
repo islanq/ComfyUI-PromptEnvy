@@ -3,8 +3,9 @@ import { activeEmbedding, civitaiKeyId, collectionName, count, loadEmbedding, mi
 import { choice, collect } from "./community_forms.js";
 import { mountGallery } from "./community_gallery.js";
 import { mountInsights } from "./community_insights.js";
-import { button, element, toolbar } from "./components.js";
+import { button, element, iconButton, toolbar } from "./components.js";
 import { historyWording } from "./history_store.js";
+import { icon } from "./icons.js";
 import { mountTagGraph } from "./tag_graph.js";
 import { showPrompt } from "./ui.js";
 
@@ -25,12 +26,16 @@ export function showCollection(community, api, set, page = "Analytics") {
         train.disabled = usable < minimum;
     }
     const view = element("div", {className:"pe-community-view"});
+    const pageIcons = {Analytics:["chart-bar", "keep"], Gallery:["images", "write"], Explore:["graph", "direct"]};
     const pages = {
         Analytics:() => showAnalytics(community, api, set, view),
         Gallery:() => mountGallery(community, set, view, refresh),
         Explore:() => showExplore(community, api, set, view),
     };
-    const tabs = Object.keys(pages).map(label => button(label, () => open(label), {disabled:label !== "Gallery" && !set.trained}));
+    const tabs = Object.keys(pages).map(label => {
+        const [name, kind] = pageIcons[label];
+        return button(label, () => open(label), {icon:name, kind, disabled:label !== "Gallery" && !set.trained});
+    });
     function open(label) {
         page = label;
         for (const tab of tabs) tab.ariaCurrent = tab.textContent === label ? "page" : "false";
@@ -40,10 +45,11 @@ export function showCollection(community, api, set, page = "Analytics") {
     community.main.replaceChildren(
         element("h3", {}, collectionName(set), inUse ? element("span", {className:"pe-in-use", textContent:"● In use"}) : ""),
         element("div", {className:"pe-community-ready"}, bar, ready),
-        set.trained && set.changed ? element("p", {}, element("b", {textContent:"Changed since training. Train again to include it."})) : "",
+        set.trained && set.changed ? element("p", {className:"pe-community-changed"}, icon("warning-circle", "refine"), "Changed since training. Train again to include it.") : "",
         vaultChoices(community, set, () => page),
         element("div", {className:"pe-community-actions"}, train, useButton(community, api, set, inUse, () => page),
-            button("Collect 1,000 more", () => collect(community, {id:set.id}, 1000, community.settings.getSettingValue(civitaiKeyId) || ""), {hidden:!set.more}),
+            button("Collect 1,000 more", () => collect(community, {id:set.id}, 1000, community.settings.getSettingValue(civitaiKeyId) || ""),
+                {icon:"download-simple", kind:"write", hidden:!set.more}),
             deleteButton(community, set, inUse)),
         toolbar("Collection pages", {Pages:tabs}), view);
     refresh();
@@ -66,20 +72,22 @@ function trainButton(community, api, set, inUse) {
         if (inUse) useEmbedding(await loadEmbedding(api, set.id));
         community.showSet(next);
         community.status.textContent = "Trained on " + count(next.trained.prompts, "prompt") + ".";
-    }), {className:set.trained && !set.changed ? "" : "pe-button-primary"});
+    }), {icon:"brain", kind:set.trained && !set.changed ? "direct" : "", className:set.trained && !set.changed ? "" : "pe-button-accept"});
 }
 
 // Turns the embedding on or off for suggestions, then returns to the open page.
 function useButton(community, api, set, inUse, openPage) {
+    const main = set.trained && !set.changed && !inUse;
     return button(inUse ? "Stop using" : "Use for suggestions", () => community.run("Loading…", async () => {
         useEmbedding(inUse ? undefined : await loadEmbedding(api, set.id));
         community.showSet(set, openPage());
         community.status.textContent = inUse ? "Suggestions now come from your history only." : "In use for positive prompts. Set the balance above.";
-    }), {disabled:!set.trained, title:set.trained ? "" : "Train it first", className:set.trained && !set.changed && !inUse ? "pe-button-primary" : ""});
+    }), {icon:inUse ? "stop" : "sparkle", kind:inUse ? "remove" : main ? "" : "write",
+        disabled:!set.trained, title:set.trained ? "" : "Train it first", className:main ? "pe-button-accept" : ""});
 }
 
 function deleteButton(community, set, inUse) {
-    return button("Delete…", async event => {
+    return iconButton("trash", "Delete…", async event => {
         if (!await showPrompt({title:set.kind === "vault" ? "Delete this vault?" : "Delete this collection?", event, action:"Delete", danger:true,
             message:collectionName(set) + "\n" + count(set.prompts, "prompt") + ", your votes and the trained embedding are removed from this computer."})) return;
         community.run("Deleting…", async () => {
@@ -92,7 +100,7 @@ function deleteButton(community, set, inUse) {
             community.drawSidebar();
             community.status.textContent = "Deleted.";
         });
-    });
+    }, {kind:"remove"});
 }
 
 // Checkboxes for the vaults this collection also trains with.

@@ -10,10 +10,10 @@ Collect well-loved prompts for a whole model family, choose which ones count, an
 
 1. **New collection.** Pick a **model family**, such as Krea2, which covers Krea 2 and Krea 2 Turbo. PromptEnvy preselects the family of your workflow. Add up to 8 Civitai tags if you want a subject, such as `portrait`. Results must have every tag, so one or two give a larger collection.
 2. **Collect prompts.** Choose how many images to search, up to 4,000, by **Most collected** or **Most reactions**. Images without a prompt are skipped. **Stop** keeps what was found, and **Collect 1,000 more** continues from there.
-3. **Gallery.** Browse the images behind the collection with their reactions, creator and prompt. Click an image to open it on Civitai: civitai.com for PG, civitai.red for higher ratings. **▲** makes a prompt count three times in training, **▼** a quarter, and **✕** leaves it out. Click again to undo. Filter by vote, search the prompts, or drag **Size** for larger images. PromptEnvy remembers the size. Rest the pointer on an image for a much larger view, then press **S** to save the original or Esc to close it. S types normally while you are in a text box.
+3. **Gallery.** Browse the images behind the collection with their reactions, creator and prompt. Click an image to open it on Civitai: civitai.com for PG, civitai.red for higher ratings. The green up arrow makes a prompt count three times in training, the yellow down arrow a quarter, and the red circle leaves it out. Click again to undo. Filter by vote, search the prompts, or drag the image size slider for larger images. PromptEnvy remembers the size. Rest the pointer on an image for a much larger view, then press **S** to save the original or Esc to close it. S types normally while you are in a text box.
 4. **Train embedding.** Takes a few seconds on the CPU and downloads nothing. It needs at least 50 different prompts. Around 300 is workable, and results improved little beyond 1,000 in testing. Train again after voting or collecting more.
 5. **Analytics.** Shows what the embedding learned and how it changes your suggestions. See below.
-6. **Training vaults.** Click **☆** on a prompt to save it to a vault. The menu beside the search chooses which one, and the first ☆ creates **Favorites**. You can also drag an image onto a vault in the sidebar, or onto **+ New vault** to start one with it. See below.
+6. **Training vaults.** Click the star on a prompt to save it to a vault. The menu beside the search chooses which one, and the first star creates **Favorites**. You can also drag an image onto a vault in the sidebar, or onto **New vault** to start one with it. See below.
 7. **Explore.** Type a phrase to see the ones used most like it, and click a neighbor to follow it.
 8. **Use for suggestions.** Turns the embedding on for positive prompts in this browser. The one in use is bold with an **In use** badge. See [Community suggestions in the editor](#community-suggestions-in-the-editor).
 
@@ -38,16 +38,16 @@ Opens first for a trained collection.
 
 ![A vault of saved prompts, with buttons to vote on each one or remove it](community-vault.png)
 
-A vault keeps favorite prompts from any collection or model family. Click ☆ or drag images onto it, including from one vault to another.
+A vault keeps favorite prompts from any collection or model family. Click the star or drag images onto it, including from one vault to another.
 
 ![Dragging a gallery image onto a vault, which lights up in the sidebar](community-drag.png)
 
-Make as many as you like with **+ New vault**. You can use one in two ways:
+Make as many as you like with **New vault**. You can use one in two ways:
 
 - **Add it to other trainings.** Open a collection and check the vault under **Also train with**. Its prompts count as promoted, unless you vote them down inside the vault. A prompt you left out of the collection stays out. When a vault changes, collections that use it say **Train again**.
 - **Train it on its own** once it holds 50 different prompts.
 
-Vaults keep their own copies, so they stay complete when you delete the collection the prompts came from. **Remove** takes a prompt out of a vault.
+Vaults keep their own copies, so they stay complete when you delete the collection the prompts came from. The trash can on a card takes its prompt out of a vault.
 
 ## Merge collections
 
@@ -59,7 +59,7 @@ Vaults keep their own copies, so they stay complete when you delete the collecti
 
 **Civitai account** takes an optional read-only API key, since anonymous results are limited. Use it only on a trusted local or HTTPS ComfyUI server. A key typed here lasts until you leave the form. To fill it in every time, save **Civitai API key** under **Settings → PromptEnvy → Community**, which may be readable by anyone with access to that profile. Collections made with different keys stay separate.
 
-**What is sent and stored.** Nothing is requested until you click **Collect**. It sends the family, tag numbers, order and rating to [Civitai's images endpoint](https://developer.civitai.com/site/reference/images), at most one request per second, with a one-minute pause if Civitai asks for it. Opening the gallery loads thumbnails from Civitai, and resting on one loads a larger copy. Your prompts, files and history are never sent. `PromptEnvy/community.sqlite3` in your ComfyUI profile keeps each image's ID, address, creator name, prompt, reactions and LoRA versions, plus your votes and the trained embedding. API keys are not stored there. The file is excluded from profile backups. **Delete…** removes a collection or vault after asking.
+**What is sent and stored.** Nothing is requested until you click **Collect**. It sends the family, tag numbers, order and rating to [Civitai's images endpoint](https://developer.civitai.com/site/reference/images), at most one request per second, with a one-minute pause if Civitai asks for it. Opening the gallery loads thumbnails from Civitai, and resting on one loads a larger copy. Your prompts, files and history are never sent. `PromptEnvy/community.sqlite3` in your ComfyUI profile keeps each image's ID, address, creator name, prompt, reactions and LoRA versions, plus your votes and the trained embedding. API keys are not stored there. The file is excluded from profile backups. The trash can beside a collection's buttons deletes a collection or vault after asking.
 
 ## Community suggestions in the editor
 

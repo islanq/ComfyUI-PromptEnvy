@@ -1,4 +1,4 @@
-import { button, element, field } from "./components.js";
+import { button, element, field, searchBox } from "./components.js";
 
 // Draw a phrase and the ones an embedding places closest. Selecting a neighbor moves to it.
 export function mountTagGraph(embedding) {
@@ -11,7 +11,7 @@ export function mountTagGraph(embedding) {
     }});
     const names = element("datalist", {id:"pe-embedding-names"}, ...embedding.names.slice(0, 500).map(name => new Option(name)));
     search.setAttribute("list", names.id);
-    const back = button("Back", () => { current = history.pop(); draw(); });
+    const back = button("Back", () => { current = history.pop(); draw(); }, {icon:"arrow-left"});
     const network = element("div", {className:"pe-network", role:"group"});
     network.setAttribute("aria-label", "Closest phrases");
     const note = element("p");
@@ -48,5 +48,5 @@ export function mountTagGraph(embedding) {
         });
     }
     draw();
-    return element("section", {className:"pe-tag-graph"}, element("div", {}, search, names, back), network, note);
+    return element("section", {className:"pe-tag-graph"}, element("div", {}, searchBox(search), names, back), network, note);
 }
