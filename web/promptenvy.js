@@ -27,6 +27,7 @@ import { openThiefReadout } from "./thief_readout.js";
 import { budgetId, encoderId, families, filenameId } from "./token_counts.js";
 import { triggers } from "./trigger.js";
 import { watchId } from "./wildcard_panel.js";
+import { magnifierSetting, setupMagnifier } from "./magnifier.js";
 import { enableDragging, placementSetting, sizeSetting } from "./windows.js";
 
 const logSetting = "PromptEnvy.LoRAs.DisplayLoaded";
@@ -378,9 +379,11 @@ app.registerExtension({
         for (const [id, name, defaultValue, tooltip] of [
             [sizeSetting, "Remember window size", true, "Restore the size of PromptEnvy windows when reopened."],
             [placementSetting, "Remember window placement", true, "Restore window positions when reopened."],
+            [magnifierSetting, "Magnify text while selecting", true, "Show an enlarged view of the text above the pointer while you drag to select it."],
             [logSetting, "Display LoRAs loaded", false, "Print the LoRA path and model weight in the ComfyUI server console when a loader applies it."],
         ]) settings.addSetting({id, name, type:"boolean", defaultValue, tooltip,
             onChange:enabled => toggleChanged(id, name, enabled)});
+        setupMagnifier(() => settings.getSettingValue(magnifierSetting) !== false);
         let synced;
         const syncLogging = () => {
             if (!api.clientId || api.clientId === synced) return;
@@ -468,7 +471,7 @@ app.registerExtension({
         }
         setupHistory(app, api, warn, toggleChanged);
         setupInspector(api, settings, toggleChanged, app);
-        for (const key of [monitorSetting, sizeSetting, placementSetting, logSetting, forceSetting, watchId, spacesId, "PromptEnvy.History.Record"]) {
+        for (const key of [monitorSetting, sizeSetting, placementSetting, magnifierSetting, logSetting, forceSetting, watchId, spacesId, "PromptEnvy.History.Record"]) {
             toggleStates.set(key, settings.getSettingValue(key));
         }
         setupWords(app.ui.settings);

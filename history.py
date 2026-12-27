@@ -204,6 +204,10 @@ def history(path, method, data):
             import folder_paths
             from .lora_lookup import lookup
             return lookup(db, folder_paths, data)
+        if method == "POST" and data.get("action") == "lora_usage":
+            import folder_paths
+            from .lora_browser import usage
+            return usage(db, folder_paths)
         if method == "POST" and data.get("action") == "lora_versions":
             import folder_paths
             from .lora_browser import version_matches

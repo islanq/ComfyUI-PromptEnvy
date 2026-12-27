@@ -22,6 +22,7 @@ with sync_playwright() as pw:
         const {attachRewrite}=await import('/web/rewrite.js');
         const {loadUIStyles}=await import('/web/ui.js');
         const {editorLayout}=await import('/web/windows.js');
+        (await import('/web/magnifier.js')).setupMagnifier(() => !window.magnifierOff);
         await loadUIStyles();
         localStorage.setItem('PromptEnvy.Rewrite.model',JSON.stringify({provider:'ollama',model:'fake',label:'Fake'}));
         window.calls=[];
@@ -83,6 +84,44 @@ with sync_playwright() as pw:
     page.set_viewport_size({"width":1350,"height":1000})
     assert reopen() == left
     page.locator(".pe-zen-grip").dblclick(position={"x":200,"y":8})
+    # A magnifier shows the text around the end being dragged, and leaves with the button.
+    lens = page.locator(".pe-magnifier")
+    def magnify(box, start, finish):
+        area = box.bounding_box()
+        page.mouse.move(area["x"] + start[0], area["y"] + start[1])
+        page.mouse.down()
+        expect(lens).to_have_count(0)
+        page.mouse.move(area["x"] + finish[0], area["y"] + finish[1], steps=6)
+    def magnifies(text):
+        assert len(text) > 3
+        expect(lens.locator("mark")).to_have_text(text, use_inner_text=False)
+        view, caret = lens.bounding_box(), lens.locator("i").bounding_box()
+        assert abs(caret["x"] - view["x"] - view["width"] / 2) < 3
+        page.mouse.up()
+        expect(lens).to_have_count(0)
+    chosen = "el=>el.value.slice(el.selectionStart,el.selectionEnd)"
+    source.fill("a rustic cabin nestled in deep snow, tall pines fading into mist. " * 30)
+    for scroll, start, finish in ((0, (40, 20), (220, 45)), (0, (220, 45), (40, 20)), (210, (40, 30), (260, 72))):
+        source.evaluate("(el,top)=>{el.setSelectionRange(0,0);el.scrollTop=top}", scroll)
+        page.wait_for_timeout(600)
+        magnify(source, start, finish)
+        page.wait_for_timeout(50)
+        assert source.evaluate("el=>el.scrollTop") == scroll
+        magnifies(source.evaluate(chosen))
+    around = page.locator(".pe-zen-context-result")
+    around.evaluate("el=>{el.textContent='soft dawn light over a quiet frozen lake'}")
+    magnify(around, (30, 20), (190, 20))
+    page.wait_for_timeout(50)
+    magnifies(page.evaluate("getSelection().toString()"))
+    page.evaluate("window.magnifierOff=true")
+    source.evaluate("el=>{el.setSelectionRange(0,0);el.scrollTop=0}")
+    magnify(source, (40, 20), (220, 45))
+    page.wait_for_timeout(100)
+    assert source.evaluate(chosen)
+    expect(lens).to_have_count(0)
+    page.mouse.up()
+    page.evaluate("getSelection().removeAllRanges(); window.magnifierOff=false")
+    around.evaluate("el=>el.replaceChildren()")
     source.fill("manual edit")
     expect(working).to_have_value("before target after")
     page.get_by_role("button",name="Compact",exact=True).click()

@@ -6,7 +6,7 @@ import { loadWording, phraseMatches } from "./wording_store.js";
 import { loraSearch } from "./lora_search.js";
 import { explainSuggestion } from "./recommendations.js";
 import { scriptCatalog, scriptContext, scriptOptions } from "./script_search.js";
-import { formatTag, predict, suggestionLimit } from "./suggestions.js";
+import { formatTag, predict, recommendationModel, suggestionLimit } from "./suggestions.js";
 import { wildcardAt, wildcardMatches } from "./wildcard_search.js";
 import { enableDragging } from "./windows.js";
 
@@ -70,7 +70,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     connectedFields.add(field);
     const trigger = field.closest("label")?.querySelector(".pe-lora-add");
     const showLoras = !wordingOnly && (!wildcardOnly || node?.comfyClass === "EnvyousClient");
-    const suggestLora = showLoras ? loraSearch(field, api, suggestionLimit, trigger, enableDragging) : () => false;
+    const suggestLora = showLoras ? loraSearch(field, api, suggestionLimit, trigger, enableDragging, () => recommendationModel(node, field)) : () => false;
     const menu = document.createElement("div");
     menu.className = "pe-suggestions";
     menu.role = "listbox";
@@ -155,14 +155,14 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         position();
         if (menu.children.length) select(0);
     }
-    function suggest(manual = false) {
+    function suggest(manual = false, editing = manual) {
         close();
         const end = field.selectionEnd;
         if (field.selectionStart !== end || field.disabled || field.readOnly) return;
         if (/^[ \t]*#/.test(field.value.slice(field.value.lastIndexOf("\n", end - 1) + 1, end))) return;
         const script = !wordingOnly && scriptContext(field.value, end);
         if (script) return void offerScript(script);
-        if (suggestLora()) return;
+        if (suggestLora(editing)) return;
         const prefix = !wordingOnly && wildcardAt(field.value, end);
         ordinary = !prefix;
         if (wildcardOnly && ordinary) return;
@@ -235,7 +235,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     field.addEventListener("click", () => suggest());
     field.addEventListener("input", event => {
         if (accepting || event.isComposing) return close();
-        suggest();
+        suggest(false, true);
     });
     field.addEventListener("keydown", event => {
         if (event.isComposing) return;

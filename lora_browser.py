@@ -1,4 +1,5 @@
 """Local preview images, catalog metadata and per-user LoRA collections."""
+from collections import Counter
 from functools import lru_cache
 from io import BytesIO
 import json
@@ -144,6 +145,21 @@ def describe(db, folders, names):
         item["personal_notes"] = notes[0] if notes else ""
         items.append(item)
     return {"items": items}
+
+
+def usage(db, folders):
+    """File dates and how many of the last 1000 runs used each LoRA."""
+    uses, modified = Counter(), {}
+    names = {name.replace("\\", "/"): name for name in folders.get_filename_list("loras")}
+    for row in db.execute("SELECT payload FROM prompts ORDER BY id DESC LIMIT 1000"):
+        used = {n.replace("\\", "/") for n in json.loads(row[0]).get("context", {}).get("loras", [])}
+        uses.update(names[key] for key in used & names.keys())
+    for name in names.values():
+        path = folders.get_full_path("loras", name)
+        revision = _revision(Path(path)) if path else None
+        if revision:
+            modified[name] = revision[0] // 1000000
+    return dict(uses=uses, modified=modified)
 
 
 def collection(db, data):
