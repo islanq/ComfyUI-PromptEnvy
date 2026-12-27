@@ -44,9 +44,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     }
     setup.onclick = () => showModels();
     models.actions.append(button("Use for scripts", useForScripts,
-        {title:"Save this model as the default for local script calls"}));
+        {icon:"brackets-curly", kind:"direct", title:"Save this model as the default for local script calls"}));
     custom.before(modelBar, models.box);
-    async function useForScripts({target}) {
+    async function useForScripts({currentTarget:target}) {
         const config = models.config();
         const defaults = scriptDefaults(config);
         if (!defaults) {

@@ -1189,7 +1189,7 @@ with sync_playwright() as pw:
     analytics.get_by_role("button", name="Prompt tests", exact=True).click()
     analytics.get_by_role("button", name="Add examples").click()
     analytics.get_by_label("Tags", exact=True).wait_for()
-    analytics.get_by_role("button", name="+ Add test").click()
+    analytics.get_by_role("button", name="Add test").click()
     for name, text in (("Name", "Fox"), ("Instructions", "Return only the prompt."), ("Prompt", "fox"), ("Expected result", "a red fox")):
         analytics.locator("form").get_by_label(name, exact=True).fill(text)
     analytics.get_by_role("button", name="Save test").click()

@@ -1,5 +1,5 @@
-import { button, element, field, setLabel, setOptions } from "./components.js";
-import { icon as drawIcon } from "./icons.js";
+import { button, element, field, iconSelect, searchBox, setLabel, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { providers } from "./local_ai.js";
 import { modelAnalytics } from "./model_analytics.js";
 import { gpuPicker } from "./model_controls.js";
@@ -11,13 +11,11 @@ import { readRewrite, saveRewrite } from "./rewrite_store.js";
 
 // [key, label, tooltip, icon]. Template-based badges say what the model was trained for, not what Zen uses.
 const abilityBadges = [
-    ["vision", "Sees images", "Reads reference images", '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'],
-    ["projector", "Needs a projector to see images", "Add the mmproj file published with this model", '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/>'],
-    ["thinking", "Thinking", "Can think before answering. Turn it on or off with Thinking in Zen",
-        '<path d="M12 5.5a2.8 2.8 0 0 0-5.3-1 3.2 3.2 0 0 0-3 4.7 3.4 3.4 0 0 0 0 5.6 3.2 3.2 0 0 0 3 4.7 2.8 2.8 0 0 0 5.3-1zM12 5.5a2.8 2.8 0 0 1 5.3-1 3.2 3.2 0 0 1 3 4.7 3.4 3.4 0 0 1 0 5.6 3.2 3.2 0 0 1-3 4.7 2.8 2.8 0 0 1-5.3-1zM8.5 9.5q0 2.5-2 2.5M15.5 9.5q0 2.5 2 2.5"/>'],
-    ["reasoning", "Always reasons", "Reasons before every answer and can’t be switched off. Allow a larger Max length",
-        '<path d="M9 18h6M10 21h4M9 18c0-2-.3-3-1.5-4a6 6 0 1 1 9 0c-1.2 1-1.5 2-1.5 4"/>'],
-    ["tools", "Tool calling", "Trained to call tools in apps that offer them. Zen doesn’t use tools", '<path d="M10 3 21 14l-3.5 3.5-11-11zM11.5 11.5 3.5 20.5"/>'],
+    ["vision", "Sees images", "Reads reference images", "eye"],
+    ["projector", "Needs a projector to see images", "Add the mmproj file published with this model", "eye-slash"],
+    ["thinking", "Thinking", "Can think before answering. Turn it on or off with Thinking in Zen", "brain"],
+    ["reasoning", "Always reasons", "Reasons before every answer and can’t be switched off. Allow a larger Max length", "lightbulb"],
+    ["tools", "Tool calling", "Trained to call tools in apps that offer them. Zen doesn’t use tools", "wrench"],
 ];
 const all = "All";
 const seconds = value => value == null ? "" : (value < 10 ? value.toFixed(1) : Math.round(value)) + " s";
@@ -29,15 +27,15 @@ export function modelPicker(api, changed, closed) {
     const config = chosenModel, ask = body => askModel(api, body), typeFor = model => encoderTypeFor(model, comfy.encoder_types);
     const source = field("select", "Model source", {onchange:() => load()});
     setOptions(source, [["This computer", "host"], ...providers.filter(([, id]) => id !== "native")]);
-    const rescan = button("Rescan", () => load(true), {title:"Look for new models"});
+    const rescan = button("Rescan", () => load(true), {icon:"arrows-clockwise", kind:"keep", title:"Look for new models"});
     const lookupAll = button("Look up all", lookupMissing,
-        {title:"Match every model on Hugging Face. Sends searches based on file names, never your files."});
+        {icon:"globe-simple", kind:"keep", title:"Match every model on Hugging Face. Sends searches based on file names, never your files."});
     const charts = button("Analytics", () => { charting = !charting; render(); }, {icon:"chart-bar", kind:"refine", title:"Compare measured speeds"});
     const analytics = modelAnalytics({choose, test:testMissing, open:openDetails, forget, ask, runPrompts, size});
     const sort = field("select", "Sort models", {value:"name", onchange:() => { saveRewrite("modelSort", sort.value); render(); }});
     setOptions(sort, [["Name", "name"], ["Fastest here", "speed"], ["Smallest", "size"]]);
     sort.value = readRewrite("modelSort") ?? "name";
-    const sorting = element("label", {}, "Sort ", sort);
+    const sorting = iconSelect("sort-descending", sort);
     const search = field("input", "Search models", {type:"search", placeholder:"Search all families", oninput:render});
     const families = element("div", {className:"pe-model-families", role:"group", ariaLabel:"Model family"});
     const filters = element("div", {className:"pe-model-filters", role:"group", ariaLabel:"Filter models"});
@@ -47,10 +45,10 @@ export function modelPicker(api, changed, closed) {
     const gpu = element("label", {}, "Run on ", layers);
     const encoderType = field("select", "Encoder type", {onchange:saveEncoder,
         title:"How ComfyUI loads this encoder. Keep krea2 for Qwen3-VL."});
-    const encoder = element("label", {}, "Encoder type ", encoderType);
-    const test = button("Test speed", testSpeed, {title:"Load this model, warm it up, then time a reply of up to 128 tokens"});
+    const encoder = element("label", {}, "Encoder type ", iconSelect("text-aa", encoderType));
+    const test = button("Test speed", testSpeed, {icon:"lightning", kind:"refine", title:"Load this model, warm it up, then time a reply of up to 128 tokens"});
     const lock = button("", toggleLock, {title:"Protect this model from being deleted here"});
-    const remove = button("Delete…", askDelete, {className:"pe-button-danger"});
+    const remove = button("Delete…", askDelete, {icon:"trash", kind:"remove"});
     const actions = element("div", {className:"pe-model-options"}, gpu, encoder, test, lock, remove);
     const smaller = button("A−", () => resizeText(-1), {ariaLabel:"Smaller text", title:"Smaller text"});
     const larger = button("A+", () => resizeText(1), {ariaLabel:"Larger text", title:"Larger text"});
@@ -59,8 +57,8 @@ export function modelPicker(api, changed, closed) {
     const main = element("div", {className:"pe-model-main"}, list,
         element("div", {className:"pe-model-details", role:"region", ariaLabel:"Model details"}, about, actions));
     const box = element("div", {className:"pe-model-picker", hidden:true, role:"group", ariaLabel:"Choose a model"},
-        element("div", {className:"pe-model-source"}, element("label", {}, "Models from ", source), search,
-            sorting, charts, element("span", {className:"pe-model-text", role:"group", ariaLabel:"Text size"}, smaller, larger), rescan, lookupAll, button("Done", closed, {className:"pe-button-primary"})),
+        element("div", {className:"pe-model-source"}, iconSelect("cpu", source), searchBox(search),
+            sorting, charts, element("span", {className:"pe-model-text", role:"group", ariaLabel:"Text size"}, smaller, larger), rescan, lookupAll, button("Done", closed, {icon:"check-circle", className:"pe-button-accept"})),
         filters, families, main, analytics.view, note);
     resizeText(0);
     const device = gpuPicker(layers, readRewrite("model")?.layers ?? 0);
@@ -107,21 +105,21 @@ export function modelPicker(api, changed, closed) {
         if (step) note.textContent = "Text size " + sizes[next] + "%";
     }
 
+    const heading = (text, name, kind) => element("strong", {}, icon(name, kind), text);
     const speedText = speed => speed?.rate ? Math.round(speed.rate) + " tok/s" : seconds(speed?.seconds);
     function abilitiesOf(row) {
         const keys = abilityKeys(row);
         return abilityBadges.filter(([key]) => keys.includes(key));
     }
-    function abilityBadge([key, label, title, icon], text) {
-        const badge = element("span", {className:"pe-model-badge pe-badge-" + key, title:text ? title : label + ". " + title + "."});
-        badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + icon + "</svg>";
+    function abilityBadge([key, label, title, name], text) {
+        const badge = element("span", {className:"pe-model-badge pe-badge-" + key, title:text ? title : label + ". " + title + "."}, icon(name));
         if (text) badge.append(label);
         else { badge.role = "img"; badge.ariaLabel = label; }
         return badge;
     }
     function badges(row) {
         return element("span", {className:"pe-model-badges"},
-            ...(row.locked ? [element("span", {className:"pe-model-badge", role:"img", ariaLabel:"Locked", title:"Locked. It can’t be deleted here."}, drawIcon("lock-simple", "refine"))] : []),
+            ...(row.locked ? [element("span", {className:"pe-model-badge", role:"img", ariaLabel:"Locked", title:"Locked. It can’t be deleted here."}, icon("lock-simple", "refine"))] : []),
             ...(row.quant ? [element("span", {className:"pe-model-badge", textContent:row.quant, title:"Quantization. Lower numbers are smaller and less precise."})] : []),
             ...(row.mtp ? [element("span", {className:"pe-model-badge", textContent:"MTP", title:"Includes multi-token prediction layers, which speed up apps that support them."})] : []),
             ...abilitiesOf(row).map(ability => abilityBadge(ability)));
@@ -188,8 +186,8 @@ export function modelPicker(api, changed, closed) {
         const sections = ranked ? [["", shown.flatMap(name => groups.get(name) ?? [])]] : shown.map(name => [name, groups.get(name) ?? []]);
         list.replaceChildren(...sections.flatMap(([name, members]) => {
             const found = members.filter(matches).sort(modelOrders[sort.value]);
-            const heading = sections.length > 1 && found.length ? [element("strong", {className:"pe-model-family", textContent:name})] : [];
-            return [...heading, ...found.map(row => rowButton(row, current))];
+            const title = sections.length > 1 && found.length ? [element("strong", {className:"pe-model-family", textContent:name})] : [];
+            return [...title, ...found.map(row => rowButton(row, current))];
         }));
         if (!list.children.length) list.append(element("p", {textContent:rows.length ? "No models match." : "No models found."}));
         if (focused) [...list.querySelectorAll("button")].find(item => item.dataset.model === focused)?.focus();
@@ -218,7 +216,7 @@ export function modelPicker(api, changed, closed) {
             row.context && count(row.context) + " token context",
             row.vision_tensors != null && row.vision_tensors + " vision tensors" + (row.projector ? " in " + row.projector : "")].filter(Boolean);
         if (facts.length) parts.push(element("small", {textContent:facts.join(" · ")}));
-        if (local) parts.push(element("strong", {textContent:"Speed on this computer"}), speedTable(row));
+        if (local) parts.push(heading("Speed on this computer", "lightning", "refine"), speedTable(row));
         if (row.lengths?.length) {
             const {runs, words, characters} = averageLengths(row.lengths);
             parts.push(element("p", {textContent:"Average reply · " + words.toLocaleString() + " words · " + characters.toLocaleString() + " characters (" + runs + (runs === 1 ? " reply)" : " replies)")}));
@@ -226,7 +224,7 @@ export function modelPicker(api, changed, closed) {
         if (row.thoughts?.length) parts.push(element("p", {textContent:"Average think time · " + row.thoughts.map(({kind, device, think, runs, stopped}) =>
             kind + " " + seconds(think) + (device === row.thoughts[0].device ? "" : " on " + device) + (stopped ? " (stopped at the limit in " + stopped + " of " + runs + ")" : "")).join(" · ")}));
         if (complianceText(row)) parts.push(element("p", {textContent:complianceText(row)}));
-        if (local) parts.push(element("strong", {textContent:"Hugging Face"}), ...cardParts(row, card));
+        if (local) parts.push(heading("Hugging Face", "globe-simple", "keep"), ...cardParts(row, card));
         about.replaceChildren(...parts);
     }
     // Leave the charts and show this model in the list.
@@ -261,7 +259,7 @@ export function modelPicker(api, changed, closed) {
                 cell("td", speed.rate ?? "–"), cell("td", seconds(speed.load) || "–"), cell("td", speed.runs))));
     }
     function cardParts(row, card) {
-        const again = button(card ? "Check again" : "Look up", () => lookup(row), {disabled:!!busy,
+        const again = button(card ? "Check again" : "Look up", () => lookup(row), {disabled:!!busy, icon:"magnifying-glass", kind:"keep",
             title:"Searches huggingface.co by file name, then accepts only a repository that lists this file’s exact SHA-256."});
         if (!card) return [element("p", {textContent:"See its published description, licence and popularity."}), again];
         if (card.missing) return [element("p", {textContent:"No repository found with this exact file. Checked " + card.checked + "."}), again];
@@ -321,13 +319,13 @@ export function modelPicker(api, changed, closed) {
         const row = selected(), {files, bytes} = row.contents;
         const what = (files > 1 ? files + " files, " : "") + size(bytes);
         const view = element("dialog", {className:"pe-model-confirm", ariaLabel:"Delete model", onclose:() => { view.remove(); remove.focus(); }},
-            element("strong", {textContent:"Delete " + row.name + "?"}),
+            element("strong", {}, icon("trash", "remove"), "Delete " + row.name + "?"),
             ...(row.path && pathMode() !== "Never" ? [element("small", {textContent:row.path})] : []),
             element("p", {textContent:row.recycles ? what + " will move to the Recycle Bin. You can restore it from there until the bin is emptied." :
                 what + " will be deleted permanently. This can’t be undone."}),
             element("p", {textContent:"Workflows and other apps that use this model will stop working."}),
             element("div", {}, button("Cancel", () => view.close(), {autofocus:true}),
-                button("Delete", () => { view.close(); deleteModel(row); }, {className:"pe-button-danger"})));
+                button("Delete", () => { view.close(); deleteModel(row); }, {icon:"trash", className:"pe-button-danger"})));
         // Escape closes only this question, not the dashboard behind it.
         view.addEventListener("keydown", event => event.stopPropagation());
         box.append(view);
