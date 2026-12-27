@@ -39,7 +39,7 @@ export async function openMemory(api, node, drag, actions) {
     // Windows saved before this panel had its own class keep their size and position.
     panel.dataset.layout = "PromptEnvy.pe-editor.pe-memory.layout.v1";
     panel.querySelector("header").prepend(icon("brain", "keep"));
-    const row = (...controls) => element("div", {className:"pe-memory-row"}, ...controls);
+    const row = (...controls) => element("div", {className:"pe-panel-row"}, ...controls);
     panel.append(
         row(iconSelect("archive", scope), project,
             button("Open project", () => run("list", {}, "project"), {icon:"folder-open", kind:"refine"})),

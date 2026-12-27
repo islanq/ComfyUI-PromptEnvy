@@ -136,7 +136,7 @@ dialog.pe-modal {
     font-size: 11px;
 }
 
-.pe-select select {
+.pe-modal .pe-select select {
     appearance: none;
     height: 34px;
     padding: 0 30px 0 34px;
@@ -1220,12 +1220,6 @@ dialog.pe-modal.pe-prompt-dialog {
     gap: 5px;
     max-height: 120px;
     overflow: auto;
-}
-
-.pe-wildcards input {
-    padding: 8px;
-    color: inherit;
-    background: var(--pe-control);
 }
 
 dialog.pe-dictionary[open] {

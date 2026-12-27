@@ -307,17 +307,17 @@ dialog.pe-modal.pe-library {
     }
 }
 
-:is(.pe-library, .pe-memory) option {
+:is(.pe-library, .pe-memory, .pe-wildcards) option {
     padding: 8px 9px;
     border-radius: 7px;
 }
 
-:is(.pe-library, .pe-memory) option:hover {
+:is(.pe-library, .pe-memory, .pe-wildcards) option:hover {
     background: var(--pe-hover);
 }
 
 /* Browsers draw their own color behind the chosen option, so cover it with a gradient. */
-:is(.pe-library, .pe-memory) option:checked {
+:is(.pe-library, .pe-memory, .pe-wildcards) option:checked {
     background: linear-gradient(color-mix(in srgb, var(--pe-write) 22%, var(--pe-field)) 0 100%);
 }
 
@@ -325,14 +325,15 @@ dialog.pe-modal.pe-library {
     flex: 1;
 }
 
-/* Memory */
-.pe-memory-row {
+/* Lines of controls, and cards side by side */
+.pe-panel-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
 }
 
+.pe-panel-cards,
 .pe-memory main {
     display: grid;
     flex: 1;
@@ -340,7 +341,7 @@ dialog.pe-modal.pe-library {
     gap: 12px;
 }
 
-.pe-memory section {
+:is(.pe-memory, .pe-ai) section {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -350,7 +351,7 @@ dialog.pe-modal.pe-library {
     background: var(--pe-card);
 }
 
-.pe-memory :is(input, select[size], textarea) {
+:is(.pe-memory, .pe-wildcards) :is(input, select[size], textarea) {
     min-width: 0;
     margin: 0;
     border: 1px solid var(--pe-field-border);
@@ -365,7 +366,7 @@ dialog.pe-modal.pe-library {
     font: 14px var(--pe-font);
 }
 
-.pe-memory-row > input {
+.pe-panel-row > input {
     flex: 1 1 160px;
 }
 
@@ -635,24 +636,112 @@ dialog.pe-modal.pe-ai {
     height: min(780px, 90dvh);
 }
 
+/* Two classes, so that this wins over the editor around it. */
+.pe-panel.pe-ai main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.pe-ai main > * {
+    flex: none;
+}
+
+.pe-ai main > .pe-panel-cards {
+    flex: 1 0 auto;
+}
+
+.pe-ai :is(textarea, section > select) {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    border: 1px solid var(--pe-field-border);
+    border-radius: 10px;
+    color: inherit;
+    background: var(--pe-field);
+}
+
+.pe-ai section > select {
+    padding: 8px 10px;
+    font: 14px var(--pe-font);
+}
+
 .pe-ai textarea {
-    min-height: 120px;
+    min-height: 90px;
     flex: 1;
 }
 
-.pe-ai select {
-    max-width: 100%;
+.pe-ai .pe-model-search {
+    margin: 0;
 }
 
-.pe-ai input[type=number] {
+:is(.pe-ai section, .pe-wildcards nav) > .pe-search {
+    flex: none;
+}
+
+/* The debug button sits beside Close. */
+.pe-ai.pe-panel .pe-modal-header .pe-button-close {
+    margin-left: 0;
+}
+
+.pe-ai .pe-panel-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.pe-ai .pe-panel-row label :is(select, input[type=number]) {
+    height: 34px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    border: 1px solid var(--pe-control-border);
+    border-radius: 9px;
+    color: inherit;
+    background: var(--pe-control);
+    font: 13px var(--pe-font);
+}
+
+.pe-ai .pe-panel-row input[type=number] {
     width: 6em;
 }
 
-.pe-ai .pe-monitor {
-    display: block;
+.pe-ai-native {
+    display: grid;
+    gap: 10px;
 }
 
-.pe-ai details {
+.pe-ai-native[hidden] {
+    display: none;
+}
+
+.pe-ai summary .pe-icon {
+    display: inline;
+    margin: 0 6px;
+    vertical-align: -.25em;
+}
+
+.pe-ai :is(.pe-monitor, .pe-ai-results) strong {
+    font-size: 13px;
+}
+
+.pe-ai .pe-monitor {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pe-ai .pe-panel-row .pe-button-accept {
+    margin-left: auto;
+}
+
+.pe-ai .pe-panel-row small {
+    flex: 1 1 200px;
+    color: var(--pe-quiet);
+}
+
+.pe-ai details[open] {
+    flex: none;
     min-height: 0;
 }
 
@@ -663,14 +752,64 @@ dialog.pe-modal.pe-ai {
     overflow-wrap: anywhere;
 }
 
-.pe-ai .pe-ai-results {
-    padding-top: 8px;
+.pe-ai-live {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.pe-ai-results {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
     gap: 12px;
 }
 
 .pe-ai-results > div {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
     min-width: 0;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--pe-card);
     overflow-wrap: anywhere;
+}
+
+/* Wildcard lists */
+dialog.pe-modal.pe-wildcards {
+    width: min(860px, 94vw);
+    height: min(600px, 90dvh);
+}
+
+.pe-panel.pe-wildcards main {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(180px, 1fr) minmax(0, 3fr);
+    gap: 12px;
+    min-height: 0;
+}
+
+.pe-wildcards nav {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.pe-wildcards select[size]:not([hidden]) {
+    flex: 1 1 100px;
+    padding: 4px;
+    font: 14px var(--pe-font);
+}
+
+.pe-wildcards textarea {
+    height: auto;
+    min-height: 160px;
+}
+
+@media (width < 640px) {
+    .pe-panel.pe-wildcards main {
+        grid-template-rows: minmax(150px, 1fr) minmax(160px, 1fr);
+        grid-template-columns: minmax(0, 1fr);
+    }
 }

@@ -118,6 +118,8 @@ The rewrite toolbar and Local AI panel show the active native model, elapsed sec
 
 Open **Resolve & Preview → Suggestions → Local AI** on either side. **ComfyUI folders** scans automatically when opened. Expand **Model folders and backends** to see scanned roots, missing paths and access errors. Discovery works without loading weights or starting another server.
 
+![The Local AI window with two chat models’ versions of a prompt under the model choices](local-ai-playground.png)
+
 ### Native model files
 
 PromptEnvy searches ComfyUI’s models directory and registered model roots (including extra model paths, excluding custom nodes and configs). For additional locations, copy [ai_paths.example.txt](../user/ai_paths.example.txt) to `user/ai_paths.txt`. Add one absolute folder per line, such as `D:\Models\LLM`, then click **Discover models**. Nested directory links are skipped. A linked folder can be added explicitly as a root.

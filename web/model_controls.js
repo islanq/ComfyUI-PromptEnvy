@@ -1,5 +1,6 @@
 // Shared by the Local AI window and Zen.
-import { button, element, field, iconButton, setOptions } from "./components.js";
+import { button, element, field, iconButton, searchBox, setLabel, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { updatePathTooltip } from "./model_paths.js";
 import { readRewrite, requestLocalAI } from "./rewrite_store.js";
 import { createModal, insetAt, loadUIStyles, movableGrip, pinWindow } from "./ui.js";
@@ -10,6 +11,7 @@ export function modelDebug(anchor, editorLayout) {
     const view = createModal("Local AI Debug", "pe-model-debug", "Close debug");
     const grip = view.querySelector("header");
     grip.querySelector("strong").textContent = "Local AI · Debug";
+    grip.prepend(icon("bug", "remove"));
     const constrain = movableGrip(view, grip);
     view.addEventListener("close", () => {
         window.removeEventListener("resize", constrain);
@@ -116,7 +118,7 @@ export function nativeMonitor(panel, api, anchor, reposition) {
                 data.seconds != null ? " · " + data.device + " · " + data.seconds + "s " : "");
             const loaded = data.phase === "Loaded";
             if (loaded) label.append(" · frees in " + (data.expires < 60 ? data.expires + "s " : Math.ceil(data.expires / 60) + " min "));
-            eject.textContent = loaded ? "Free VRAM" : "Force eject";
+            setLabel(eject, ...loaded ? ["broom", "Free VRAM"] : ["stop", "Force eject"]);
             eject.title = loaded ? "Unload this model now. The next request loads it again." :
                 "Stop this PromptEnvy native request on the ComfyUI host and release its model";
             eject.hidden = !data.job;
@@ -163,7 +165,7 @@ export function thinkingBox(text) {
 export function modelSearch(select) {
     const name = "Search " + select.getAttribute("aria-label").toLowerCase();
     const input = field("input", name, {type:"search", className:"pe-model-search", placeholder:name});
-    select.before(input);
+    select.before(searchBox(input));
     function reset() {
         input.value = "";
         select.removeAttribute("size");
