@@ -208,165 +208,215 @@ def without_archive(image):
     return {key: value for key, value in image.items() if key != "archive"}
 
 
+def create_tables(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS prompts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created TEXT DEFAULT CURRENT_TIMESTAMP,
+        run TEXT UNIQUE NOT NULL, payload TEXT NOT NULL, favorite INTEGER DEFAULT 0,
+        rating INTEGER DEFAULT 0, tags TEXT DEFAULT '')""")
+    # Deleting a prompt also deletes the comparisons it took part in.
+    db.execute("""CREATE TABLE IF NOT EXISTS preferences (
+        first TEXT REFERENCES prompts(run) ON DELETE CASCADE,
+        second TEXT REFERENCES prompts(run) ON DELETE CASCADE,
+        winner TEXT NOT NULL, PRIMARY KEY(first,second))""")
+    db.execute("CREATE INDEX IF NOT EXISTS preference_winners ON preferences(winner)")
+
+
+def valid_annotations(rating, tags):
+    return type(rating) is int and 0 <= rating <= 5 and isinstance(tags, str) and len(tags) <= 512
+
+
+def add_run(db, run, payload):
+    """Save a new run. A run that is already saved stays as it is."""
+    db.execute("INSERT OR IGNORE INTO prompts(run,payload) VALUES (?,?)",
+               (run, json.dumps(payload, ensure_ascii=False)))
+
+
+def save_run(db, data):
+    payload = validate(data)
+    add_run(db, run_id(data), payload)
+    return {"saved": True}
+
+
+def import_runs(db, data):
+    """Add every record in an exported file, or none if one is invalid. Known runs are skipped."""
+    for row in records(data, "history"):
+        payload = json.dumps(validate(row), ensure_ascii=False)
+        # Records without a run ID get one from their content, so importing them twice adds them once.
+        run = row.get("run") or hashlib.sha256(payload.encode()).hexdigest()[:32]
+        tags, rating = row.get("tags", ""), row.get("rating", 0)
+        if not isinstance(run, str) or len(run) != 32:
+            raise ValueError("Invalid run ID")
+        if not valid_annotations(rating, tags):
+            raise ValueError("Expected tags and a rating from 0 to 5")
+        created = row.get("created") or None
+        if created is not None:
+            if not isinstance(created, str):
+                raise ValueError("Invalid timestamp")
+            datetime.strptime(created, "%Y-%m-%d %H:%M:%S")
+        db.execute("""INSERT OR IGNORE INTO prompts
+            (run,payload,favorite,rating,tags,created)
+            VALUES (?,?,?,?,?,coalesce(?,CURRENT_TIMESTAMP))""",
+                   (run, payload, row["favorite"], rating, tags, created))
+    return {"changed": db.total_changes}
+
+
+def remove_image(db, data):
+    """Take an image out of a run and remember it, so later generation details don't add it back."""
+    run = run_id(data)
+    image = without_archive(validate_context({"images": [data.get("image")]})["images"][0])
+    payload = locked_payload(db, run)
+    if payload is None:
+        return {"updated": False}
+    context = payload.get("context", {})
+    images = context.get("images", [])
+    remaining = [item for item in images if without_archive(item) != image]
+    if len(remaining) != len(images):
+        context["images"] = remaining
+        payload.setdefault("removed_images", []).append(image)
+        save_payload(db, run, payload)
+    return {"updated": True}
+
+
+def update_context(db, data):
+    """Add the models, images and Director settings of a finished job to its run."""
+    run = run_id(data)
+    context = validate_context(data.get("context"))
+    payload = locked_payload(db, run)
+    if payload is None:
+        return {"updated": False}
+    removed = payload.get("removed_images", [])
+    context["images"] = [image for image in context["images"] if without_archive(image) not in removed]
+    # ComfyUI clears its temp folder, so keep a copy of previews stored there.
+    if any(image.get("type") == "temp" for image in context["images"]):
+        from .image_archive import archive_history
+        archive_history(db, context["images"])
+    previous = payload.get("context", {}).get("snapshot")
+    snapshot = context.get("snapshot")
+    if previous and not snapshot:
+        return {"updated": False}
+    if previous and previous != snapshot:
+        # Cached main outputs can share a run ID while a client branch changes.
+        # Record the new settings as a run of their own.
+        identity = json.dumps([run, snapshot], sort_keys=True, ensure_ascii=False)
+        run = hashlib.sha256(identity.encode()).hexdigest()[:32]
+        add_run(db, run, payload)
+    if snapshot and payload.get("locked") and "original" in snapshot:
+        payload["templates"] = snapshot["original"]
+    payload["context"] = context
+    save_payload(db, run, payload)
+    return {"updated": True}
+
+
+def change_entry(db, method, data):
+    """Delete an entry, or save its favorite mark, rating and tags."""
+    identifier = data.get("id")
+    if type(identifier) is not int or not 0 < identifier < 2**63:
+        raise ValueError("Invalid entry")
+    if "run" in data:
+        row = db.execute("SELECT run FROM prompts WHERE id=?", (identifier,)).fetchone()
+        if not row or row["run"] != data["run"]:
+            raise ValueError("History changed. Reopen the history window.")
+    if method == "DELETE":
+        result = db.execute("DELETE FROM prompts WHERE id=?", (identifier,))
+    else:
+        favorite, rating, tags = (data.get(k) for k in ("favorite", "rating", "tags"))
+        if type(favorite) is not bool or not valid_annotations(rating, tags):
+            raise ValueError("Invalid annotations")
+        result = db.execute("UPDATE prompts SET favorite=?, rating=?, tags=? WHERE id=?",
+                            (favorite, rating, tags.strip(), identifier))
+    if not result.rowcount:
+        raise ValueError("Entry no longer exists")
+    return {"updated": True}
+
+
+def search(db, data):
+    """Count the entries that contain a text in any letter case, or return one page of 20, newest first."""
+    term = data.get("q", "").strip().lower()
+    # SQLite's own lower() only handles ASCII letters.
+    db.create_function("fold", 1, str.lower)
+    if data.get("count") == "1":
+        if len(term) > 1024:
+            raise ValueError("History search is too long")
+        count = db.execute("""SELECT count(*) FROM prompts
+            WHERE instr(fold(tags), ?) OR instr(fold(payload), ?)""", (term, term)).fetchone()[0]
+        return {"count": count}
+    # The 21st row only shows whether there is another page.
+    rows = db.execute("""SELECT prompts.*,
+        EXISTS(SELECT 1 FROM preferences WHERE winner=prompts.run) AS preferred
+        FROM prompts WHERE favorite >= ?
+        AND (instr(fold(tags), ?) OR instr(fold(payload), ?))
+        ORDER BY id DESC LIMIT 21 OFFSET ?""",
+                      (int(data.get("favorites") == "1"), term, term,
+                       max(0, min(int(data.get("offset", 0)), 10**9)))).fetchall()
+    return {"entries": [entry(row) for row in rows[:20]], "more": len(rows) > 20}
+
+
+def read_history(db, data):
+    if data.get("texts") == "1":
+        return prompt_texts(db)
+    if data.get("dashboard") == "1":
+        return dashboard(db, data)
+    if data.get("export") == "1":
+        return {"entries": [entry(row) for row in db.execute("SELECT * FROM prompts ORDER BY id")]}
+    return search(db, data)
+
+
+def train_personal(db, data):
+    from .intelligence import personal
+    return personal(db, data.get("side"))
+
+
+def lora_request(db, data):
+    """LoRA details are kept beside the history because they build on what it recorded."""
+    from . import lora_browser
+    action = data["action"]
+    if action == "lora_collection":
+        return lora_browser.collection(db, data)
+    import folder_paths
+    if action == "lora_usage":
+        return lora_browser.usage(db, folder_paths)
+    if action == "lora_versions":
+        return lora_browser.version_matches(db, folder_paths, data.get("versions"))
+    if action == "lora_catalog":
+        return lora_browser.describe(db, folder_paths, data.get("names"))
+    if action == "lora_info":
+        from .lora_info import inspect_lora
+        return inspect_lora(db, data, folder_paths)
+    from .lora_lookup import lookup
+    return lookup(db, folder_paths, data)
+
+
+# What a POST request can ask for. Without one of these actions it saves a new run.
+ACTIONS = {
+    "import": import_runs,
+    "context": update_context,
+    "remove_image": remove_image,
+    "preference": preference,
+    "alternatives": alternatives,
+    "wording": manage_wording,
+    "personal_train": train_personal,
+    **dict.fromkeys(("lora_collection", "lora_usage", "lora_versions", "lora_catalog", "lora_info", "lora_lookup"),
+                    lora_request),
+}
+
+
 def history(path, method, data):
+    """Answer one request from the history route. An error undoes everything the request changed."""
     if not isinstance(data, dict):
         raise ValueError("Invalid history request")
-    if method == "POST" and data.get("action") in ("lora_duplicates", "lora_duplicates_status"):
+    action = data.get("action") if method == "POST" else None
+    if action in ("lora_duplicates", "lora_duplicates_status"):
+        # The scan covers the whole machine and has its own database.
         from .lora_catalog import duplicate_scan
-        return duplicate_scan(start=data["action"] == "lora_duplicates")
+        return duplicate_scan(start=action == "lora_duplicates")
     with closing(sqlite3.connect(path)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
-        db.execute("""CREATE TABLE IF NOT EXISTS prompts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            created TEXT DEFAULT CURRENT_TIMESTAMP,
-            run TEXT UNIQUE NOT NULL, payload TEXT NOT NULL, favorite INTEGER DEFAULT 0,
-            rating INTEGER DEFAULT 0, tags TEXT DEFAULT '')""")
-        db.execute("""CREATE TABLE IF NOT EXISTS preferences (
-            first TEXT REFERENCES prompts(run) ON DELETE CASCADE,
-            second TEXT REFERENCES prompts(run) ON DELETE CASCADE,
-            winner TEXT NOT NULL, PRIMARY KEY(first,second))""")
-        db.execute("CREATE INDEX IF NOT EXISTS preference_winners ON preferences(winner)")
-        if method == "POST" and data.get("action") == "personal_train":
-            from .intelligence import personal
-            return personal(db, data.get("side"))
-        if method == "POST" and data.get("action") == "lora_collection":
-            from .lora_browser import collection
-            return collection(db, data)
-        if method == "POST" and data.get("action") == "lora_lookup":
-            import folder_paths
-            from .lora_lookup import lookup
-            return lookup(db, folder_paths, data)
-        if method == "POST" and data.get("action") == "lora_usage":
-            import folder_paths
-            from .lora_browser import usage
-            return usage(db, folder_paths)
-        if method == "POST" and data.get("action") == "lora_versions":
-            import folder_paths
-            from .lora_browser import version_matches
-            return version_matches(db, folder_paths, data.get("versions"))
-        if method == "POST" and data.get("action") == "lora_catalog":
-            import folder_paths
-            from .lora_browser import describe
-            return describe(db, folder_paths, data.get("names"))
-        if method == "POST" and data.get("action") == "lora_info":
-            import folder_paths
-            from .lora_info import inspect_lora
-            return inspect_lora(db, data, folder_paths)
-        if method == "POST" and data.get("action") == "wording":
-            return manage_wording(db, data)
-        if method == "POST" and data.get("action") == "alternatives":
-            return alternatives(db, data)
-        if method == "GET" and data.get("texts") == "1":
-            return prompt_texts(db)
-        if method == "GET" and data.get("dashboard") == "1":
-            return dashboard(db, data)
-        if method == "POST" and data.get("action") == "preference":
-            return preference(db, data)
-        if method == "GET" and data.get("export") == "1":
-            return {"entries": [entry(row) for row in db.execute("SELECT * FROM prompts ORDER BY id")]}
-        if method == "POST" and data.get("action") == "import":
-            for row in records(data, "history"):
-                payload = json.dumps(validate(row), ensure_ascii=False)
-                run = row.get("run") or hashlib.sha256(payload.encode()).hexdigest()[:32]
-                tags, rating = row.get("tags", ""), row.get("rating", 0)
-                if not isinstance(run, str) or len(run) != 32:
-                    raise ValueError("Invalid run ID")
-                if (not isinstance(tags, str) or len(tags) > 512 or type(rating) is not int
-                        or not 0 <= rating <= 5):
-                    raise ValueError("Expected tags and a rating from 0 to 5")
-                created = row.get("created") or None
-                if created is not None:
-                    if not isinstance(created, str):
-                        raise ValueError("Invalid timestamp")
-                    datetime.strptime(created, "%Y-%m-%d %H:%M:%S")
-                db.execute("""INSERT OR IGNORE INTO prompts
-                    (run,payload,favorite,rating,tags,created)
-                    VALUES (?,?,?,?,?,coalesce(?,CURRENT_TIMESTAMP))""",
-                           (run, payload, row["favorite"], rating, tags, created))
-            return {"changed": db.total_changes}
-        if method == "POST" and data.get("action") == "remove_image":
-            run = run_id(data)
-            image = validate_context({"images": [data.get("image")]})["images"][0]
-            image.pop("archive", None)
-            payload = locked_payload(db, run)
-            if payload is None:
-                return {"updated": False}
-            context = payload.get("context", {})
-            images = context.get("images", [])
-            remaining = [item for item in images if without_archive(item) != image]
-            if len(remaining) != len(images):
-                context["images"] = remaining
-                payload.setdefault("removed_images", []).append(image)
-                save_payload(db, run, payload)
-            return {"updated": True}
-        if method == "POST" and data.get("action") == "context":
-            run = run_id(data)
-            context = validate_context(data.get("context"))
-            payload = locked_payload(db, run)
-            if payload is None:
-                return {"updated": False}
-            removed = payload.get("removed_images", [])
-            context["images"] = [
-                image for image in context["images"]
-                if without_archive(image) not in removed
-            ]
-            if any(image.get("type") == "temp" for image in context["images"]):
-                from .image_archive import archive_history
-                archive_history(db, context["images"])
-            # Cached main outputs can share a run ID while a client branch changes.
-            previous = payload.get("context", {}).get("snapshot")
-            snapshot = context.get("snapshot")
-            if previous and not snapshot:
-                return {"updated": False}
-            if previous and previous != snapshot:
-                identity = json.dumps([run, snapshot], sort_keys=True, ensure_ascii=False)
-                run = hashlib.sha256(identity.encode()).hexdigest()[:32]
-                db.execute("INSERT OR IGNORE INTO prompts(run,payload) VALUES (?,?)", (run, json.dumps(payload, ensure_ascii=False)))
-            if snapshot and payload.get("locked") and "original" in snapshot:
-                payload["templates"] = snapshot["original"]
-            payload["context"] = context
-            save_payload(db, run, payload)
-            return {"updated": True}
+        create_tables(db)
         if method == "POST":
-            payload = json.dumps(validate(data), ensure_ascii=False)
-            run = run_id(data)
-            db.execute("INSERT OR IGNORE INTO prompts(run,payload) VALUES (?,?)", (run, payload))
-            return {"saved": True}
+            run_action = ACTIONS.get(action, save_run) if isinstance(action, str) else save_run
+            return run_action(db, data)
         if method in ("PATCH", "DELETE"):
-            identifier = data.get("id")
-            if type(identifier) is not int or not 0 < identifier < 2**63:
-                raise ValueError("Invalid entry")
-            if "run" in data:
-                row = db.execute("SELECT run FROM prompts WHERE id=?", (identifier,)).fetchone()
-                if not row or row["run"] != data["run"]:
-                    raise ValueError("History changed. Reopen the history window.")
-            if method == "DELETE":
-                result = db.execute("DELETE FROM prompts WHERE id=?", (identifier,))
-            else:
-                favorite, rating, tags = (data.get(k) for k in ("favorite", "rating", "tags"))
-                if (type(favorite) is not bool or type(rating) is not int or not 0 <= rating <= 5
-                        or not isinstance(tags, str) or len(tags) > 512):
-                    raise ValueError("Invalid annotations")
-                result = db.execute("UPDATE prompts SET favorite=?, rating=?, tags=? WHERE id=?",
-                                    (favorite, rating, tags.strip(), identifier))
-            if not result.rowcount:
-                raise ValueError("Entry no longer exists")
-            return {"updated": True}
-
-        term = data.get("q", "").strip().lower()
-        db.create_function("fold", 1, str.lower)
-        if method == "GET" and data.get("count") == "1":
-            if len(term) > 1024:
-                raise ValueError("History search is too long")
-            count = db.execute("""SELECT count(*) FROM prompts
-                WHERE instr(fold(tags), ?) OR instr(fold(payload), ?)""", (term, term)).fetchone()[0]
-            return {"count": count}
-        rows = db.execute("""SELECT prompts.*,
-            EXISTS(SELECT 1 FROM preferences WHERE winner=prompts.run) AS preferred
-            FROM prompts WHERE favorite >= ?
-            AND (instr(fold(tags), ?) OR instr(fold(payload), ?))
-            ORDER BY id DESC LIMIT 21 OFFSET ?""",
-                          (int(data.get("favorites") == "1"), term, term,
-                           max(0, min(int(data.get("offset", 0)), 10**9)))).fetchall()
-        return {"entries": [entry(row) for row in rows[:20]], "more": len(rows) > 20}
+            return change_entry(db, method, data)
+        return read_history(db, data)
