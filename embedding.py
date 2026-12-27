@@ -11,6 +11,8 @@ MINIMUM = 50
 VOCABULARY = 3000
 DIMENSIONS = 128
 OFFERED = 6
+# Rounding leaves unrelated phrases this close or less. The browser drops them when it stores vectors as whole numbers.
+NOISE = 1e-4
 
 
 def _fit(documents, weights):
@@ -45,7 +47,7 @@ def _suggest(model, words, phrases):
         return []
     direction = (vectors[known] * -np.log(share[known])[:, None]).sum(0)
     closeness = vectors @ (direction / max(np.linalg.norm(direction), 1e-9))
-    return _offer(names, np.maximum(closeness, 0) * _usual(names, share), words)
+    return _offer(names, np.where(closeness > NOISE, closeness, 0) * _usual(names, share), words)
 
 
 def _usual(names, share):
