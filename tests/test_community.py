@@ -243,6 +243,10 @@ class EmbeddingTests(TestCase):
         self.assertIn("crashing waves", offered)
         self.assertFalse({"neon signs", "wet asphalt", "rocky coast"} & set(offered))
         self.assertEqual(embedding._suggest(model, {"unseen"}, {"unseen"}), [])
+        # Rounding differs between processors and can leave unrelated wording barely above zero.
+        names, share, vectors = model
+        nudged = vectors + 1e-7 * vectors[names.index("rocky coast")]
+        self.assertFalse({"neon signs", "wet asphalt"} & set(embedding._suggest((names, share, nudged), {"rocky", "coast"}, {"rocky coast"})))
 
     def test_promoted_prompts_count_more(self):
         even = embedding.train(self.texts, dict.fromkeys(self.texts))[0]
