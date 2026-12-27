@@ -1,4 +1,5 @@
-import { button, element, field, setOptions, toolbar } from "./components.js";
+import { button, element, field, iconButton, iconSelect, setOptions, toolbar } from "./components.js";
+import { icon } from "./icons.js";
 import { dryRunRecipe, flattenRecipe, operations, readRecipes, recipeEntries, recipeLabel, recipeProblem, renameRecipe, storageKey, writeRecipes } from "./recipe_store.js";
 import { downloadJSON } from "./save_notice.js";
 import { changes, countChanges, credits } from "./text_diff.js";
@@ -18,22 +19,22 @@ export async function openRecipes(api, enableDragging, sample, connected = false
         else create();
     }});
     const name = field("input", "Recipe name", {maxLength:80});
-    const save = button("Save", saveDraft);
-    const rename = button("Rename", renameSaved);
-    const duplicate = button("Duplicate", () => {
+    const save = button("Save", saveDraft, {icon:"floppy-disk", className:"pe-button-accept"});
+    const rename = iconButton("pencil-simple", "Rename", renameSaved, {kind:"refine"});
+    const duplicate = iconButton("copy", "Duplicate", () => {
         name.value = (name.value.trim() || (draft.parts ? "Bundle" : "Recipe")) + " copy";
         saveDraft();
-    });
-    const remove = button("Delete", () => {
+    }, {kind:"keep"});
+    const remove = iconButton("trash", "Delete", () => {
         if (!saved.value || !confirm("Delete saved item " + saved.value + "?")) return;
         catalog.delete(saved.value);
         name.value = "";
         persist();
-    });
+    }, {kind:"remove"});
     const file = element("input", {type:"file", accept:".json", hidden:true, onchange:importFile});
-    const download = button("Export JSON", () =>
-        downloadJSON(draft, (name.value.trim() || (draft.parts ? "bundle" : "recipe")) + ".json"));
-    const mode = element("b");
+    const download = iconButton("export", "Export JSON", () =>
+        downloadJSON(draft, (name.value.trim() || (draft.parts ? "bundle" : "recipe")) + ".json"), {kind:"direct"});
+    const mode = element("b", {className:"pe-panel-title"});
     const operation = element("select");
     const add = button("Add step", () => {
         const type = operation.value;
@@ -51,17 +52,19 @@ export async function openRecipes(api, enableDragging, sample, connected = false
 
     const dialog = createModal("Recipes & bundles", "pe-panel pe-recipes", "Close Recipes & bundles");
     dialog.dataset.layout = "PromptEnvy.pe-recipes.layout.v1";
+    dialog.querySelector("header").prepend(icon("cooking-pot", "refine"));
     dialog.append(
-        element("nav", {}, saved, name, save, rename, duplicate, remove,
-            button("Import JSON", () => file.click()), file, download),
+        element("nav", {}, iconSelect("archive", saved), name, save, rename, duplicate, remove,
+            iconButton("download-simple", "Import JSON", () => file.click(), {kind:"write"}), file, download),
         element("main", {},
             element("section", {}, mode, element("div", {className:"row"}, operation, add), steps),
-            element("section", {}, element("div", {className:"row"}, element("b", {textContent:"Preview"}), side), views, caption, text,
+            element("section", {}, element("div", {className:"row"}, element("b", {className:"pe-panel-title"}, icon("eye", "keep"), "Preview"),
+                iconSelect("text-align-left", side)), views, caption, text,
                 element("small", {textContent:"Point at a step to see what it changes. " + (
                     connected ? "Uses your template, because connected inputs are only known when the workflow runs." :
                     prePreview ? "Uses your template before it is resolved." : "Uses your resolved prompt.") + " Your prompt is not edited."}))),
         status,
-        element("footer", {}, button("New recipe", create), button("New bundle", () => load('{"parts":[]}')),
+        element("footer", {}, button("New recipe", create, {icon:"plus-circle", kind:"write"}), button("New bundle", () => load('{"parts":[]}'), {icon:"stack-plus", kind:"direct"}),
             element("small", {textContent:"Chain saved items in each prompt header."})),
     );
     const main = dialog.querySelector("main");
@@ -189,7 +192,7 @@ export async function openRecipes(api, enableDragging, sample, connected = false
     function render() {
         const items = draft.parts || draft.steps;
         name.placeholder = name.ariaLabel = draft.parts ? "Bundle name" : "Recipe name";
-        mode.textContent = (draft.parts ? "Bundle" : "Recipe steps") + " · runs top to bottom";
+        mode.replaceChildren(icon("list-checks", "write"), (draft.parts ? "Bundle" : "Recipe steps") + " · runs top to bottom");
         const previous = operation.value;
         const choices = draft.parts ? [...catalog].filter(([, raw]) => !JSON.parse(raw).parts).map(([title]) => [title, title]) :
             Object.entries(operations).map(([type, [title]]) => [title, type]);
@@ -197,7 +200,7 @@ export async function openRecipes(api, enableDragging, sample, connected = false
         if (choices.some(([, value]) => value === previous)) operation.value = previous;
         operation.ariaLabel = draft.parts ? "Bundle recipe" : "Cleanup step";
         operation.title = draft.parts ? "Choose a saved recipe" : "Choose a step";
-        add.textContent = draft.parts ? "Add recipe" : "Add step";
+        add.replaceChildren(icon("plus-circle", "write"), draft.parts ? "Add recipe" : "Add step");
         add.disabled = items.length >= 24 || !choices.length;
         steps.replaceChildren(...items.map((item, index) => stepCard(items, item, index)));
         if (!items.length) steps.textContent = !draft.parts ? "Add steps to build a reusable recipe." :
@@ -229,11 +232,11 @@ export async function openRecipes(api, enableDragging, sample, connected = false
             ondragend:() => { drag = undefined; },
             ondragover:event => event.preventDefault(),
             ondrop:event => { event.preventDefault(); move(drag, index); drag = undefined; },
-        }, element("div", {className:"row"}, element("span", {className:"pe-step-number", textContent:number}),
-            element("label", {}, enabled, " " + title), note(number),
-            button("↑", () => move(index, index - 1), {title:"Move up", ariaLabel:"Move up", disabled:!index}),
-            button("↓", () => move(index, index + 1), {title:"Move down", ariaLabel:"Move down", disabled:index === items.length - 1}),
-            button("Remove", () => { items.splice(index, 1); view = "result"; render(); })),
+        }, element("div", {className:"row"}, icon("dots-six-vertical"), element("span", {className:"pe-step-number", textContent:number}),
+            element("label", {}, enabled, title), note(number),
+            iconButton("arrow-fat-up", "Move up", () => move(index, index - 1), {disabled:!index}),
+            iconButton("arrow-fat-down", "Move down", () => move(index, index + 1), {disabled:index === items.length - 1}),
+            iconButton("trash", "Remove", () => { items.splice(index, 1); view = "result"; render(); }, {kind:"remove"})),
         ...draft.parts ? [element("div", {className:"row"}, ...item.steps.map((step, i) =>
             viewButton(number + "." + (i + 1), number + "." + (i + 1) + " " + operations[step.type][0], {className:"pe-check"})))] : [],
         ...labels.map((label, i) => ruleField(item, label, i ? "b" : "a")));

@@ -31,7 +31,9 @@ For CSV and JSON, snippets require `name` and `text`. History requires `positive
 
 ## Portable prompts and profile backups
 
-Open **Resolve & Preview → Transfer**. Both exports produce a versioned JSON file. Choose a file to review the contents before confirming an import. Only import trusted files. New wildcard files are shared with **everyone on the ComfyUI server**. Backups may contain private prompts and filenames.
+Open **Resolve & Preview → Transfer**. Both exports produce a versioned JSON file. Under **Import**, click **Choose JSON file…** to review the contents before confirming an import. Only import trusted files. New wildcard files are shared with **everyone on the ComfyUI server**. Backups may contain private prompts and filenames.
+
+![The Transfer window with a chosen backup, its contents listed and Merge backup ready to click](transfer.png)
 
 **Export prompt bundle** collects the two current template drafts, referenced library macros (including nested snippets), and wildcard files referenced by those templates and snippets. It follows nested lists and includes every option, even unselected ones. It leaves out unrelated snippets, history and preferences. **Import and replace draft templates** installs missing dependencies and loads the templates into the editor. Review them, then resolve or save. A conflicting snippet body or wildcard stops the import. The bundle does not recreate graph inputs, Director clients, recipes, seeds or model files.
 
