@@ -7,6 +7,19 @@ import { button, element, field } from "./components.js";
 import { icon } from "./icons.js";
 import { createModal, openModal } from "./ui.js";
 
+// Bring the page tabs back when scrolling up, without going all the way to the top.
+// In narrow windows the body scrolls instead of the part around main.
+function returnTabs(body, main) {
+    let last = 0;
+    body.addEventListener("scroll", ({target}) => {
+        if (!target.contains(main)) return;
+        const moved = target.scrollTop - last;
+        if (Math.abs(moved) < 4) return;
+        last = target.scrollTop;
+        main.classList.toggle("pe-scrolled-up", moved < 0);
+    }, {capture:true, passive:true});
+}
+
 export function openCommunity(api, context, drag, settings) {
     const panel = createModal("Community", "pe-panel pe-pages pe-community", "Close Community");
     panel.querySelector("header").prepend(icon("users-three", "keep"));
@@ -16,9 +29,9 @@ export function openCommunity(api, context, drag, settings) {
     const main = element("main");
     const status = element("p", {role:"status"});
     const {view:balanceView, slider} = balanceSlider(settings, status);
-    panel.append(
-        element("div", {className:"pe-community-balance"}, using, balanceView),
-        element("div", {className:"pe-community-body"}, list, element("div", {}, main, status)));
+    const body = element("div", {className:"pe-community-body"}, list, element("div", {}, main, status));
+    panel.append(element("div", {className:"pe-community-balance"}, using, balanceView), body);
+    returnTabs(body, main);
 
     // Everything the pages share. They draw into main and report in status.
     const community = {

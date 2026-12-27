@@ -559,6 +559,19 @@ dialog.pe-modal.pe-community {
     box-sizing: border-box;
 }
 
+/* Sits above the edge until main scrolls up. */
+.pe-community main > .pe-toolbar {
+    position: sticky;
+    top: -60px;
+    z-index: 2;
+    background: var(--pe-surface);
+    transition: top .15s;
+}
+
+.pe-community main:is(.pe-scrolled-up, :has(> .pe-toolbar :focus-visible)) > .pe-toolbar {
+    top: 0;
+}
+
 .pe-community-choices {
     display: flex;
     flex-wrap: wrap;
@@ -1319,6 +1332,7 @@ dialog.pe-dictionary[open] {
 
 @media (prefers-reduced-motion: reduce) {
     .pe-magnifier { animation: none; }
+    .pe-community main > .pe-toolbar { transition: none; }
 }
 
 /* Page tabs, such as Browse, Stacks and Manage */

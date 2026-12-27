@@ -899,6 +899,17 @@ with sync_playwright() as pw:
     community.get_by_label("Image size").fill("400")
     assert card.locator("a").bounding_box()["height"] > height * 1.8
     assert page.evaluate("localStorage.getItem('PromptEnvy.Community.ThumbnailSize')") == "400"
+    # The page tabs scroll away, then return on scrolling up a little.
+    scroller = community.locator(".pe-community-body > div")
+    tabs_shown = """() => {
+        const tabs = document.querySelector(".pe-community main > .pe-toolbar").getBoundingClientRect();
+        return tabs.top >= document.querySelector(".pe-community-body").getBoundingClientRect().top - 1;
+    }"""
+    scroller.evaluate("el => { el.scrollTop = el.scrollHeight; }")
+    page.wait_for_function("!(" + tabs_shown + ")()")
+    scroller.evaluate("el => { el.scrollTop -= 20; }")
+    page.wait_for_function(tabs_shown)
+    assert scroller.evaluate("el => el.scrollTop") > 100, "The tabs return without scrolling to the top"
     community.get_by_role("navigation").get_by_role("button", name="Krea2 · portrait").click()
     community.get_by_role("group", name="Also train with").get_by_label("Favorites").check()
     community.get_by_text("Vaults add 1.", exact=False).wait_for()
