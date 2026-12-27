@@ -271,10 +271,11 @@ with sync_playwright() as pw:
         launch();
     }""")
     page.evaluate("ruleButton.callback()")
-    # Counting findings rewrites this label and must keep its icon.
-    critique = page.locator("[data-action=critique]")
-    expect(critique).to_contain_text("Check prompts · ")
-    assert critique.locator("svg.pe-icon").count() == 1
+    expect(page.get_by_role("button", name=re.compile(r"^Check prompts, \d+ found$"))).to_be_visible()
+    # Buttons that show only an icon still need a name and a tooltip.
+    unnamed = page.locator(".pe-editor[open] .pe-icon-button").evaluate_all(
+        "buttons => buttons.filter(b => !b.ariaLabel || !b.title || !b.querySelector('svg')).map(b => b.outerHTML)")
+    assert unnamed == [], unnamed
     assert page.evaluate("ruleButton.label") in ("Test · True · Index 5 · text", "Test · False · Index 2 · text")
     page.evaluate('condition.onExecuted({promptenvy_branch:["True · Index 5 · text"]})')
     assert page.evaluate("ruleButton.label").startswith("Last run · True")
@@ -436,9 +437,9 @@ with sync_playwright() as pw:
     }""")
     page.wait_for_selector('output[data-level=over]')
     assert page.locator('output[data-level=over]').inner_text() == "Qwen 3.5 76 / 64"
-    click("expand")
+    page.get_by_role("button", name="Focus", exact=True).click()
     assert editor.bounding_box()["width"] > 1100
-    click("expand")
+    page.get_by_role("button", name="Exit focus").click()
     click("stash")
     stash = page.locator(".pe-stash")
     stash.wait_for()
@@ -1278,7 +1279,7 @@ with sync_playwright() as pw:
     template.fill("")
     page.evaluate("""localStorage.setItem("PromptEnvy.Rewrite.model", JSON.stringify({
         provider:"native",model:"a", label:"Chat · chat.gguf"}))""")
-    template.locator("xpath=ancestor::label[1]").get_by_text("Vision", exact=True).click()
+    template.locator("xpath=ancestor::label[1]").get_by_role("button", name="Vision", exact=True).click()
     assert zen.get_by_label("Rewrite template", exact=True).input_value() == "Describe image"
     import base64
     png = page.evaluate("document.createElement('canvas').toDataURL().split(',')[1]")
@@ -1296,7 +1297,7 @@ with sync_playwright() as pw:
     action("Replace").click()
     assert template.input_value().startswith("scene ")
     template.fill("")
-    template.locator("xpath=ancestor::label[1]").get_by_text("Vision", exact=True).click()
+    template.locator("xpath=ancestor::label[1]").get_by_role("button", name="Vision", exact=True).click()
     choose_model.click()
     model("comfy:old.safetensors").click()
     toolbar.get_by_role("button", name="Done", exact=True).click()
@@ -1390,7 +1391,7 @@ with sync_playwright() as pw:
     page.get_by_label("Add MOSS/Style/lighting.safetensors").click()
     dismiss_panel(page.locator(".pe-catalog"))
     assert template.input_value() == f"portrait, <lora:{path}:1.0>, <lora:MOSS/Style/lighting.safetensors:1.0>"
-    fold = page.locator(".pe-lora-toolbar").get_by_text("Collapse")
+    fold = page.locator(".pe-lora-toolbar").get_by_title("Hide the LoRA list")
     assert fold.get_attribute("title") == "Hide the LoRA list"
     fold.click()
     assert page.locator(".pe-lora-row").first.is_hidden()

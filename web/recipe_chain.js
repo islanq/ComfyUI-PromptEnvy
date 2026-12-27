@@ -1,4 +1,4 @@
-import { button, element, field } from "./components.js";
+import { element, field, iconButton, iconSelect } from "./components.js";
 import { decodeRecipe, flattenRecipe, readRecipes, recipeLabel } from "./recipe_store.js";
 
 export function recipeSelectors(dialog, source, assignments, changed) {
@@ -26,7 +26,7 @@ export function recipeSelectors(dialog, source, assignments, changed) {
             onclick:event => event.stopPropagation(),
         });
         const strip = field("span", side + " chain order", {className:"pe-chain", onclick:event => event.stopPropagation()});
-        header.append(select, strip);
+        header.append(iconSelect("broom", select), strip);
         let chain, dragging;
         const choices = new Map();
 
@@ -65,15 +65,14 @@ export function recipeSelectors(dialog, source, assignments, changed) {
                     className:"pe-chip" + (entry.paused ? " pe-paused" : ""), draggable:true,
                     title:entry.title + " · " + entry.steps.length + " steps",
                 }, element("span", {textContent:(i + 1) + " · " + entry.title}));
-                function action(symbol, title, handler) {
-                    const name = title + " " + entry.title;
-                    chip.append(button(symbol, event => { event.preventDefault(); handler(); }, {title:name, ariaLabel:name}));
+                function action(icon, title, handler) {
+                    chip.append(iconButton(icon, title + " " + entry.title, event => { event.preventDefault(); handler(); }));
                 }
-                action(entry.paused ? "▶" : "Ⅱ", entry.paused ? "Resume" : "Pause", () =>
+                action(entry.paused ? "play" : "pause", entry.paused ? "Resume" : "Pause", () =>
                     commit(chain.map((item, n) => n === i ? {...item, paused:!item.paused} : item)));
-                if (i) action("←", "Move earlier", () => move(i, i - 1));
-                if (i + 1 < chain.length) action("→", "Move later", () => move(i, i + 1));
-                action("×", "Remove", () => commit(chain.filter((_, n) => n !== i)));
+                if (i) action("arrow-left", "Move earlier", () => move(i, i - 1));
+                if (i + 1 < chain.length) action("arrow-right", "Move later", () => move(i, i + 1));
+                action("x", "Remove", () => commit(chain.filter((_, n) => n !== i)));
                 chip.ondragstart = event => { dragging = i; event.dataTransfer.setData("text/plain", entry.title); };
                 chip.ondragend = () => { dragging = undefined; };
                 chip.ondragover = event => event.preventDefault();
@@ -88,7 +87,7 @@ export function recipeSelectors(dialog, source, assignments, changed) {
 
         function updateChoices(catalog, rename) {
             choices.clear();
-            select.replaceChildren(new Option("+ Add cleanup", ""));
+            select.replaceChildren(new Option("Add cleanup", ""));
             select.add(new Option("Clear chain", "off"));
             function option(title, id, steps) {
                 if (!steps.length) return;

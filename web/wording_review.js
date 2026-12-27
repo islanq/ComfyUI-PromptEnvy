@@ -1,6 +1,7 @@
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
 import { autocomplete, highlight } from "./autocomplete.js";
+import { iconButton } from "./components.js";
 import { wordingCounts, wordingOptions } from "./history_store.js";
 import { openVocabulary, preferenceButtons } from "./vocabulary.js";
 import { loadWording, phraseMatches } from "./wording_store.js";
@@ -40,11 +41,8 @@ export function editorWording(dialog, templates, fields, checkpoint) {
             document.addEventListener("promptenvy-wording", paint);
             dialog.addEventListener("close", () => document.removeEventListener("promptenvy-wording", paint), {once:true});
             paint();
-            const trigger = document.createElement("button");
-            trigger.type = "button";
-            trigger.className = "pe-check";
-            trigger.textContent = "Wording";
-            trigger.setAttribute("aria-label", "Check " + side + " wording in " + (field === template ? "template" : "preview"));
+            const trigger = iconButton("text-aa", "Check " + side + " wording in " + (field === template ? "template" : "preview"), null,
+                {kind:"refine", title:"Wording · Check this text against your history"});
             field.closest("label").querySelector("output").before(trigger);
             controls.push({field, trigger});
             field.addEventListener("input", () => { if (active?.field === field) clear(); });

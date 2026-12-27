@@ -18,9 +18,11 @@ Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Se
 
 ![Resolve & Preview with templates on the left and results on the right](editor.png)
 
+The icons beside **Template** open **Suggestions**, **Add LoRA**, **Vision** and **Wording**. Hover any icon to see its name. The small bar shows how much of the text encoder's limit the prompt uses. It turns amber near the limit and red over it.
+
 Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. The Library has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
 
-The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus** temporarily expands the window.
+The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus**, the corners icon in the title bar, temporarily expands the window.
 
 The tools sit in four groups, and each group's icons share a color: green to insert, blue for saved work, amber for cleanup and checks, and violet for Director. The node's buttons use the same colors. Tab enters the row once, then the arrow keys, Home and End move between buttons. Actions on the current preview stay at the bottom.
 

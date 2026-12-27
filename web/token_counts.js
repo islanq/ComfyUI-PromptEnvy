@@ -19,6 +19,7 @@ export function liveCounts(dialog) {
             badge.title = family + " · Text only, excluding special tokens, padding and chat templates";
             badge.textContent = fields[i].disabled ? "—" : label + " …";
             badge.dataset.level = "";
+            if (fields[i].disabled) badge.removeAttribute("data-limited");
         });
         timer = setTimeout(async () => {
             try {
@@ -29,6 +30,9 @@ export function liveCounts(dialog) {
                     const {text, level} = tokenUse(result[i], limits);
                     badge.textContent = text;
                     badge.dataset.level = level;
+                    // The share of the limit, drawn as a small bar.
+                    badge.toggleAttribute("data-limited", Boolean(limits.budget));
+                    badge.style.setProperty("--pe-used", Math.min(100, 100 * result[i].tokens / (limits.budget || 1)) + "%");
                 });
             } catch {
                 if (!signal.aborted) badges.forEach(badge => { badge.textContent = label + " unavailable";

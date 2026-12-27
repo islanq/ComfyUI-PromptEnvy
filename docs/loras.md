@@ -6,7 +6,7 @@ Find, organize, and apply LoRAs.
 
 ## LoRA search and controls
 
-In **Resolve & Preview**, click **+ LoRA** beside either template to open the [LoRA browser](#visual-lora-browser), or type `<lora:` in a template or node prompt box to search in place. The search uses the relative paths returned by ComfyUI's LoRA index, including extra LoRA roots configured in ComfyUI. It caches the list for one minute. Refresh ComfyUI's model list after installing files.
+In **Resolve & Preview**, click **Add LoRA** (the purple stack icon) beside either template to open the [LoRA browser](#visual-lora-browser), or type `<lora:` in a template or node prompt box to search in place. The search uses the relative paths returned by ComfyUI's LoRA index, including extra LoRA roots configured in ComfyUI. It caches the list for one minute. Refresh ComfyUI's model list after installing files.
 
 Try `krea sli light` or `light KREA sli`. Every fragment must occur somewhere in the path, in any order and without regard to case. Both queries match `Krea2/Sliders/lighting.safetensors` and exclude `SDXL/Sliders/lighting.safetensors`. Slash and backslash both separate search terms. Narrow the query to see more specific matches.
 
@@ -25,7 +25,7 @@ Try `krea sli light` or `light KREA sli`. Every fragment must occur somewhere in
 
 The window has three pages. **Browse** finds and adds LoRAs, **Stacks** holds saved sets, and **Manage** refreshes the library, finds duplicates and lists your LoRA folders.
 
-Click **+ LoRA** beside a template. The browser opens with the cursor in its search box. Click a card to add that LoRA, and click it again to remove it. Adding it back restores its last weight. Press **Enter** in the search box to add the first match. **Save templates** commits the edits to the node.
+Click **Add LoRA** beside a template. The browser opens with the cursor in its search box. Click a card to add that LoRA, and click it again to remove it. Adding it back restores its last weight. Press **Enter** in the search box to add the first match. **Save templates** commits the edits to the node.
 
 - Choose a folder on the left to see only its LoRAs and subfolders. Scroll down to load more.
 - Sort by **Name A–Z**, **Newest first** (file date) or **Most used** (your last 1,000 recorded runs). **List** shows one LoRA per line. Both choices are remembered.
@@ -62,7 +62,7 @@ Names, notes and thumbnails are cached in your user history database and ignored
 
 ## LoRA triggers and recommendations
 
-Select a LoRA with **+ LoRA** or template autocomplete. Up to five personal or declared triggers appear under its row. Click a phrase to insert it after the tag. Click the LoRA's name to open its full details, including title, author and base model where available.
+Select a LoRA with **Add LoRA** or template autocomplete. Up to five personal or declared triggers appear under its row. Click a phrase to insert it after the tag. Click the LoRA's name to open its full details, including title, author and base model where available.
 
 - **Trigger words** come from explicit fields in local safetensors headers or a neighboring `name.civitai.info` or `name.safetensors.civitai.info` file. PromptEnvy reads headers up to 8 MiB and sidecars up to 1 MiB. It does not download metadata or load weights for this lookup.
 - **My triggers** stores up to 32 comma-separated plain phrases per relative LoRA path in your current history database. Save a blank field to clear them. This works with history recording off. Personal triggers are separate from history JSON exports.
@@ -85,7 +85,7 @@ The companion node checks all names against ComfyUI's index before loading. Use 
 
 ## LoRA directories
 
-Open **Resolve & Preview → + LoRA → Manage**. ComfyUI's registered roots appear in lookup order with their availability on the **server**. Identical relative paths share one search entry and the first matching root wins. Different subfolders remain distinct. **Check for new files** checks the folders and reloads the index.
+Open **Resolve & Preview → Add LoRA → Manage**. ComfyUI's registered roots appear in lookup order with their availability on the **server**. Identical relative paths share one search entry and the first matching root wins. Different subfolders remain distinct. **Check for new files** checks the folders and reloads the index.
 
 ComfyUI's existing `extra_model_paths.yaml` entries are included automatically. To add more roots through PromptEnvy, enter absolute server paths under **Add folders** and select **Download lora_paths.txt**, or copy [lora_paths.example.txt](../user/lora_paths.example.txt) to `user/lora_paths.txt`. Example file contents on Windows are shown below.
 

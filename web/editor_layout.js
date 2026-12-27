@@ -1,11 +1,12 @@
 // The frame of Resolve & Preview: title bar, tools, prompt panels, status line and preview actions.
-import { button, element, field, toolbar } from "./components.js";
+import { button, element, field, iconButton, iconSelect, toolbar } from "./components.js";
+import { icon } from "./icons.js";
 import { names } from "./prompt_node.js";
 import { styleClose } from "./ui.js";
 
 const textSizeKey = "PromptEnvy.editor.textSize";
 
-// The icon of each action, and the kind of tool that colors it.
+// The icon of each action, and the kind of tool that colors it. Actions without a label show it on hover.
 const actionIcons = {
     library: {icon:"books", kind:"write"},
     pairs: {icon:"cards", kind:"write"},
@@ -21,8 +22,12 @@ const actionIcons = {
     "api-debug": {icon:"bug", kind:"refine"},
     critique: {icon:"list-checks", kind:"refine"},
     broadcast: {icon:"broadcast", kind:"direct"},
-    undo: {icon:"arrow-u-up-left"},
-    redo: {icon:"arrow-u-up-right"},
+    expand: {icon:"corners-out", unlabeled:true},
+    fetch: {icon:"arrows-clockwise"},
+    "stop-waiting": {icon:"stop"},
+    execute: {icon:"lightning"},
+    undo: {icon:"arrow-u-up-left", unlabeled:true},
+    redo: {icon:"arrow-u-up-right", unlabeled:true},
     restore: {icon:"arrow-counter-clockwise"},
     save: {icon:"floppy-disk"},
     resolve: {icon:"play"},
@@ -33,7 +38,9 @@ const actionIcons = {
 export function editorFrame() {
     const actions = {};
     function action(name, label, title = "", props = {}) {
-        const control = button(label, null, {title, ...actionIcons[name], ...props});
+        const {icon:image, kind, unlabeled} = actionIcons[name] ?? {};
+        const control = unlabeled ? iconButton(image, label, null, {kind, ...props}) :
+            button(label, null, {title, icon:image, kind, ...props});
         control.dataset.action = name;
         return actions[name] = control;
     }
@@ -44,7 +51,9 @@ export function editorFrame() {
     const close = action("close", "");
     styleClose(close, "Close Resolve & Preview");
     const header = element("header", {className:"pe-modal-header"}, element("strong", {textContent:"PromptEnvy"}),
-        seedLabel, textSizeSelect(dialog), action("expand", "Focus"), close);
+        seedLabel, iconSelect("text-t", textSizeSelect(dialog)), action("expand", "Focus"), close);
+    const critique = action("critique", "Check prompts");
+    critique.append(element("span", {className:"pe-count"}));
     const tools = toolbar("Prompt tools", {
         "Insert":[
             action("library", "Library", "Save and insert snippets or reusable macros."),
@@ -62,7 +71,7 @@ export function editorFrame() {
         "Cleanup and checks":[
             action("recipe", "Manage recipes", "Create and test recipes or bundles. Add them to each prompt using its cleanup menu."),
             action("pre-preview", "Pre-preview cleanup", "Choose cleanup to apply before the next preview opens"),
-            action("critique", "Check prompts"),
+            critique,
             action("api-debug", "API debug"),
         ],
         "Director":[broadcast],
@@ -104,7 +113,7 @@ export function editorFrame() {
 
 function textSizeSelect(dialog) {
     const select = field("select", "Working text size", {title:"Working text size for templates, previews and Zen"});
-    for (const size of [14, 16, 18, 20, 22, 24, 28]) select.add(new Option("Text " + size, size));
+    for (const size of [14, 16, 18, 20, 22, 24, 28]) select.add(new Option(size, size));
     try { select.value = localStorage.getItem(textSizeKey) ?? "14"; } catch {}
     if (!select.value) select.value = "14";
     const update = () => dialog.style.setProperty("--pe-working-text-size", select.value + "px");
@@ -121,14 +130,16 @@ export function promptPanel(side) {
     const meter = () => element("output", {ariaLive:"off", title:"Standard CLIP-L · 75 text tokens plus start and end per chunk"});
     const template = field("textarea", side + " template", {id:"pe-template-" + side});
     const preview = field("textarea", side + " preview");
-    const suggest = button("Suggestions", null, {className:"pe-check", ariaLabel:"Suggestions for " + side});
-    const addLora = button("+ LoRA", null, {className:"pe-check pe-lora-add", ariaLabel:"Add LoRA to " + side,
-        title:"Browse your LoRAs or type <lora: in the template"});
+    const suggest = iconButton("sparkle", "Suggestions for " + side, null, {kind:"write"});
+    const addLora = iconButton("stack-plus", "Add LoRA to " + side, null, {className:"pe-lora-add", kind:"direct",
+        title:"Add LoRA · Browse your LoRAs or type <lora: in the template"});
     const row = element("section", {},
         // Naming the template keeps a click on the panel resize handle from activating the first button in its label.
         element("label", {htmlFor:template.id}, element("span", {}, "Template", suggest, addLora, meter()), template),
         element("label", {}, element("span", {}, "Editable preview", meter()), preview));
-    const panel = element("details", {},
-        element("summary", {textContent:(side === names[0] ? "Positive" : "Negative") + " prompt"}), row);
+    const positive = side === names[0];
+    const panel = element("details", {className:"pe-prompt"}, element("summary", {},
+        icon(positive ? "plus-circle" : "minus-circle", positive ? "write" : "remove"),
+        element("span", {className:"pe-prompt-title", textContent:(positive ? "Positive" : "Negative") + " prompt"}), icon("caret-down")), row);
     return {panel, row, template, preview, suggest};
 }

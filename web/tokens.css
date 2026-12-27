@@ -51,6 +51,8 @@ dialog:is([class^="pe-"], [class*=" pe-"]),
     --pe-field-border: #8886;
     --pe-divider: #8884;
     --pe-tint: #8881;
+    --pe-card: color-mix(in srgb, var(--pe-text) 5%, var(--pe-surface));
+    --pe-field: light-dark(var(--pe-surface), color-mix(in srgb, var(--pe-surface) 72%, #000));
     --pe-hover: #8883;
     --pe-accent: var(--pe-write);
     --pe-brand: var(--pe-write);
