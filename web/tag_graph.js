@@ -1,73 +1,52 @@
-// Draw a tag and its strongest associations. Selecting a neighbor moves the picker to it.
-export function mountTagGraph(picker, lab) {
-    const graph = document.createElement("section");
-    graph.className = "pe-tag-graph";
-    graph.innerHTML = `<div><strong>Tag graph</strong>
-        <select aria-label="Graph connections"><option>Overlap</option><option>Learned</option></select>
-        <button type="button">Back</button></div>
-        <div class="pe-network" role="group" aria-label="Connected tags"></div>
-        <p>Pick a neighbor to explore. Thicker lines mean higher cosine similarity.</p>`;
-    picker.after(graph);
-    const mode = graph.querySelector("select");
-    mode.options[1].disabled = !lab.trained;
-    mode.selectedIndex = lab.trained ? 1 : 0;
-    const back = graph.querySelector("button");
-    const network = graph.querySelector(".pe-network");
+import { button, element, field } from "./components.js";
+
+// Draw a phrase and the ones an embedding places closest. Selecting a neighbor moves to it.
+export function mountTagGraph(embedding) {
     const history = [];
-    let current = picker.selectedIndex;
+    let current = embedding.names[0];
+    const search = field("input", "Explore a word or phrase", {type:"search", onchange:() => {
+        const name = search.value.trim().toLowerCase();
+        if (embedding.index.has(name)) go(name);
+        else note.textContent = "“" + search.value + "” is not in this embedding. Pick one from the list.";
+    }});
+    const names = element("datalist", {id:"pe-embedding-names"}, ...embedding.names.slice(0, 500).map(name => new Option(name)));
+    search.setAttribute("list", names.id);
+    const back = button("Back", () => { current = history.pop(); draw(); });
+    const network = element("div", {className:"pe-network", role:"group"});
+    network.setAttribute("aria-label", "Closest phrases");
+    const note = element("p");
+    function go(name) {
+        if (name !== current) history.push(current);
+        current = name;
+        draw();
+    }
     function draw() {
         back.disabled = !history.length;
-        const term = lab.terms[current];
-        const learned = mode.selectedIndex === 1;
-        const links = learned ? lab.trained.neighbors[term.tag] : term.neighbors;
+        search.value = current;
+        note.textContent = "In " + Math.max(1, Math.round(embedding.share[embedding.index.get(current)] * 100)) + "% of the prompts. Pick a neighbor to explore. Thicker lines are closer.";
+        const links = embedding.neighbors(current);
         network.replaceChildren();
-        network.style.setProperty("--accent", learned ? "#af9cf6" : "#63d7ac");
         if (!links.length) {
-            network.textContent = learned ? "No learned neighbors. Try Overlap." : "No recurring pairs for this tag yet.";
+            network.textContent = "Nothing close to this yet.";
             return;
         }
         const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
         svg.setAttribute("aria-hidden", "true");
-        const center = document.createElement("strong");
-        center.textContent = center.title = term.tag;
-        network.append(svg, center);
+        network.append(svg, element("strong", {textContent:current, title:current}));
         links.forEach((link, i) => {
             const side = i % 2;
-            const rows = Math.ceil((links.length - side) / 2);
-            const y = 100 * (Math.floor(i / 2) + .5) / rows;
+            const y = 100 * (Math.floor(i / 2) + .5) / Math.ceil((links.length - side) / 2);
             const line = document.createElementNS(svg.namespaceURI, "line");
-            for (const [key, value] of Object.entries({x1:50, y1:50, x2:side ? 86 : 14, y2:y}))
-                line.setAttribute(key, value + "%");
+            for (const [key, value] of Object.entries({x1:50, y1:50, x2:side ? 86 : 14, y2:y})) line.setAttribute(key, value + "%");
             line.setAttribute("stroke-width", 1 + 4 * link.cosine);
             svg.append(line);
-            const button = document.createElement("button");
-            button.type = "button";
-            button.style[side ? "right" : "left"] = "1%";
-            button.style.top = y + "%";
-            const label = document.createElement("span");
-            label.textContent = link.tag;
-            button.append(label, link.cosine.toFixed(2));
-            button.title = link.tag + " · " + link.shared + " shared tag sets";
-            button.onclick = () => {
-                picker.selectedIndex = lab.terms.findIndex(t => t.tag === link.tag);
-                picker.onchange();
-                back.focus({preventScroll:true});
-            };
-            network.append(button);
+            const neighbor = element("button", {type:"button", title:link.tag, onclick:() => { go(link.tag); back.focus({preventScroll:true}); }},
+                element("span", {textContent:link.tag}), link.cosine.toFixed(2));
+            neighbor.style[side ? "right" : "left"] = "1%";
+            neighbor.style.top = y + "%";
+            network.append(neighbor);
         });
     }
-    const updateLists = picker.onchange;
-    picker.onchange = () => {
-        if (current !== picker.selectedIndex) history.push(current);
-        current = picker.selectedIndex;
-        updateLists();
-        draw();
-    };
-    back.onclick = () => {
-        current = history.pop();
-        picker.selectedIndex = current;
-        picker.onchange();
-    };
-    mode.onchange = draw;
     draw();
+    return element("section", {className:"pe-tag-graph"}, element("div", {}, search, names, back), network, note);
 }

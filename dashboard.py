@@ -1,12 +1,28 @@
 """On-demand summaries of the active user's prompt history."""
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
-from itertools import combinations
 import json
 import math
 
+from .corpus import Corpus
 from .engine import split_tags
 from .wording import eligible, normalize, rules
+
+
+RUNS = 3000
+
+
+def prompt_texts(db):
+    """Distinct prompts and templates from the latest runs, oldest first. Poorly rated runs are skipped."""
+    texts = {"positive": {}, "negative": {}}
+    rows = db.execute("SELECT payload FROM prompts WHERE rating = 0 OR rating >= 3 ORDER BY id DESC LIMIT ?", (RUNS,))
+    for (payload,) in reversed(rows.fetchall()):
+        data = json.loads(payload)
+        for side, found in texts.items():
+            for text in (data[side], data.get("templates", {}).get(side, "")):
+                if text.strip():
+                    found[text] = None
+    return {side: list(found) for side, found in texts.items()}
 
 
 def dashboard(db, query):
@@ -20,15 +36,11 @@ def dashboard(db, query):
     rows = db.execute("""SELECT created, payload, favorite, rating,
         EXISTS(SELECT 1 FROM preferences WHERE winner=p.run) AS won
         FROM prompts p WHERE created >= ? AND created < ?
-        ORDER BY created DESC, id DESC LIMIT 1001""", (start, str(today + timedelta(days=1))))
+        ORDER BY created DESC, id DESC LIMIT ?""", (start, str(today + timedelta(days=1)), RUNS + 1)).fetchall()
     totals, activity = Counter(), Counter()
-    gallery = []
-    groups = {key: defaultdict(Counter) for key in ("tags", "pairs", "picks", "models", "loras", "clips")}
-    truncated = False
-    for i, row in enumerate(rows):
-        if i == 1000:
-            truncated = True
-            break
+    gallery, prompts = [], {}
+    groups = {key: defaultdict(Counter) for key in ("tags", "picks", "models", "loras", "clips")}
+    for row in rows[:RUNS]:
         data = json.loads(row["payload"])
         rating = row["rating"]
         liked = bool(row["favorite"] or rating >= 4 or row["won"])
@@ -36,21 +48,17 @@ def dashboard(db, query):
         totals.update(stats)
         activity[row["created"][:10]] += 1
         context = data.get("context", {})
-        if rating and context.get("images"):
+        if context.get("images"):
             gallery.append(dict(rating=rating, seed=data["seed"], date=row["created"][:10],
                                 image=context["images"][0]))
-        totals.update(favorites=row["favorite"], winners=row["won"], locked=int(data["locked"]),
-                      images=len(context.get("images", [])))
-        tags = list(dict.fromkeys(" ".join(tag.casefold().replace("_", " ").split())
-                                  for tag in split_tags(data[side]) if len(tag) <= 96))
-        tags = [tag for tag in tags if tag][:32]
-        picks = data.get("picks", {}).get(side, [])
-        if picks:
-            totals["withPicks"] += 1
+        text = data[side].strip()
+        if text:
+            prompts[text] = prompts.get(text, False) or liked
+        tags = dict.fromkeys(" ".join(tag.casefold().replace("_", " ").split())
+                             for tag in split_tags(data[side]) if len(tag) <= 96)
         for key, labels in (
-            ("tags", tags),
-            ("pairs", (" + ".join(pair) for pair in combinations(sorted(tags[:16]), 2))),
-            ("picks", dict.fromkeys(f"{name} → {value}" for name, value in picks)),
+            ("tags", [tag for tag in tags if tag]),
+            ("picks", dict.fromkeys(f"{name} → {value}" for name, value in data.get("picks", {}).get(side, []))),
             ("clips", dict.fromkeys(context.get("clips", []))),
             ("models", dict.fromkeys(context.get("models", []))),
             ("loras", dict.fromkeys(context.get("loras", []))),
@@ -58,27 +66,19 @@ def dashboard(db, query):
             for label in labels:
                 groups[key][label].update(stats)
 
-    def rank(group, limit=6):
+    def rank(group, limit=8):
         items = ((label, stats) for label, stats in group.items() if stats[order])
         best = sorted(items, key=lambda item: (-item[1][order], -item[1]["uses"], item[0]))[:limit]
         return [dict(label=label, **stats) for label, stats in best]
 
-    longest = streak = 0
-    previous = None
-    for date in sorted(activity):
-        current = datetime.fromisoformat(date)
-        streak = streak + 1 if previous and current - previous == timedelta(days=1) else 1
-        longest = max(longest, streak)
-        previous = current
-    peak = activity.most_common(1)
-    period = 7 if days == "7" else 30
-    dates = [str(today - timedelta(days=n)) for n in reversed(range(period))]
+    corpus = Corpus(prompts)
+    totals.update(prompts=len(prompts), words=corpus.words)
+    dates = [str(today - timedelta(days=n)) for n in reversed(range(7 if days == "7" else 30))]
     gallery.sort(key=lambda item: -item["rating"])
-    return dict(calendar=dict(activity), start=start, end=str(today), gallery=gallery[:6],
-                cloud=rank(groups["tags"], 24), totals=totals, truncated=truncated, activeDays=len(activity),
-                longest=longest, peak=peak[0] if peak else None,
+    return dict(gallery=gallery[:6], totals=totals, truncated=len(rows) > RUNS, limit=RUNS, activeDays=len(activity),
                 activity=[[date, activity[date]] for date in dates],
-                groups={key: rank(group) for key, group in groups.items()})
+                groups=dict({key: rank(group) for key, group in groups.items()}, tags=rank(groups["tags"], 20),
+                            words=corpus.top(False, order), phrases=corpus.top(True, order)))
 
 
 def alternatives(db, data):

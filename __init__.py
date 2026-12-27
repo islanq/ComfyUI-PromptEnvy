@@ -545,23 +545,18 @@ else:
             result = {**result, "debug": debug}
         return web.json_response(result, status=status, headers={"Cache-Control": "no-store"})
 
-    @PromptServer.instance.routes.get("/promptenvy/community")
     @PromptServer.instance.routes.post("/promptenvy/community")
-    async def community_models(request):
-        from .community import collect, installed
+    async def community_collections(request):
+        from .community import community
+        if request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType()
         try:
-            if request.method == "GET":
-                result = await asyncio.to_thread(installed, folder_paths)
-            else:
-                if request.content_type != "application/json":
-                    raise web.HTTPUnsupportedMediaType()
-                path = database(PromptServer.instance.user_manager, request, "community")
-                result = await asyncio.to_thread(collect, path, folder_paths, await request.json())
-            return storage_response(result, path) if request.method == "POST" else storage_response(result)
+            path = database(PromptServer.instance.user_manager, request, "community")
+            return storage_response(await asyncio.to_thread(community, path, await request.json()), path)
         except ValueError as exc:
             return web.json_response({"error": str(exc)}, status=400)
         except (OSError, sqlite3.Error):
-            return web.json_response({"error": "Could not read the model or community cache"}, status=500)
+            return web.json_response({"error": "Could not read the community collections"}, status=500)
 
     @PromptServer.instance.routes.post("/promptenvy/transfer")
     async def transfer_data(request):

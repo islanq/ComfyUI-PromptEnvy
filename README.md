@@ -395,7 +395,7 @@ In **Settings → PromptEnvy → History**, turn on **Record executed prompts** 
 
 After a successful job, the connected browser checks ComfyUI job history for the recorded run. Reopen **Prompt History** after completion to see searchable model and LoRA names and links to saved images. PromptEnvy follows downstream connections and reads literal `ckpt_name`, `unet_name` and `lora_name` inputs from those nodes and their dependencies. Merged branches can show several loaders. Custom loaders and dynamically supplied names may be missing. These details are informational and restoring text leaves the workflow loaders unchanged.
 
-The **CLIP** line lists text encoder filenames from connected CLIP loaders, including multi-encoder loaders and matching Director client branches. **Embedded** identifies the checkpoint supplying CLIP when a separate encoder filename is unavailable. These names come from graph connections, independently of the token counter setting. Custom switches, dynamically supplied filenames and inactive paths can make the list incomplete or include unused encoders. The dashboard groups recorded encoders under **CLIP / text encoders**.
+The **CLIP** line lists text encoder filenames from connected CLIP loaders, including multi-encoder loaders and matching Director client branches. **Embedded** identifies the checkpoint supplying CLIP when a separate encoder filename is unavailable. These names come from graph connections, independently of the token counter setting. Custom switches, dynamically supplied filenames and inactive paths can make the list incomplete or include unused encoders. The dashboard lists recorded encoders under **Setup → Text encoders**.
 
 Each entry can include up to 64 names per category and 64 output image references. Available temporary output previews can be archived as reduced WebP copies in the history database. JSON exports include image references. If job history is unavailable, the prompt record still works.
 
@@ -413,33 +413,64 @@ Preferences stay in the local history database and are excluded from JSON export
 
 By default the database is stored in plain text within SQLite at `PromptEnvy/history.sqlite3` under the ComfyUI user directory on the server. Users sharing a ComfyUI profile share its history. Turning off recording keeps existing entries. History records node results even if downstream image generation fails.
 
-### Community Intelligence · Civitai lookup
+### Community embeddings
 
-Open **Resolve & Preview → Suggestions → Community**. This works even when History influence is off. Check the selected checkpoint or diffusion model. PromptEnvy preselects a unique match from the workflow when possible. You can also choose an installed file manually.
+Collect well-loved prompts for a whole model family, choose which ones count, and train a small embedding that suggests wording as you type. Open **Resolve & Preview → Suggestions → Community** beside either template.
 
-1. **Look up model** reads the file in chunks on the ComfyUI server and sends its SHA-256 to Civitai's [model version endpoint](https://developer.civitai.com/site/reference/model-versions). It never uploads your file, local filename, workflow or prompts. A hash can identify which model you have. Opening the panel only lists local models.
-2. On a checkpoint match it requests the first 50 [Most Collected results](https://developer.civitai.com/site/reference/images) for that version with metadata enabled and your selected rating limit. No images are downloaded. Repacked, converted or private models can have no public hash match.
-3. **Next page** follows the API cursor, up to 20 pages total (at most 1,000 results before filtering). **Collect 5 pages** requests up to five additional pages sequentially. Stop after the current page or close the panel to end the batch. Each completed page is saved. **Refresh** starts again at page one. The summary distinguishes total results, unique version-matched images, positive prompts and images with at least one numeric LoRA weight. Metadata can be missing. Counts can overlap.
+![A collection of made-up prompts with images, reactions and buttons to promote, use less or leave out each one](docs/community-gallery.png)
 
-**Maximum rating** defaults to PG. Choose PG, PG-13, R, X or XXX to include that rating and all lower ratings. PromptEnvy remembers this choice in ComfyUI settings. It applies to Community lookups, active Community suggestions and Civitai micro-scripts. Civitai limits anonymous results. To use your account permissions, enter an optional read-only API key on a trusted local or HTTPS ComfyUI server. To prefill Community, save **Civitai API key** under **Settings → PromptEnvy → Community**. This stores the key in ComfyUI settings, which may be readable by anyone with access to that profile. Leave it blank to enter a key for one session. Closing Community clears its temporary field. It does not erase your saved setting. Collections are separate by rating and key fingerprint. Changing the limit leaves previous collections on disk.
+1. **New collection.** Pick a **model family**, such as Krea2, which covers Krea 2 and Krea 2 Turbo. PromptEnvy preselects the family of your workflow. Add up to 8 Civitai tags if you want a subject, such as `portrait`. Results must have every tag, so one or two give a larger collection.
+2. **Collect prompts.** Choose how many images to search, up to 4,000, by **Most collected** or **Most reactions**. Images without a prompt are skipped. **Stop** keeps what was found, and **Collect 1,000 more** continues from there.
+3. **Gallery.** Browse the images behind the collection with their reactions, creator and prompt. Click an image to open it on Civitai: civitai.com for PG, civitai.red for higher ratings. **▲** makes a prompt count three times in training, **▼** a quarter, and **✕** leaves it out. Click again to undo. Filter by vote, search the prompts, or drag **Size** for larger images. PromptEnvy remembers the size. Rest the pointer on an image for a much larger view, then press **S** to save the original or Esc to close it. S types normally while you are in a text box.
+4. **Train embedding.** Takes a few seconds on the CPU and downloads nothing. It needs at least 50 different prompts. Around 300 is workable, and results improved little beyond 1,000 in testing. Train again after voting or collecting more.
+5. **Analytics.** Shows what the embedding learned and how it changes your suggestions. See below.
+6. **Training vaults.** Click **☆** on a prompt to save it to a vault. The menu beside the search chooses which one, and the first ☆ creates **Favorites**. You can also drag an image onto a vault in the sidebar, or onto **+ New vault** to start one with it. See below.
+7. **Explore.** Type a phrase to see the ones used most like it, and click a neighbor to follow it.
+8. **Use for suggestions.** Turns the embedding on for positive prompts in this browser. The one in use is bold with an **In use** badge. See [Community suggestions in the editor](#community-suggestions-in-the-editor).
 
-The first hash may take several minutes. PromptEnvy reuses it until the resolved path, size, modification time or change time differs. The per-profile cache lives in `PromptEnvy/community.sqlite3` and is excluded from profile backups. It holds model identifiers, timestamps, cursors, matched image IDs, hashed creator identifiers, prompt text and structured LoRA version IDs and weights. Lookups reuse collections for 24 hours. Older records stay on disk until replaced. A failed refresh leaves the previous collection intact.
+![The phrases closest to “crashing waves” in a trained example](docs/community-explore.png)
 
-Only one community lookup runs at a time per server process. Requests are spaced at least one second apart with a one-minute cooldown after HTTP 429. The collector runs outside workflow execution.
+![Resting the pointer on a thumbnail opens a much larger view beside it, with the save shortcut underneath](docs/community-zoom.png)
 
-### Intelligence Lab
+#### Analytics
 
-Open **Suggestions → Community**, select a model and choose **Look up model**. Scroll down to explore tags. **Next page** rebuilds the analysis over all pages in this collection. Each model, rating and account stays separate. Computation runs locally on CPU with no downloads or training jobs.
+![Analytics for a made-up collection: four summary numbers and suggestions for a phrase, split between your history and the community](docs/community-analytics.png)
 
-**Tag graph** shows up to eight neighbors around the selected tag. Click a neighbor to center it or use **Back** to retrace your path. Thicker lines indicate higher similarity. Hover over a neighbor for its full name and shared tag set count. Switch between **Overlap** and **Learned** after training.
+Opens first for a trained collection.
 
-The baseline represents each tag as a binary vector over distinct positive tag sets. It normalizes case, underscores and simple emphasis, skips complex syntax and collapses duplicate sets. The selector lists up to 200 recurring tags by frequency. Each shows up to eight neighbors ranked by cosine similarity, with at least two shared sets. For example, two tags appearing together in exactly the same two sets score 1.00 even with very little evidence.
+- **The four numbers** show how many prompts it studied and from how many creators, how much your promoted and vault prompts steer the training, how much of its common wording is new to you, and how much say it has in your suggestions.
+- **Try it** takes any phrase or prompt and lists what would be suggested next. Move the balance slider and the list changes as you drag. Each bar shows how much comes from your history and how much from the community. As the order changes, a row that rises or appears flashes green with **▲**, and one that sinks flashes red with **▼**. The right column compares it with your history alone: **New**, or the place it had. Wording that was pushed out is listed underneath. It works before you turn the embedding on, and saves nothing except the balance.
+- **Is it any good?** compares it with always offering the most common wording.
+- **How your style differs** lists phrases the community uses more than you, and the ones you use more.
 
-Choose **Train on CPU** with at least ten distinct positive tag sets, four recurring tags and distinctive repeated pairs. Training uses NumPy on the ComfyUI server and makes no Civitai calls. It factors a positive pointwise mutual information matrix into up to 32 dimensions using truncated SVD. The learned list ranks similar contexts, so two related tags can have zero shared prompts. Compare it with the direct overlap list for the same tag. The collection cache stores the vectors. Adding pages or refreshing replaces the corpus and clears the trained result. Train again after collecting.
+![Phrases the community uses more, beside phrases you use more, with the share of prompts for each](docs/community-style.png)
 
-With at least five identified creators, a separate evaluation fit holds out roughly every fifth creator by hashed ID. Anonymous samples and test prompts duplicated in training are excluded from evaluation. For each known tag in a held-out set containing another known tag, a hit means at least one of the top eight neighbors appeared in that set. Both methods use the same training vocabulary and queries. Sparse data can prevent evaluation. This measures tag prediction on one split, not image quality.
+#### Training vaults
 
-LoRA counts use matching images, including those without prompts. The ten most frequent version IDs show mean recorded weights including zeros and negatives. Missing values are excluded. These results describe popular examples and cannot establish optimal settings.
+![A vault of saved prompts, with buttons to vote on each one or remove it](docs/community-vault.png)
+
+A vault keeps favorite prompts from any collection or model family. Click ☆ or drag images onto it, including from one vault to another.
+
+![Dragging a gallery image onto a vault, which lights up in the sidebar](docs/community-drag.png)
+
+Make as many as you like with **+ New vault**. You can use one in two ways:
+
+- **Add it to other trainings.** Open a collection and check the vault under **Also train with**. Its prompts count as promoted, unless you vote them down inside the vault. A prompt you left out of the collection stays out. When a vault changes, collections that use it say **Train again**.
+- **Train it on its own** once it holds 50 different prompts.
+
+Vaults keep their own copies, so they stay complete when you delete the collection the prompts came from. **Remove** takes a prompt out of a vault.
+
+#### Merge collections
+
+**Merge collections…** combines two or more searches, vaults or earlier merges into a new collection. Your votes come along, and an image found twice counts once and keeps its first vote. The originals don’t change. A merged collection cannot collect more, so extend the originals and merge again. If the prompts come from more than one model family, the embedding is labeled **Mixed**, works with every model and suggests no LoRAs.
+
+**What the score means.** Training sets aside one creator in five, shows the embedding the first half of their prompts and counts how many of its 6 suggestions appear in the second half. The second number does the same with the most common wording, which is hard to beat. In a test on 3,257 public Krea2 prompts, the embedding averaged 1.5 to 1.9 of 6 across three splits, against 1.3 to 1.7 for common wording. It measures wording, not image quality. No score appears when there are too few creators.
+
+**Maximum rating** defaults to PG and includes every lower rating. PromptEnvy remembers it in ComfyUI settings and applies it to new collections, the gallery and Civitai micro-scripts. Lowering it hides higher-rated images in the gallery but does not remove them from a collection or its embedding.
+
+**Civitai account** takes an optional read-only API key, since anonymous results are limited. Use it only on a trusted local or HTTPS ComfyUI server. A key typed here lasts until you leave the form. To fill it in every time, save **Civitai API key** under **Settings → PromptEnvy → Community**, which may be readable by anyone with access to that profile. Collections made with different keys stay separate.
+
+**What is sent and stored.** Nothing is requested until you click **Collect**. It sends the family, tag numbers, order and rating to [Civitai's images endpoint](https://developer.civitai.com/site/reference/images), at most one request per second, with a one-minute pause if Civitai asks for it. Opening the gallery loads thumbnails from Civitai, and resting on one loads a larger copy. Your prompts, files and history are never sent. `PromptEnvy/community.sqlite3` in your ComfyUI profile keeps each image's ID, address, creator name, prompt, reactions and LoRA versions, plus your votes and the trained embedding. API keys are not stored there. The file is excluded from profile backups. **Delete…** removes a collection or vault after asking.
 
 ### Rewrite highlighted text
 
@@ -584,19 +615,21 @@ The ComfyUI server connects to `127.0.0.1` using `/v1/models`, `/v1/embeddings` 
 
 ### Train personal suggestions
 
-Open **Resolve & Preview → Suggestions → Personal → Train personal** beside either template. Repeat on the other side to train it separately. This is independent of the recent-history slider. Type a tag prefix or press Ctrl+Space. Suggestions and autocomplete tooltips label personal frequency, overlap and learned similarity separately from Community evidence. The preference multiplier is the average weight of distinct sets containing the proposed tag.
+Open **Resolve & Preview → Suggestions → Personal → Train personal** beside either template. Repeat on the other side to train it separately. This is independent of the recent-history slider. Type a tag prefix or press Ctrl+Space. Suggestions and autocomplete tooltips label personal frequency, overlap and learned similarity separately from community wording. The preference multiplier is the average weight of distinct sets containing the proposed tag.
 
-Training uses the newest 500 eligible runs across models in the current history database. Ratings of 1 or 2 are excluded. Each distinct tag set starts at weight one, with one extra point each for a favorite, a rating of 4 or 5, and winning at least one comparison. Duplicate sets keep their highest weight. A tag must recur in distinct sets. At ten or more sets the trainer also attempts weighted embeddings using the same CPU method as Community. When evidence is sparse, the Personal section explains why only statistics are available.
+Training uses the newest 500 eligible runs across models in the current history database. Ratings of 1 or 2 are excluded. Each distinct tag set starts at weight one, with one extra point each for a favorite, a rating of 4 or 5, and winning at least one comparison. Duplicate sets keep their highest weight. A tag must recur in distinct sets. At ten or more sets the trainer also attempts weighted embeddings on the CPU. When evidence is sparse, the Personal section explains why only statistics are available.
 
 Training runs on the ComfyUI server without external calls. Only the selected node and side use the resulting index in this browser session. **Personal training influence** defaults to 50 and zero mutes it. **Forget personal** discards the index without deleting history. Reloading the page, editing or deleting history, importing history, restoring a profile or changing comparison votes in this tab clears personal indexes. Retrain to include new runs or changes made elsewhere.
 
-### Use Community in the editor
+### Community suggestions in the editor
 
-From **Positive prompt → Suggestions → Community**, look up a model, optionally train it and click **Use for suggestions**. This enables a snapshot for this node until reload. Repeat after training or collecting more pages to update the snapshot. **Disable community** removes it. When the workflow identifies one model, the selected path must match. If no model is detected, choose manually. Multiple detected models disable activation. A different detected model or rating clears the snapshot on the next suggestions check.
+![After a comma, the menu mixes wording from your history with wording from the community, shown in blue](docs/community-suggestions.png)
 
-Type a tag prefix or press Ctrl+Space in a positive field. Hover a completion or open Suggestions to see its evidence. **Overlap influence** and **Learned influence** each default to 50 out of 100. Zero disables that ranking source. The strongest similarity per source contributes to each candidate alongside **History influence**. Without recognized tags, overlap uses frequency instead. Similarities are association scores, not probabilities. Negative prompts stay separate. Typing makes no Civitai requests and activating a snapshot writes nothing to history.
+With an embedding in use, [next words and phrases](#next-words-and-phrases) and the **Suggestions** panel add wording that goes with your positive prompt. Community wording is marked in blue in the menu. Hover it to see which part of your prompt it goes with.
 
-Suggestions also checks the top ten community LoRA versions against installed files previously matched by SHA-256 in the LoRA browser. Repeat older Civitai lookups to capture version IDs. Known family conflicts are skipped. An unverified match has incomplete family information. Click to insert the observed mean weight (including zero) or 1 when none was recorded. Check compatibility before generating.
+The slider in the Community window, also **Personal ↔ community balance** in settings, sets roughly how many of the suggestions for a new part of the prompt come from each side, from 100% your history to 100% community. It starts at 50%. An embedding pauses when the workflow's model belongs to another family, unless it is Mixed. Negative prompts always use your history alone. Typing makes no Civitai requests.
+
+Suggestions also checks the ten LoRA versions used most in the collection against installed files matched by SHA-256 in the LoRA browser. Known family conflicts are skipped. Click one to insert the average weight people used, or 1 when none was recorded. Check compatibility before generating.
 
 ### Contextual suggestions
 
@@ -609,18 +642,22 @@ Set **History influence** above zero, then open **Resolve & Preview → Suggesti
 
 ### Prompt dashboard
 
-Open **Prompt History → Dashboard** to explore the current history database, including imports. Use **Refresh** after recording more prompts. Pick the last 7 days, last 30 days or all time. The dashboard summarizes up to the latest 1,000 entries in that period and flags truncated results. Dates use UTC. The daily chart shows the last 30 days for All time. Select a bar for the exact count. Busiest day and longest streak cover the selected sample.
+Open **Prompt History → Dashboard** to see what your recorded prompts are made of, including imports. Pick the last 7 days, last 30 days or all time, and positive or negative prompts. It reads up to the latest 3,000 runs and says so when there are more. Everything is worked out on your computer from the history you already have. Use **Refresh** after more runs.
 
-- **Most used** counts distinct runs. **Most liked** counts runs marked favorite, rated 4–5 or chosen as an A/B winner, once per run. Star averages exclude unrated entries. Counts describe associations with a prompt, not the effect of a particular tag.
-- Choose positive or negative for tags, pairs and wildcard selections. Each ranking shows up to six results. Tags are comma-separated, case-insensitive and treat underscores as spaces. Analysis uses the first 32 distinct tags up to 96 characters and pairs the first 16. Model and LoRA rankings cover both sides.
-- New unlocked runs record the selected wildcard list lines before nested expansion and cleanup, up to 32 per side with names and lines up to 128 characters each. These selections travel with history JSON exports. Older or locked runs have no inferred picks. Image counts refer to recorded links, including files that may have moved.
+![The Words page listing phrases, words and tags with what usually comes next](docs/dashboard-words.png)
 
-#### Visual dashboard
+- **Overview** shows runs, different prompts, different words and days used, a chart of runs per day (UTC) and your latest images. Rated images come first. All time charts the last 30 days.
+- **Words** lists your most used phrases, words and comma-separated tags. Choose a phrase or word to see what usually comes next and what it is **often paired with**: "57% vs 40%" means it is in 57% of prompts with that word and 40% of all prompts. Phrases have two to six words, appear in at least two different prompts and work for sentences as well as tags. Weights, LoRA tags and very common words such as "the" are left out. Repeated runs of one prompt count once for phrases and words. Tags count every run.
+- **Learning** shows how [predictions](#next-words-and-phrases) improve as history grows. It hides your newest tenth of prompts, learns from more and more of the older ones, then counts how often the right next word is offered after two typed letters. It uses all recorded prompts and templates in the latest 3,000 runs, whatever period is chosen, and needs 20 different prompts.
 
-- **Tag cloud** sizes up to 24 tags by use or likes on the selected side. Select a tag to inspect its counts and average rating.
-- **Activity calendar** shows UTC months with recorded runs. Green intensity scales with daily activity across the sample. Select a date for its count. Days outside the filter are disabled.
-- **Personal milestones** show progress toward the next target for recorded runs, longest streak, favorites and A/B winners. Changing the period recalculates progress.
-- **Highest-rated outputs** shows the first saved image from each of up to six rated runs, breaking ties by newest run. Click an image to open the original on the ComfyUI server. Missing files leave the run's date and rating visible.
+  ![The Learning page with a bar for each step of history learned](docs/dashboard-learning.png)
+
+- **Setup** lists the models, LoRAs, text encoders and wildcard picks you use most. Model and LoRA lists cover both prompt sides.
+- **Try wording** checks a draft for repeated tags and possible replacements. See [Explore wording](#explore-wording).
+
+**Rank by → Most liked** appears once a run in the period is a favorite, rated 4–5 or an A/B winner. Counts describe what appeared together, not the effect of a word.
+
+New unlocked runs record the selected wildcard list lines before nested expansion and cleanup, up to 32 per side with names and lines up to 128 characters each. These selections travel with history JSON exports. Older or locked runs have no inferred picks.
 
 ### Explore wording
 
@@ -628,7 +665,7 @@ Drag the lower-right corner of **Prompt History** or **Dashboard** to resize. Ea
 
 In **Resolve & Preview**, click **Wording** beside a template or editable preview to check that field against up to 1,000 recent history entries on the same prompt side. Underlines mark phrases with suggestions. Each choice shows the proposed change, supporting context and before/after token counts when available. Click a choice to apply it or **Dismiss** to keep the text. Changing a template requires resolving again. A preview edit leaves the template intact and supports **Undo**. For templates containing wildcards or other syntax, check the resolved preview if it contains plain text.
 
-Choose **Explore wording** on a history entry or paste plain comma-separated text into the dashboard draft. Select the period and positive or negative side, then click **Find alternatives**. **Try in draft** lets you review a change and run the analysis again. **Copy draft** copies the result. Closing discards the draft and leaves history and workflow prompts unchanged.
+Choose **Explore wording** on a history entry or paste plain comma-separated text into **Dashboard → Try wording**. Select the period and positive or negative side, then click **Find alternatives**. **Try in draft** lets you review a change and run the analysis again. **Copy draft** copies the result. Closing discards the draft and leaves history and workflow prompts unchanged.
 
 PromptEnvy checks for repeated tags and compares the surrounding tags of phrases in the latest 1,000 runs for the selected period. For example, if both “early morning light” and “dawn” appear alongside “forest” and “river” in separate prompts, it can suggest exchanging them. The local comparison uses cosine similarity of tag co-occurrence counts, requires two shared tags and excludes phrases seen together. Similar contexts can include opposites. Review the wording before using it.
 
@@ -636,7 +673,7 @@ Up to three candidates are compared using full prompt counts from the selected t
 
 ### Personal vocabulary
 
-Open **Wording → Vocabulary** in the editor or **Vocabulary** on the dashboard. Choose the positive or negative side, enter an original phrase and an alternative, then select **Save rule**. These rules work with recording disabled and no existing runs.
+Open **Wording → Vocabulary** in the editor or **Dashboard → Try wording → Vocabulary**. Choose the positive or negative side, enter an original phrase and an alternative, then select **Save rule**. These rules work with recording disabled and no existing runs.
 
 For example, save **boy → man** as a positive rule. Type `There was a boy` and click **man** or press **Tab** to change just that word without adding a comma. Continue typing to leave the text unchanged. In **Resolve & Preview**, click inside an underlined phrase to see its alternatives, or click **Wording** to review them. The match also works in `There was a boy working on a car` and skips `cowboy`, LoRA tags and wildcard names.
 
@@ -731,7 +768,7 @@ Type `{rand.` or `{api.` to see registered functions. Click a match or use ↑/�
 
 - `rand.int(low, high)` picks a seeded whole number including both endpoints. For a six-sided die, use `{rand.int(1, 6)}`.
 - `rand.float(low, high)` draws from the prompt's seeded random stream. Each call consumes a draw. `round(value)` defaults to two decimal places, so the second example yields `2.17`. An optional second argument sets 0–15 places.
-- The last two examples request the same tag intersection. Names ignore case and treat underscores as spaces. Use double quotes around names containing commas or parentheses. Unknown tags produce an error before any request. To extend or override the bundled tag catalog, place a UTF-8 CSV in `user/krea2_image_tags.csv` with `id` and `name` columns. Extra columns are ignored.
+- The last two examples request the same tag intersection. Families are `krea2`, `flux1`, `flux2`, `qwenimage`, `zimage`, `moss`, `illustrious`, `pony`, `sdxl` and `sd1x`. Each covers its variants, such as Krea 2 Turbo. Names ignore case and treat underscores as spaces. Use double quotes around names containing commas or parentheses. Unknown tags produce an error before any request. To extend or override the bundled tag catalog, place a UTF-8 CSV in `user/krea2_image_tags.csv` with `id` and `name` columns. Extra columns are ignored.
 - Resolving a selected API expression sends family names and numeric tag IDs to [Civitai's images endpoint](https://developer.civitai.com/site/reference/images). This includes expressions in imported templates. The server uses the active profile’s saved **Civitai API key** if present and **Maximum Civitai rating** (default PG), including lower ratings. Anonymous requests remain subject to Civitai’s public limits. The key entered only in the Community panel stays there. The surrounding prompt is never sent. Cached results are separated by profile, key fingerprint and rating. Queued jobs keep the settings selected at submission.
 - One request covers **Krea 2** and **Krea 2 Turbo**. PromptEnvy checks up to 200 Most Collected images for the family, rating, every tag and a nonempty prompt. It discards duplicate text and makes one seeded choice. Returned text is inserted without evaluating scripts or wildcards inside it. Review the result before using it downstream.
 - The server caches up to 16 searches for 15 minutes each (one minute for empty searches). Rerolls reuse that pool. Results may change after expiration or a restart. Lock the preview for long-term reproducibility.
@@ -962,13 +999,29 @@ Use one unquoted directory per line. Append to an existing file to keep earlier 
 
 Start a comma-separated tag with two letters, or press **Ctrl+Space** after a comma to browse suggestions. Try `portrait, so` and `landscape, so` to see how the other tags affect the order. Use the arrow keys and **Tab** or click a suggestion. **Escape** dismisses it. **Enter** still inserts a newline for ordinary tags.
 
+#### Next words and phrases
+
+![A menu under the prompt offering the next word and a whole phrase, with how many recorded prompts used each](docs/next-words.png)
+
+With **Record executed prompts** on, the editor learns your wording and offers the next word as you type, inside sentences as well as tags. Press **Tab** to accept it. A space is added and the word after it is offered, so you can keep pressing Tab. When your prompts agree on a longer phrase, it appears last: press **↑** once to reach it. The number shows how many of your recorded prompts used it. **Ctrl+Space** also shows weaker guesses.
+
+![After a comma the menu offers wording that goes with the rest of the prompt](docs/paired-words.png)
+
+Start a new part of the prompt, after a comma, period or line break, and the menu offers wording that goes with what you have already written. After "shot from behind" it might offer "looking back", which it would not for "portrait photo". It finds the 80 earlier prompts sharing the most unusual words and phrases with yours, then favors wording that appears in them more than it usually does. The label names the wording each suggestion goes with.
+
+Predictions come from your latest 3,000 runs, separately for positive and negative prompts, and skip runs rated 1–2. Each distinct prompt counts once. New runs are learned right away and deleted runs are forgotten. Code blocks, script expressions, comments, wildcards, macros and LoRA tags are never learned, and nothing is offered while you type inside them. Everything stays on your ComfyUI server and in this browser. Turn this off with **Predict next words** in **Settings → PromptEnvy → Autocomplete**.
+
+Predictions appear in **Resolve & Preview** and the quick prompt editor. Text boxes on the nodes themselves only suggest wildcards.
+
+#### Tags
+
 Suggestions combine a tag dictionary, built-in context hints and simple tags from the last 30 saves or locks per prompt side on this node. **Save templates** teaches the template tags and **Lock preview** teaches the final tags. Learned terms appear in lowercase. Editing a field alone does not train suggestions. This history stays in browser memory and clears on page reload. The default dictionary works offline. Suggestions leave queued output unchanged unless you accept an edit.
 
 #### Autocomplete settings
 
-Under **Settings → PromptEnvy → Autocomplete**, adjust **Max suggestions** from 1 to 50 (default 6) for tags, wildcards and LoRAs. Enable **Auto remove underscores** to display and insert `long_hair` as `long hair`. This option starts off and always preserves wildcard names.
+Under **Settings → PromptEnvy → Autocomplete**, adjust **Max suggestions** from 1 to 50 (default 6) for next words, tags, wildcards and LoRAs. When both match, tags come first and next words follow. Enable **Auto remove underscores** to display and insert `long_hair` as `long hair`. This option starts off and always preserves wildcard names.
 
-Click or press Tab to insert a suggestion followed by a comma and space. Existing commas are reused. For a wildcard inside a sentence or choice, press Enter to insert it without a comma.
+Click or press Tab to insert a tag followed by a comma and space. Existing commas are reused. For a wildcard inside a sentence or choice, press Enter to insert it without a comma.
 
 #### Personal dictionary
 
@@ -1063,8 +1116,8 @@ Run tests from the repository root with `python -m unittest discover -s tests`.
 | Prompt editing | [Resolve, Reroll, edit, lock, and undo](#preview-controls), [syntax highlighting and weight shortcuts](#editing-prompts), a [live token counter](#token-counter), [wording suggestions](#explore-wording), and [prompt checks](#check-prompts). |
 | Templates and cleanup | [Nested, weighted, and conditional choices](#template-reference), a [wildcard manager with search, test drafts, and file watching](#wildcard-lists), [named upstream text inputs](#named-inputs), and [ordered cleanup recipes with drag-and-drop, regex, and per-step dry runs](#cleanup-recipes). |
 | History and storage | [Search, ratings, favorites, tags, image previews, and A/B comparisons](#prompt-history-and-learning), a [history dashboard](#prompt-dashboard), [session, project, and global memory](#memory), [snippets](#snippet-library-and-macros), [prompt pairs](#prompt-pairs), and [portable prompt bundles and profile backups](#portable-prompts-and-profile-backups). |
-| Suggestions and AI | [Contextual prompt suggestions](#contextual-suggestions), [personal tag rankings and embeddings](#train-personal-suggestions), [LoRA recommendations](#lora-triggers-and-recommendations), and [selected-text rewriting in Zen](#rewrite-highlighted-text) with local models or [external inference servers](#external-inference-servers). |
-| API and scripting | [Civitai prompt lookup, image metadata, and provider endpoint schemas](#civitai-images-endpoint), [cached Community collections](#use-community-in-the-editor), and [user-defined template functions](#define-your-own-functions). |
+| Suggestions and AI | [Next-word predictions](#next-words-and-phrases), [contextual prompt suggestions](#contextual-suggestions), [personal tag rankings and embeddings](#train-personal-suggestions), [community embeddings with a curated gallery and training vaults](#community-embeddings), [LoRA recommendations](#lora-triggers-and-recommendations), and [selected-text rewriting in Zen](#rewrite-highlighted-text) with local models or [external inference servers](#external-inference-servers). |
+| API and scripting | [Civitai prompt lookup, image metadata, and provider endpoint schemas](#civitai-images-endpoint), [Civitai prompt collections by model family](#community-embeddings), and [user-defined template functions](#define-your-own-functions). |
 | Images and workflow | [Embedded workflow inspection and an import gallery](#import-prompts-from-an-image), [PNG metadata output](#saving-png-metadata), [sweeps and comparison grids](#comparison-grids), [conditional switches](#conditional-workflow-controls), [branch queue buttons](#envytrigger), and a [per-workflow seed and cache dashboard](#seed-and-cache-inspector). [Director broadcasts](#director-and-envyous-clients) and [EnvySeed](#envyseed-and-external-previews) share prompt settings and seeds across nodes. |
 
 ### Planned capabilities

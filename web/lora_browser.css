@@ -48,10 +48,6 @@
     .pe-catalog summary {cursor:pointer}
     .pe-catalog details {border-top:1px solid #8886;padding-top:8px}
     .pe-catalog pre {font:12px monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:16em;overflow:auto}
-    .pe-catalog .pe-toolbar > div {display:flex;gap:4px;border-bottom:1px solid #8886}
-    .pe-catalog .pe-toolbar button {padding:7px 16px;border:0;border-bottom:3px solid transparent;border-radius:6px 6px 0 0;background:none}
-    .pe-catalog .pe-toolbar button:hover {background:#8883}
-    .pe-catalog .pe-toolbar button[aria-current=page] {border-bottom-color:#59c598;font-weight:600}
     .pe-catalog .pe-lora-view {display:flex;flex:1;flex-direction:column;gap:10px;min-height:0;overflow:auto}
     .pe-catalog .pe-lora-view[hidden] {display:none}
     .pe-stack-cards {display:grid;flex:1;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));grid-auto-rows:max-content;gap:10px;min-height:120px;overflow:auto}

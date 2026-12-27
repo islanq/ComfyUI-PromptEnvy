@@ -1,62 +1,71 @@
-// Community settings and Civitai lookups. Keep DOM code in community.js.
+// Community collections, the embedding in use and Civitai settings. Keep DOM code in community.js.
+import { app } from "../../scripts/app.js";
+import { envyWarn } from "./console.js";
+import { Embedding } from "./embedding.js";
+
 export const civitaiKeyId = "PromptEnvy.Community.CivitaiKey";
 export const ratingId = "PromptEnvy.Community.MaximumRating";
+export const balanceId = "PromptEnvy.Community.Balance";
 export const ratings = ["PG", "PG-13", "R", "X", "XXX"];
+const activeKey = "PromptEnvy.Community.Embedding";
+let active;
 
-export function setupCommunity(settings) {
+export function setupCommunity(settings, api) {
     settings.addSetting({
         id:civitaiKeyId, name:"Civitai API key", type:"text", defaultValue:"",
         attrs:{type:"password", autocomplete:"off", spellcheck:false},
         tooltip:"Optional read-only key stored in ComfyUI settings for Community and Civitai micro-scripts. Leave blank for panel-only use.",
     });
-    for (const source of ["Overlap", "Learned"]) settings.addSetting({
-        id: "PromptEnvy.Community." + source, type:"slider", name:source + " influence",
-        defaultValue:50, attrs:{min:0, max:100, step:5},
-        tooltip:"Weight in positive suggestions after activating a Community collection. Zero disables this source.",
+    settings.addSetting({
+        id:balanceId, type:"slider", name:"Personal ↔ community balance", defaultValue:50, attrs:{min:0, max:100, step:5},
+        tooltip:"While a community embedding is in use, 0 suggests only from your history and 100 only from the community.",
     });
     settings.addSetting({
         id: ratingId, type: "combo", name: "Maximum Civitai rating", options: ratings, defaultValue: "PG",
-        tooltip: "Community metadata and Civitai micro-scripts. Includes all ratings up to the selected level.",
+        tooltip: "Community collections, their gallery and Civitai micro-scripts. Includes all ratings up to the selected level.",
+    });
+    const saved = Number(localStorage.getItem(activeKey));
+    if (saved) loadEmbedding(api, saved).then(embedding => { active = embedding; }).catch(error => {
+        localStorage.removeItem(activeKey);
+        envyWarn("community embedding", error);
     });
 }
 
-const modelKey = name => name.replaceAll("\\", "/").toLowerCase();
-
-export async function installedModels(api) {
-    const response = await api.fetchApi("/promptenvy/community", {cache:"no-store"});
-    if (!response.ok) throw Error("Could not list installed models.");
-    const models = await response.json();
-    return Object.entries(models).flatMap(([kind, names]) => names.map(name => ({kind, name})));
-}
-
-export function matchesModel(choice, model) {
-    return modelKey(choice.name) === model;
-}
-
-export async function communityRequest(api, choice, action, {version, rating, token}) {
+export async function communityRequest(api, data) {
     const response = await api.fetchApi("/promptenvy/community", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({...choice, action, version, rating, token:token || undefined}),
+        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data),
     });
-    const page = await response.json();
-    if (!response.ok) throw Error(page.error || "Community lookup failed.");
-    return {page, response};
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || "Community request failed.");
+    return result;
 }
 
-export async function saveRating(settings, rating) {
-    if (settings.setSettingValueAsync) await settings.setSettingValueAsync(ratingId, rating);
-    else await settings.setSettingValue(ratingId, rating);
+export async function loadEmbedding(api, id) {
+    return new Embedding(await communityRequest(api, {action:"embedding", id}));
 }
 
-export function describePage(page, rating, account, activates) {
-    return [
-        (page.cached ? "Cached" : "Fetched") + " · " + new Date(page.fetched * 1000).toLocaleString(),
-        "Most Collected · " + page.pages + " of up to " + page.maxPages + " pages",
-        page.matched + " distinct matching images from " + page.received + " results",
-        "Up to " + rating + " · " + (account ? "Account" : "Public"),
-        Object.entries(page.counts || {}).filter(([,n]) => n).map(([label,n]) => label + " " + n).join(" · "),
-        page.prompts + " with positive prompts",
-        page.weighted + " with recorded LoRA weights",
-        activates ? "Enable this snapshot for this node until reload or removal." : "Open positive Suggestions to use these tags.",
-    ].join("\n");
+export function useEmbedding(embedding) {
+    active = embedding;
+    if (embedding) localStorage.setItem(activeKey, embedding.id);
+    else localStorage.removeItem(activeKey);
+}
+
+// The embedding in use, unless the workflow's model is known to be another family.
+export function activeEmbedding(side, family) {
+    if (side !== "positive" || !active) return;
+    if (!family || active.family === "Mixed" || family === active.family || (family === "Flux" && active.family.startsWith("Flux"))) return active;
+}
+
+// What to call a collection, vault or embedding.
+export function collectionName({name, family, tags}) {
+    return name || [family, ...tags.map(([tag]) => tag)].join(" · ");
+}
+
+export function balance() {
+    return Number(app.ui.settings.getSettingValue(balanceId) ?? 50) / 100;
+}
+
+export async function saveSetting(settings, id, value) {
+    if (settings.setSettingValueAsync) await settings.setSettingValueAsync(id, value);
+    else await settings.setSettingValue(id, value);
 }

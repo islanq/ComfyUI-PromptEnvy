@@ -19,7 +19,7 @@ import { mainMenu } from "./main_menu.js";
 import { openPromptInput, trackCanvasPromptSelection } from "./quick_prompt.js";
 import { layoutSeeds, repeaterSelector, seedSelector, setupRepeater, setupSeedNode, watchSeeds } from "./seeds.js";
 import { stashConfirmSetting } from "./stash_store.js";
-import { maxId, spacesId } from "./suggestions.js";
+import { maxId, spacesId, wordsId } from "./suggestions.js";
 import { watchTextGenOutputs } from "./textgen_outputs.js";
 import { setupThiefReceiver, thiefSnapshot } from "./thief.js";
 import { setupThiefAppearance } from "./thief_appearance.js";
@@ -406,7 +406,7 @@ app.registerExtension({
                 finally { await settings.setSettingValue(forceSetting, false); }
             }});
         setTimeout(() => populateLoras(api).catch(error => envyWarn("LoRA index", error)), 1000);
-        setupCommunity(app.ui.settings);
+        setupCommunity(app.ui.settings, api);
         for (const [key, name, hint] of [
             ["TextModel", "TextGen model", "Installed text encoder filename or relative path."],
             ["EncoderType", "TextGen encoder type", "ComfyUI CLIP type. Defaults to krea2 when available."],
@@ -453,6 +453,11 @@ app.registerExtension({
             tooltip: "Maximum number of tag or wildcard suggestions.",
         });
         app.ui.settings.addSetting({
+            onChange:enabled => toggleChanged(wordsId, "Predict next words", enabled),
+            id: wordsId, name: "Predict next words", type: "boolean", defaultValue: true,
+            tooltip: "Offer the next word or phrase while you type, learned from your recorded prompts. Nothing leaves this ComfyUI server and browser.",
+        });
+        app.ui.settings.addSetting({
             onChange:enabled => toggleChanged(spacesId, "Auto remove underscores", enabled),
             id: spacesId, name: "Auto remove underscores", type: "boolean", defaultValue: false,
             tooltip: "Replace underscores with spaces in suggestions and inserted tags. Wildcards stay intact.",
@@ -471,7 +476,7 @@ app.registerExtension({
         }
         setupHistory(app, api, warn, toggleChanged);
         setupInspector(api, settings, toggleChanged, app);
-        for (const key of [monitorSetting, sizeSetting, placementSetting, magnifierSetting, logSetting, forceSetting, watchId, spacesId, "PromptEnvy.History.Record"]) {
+        for (const key of [monitorSetting, sizeSetting, placementSetting, magnifierSetting, logSetting, forceSetting, watchId, spacesId, wordsId, "PromptEnvy.History.Record"]) {
             toggleStates.set(key, settings.getSettingValue(key));
         }
         setupWords(app.ui.settings);

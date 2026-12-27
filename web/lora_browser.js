@@ -48,7 +48,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
     const library = element("section", {className:"pe-lora-library"}, folders, grid, empty);
     const counter = element("small");
 
-    const dialog = createModal("LoRA browser", "pe-catalog", "Close LoRA browser");
+    const dialog = createModal("LoRA browser", "pe-catalog pe-pages", "Close LoRA browser");
     const title = dialog.querySelector("strong");
     const done = dialog.querySelector(".pe-button-close");
     const stacks = stackPanel({api, tags, collection, find:name => items.find(item => item.path === find(name)), add:insert,

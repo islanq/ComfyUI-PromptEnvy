@@ -1,7 +1,9 @@
 // Tag suggestions from history, Community collections and the dictionaries. Keep DOM code in autocomplete.js and suggestions_panel.js.
 import { app } from "../../scripts/app.js";
+import { activeEmbedding, balance } from "./community_store.js";
 import { matches, normalize, personalMatches } from "./dictionary.js";
 import { learned, personalIndex } from "./history_store.js";
+import { wordingFor } from "./predictions.js";
 import { blendSuggestions, familyCheck, inputTags, modelContext } from "./recommendations.js";
 
 // Keep learned tags scoped to one node and the lifetime of this page.
@@ -31,6 +33,7 @@ export function remember(node, side, value) {
 }
 
 export const maxId = "PromptEnvy.Autocomplete.MaxSuggestions";
+export const wordsId = "PromptEnvy.Autocomplete.NextWords";
 export const spacesId = "PromptEnvy.Autocomplete.RemoveUnderscores";
 export function formatTag(tag) {
     return app.ui.settings.getSettingValue(spacesId) ? tag.replaceAll("_", " ") : tag;
@@ -41,27 +44,25 @@ export function suggestionLimit() {
     return Number.isFinite(value) && value > 0 ? Math.min(50, Math.max(1, Math.floor(value))) : 6;
 }
 
-export const communityByNode = new WeakMap();
-
-export function activeCommunity(node, side, context) {
-    const active = communityByNode.get(node);
-    if (!active || side !== "positive") return;
-    const rating = app.ui.settings.getSettingValue("PromptEnvy.Community.MaximumRating") || "PG";
-    if (context.ambiguous || active.model !== context.model || active.rating !== rating) {
-        communityByNode.delete(node);
-        return;
-    }
-    return active;
-}
-
 export function editorSuggestions(node, side, used, upstream, context) {
+    const embedding = activeEmbedding(side, context.family);
+    // Either end of the balance silences the other side. The middle keeps both at full strength.
+    const yours = embedding ? Math.min(1, 2 - 2 * balance()) : 1, theirs = Math.min(1, 2 * balance());
     const history = [];
-    learned(app, side, used, (tag, score, row) => history.push({...row, score}), upstream, context);
-    const active = activeCommunity(node, side, context);
-    const influence = key => Number(app.ui.settings.getSettingValue("PromptEnvy.Community." + key) ?? 50) / 100;
-    const combined = blendSuggestions(history, active?.page.lab, used, upstream, influence("Overlap"), influence("Learned"));
-    const weight = Number(app.ui.settings.getSettingValue("PromptEnvy.History.Personal") ?? 50) / 100;
-    return blendSuggestions(combined, personalIndex(node, side), used, upstream, weight, weight, true);
+    if (yours) learned(app, side, used, (tag, score, row) => history.push({...row, score:score * yours}), upstream, context);
+    const weight = yours * Number(app.ui.settings.getSettingValue("PromptEnvy.History.Personal") ?? 50) / 100;
+    const rows = blendSuggestions(history, personalIndex(node, side), used, upstream, weight);
+    if (!embedding || !theirs) return rows;
+    const left = [...used, ...upstream].join(", ");
+    const merged = new Map(rows.map(row => [row.tag, row]));
+    const found = wordingFor(embedding, left);
+    for (const {text, score, partner} of found) {
+        if (used.has(text)) continue;
+        const row = merged.get(text) || {tag:text, score:0};
+        merged.set(text, {...row, score:row.score + 12 * theirs * score / found[0].score,
+            sources:{...row.sources, Community:{evidence:"with " + partner}}});
+    }
+    return [...merged.values()].sort((a, b) => b.score - a.score);
 }
 
 export function recommendationModel(node, field) {
@@ -94,7 +95,7 @@ export function predict(node, side, text, end, manual, field) {
         for (const term of tags) add(term, related ? 8 : 2);
     }
     const reasons = new Map();
-    if (personalIndex(node, side) || communityByNode.has(node) || app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) {
+    if (personalIndex(node, side) || activeEmbedding(side) || app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) {
         for (const row of editorSuggestions(node, side, used, upstream, recommendationModel(node, field))) {
             add(row.tag, row.score);
             if (scores.has(row.tag)) reasons.set(row.tag, row);
@@ -119,9 +120,9 @@ export function predict(node, side, text, end, manual, field) {
     if (preferred.length || terms.length) return {reasons, terms: preferred.concat(terms).slice(0, limit), start: end - fragment.length};
 }
 
-// Installed LoRAs whose Civitai version appears in the active collection.
-export async function installedLoras(api, active, context, text) {
-    const stats = active.page.lab.loras;
+// Installed LoRAs whose Civitai version appears in the collection behind the embedding.
+export async function installedLoras(api, embedding, context, text) {
+    const stats = embedding.loras;
     const response = await api.fetchApi("/promptenvy/history", {
         method:"POST", headers:{"Content-Type":"application/json"},
         body:JSON.stringify({action:"lora_versions", versions:stats.map(s => s.version)}),
@@ -133,7 +134,7 @@ export async function installedLoras(api, active, context, text) {
         const file = files[stat.version];
         if (!file || /[<>:{}|\r\n]/.test(file.name)) return [];
         const path = file.name.replaceAll("\\", "/");
-        const check = familyCheck(file.base, active.page.model.base, context.family);
+        const check = familyCheck(file.base, embedding.base, context.family);
         if (used.includes(":" + path.toLowerCase() + ":") || check === "Potential mismatch") return [];
         return [{path, weight:stat.mean ?? 1, reason:check + " · " + stat.images + " images · " +
             (stat.mean == null ? "No weights · default 1" : "mean " + stat.mean + " from " + stat.recorded)}];

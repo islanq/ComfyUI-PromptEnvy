@@ -1,12 +1,15 @@
-import { markChoice } from "./components.js";
+import { element, markChoice } from "./components.js";
+import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
+import { activeEmbedding, balance } from "./community_store.js";
 import { envyWarn } from "./console.js";
 import { normalize } from "./dictionary.js";
+import { loadPredictions, predictWords } from "./history_store.js";
 import { loadWording, phraseMatches } from "./wording_store.js";
 import { loraSearch } from "./lora_search.js";
 import { explainSuggestion } from "./recommendations.js";
 import { scriptCatalog, scriptContext, scriptOptions } from "./script_search.js";
-import { formatTag, predict, recommendationModel, suggestionLimit } from "./suggestions.js";
+import { formatTag, predict, recommendationModel, suggestionLimit, wordsId } from "./suggestions.js";
 import { wildcardAt, wildcardMatches } from "./wildcard_search.js";
 import { enableDragging } from "./windows.js";
 
@@ -155,11 +158,44 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         position();
         if (menu.children.length) select(0);
     }
+    function nextWords(end, manual) {
+        if (!app.ui.settings.getSettingValue(wordsId) || /^[\p{L}\p{N}]/u.test(field.value.slice(end))) return;
+        const text = field.value;
+        loadPredictions(api)?.then(() => {
+            if (field.value === text && field.selectionEnd === end && document.activeElement === field) suggest(manual, true);
+        });
+        const embedding = activeEmbedding(side, recommendationModel(node, field).family);
+        return predictWords(side, field.value.slice(0, end), suggestionLimit(), manual, embedding && {embedding, balance:balance()});
+    }
+    // Accepting a word adds a space and offers the one after it.
+    function wordOption({text, prompts, partner, source}, start, end) {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.className = "pe-next-word";
+        option.append(text, element("small", {textContent:partner ? "goes with " + partner : prompts + (prompts === 1 ? " prompt" : " prompts")}));
+        if (source === "community" || source === "both") option.classList.add("pe-from-community");
+        option.title = source === "community" ? "Community · often used with " + partner : source === "both" ? "You and the community · often used with " + partner :
+            partner ? "Often in your prompts that mention " + partner : "Next in " + prompts + " of your recorded prompts";
+        option.onpointerdown = event => event.preventDefault();
+        option.onclick = () => {
+            const space = /^\s/.test(field.value.slice(end));
+            field.setRangeText(text + (space ? "" : " "), start, end, "end");
+            if (space) field.setSelectionRange(field.selectionEnd + 1, field.selectionEnd + 1);
+            close();
+            accepting = true;
+            try { field.dispatchEvent(new Event("input", {bubbles:true})); }
+            finally { accepting = false; }
+            suggest(false, true);
+        };
+        return option;
+    }
     function suggest(manual = false, editing = manual) {
         close();
         const end = field.selectionEnd;
         if (field.selectionStart !== end || field.disabled || field.readOnly) return;
         if (/^[ \t]*#/.test(field.value.slice(field.value.lastIndexOf("\n", end - 1) + 1, end))) return;
+        // An odd number of fences means the caret is inside a Python block.
+        if (field.value.slice(0, end).split("```").length % 2 === 0) return;
         const script = !wordingOnly && scriptContext(field.value, end);
         if (script) return void offerScript(script);
         if (suggestLora(editing)) return;
@@ -167,17 +203,29 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         ordinary = !prefix;
         if (wildcardOnly && ordinary) return;
         const hits = prefix ? [] : phraseMatches(field.value, side).filter(m => m.start < end && end <= m.end);
+        const words = editing && ordinary && !hits.length && !wordingOnly && nextWords(end, manual);
         const prediction = hits.length ? {start:hits[0].start, stop:hits[0].end, terms:hits.slice(0,suggestionLimit()).map(m=>m.target)} :
             ordinary && !wordingOnly && predict(node, side, field.value, end, manual, field);
         if (wordingOnly && !hits.length) return;
-        if (ordinary && !prediction) return;
+        if (ordinary && !prediction && !words) return;
         (field.closest("dialog") || document.body).append(menu);
         if (!ordinary && !choices) {
             if (choices === undefined && !loading) load();
             menu.textContent = loading ? "Loading wildcards…" : "Wildcard list unavailable. Restart ComfyUI and refresh.";
         } else {
-            const matches = prediction?.terms ?? wildcardMatches(choices, prefix.query, suggestionLimit());
-            if (!matches.length) menu.textContent = choices.length ? "No matching wildcards" : "No wildcard files found";
+            let matches = prediction?.terms ?? (prefix ? wildcardMatches(choices, prefix.query, suggestionLimit()) : []);
+            if (words) {
+                // Matching tags keep the first half of the list. The phrase comes last, where ↑ reaches it first.
+                const limit = suggestionLimit();
+                const tags = new Set(matches.map(normalize));
+                const fresh = word => !tags.has(normalize(word.text));
+                words.words = words.words.filter(fresh);
+                if (words.phrase && !fresh(words.phrase)) words.phrase = undefined;
+                const room = limit - Number(!!words.phrase);
+                matches = matches.slice(0, Math.max(Math.ceil(limit / 2), room - words.words.length));
+                words.words.length = Math.min(words.words.length, Math.max(0, room - matches.length));
+            }
+            if (!matches.length && !words) menu.textContent = choices.length ? "No matching wildcards" : "No wildcard files found";
             for (const name of matches) {
                 const option = document.createElement("button");
                 option.type = "button";
@@ -208,6 +256,9 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
                 option.onEnter = () => accept(false);
                 menu.append(option);
             }
+            for (const word of [...words?.words ?? [], words?.phrase]) {
+                if (word) menu.append(wordOption(word, words.start, end));
+            }
         }
         position();
         if (menu.children.length) select(0);
@@ -219,6 +270,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     field.addEventListener("focus", () => {
         if (!loading) choices = undefined;
         loadWording(api);
+        if (!wildcardOnly && !wordingOnly && app.ui.settings.getSettingValue(wordsId)) loadPredictions(api);
     });
     function dictionaryReady() {
         if (document.activeElement === field && !field.closest("[inert]")) suggest();

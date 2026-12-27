@@ -13,7 +13,6 @@ from . import community, script_settings, provider_schema
 
 SPEC = provider_schema.ENDPOINTS["api.civitai.images"]
 
-FAMILIES = {"krea2": ("Krea 2", "Krea 2 Turbo")}
 DEFAULT = Path(__file__).with_name("krea2_tags.csv")
 CUSTOM = DEFAULT.parent / "user" / "krea2_image_tags.csv"
 _cache = {}
@@ -43,6 +42,13 @@ def last_response():
     with _debug_lock:
         expiry, result = _recent.get(_scope(), (0, None))
         return result if expiry > time.monotonic() else None
+
+
+def family_key(value):
+    return re.sub(r"[^a-z0-9]", "", str(value).casefold())
+
+
+FAMILIES = {family_key(label): bases for label, bases in community.FAMILIES.items()}
 
 
 def key(value):
@@ -198,7 +204,7 @@ def random_prompt(rng, family=None, *tags, options=None, sources=None, action="g
     if family and families:
         raise ValueError("Choose either family or baseModels")
     if family:
-        families = FAMILIES.get(key(family).replace(" ", ""))
+        families = FAMILIES.get(family_key(family))
     if families is None:
         raise ValueError("Unknown Civitai family. Available: " + ", ".join(FAMILIES))
     ids = tag_ids((*options.pop("tags", ()), *tags))

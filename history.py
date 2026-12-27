@@ -3,7 +3,7 @@ import json
 import hashlib
 from datetime import datetime
 from .storage import records
-from .dashboard import dashboard, alternatives
+from .dashboard import dashboard, alternatives, prompt_texts
 from .wording import manage as manage_wording
 import sqlite3
 from contextlib import closing
@@ -224,6 +224,8 @@ def history(path, method, data):
             return manage_wording(db, data)
         if method == "POST" and data.get("action") == "alternatives":
             return alternatives(db, data)
+        if method == "GET" and data.get("texts") == "1":
+            return prompt_texts(db)
         if method == "GET" and data.get("dashboard") == "1":
             return dashboard(db, data)
         if method == "POST" and data.get("action") == "preference":

@@ -106,11 +106,24 @@ with sync_playwright() as pw:
                 {text:data.model+" portrait",seconds:1.2,tokens:2}};
         }
         if(url.endsWith("/promptenvy/community")) {
-            if (opts.method !== "POST") return {ok:true,json:()=>({checkpoints:["Example.safetensors"],diffusion_models:[]})};
             const body = JSON.parse(opts.body);
-            window.communityRequest = body;
-            return {ok:true,json:()=>({model:{id:7,name:"Example"},fetched:1700000000,pages:1,
-                maxPages:20,lab:{trained:body.action==="train"?{dimensions:2,neighbors:{fog:[],mist:[],rain:[{tag:"mist",shared:0,cosine:0.88}]}}:null,documents:15,unique:3,terms:[{tag:"rain",count:3,neighbors:[{tag:"fog",shared:2,cosine:0.667}]},{tag:"fog",count:2,neighbors:[]},{tag:"mist",count:2,neighbors:[]}],loras:[{version:83,mean:0.75,images:4,recorded:3}]},matched:40,received:50,prompts:30,weighted:20,more:body.action !== "more"})};
+            (window.communityRequests ??= []).push(body);
+            const set = window.communitySet ??= {id:7,kind:"search",name:"",vaults:[],extra:0,creators:40,busiest:0.06,family:"Krea2",tags:[["portrait",1441]],rating:"PG",sort:"Most Collected",pages:0,received:0,
+                fetched:1700000000,prompts:0,promoted:0,downvoted:0,omitted:0,more:true,changed:true,trained:null};
+            if (body.action === "list") return {ok:true,json:()=>({families:["Krea2","SDXL"],sorts:["Most Collected","Most Reactions"],sets:[...(window.communityMade ?? []), ...(set.pages ? [set] : [])]})};
+            const make = data => { const made = {...set, id:8 + (window.communityMade ??= []).length, vaults:[], trained:null, more:false, tags:[], ...data}; communityMade.push(made); return {ok:true,json:()=>({...made})}; };
+            if (body.action === "new_vault") return make({kind:"vault", name:body.name, prompts:0, received:0});
+            if (body.action === "merge") return make({kind:"merged", name:body.name});
+            if (body.action === "save") { const vault = communityMade.find(row => row.id === body.vault); vault.prompts += body.saved ? 1 : -1; return {ok:true,json:()=>({...vault})}; }
+            if (body.action === "vaults") Object.assign(set, {vaults:body.vaults, extra:body.vaults.length, changed:true});
+            if (body.action === "collect") Object.assign(set, {pages:set.pages + 1, received:set.received + 200, prompts:set.prompts + 150});
+            if (body.action === "gallery") return {ok:true,json:()=>({total:2,items:[1,2].map(image => ({image,positive:"portrait, scene " + image,author:"maker",level:image === 1 ? 1 : 2,url:image === 1 ? "https://image.civitai.com/key/1/original=true/1.jpeg" : "",base:"Krea 2",likes:5,vote:0,saved:0}))})};
+            if (body.action === "vote") Object.assign(set, {changed:true, promoted:body.vote === 1 ? 1 : 0});
+            if (body.action === "train") Object.assign(set, {changed:false, trained:{prompts:300,phrases:4,dimensions:2,score:1.6,common:1.4,when:1}});
+            if (body.action === "embedding") return {ok:true,json:()=>({id:7,family:"Krea2",base:"Krea 2",tags:set.tags,dimensions:2,
+                names:["portrait","fog","warm mist","city"],share:[0.5,0.4,0.3,0.4],vectors:btoa(String.fromCharCode(127,0,126,12,120,40,0,127)),loras:[{version:83,mean:0.75,images:4,recorded:3}]})};
+            if (body.action === "delete") delete window.communitySet;
+            return {ok:true,json:()=>({...set})};
         }
         if(url.endsWith("/promptenvy/transfer")) return {ok:true,json:()=>transferApi(JSON.parse(opts.body))};
         if(url.endsWith("/promptenvy/memory")) return {ok:true,headers:{get:()=>"My%20Profile/memory.sqlite3"},json:()=>memoryApi(JSON.parse(opts.body))};
@@ -169,7 +182,9 @@ with sync_playwright() as pw:
         window.EnvyTrigger = {ids:() => []};
         app.ui = {settings: {addSetting(s){(window.allSettings??={})[s.id]=s;window.setting=s; prefs[s.id]=s.defaultValue},
             setSettingValue(id,value){prefs[id]=value},getSettingValue(id){return prefs[id]}}};
+        const realFetch = window.fetch;
         window.fetch = async (url, options) => {
+            if (String(url).startsWith("https://image.civitai.com/")) return realFetch(url, options);
             window.lastFetch = [String(url), options.credentials];
             if (url.hostname === "local.test") return new Response(await bundledTags());
             if (url.hostname === "custom.test") return new Response("zebra_lines,1\\nzebra_stripes,20");
@@ -784,47 +799,145 @@ with sync_playwright() as pw:
     page.evaluate('prefs["PromptEnvy.Community.CivitaiKey"]="test-prefill"')
     ideas.get_by_text("Community", exact=True).click()
     community = page.locator(".pe-community")
-    assert community.get_by_label("Optional Civitai API key").input_value() == "test-prefill"
-    community.get_by_label("Optional Civitai API key").fill("")
-    page.evaluate('prefs["PromptEnvy.Community.CivitaiKey"]=""')
-    community.get_by_label("Community model").select_option(label="Example.safetensors")
-    assert page.evaluate("window.communityRequest === undefined")
-    community.get_by_text("Look up model").click()
-    community.get_by_text("40 distinct matching images", exact=False).wait_for()
-    community.get_by_text("0.67 fog", exact=False).wait_for()
-    assert page.evaluate("communityRequest") == dict(action="lookup", kind="checkpoints", name="Example.safetensors", rating="PG")
-    community.get_by_text("Train on CPU").click()
-    community.get_by_text("0.88 mist", exact=False).wait_for()
-    graph = community.get_by_role("group", name="Connected tags")
-    graph.get_by_role("button", name="mist").click()
-    assert community.get_by_label("Explore tag").input_value() == "2"
-    community.get_by_role("button", name="Back", exact=True).click()
-    community.get_by_label("Graph connections").select_option(label="Overlap")
-    graph.get_by_role("button", name="fog").wait_for()
-    community.get_by_text("Collect 5 pages").click()
-    page.wait_for_function("communityRequest.action === 'more' && communityRequest.version === 7")
+    collect = community.get_by_role("button", name="Collect prompts")
+    collect.wait_for()
+    assert page.evaluate("communityRequests.map(r => r.action)") == ["list"], "Opening the window asks Civitai nothing"
+    community.get_by_text("Civitai account").click()
+    assert community.get_by_label("Civitai API key").input_value() == "test-prefill"
+    community.get_by_label("Civitai API key").fill("")
+    community.get_by_label("Model family").select_option("Krea2")
+    community.get_by_label("Images to search").select_option("1000")
     community.get_by_label("Maximum rating").select_option("R")
-    assert community.get_by_text("Next page").is_disabled()
-    community.get_by_label("Optional Civitai API key").fill("fake-test-only")
-    community.get_by_text("Look up model").click()
-    page.wait_for_function("communityRequest.rating === 'R' && communityRequest.token === 'fake-test-only'")
+    assert page.evaluate('prefs["PromptEnvy.Community.MaximumRating"]') == "R"
+    fetched = []
+    def picture(route):
+        fetched.append(route.request.url)
+        route.fulfill(content_type="image/svg+xml", headers={"Access-Control-Allow-Origin":"*"},
+                      body='<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="teal"/></svg>')
+    page.route("https://image.civitai.com/**", picture)
+    collect.click()
+    community.get_by_text("750 prompts from 1,000 images", exact=False).wait_for()
+    requests = page.evaluate("communityRequests.filter(r => r.action === 'collect')")
+    assert requests[0] == dict(action="collect", family="Krea2", tags=[], rating="R", sort="Most Collected")
+    assert requests[1:] == [dict(action="collect", id=7)] * 4
+    assert community.get_by_role("button", name="Use for suggestions").is_disabled()
+    card = community.locator("article").first
+    assert card.locator("a").get_attribute("href") == "https://civitai.com/images/1"
+    assert community.locator("article").nth(1).locator("a").get_attribute("href") == "https://civitai.red/images/2"
+    assert community.get_by_role("button", name="Show more").is_hidden()
+    card.get_by_label("Promote").click()
+    community.locator("option", has_text="Promoted · 1").wait_for(state="attached")
+    assert card.get_by_label("Promote").get_attribute("aria-pressed") == "true"
+    assert page.evaluate("communityRequests.at(-1)") == dict(action="vote", id=7, image=1, vote=1)
+    card.get_by_label("Save to vault").click()
+    community.get_by_text("Saved to Favorites · 1 prompt.").wait_for()
+    assert card.get_by_label("Save to vault").get_attribute("aria-pressed") == "true"
+    assert page.evaluate("communityRequests.slice(-2)") == [dict(action="new_vault", name="Favorites"), dict(action="save", id=7, image=1, vault=8, saved=True)]
+    card.locator("a").hover()
+    zoom = page.locator(".pe-image-zoom")
+    zoom.locator('img[src*="/width=1200/"]').wait_for()
+    assert zoom.bounding_box()["height"] > card.locator("img").bounding_box()["height"] * 1.5
+    with page.expect_download() as download:
+        page.keyboard.press("s")
+    assert download.value.suggested_filename.startswith("civitai-1.svg")
+    assert any("/original=true/" in url for url in fetched), "Saves the original, not the larger copy"
+    page.keyboard.press("Escape")
+    zoom.wait_for(state="detached")
+    assert community.is_visible(), "Escape closes the view, not the window"
+    page.mouse.move(1, 1)
+    sidebar = community.get_by_role("navigation")
+    community.locator("article").nth(1).locator("a").drag_to(sidebar.get_by_role("button", name="Favorites"))
+    community.get_by_text("Saved to Favorites · 2 prompts.").wait_for()
+    assert community.locator("article").nth(1).get_by_label("Save to vault").get_attribute("aria-pressed") == "true"
+    assert page.evaluate("communityRequests.at(-1)") == dict(action="save", id=7, image=2, vault=8, saved=True)
+    card.locator("a").drag_to(sidebar.get_by_role("button", name="Krea2 · portrait"))
+    assert page.evaluate("communityRequests.at(-1).image") == 2, "Only vaults accept images"
+    card.locator("a").drag_to(sidebar.get_by_role("button", name="+ New vault"))
+    community.get_by_label("Vault name").fill("Dropped")
+    community.get_by_role("button", name="Create vault").click()
+    community.get_by_text("Saved to Dropped.").wait_for()
+    assert page.evaluate("communityRequests.find(r => r.vault === 9)") == dict(action="save", id=7, image=1, vault=9, saved=True)
+    page.evaluate("communityMade.pop()")
+    card.wait_for()
+    height = card.locator("a").bounding_box()["height"]
+    community.get_by_label("Image size").fill("400")
+    assert card.locator("a").bounding_box()["height"] > height * 1.8
+    assert page.evaluate("localStorage.getItem('PromptEnvy.Community.ThumbnailSize')") == "400"
+    community.get_by_role("navigation").get_by_role("button", name="Krea2 · portrait").click()
+    community.get_by_role("group", name="Also train with").get_by_label("Favorites").check()
+    community.get_by_text("Vaults add 1.", exact=False).wait_for()
+    community.get_by_role("button", name="Merge collections…").click()
+    choices = community.get_by_role("group", name="Collections to merge")
+    choices.get_by_label("Favorites").check()
+    assert community.get_by_role("button", name="Choose at least two").is_disabled()
+    choices.get_by_label("Krea2 · portrait").check()
+    community.get_by_role("button", name="Merge 2").click()
+    community.get_by_text("Merged. The originals are unchanged.").wait_for()
+    assert page.evaluate("communityRequests.find(r => r.action === 'merge')") == dict(action="merge", ids=[8, 7], name="Favorites + Krea2 · portrait")
+    community.get_by_role("navigation").get_by_role("button", name="Krea2 · portrait").last.click()
+    community.get_by_role("heading", name="Krea2 · portrait", exact=True).wait_for()
+    community.get_by_role("button", name="Train embedding").click()
+    community.get_by_text("1.6 of 6", exact=True).wait_for()
+    community.get_by_text("Yes. It guesses 14% better", exact=False).wait_for()
+    community.get_by_text("By 40 creators. The busiest made 6%.").wait_for()
+    community.get_by_text("Preview only.", exact=False).wait_for()
+    trial = community.get_by_label("Try a phrase or prompt")
+    trial.fill("portrait")
+    community.get_by_label("Personal to community balance").fill("100")
+    community.locator(".pe-insights li", has_text="warm mist").get_by_text("New", exact=True).wait_for()
+    community.get_by_text("At 100% community, 2 of 2 suggestions come mostly from the community", exact=False).wait_for()
+    trial.fill("city")
+    trial.fill("portrait")
+    risen = community.locator(".pe-insights ol").first.locator("li").first
+    assert risen.locator("b").inner_text() == "▲"
+    assert risen.evaluate("el => el.getAnimations().length") >= 1
+    page.wait_for_function("el => !el.getAnimations().length", arg=risen.element_handle())
+    trial.fill("zzz")
+    community.get_by_text("Neither side knows", exact=False).wait_for()
+    community.get_by_label("Personal to community balance").fill("50")
+    community.get_by_role("button", name="Explore", exact=True).click()
+    graph = community.get_by_role("group", name="Closest phrases")
+    graph.get_by_role("button", name="fog").click()
+    assert community.get_by_label("Explore a word or phrase").input_value() == "fog"
+    community.get_by_role("button", name="Back", exact=True).click()
+    assert community.get_by_label("Explore a word or phrase").input_value() == "portrait"
     community.get_by_role("button", name="Use for suggestions").click()
-    community.wait_for(state="detached")
-    ideas.get_by_text("Frequency 3/15 tag sets").wait_for()
+    community.get_by_text("Suggesting from Krea2 · portrait", exact=False).wait_for()
+    marked = sidebar.get_by_role("button", name="Krea2 · portrait").last
+    marked.get_by_text("● In use").wait_for()
+    assert marked.evaluate("el => getComputedStyle(el).fontWeight") == "700"
+    assert sidebar.get_by_text("In use").count() == 1
+    community.get_by_label("Personal to community balance").fill("100")
+    community.get_by_text("100% Community").wait_for()
+    community.get_by_text("Your history 0%").wait_for()
+    assert page.evaluate('prefs["PromptEnvy.Community.Balance"]') == 100
+    community.get_by_label("Close Community").click()
+    ideas.get_by_text("Community with portrait", exact=False).first.wait_for()
+    assert not ideas.get_by_role("button", name="soft light").count(), "Community only leaves history out"
     ideas.get_by_text("mean 0.75 from 3", exact=False).wait_for()
-    ideas.get_by_text("Community", exact=True).click()
-    assert community.get_by_label("Maximum rating").input_value() == "R"
-    assert community.get_by_label("Optional Civitai API key").input_value() == ""
-    dismiss_panel(community)
     dismiss_panel(ideas)
-    page.evaluate('prefs["PromptEnvy.History.Learning"] = 0')
-    template.fill("rain, fo")
-    page.locator('.pe-suggestions button[title*="Overlap 0.67"]').wait_for()
+    page.evaluate('prefs["PromptEnvy.Autocomplete.NextWords"] = true')
+    template.fill("portrait")
+    template.press("End")
+    template.press_sequentially(", ")
+    page.locator(".pe-suggestions .pe-from-community", has_text="warm mist").wait_for()
     template.press("Escape")
-    page.evaluate('prefs["PromptEnvy.History.Learning"] = 50')
+    page.evaluate("""() => {
+        delete prefs["PromptEnvy.Autocomplete.NextWords"];
+        document.dispatchEvent(new Event("promptenvy-history-changed"));
+    }""")
     template.fill("portrait")
     page.get_by_label("Suggestions for positive").click()
-    ideas.get_by_text("Disable community").click()
+    ideas.get_by_text("Community", exact=True).click()
+    community.get_by_role("button", name="Stop using").click()
+    community.get_by_text("Suggesting from your history only").wait_for()
+    assert page.evaluate("localStorage.getItem('PromptEnvy.Community.Embedding')") is None
+    community.get_by_role("button", name="Delete…").click()
+    page.get_by_role("button", name="Delete", exact=True).click()
+    collect.wait_for()
+    assert page.evaluate("communityRequests.at(-2)") == dict(action="delete", id=7)
+    page.evaluate('prefs["PromptEnvy.Community.CivitaiKey"]=""; prefs["PromptEnvy.Community.MaximumRating"]="PG"')
+    community.get_by_label("Close Community").click()
     ideas.get_by_role("button", name="soft light").click()
     assert template.input_value() == "portrait, soft light"
     page.evaluate("""async () => {
@@ -1598,7 +1711,43 @@ with sync_playwright() as pw:
     inspector.get_by_text("Clear live", exact=True).click()
     dismiss_panel(inspector)
     page.evaluate("api.fetchApi = realApi; app.graph = {_nodes:[]}")
+    page.evaluate("""() => {
+        api.fetchApi = async (url, opts) => url === "/promptenvy/history?texts=1" ? {ok:true, json:() => ({positive:[], negative:[
+            "a chair by soft window light from the left, calm", "a lamp in soft window light from the left, warm",
+            "a vase near soft window light, film grain"]})} : realApi(url, opts);
+        window.dispatchEvent(new Event("promptenvy-history-changed"));
+    }""")
     negative.focus()
+    negative.fill("a table and soft wi")
+    page.locator(".pe-next-word").first.wait_for()
+    negative.press("Tab")
+    assert negative.input_value() == "a table and soft window "
+    guesses = page.locator(".pe-next-word")
+    assert guesses.locator("small").first.inner_text() == "3 prompts"
+    assert [text.split("\n")[0] for text in guesses.all_inner_texts()] == ["light", "light from the left"]
+    negative.press("ArrowUp")
+    negative.press("Tab")
+    assert negative.input_value() == "a table and soft window light from the left "
+    negative.fill("a table and soft wi here")
+    negative.evaluate("el => {el.setSelectionRange(19,19); el.dispatchEvent(new Event('input'))}")
+    negative.press("Tab")
+    assert negative.input_value() == "a table and soft window here"
+    assert negative.evaluate("el => el.selectionStart") == len("a table and soft window ")
+    negative.fill("sof")
+    assert negative.evaluate("() => !document.querySelector('.pe-suggestions').firstChild.matches('.pe-next-word')"), "Tags come first"
+    assert page.locator(".pe-suggestions [role=option]").count() == 6
+    assert guesses.last.inner_text().startswith("soft window light")
+    negative.fill("```soft wi")
+    assert not page.locator(".pe-next-word").count()
+    page.evaluate('prefs["PromptEnvy.Autocomplete.NextWords"] = false')
+    negative.fill("a table and soft wi")
+    assert not page.locator(".pe-next-word").count()
+    page.evaluate('prefs["PromptEnvy.Autocomplete.NextWords"] = true')
+    page.evaluate("""() => {
+        api.fetchApi = async (url, opts) => url === "/promptenvy/history?texts=1" ?
+            {ok:true, json:() => ({positive:[], negative:[]})} : realApi(url, opts);
+        window.dispatchEvent(new Event("promptenvy-history-changed"));
+    }""")
     negative.fill("long ha")
     page.get_by_text("long_hair", exact=True).wait_for()
     negative.press("Tab")
@@ -1822,19 +1971,25 @@ with sync_playwright() as pw:
         page.get_by_role("button", name="Dashboard", exact=True).click()
         dash = page.locator(".pe-dashboard")
         dash.locator(".stats").wait_for(timeout=4000)
+        page.set_viewport_size({"width":480,"height":420})
         check_header(dash)
+        page.set_viewport_size({"width":1280,"height":720})
         assert dash.locator(".stats b").first.inner_text() == "3"
         assert dash.locator(".days button").count() == 30
-        dash.locator(".pe-cloud").get_by_text("test2").click()
-        assert "5.0 ★" in dash.locator(".pe-cloud + small").inner_text()
-        dash.locator(".pe-calendar button:enabled").last.click()
-        assert "3 runs" in dash.locator(".pe-calendar + small").inner_text()
-        assert dash.locator("progress").count() == 4
         assert dash.locator(".pe-showcase a").count() == 2
         assert "filename=2.png" in dash.locator(".pe-showcase a").first.get_attribute("href")
         assert "5 ★" in dash.locator(".pe-showcase a").first.inner_text()
         dash.locator(".pe-showcase a").last.scroll_into_view_if_needed()
         dash.locator(".pe-showcase").get_by_text("Image unavailable", exact=False).wait_for(timeout=4000)
+        pages = dash.get_by_role("toolbar", name="Dashboard pages")
+        pages.get_by_text("Words").click()
+        assert dash.locator(".stats").is_hidden()
+        dash.locator(".rank").filter(has_text="test2").first.click()
+        assert "1 run · 1 liked · 5.0 ★" in dash.locator(".pe-word-detail").inner_text()
+        pages.get_by_text("Learning").click()
+        dash.get_by_text("Record at least 20 different prompts", exact=False).wait_for(timeout=4000)
+        pages.get_by_text("Setup").click()
+        pages.get_by_text("Overview").click()
         dash.evaluate("el=>el.scrollTop=0")
         bounds = dash.bounding_box()
         page.mouse.move(bounds["x"]+bounds["width"]-4, bounds["y"]+bounds["height"]-4)
@@ -1858,15 +2013,16 @@ with sync_playwright() as pw:
         dash.get_by_text("Find alternatives").click()
         dash.get_by_text("Token counts unavailable", exact=False).wait_for(timeout=3000)
         page.evaluate("window.noTokenizer = false")
+        pages.get_by_text("Overview").click()
         dash.get_by_label("Dashboard period").select_option("7")
         dash.locator(".days button").last.wait_for()
         assert dash.locator(".days button").count() == 7
         dash.locator(".days button").last.click()
-        assert "3 runs" in dash.locator(".days + small").inner_text()
+        assert "3 runs" in dash.locator(".days + .axis").inner_text()
         dash.get_by_label("Prompt side").select_option("negative")
         dash.locator(".stats").wait_for()
         assert "clouds" not in dash.inner_text()
-        assert not dash.locator(".pe-cloud button").count()
+        assert not dash.locator(".rank").filter(has_text="test2").count()
         assert dash.locator(".pe-showcase a").count() == 2
         dash.get_by_label("Rank by").select_option("likes")
         dash.locator(".stats").wait_for()

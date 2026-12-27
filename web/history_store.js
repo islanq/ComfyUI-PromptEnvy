@@ -1,6 +1,7 @@
 // Recorded prompts, what they teach suggestions, and tracked jobs. Keep DOM code in history.js and dashboard.js.
 import { envyWarn } from "./console.js";
 import { queuedDirector } from "./director_snapshot.js";
+import { Predictions } from "./predictions.js";
 import { rankContext } from "./recommendations.js";
 import { savedAt } from "./save_notice.js";
 
@@ -8,7 +9,11 @@ export const recordId = "PromptEnvy.History.Record";
 export const weightId = "PromptEnvy.History.Learning";
 let recent = [];
 let personalIndexes = new WeakMap();
-globalThis.window?.addEventListener("promptenvy-history-changed", () => { personalIndexes = new WeakMap(); });
+let predictions, loading;
+globalThis.window?.addEventListener("promptenvy-history-changed", () => {
+    personalIndexes = new WeakMap();
+    predictions = undefined;
+});
 
 export async function request(api, method, data = {}) {
     const reading = method === "GET";
@@ -25,6 +30,27 @@ export async function request(api, method, data = {}) {
         (data.action === "preference" && data.winner !== undefined))
         window.dispatchEvent(new Event("promptenvy-history-changed"));
     return result;
+}
+
+// Learn every recorded prompt the first time a prompt field needs it, and again after history changes.
+// Returns a promise only when this call started the loading.
+export function loadPredictions(api) {
+    if (predictions) return;
+    const learning = predictions = {positive:new Predictions(), negative:new Predictions()};
+    return loading = request(api, "GET", {texts:1}).then(texts => {
+        for (const side of ["positive", "negative"]) for (const text of texts[side]) learning[side].add(text);
+    }).catch(error => envyWarn("Could not load history for predictions", error));
+}
+
+// Everything learned from one side of the history, once it has loaded.
+export async function historyWording(api, side) {
+    loadPredictions(api);
+    await loading;
+    return predictions[side];
+}
+
+export function predictWords(side, left, limit, eager, community) {
+    return predictions?.[side]?.suggest(left, limit, eager, community);
 }
 
 export function personalIndex(node, side) {
@@ -194,7 +220,13 @@ export function recordRuns(app, api, node, message, warn) {
         if (item.locked && saved) item.templates = {positive: saved.positive, negative: saved.negative};
         const write = request(api, "POST", item);
         pendingWrites.set(item.run, write);
-        write.then(() => refreshLearning(app, api, warn))
+        write.then(() => {
+            for (const side of ["positive", "negative"]) {
+                predictions?.[side].add(item[side]);
+                predictions?.[side].add(item.templates?.[side]);
+            }
+            return refreshLearning(app, api, warn);
+        })
             .catch(() => warn("Could not save prompt history."))
             .finally(() => {
                 if (pendingWrites.get(item.run) === write) pendingWrites.delete(item.run);

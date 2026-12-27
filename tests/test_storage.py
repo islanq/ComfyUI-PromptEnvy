@@ -103,7 +103,7 @@ class StorageTests(TestCase):
         def summary(**filters):
             return history(path, "GET", dict(dashboard="1", **filters))
 
-        self.assertFalse(summary()["totals"])
+        self.assertFalse(summary()["totals"]["prompts"])
         result = package.PromptEnvy().generate("Blue_sky, blue sky, rain, __lighting__", "blur",
                                                7, False, False, unique_id="3")
         ui = result["ui"]
@@ -117,16 +117,14 @@ class StorageTests(TestCase):
         history(path, "POST", dict(action="preference", pair=[first["run"], second["run"]], winner=first["run"]))
         data = summary(days="7")
         self.assertEqual(data["totals"]["likes"], 1)
-        self.assertEqual(data["totals"]["winners"], 1)
         self.assertEqual(data["activity"][-1][1], 2)
-        self.assertEqual(data["peak"][1], 2)
-        self.assertEqual(data["longest"], 1)
+        self.assertEqual(data["totals"]["prompts"], 2)
         groups = data["groups"]
         self.assertEqual(groups["tags"][0]["label"], "rain")
         self.assertEqual(groups["tags"][0]["rated"], 1)
         self.assertEqual(groups["models"][0]["uses"], 2)
         self.assertEqual(groups["clips"][0]["uses"], 2)
-        self.assertIn("blue sky + rain", [r["label"] for r in groups["pairs"]])
+        self.assertEqual([r["label"] for r in groups["words"]], ["rain"])
         self.assertEqual(groups["picks"][0]["label"], "lighting → " + first["positive"].split(", ")[-1])
         negative = summary(side="negative", order="likes")["groups"]
         self.assertEqual(negative["tags"][0]["label"], "blur")
@@ -135,9 +133,6 @@ class StorageTests(TestCase):
         history(path, "POST", dict(action="import", filename="old.json", content=json.dumps([old])))
         self.assertEqual(summary()["totals"]["uses"], 2)
         self.assertEqual(summary(days="all")["totals"]["uses"], 3)
-        old.update(positive="another", created="2001-01-02 00:00:00")
-        history(path, "POST", dict(action="import", filename="next.json", content=json.dumps([old])))
-        self.assertEqual(summary(days="all")["longest"], 2)
         with self.assertRaises(ValueError):
             history(path, "POST", dict(first, picks={"positive":[["bad"]]}))
 
@@ -204,13 +199,45 @@ class StorageTests(TestCase):
         records.append(dict(positive="alone", rating=5, created="2024-03-01 00:00:00"))
         history(path, "POST", dict(action="import", filename="data.json", content=json.dumps(records)))
         data = summary()
-        self.assertEqual(data["calendar"], {"2024-02-29":30, "2024-03-01":1})
-        self.assertEqual(len(data["cloud"]), 24)
-        self.assertEqual(data["cloud"][0]["uses"], 30)
-        self.assertEqual(summary(order="likes")["cloud"][0]["likes"], 10)
-        self.assertFalse(summary(side="negative")["cloud"])
+        self.assertEqual(len(data["groups"]["tags"]), 20)
+        self.assertEqual(data["groups"]["tags"][0]["uses"], 30)
+        self.assertEqual(summary(order="likes")["groups"]["tags"][0]["likes"], 10)
+        self.assertFalse(summary(side="negative")["groups"]["words"])
         self.assertEqual([item["seed"] for item in data["gallery"]], [29, 23, 17, 11, 5, 28])
         self.assertEqual(data["gallery"][0]["image"]["filename"], "29.png")
+
+    def test_prompt_texts(self):
+        path = self.root / "texts"
+        self.assertEqual(history(path, "GET", dict(texts="1")), {"positive": [], "negative": []})
+        records = [dict(positive="old fox", negative="blur"), dict(positive="bad fox", rating=1),
+                   dict(positive="new fox", rating=5), dict(positive="old fox")]
+        history(path, "POST", dict(action="import", filename="data.json", content=json.dumps(records)))
+        texts = history(path, "GET", dict(texts="1"))
+        self.assertEqual(texts["negative"], ["blur"])
+        self.assertEqual(sorted(texts["positive"]), ["new fox", "old fox"])
+
+    def test_corpus(self):
+        from importlib import import_module
+        corpus = import_module(package.__name__ + ".corpus")
+        self.assertEqual(corpus.clauses("Soft_window light, <lora:a_b:0.5> (red fox:1.2). It's f/1.8"),
+                         [["soft", "window", "light"], ["red", "fox"], ["it's", "f", "1", "8"]])
+        code = "red fox ```python\nimport os\nprint(1)\n``` {python.eval(len('abc'))} {{sky}} __list__\n# note\nblue"
+        self.assertEqual(corpus.clauses(code + " ```x = 1"), [["red", "fox"], ["blue"]])
+        words = corpus.Corpus({"a fox in soft window light, rain": True, "soft window light at dawn": False,
+                               "soft window glow, rain": False})
+        self.assertEqual(words.words, 10)
+        # Longer phrases replace their own pieces, and common words don't start or end one.
+        phrases = words.top(True)
+        self.assertEqual([(p["label"], p["uses"], p["likes"]) for p in phrases], [("soft window light", 2, 1)])
+        self.assertEqual(phrases[0]["next"], [["at", 0.5]])
+        self.assertEqual([w["label"] for w in words.top(False)], ["soft", "window", "light", "rain"])
+        self.assertEqual([w["likes"] for w in words.top(False, "likes")], [1, 1, 1, 1])
+        self.assertEqual(corpus.Corpus({}).top(True), [])
+        paired = corpus.Corpus({f"{text}, {i}x": False for i in range(4)
+                                for text in ("shot from behind, looking back", "portrait photo, warm smile")})
+        rows = {row["label"]: row["pairs"] for row in paired.top(True)}
+        self.assertEqual(rows["shot from behind"], [["looking back", 1.0, 0.5]])
+        self.assertEqual(rows["portrait photo"], [["warm smile", 1.0, 0.5]])
 
     def test_director_snapshot_transfer_and_cache(self):
         path = self.root / "history"
