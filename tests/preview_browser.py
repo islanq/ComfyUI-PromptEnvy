@@ -715,7 +715,12 @@ with sync_playwright() as pw:
     assert abs(page.get_by_label("Snippet text").bounding_box()["width"] - saved_column) < 2
     page.get_by_label("Snippet name").fill("studio")
     page.get_by_label("Snippet text").fill("soft light")
+    library.get_by_role("button", name="Favorite", exact=True).click()
     page.get_by_role("button", name="Save snippet").click()
+    library.locator("option", has_text="★ studio").wait_for(state="attached")
+    assert library.get_by_role("button", name="Favorite", exact=True).get_attribute("aria-pressed") == "true"
+    library.get_by_role("button", name="Favorites only").click()
+    assert library.get_by_label("Saved snippets").locator("option").count() == 1
     page.get_by_role("button", name="Insert macro").click()
     assert template.input_value() == "portrait, {{@studio}}"
     click("resolve")
@@ -2283,7 +2288,7 @@ with sync_playwright() as pw:
     pairs.get_by_label("Pair name").fill("Studio")
     pairs.get_by_text("Save current templates").click()
     with page.expect_download() as export:
-        pairs.get_by_text("Export JSON").click()
+        pairs.get_by_role("button", name="Export JSON").click()
     data = json.loads(export.value.path().read_text())
     assert data[0]["positive"] == "{{caption}}, {{@studio}}"
     upload = pairs.locator("input[type=file]")

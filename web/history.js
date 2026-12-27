@@ -1,4 +1,4 @@
-import { button, element, field, iconButton, setIcon, setLabel, toolbar } from "./components.js";
+import { button, element, field, iconButton, isOn, searchBox, setIcon, setLabel, setToggle, toolbar } from "./components.js";
 import { showWarning } from "./console.js";
 import { openDashboard } from "./dashboard.js";
 import { restoreDirector } from "./director_snapshot.js";
@@ -115,10 +115,8 @@ async function openHistory(node, app, api, apply, enableDragging, warn) {
 
     const search = field("input", "Search history", {type:"search", placeholder:"Search prompts or tags",
         oninput:() => { clearTimeout(typing); typing = setTimeout(load, 300); }});
-    const favorites = button("Favorites", () => { showFavorites(!favoritesOnly()); load(); },
+    const favorites = button("Favorites", () => { setToggle(favorites, !isOn(favorites)); load(); },
         {icon:"heart", kind:"remove", title:"Show favorites only", ariaPressed:"false"});
-    const favoritesOnly = () => favorites.ariaPressed === "true";
-    const showFavorites = on => { favorites.ariaPressed = String(on); };
     const file = element("input", {type:"file", accept:".json,.jsonl,.csv,.txt,.md", hidden:true, onchange:importFile});
     const status = element("p", {role:"status"});
     const compared = element("aside");
@@ -131,7 +129,7 @@ async function openHistory(node, app, api, apply, enableDragging, warn) {
     dialog.querySelector("header").prepend(icon("clock-counter-clockwise", "keep"));
     dialog.append(element("div", {className:"pe-history-bar"}, dialog.querySelector("header"),
         element("form", {onsubmit:event => { event.preventDefault(); clearTimeout(typing); load(); }},
-            element("span", {className:"pe-history-search"}, icon("magnifying-glass"), search), favorites,
+            searchBox(search), favorites,
             iconButton("download-simple", "Import file", () => file.click()),
             iconButton("export", "Export JSON", exportAll),
             button("Dashboard", () => openDashboard(api, enableDragging, app), {icon:"chart-bar", kind:"keep"}), file)),
@@ -141,7 +139,7 @@ async function openHistory(node, app, api, apply, enableDragging, warn) {
         const ticket = ++version;
         status.textContent = "Loading…";
         try {
-            const data = await request(api, "GET", {q: search.value, favorites: +favoritesOnly(), offset: start});
+            const data = await request(api, "GET", {q: search.value, favorites: +isOn(favorites), offset: start});
             if (ticket !== version) return;
             if (!data.entries.length && start) return load(start - pageSize);
             offset = start;
@@ -337,7 +335,7 @@ async function openHistory(node, app, api, apply, enableDragging, warn) {
                 kept = sent;
                 refreshLearning(app, api, warn);
                 if (method === "DELETE" && comparison.has(entry.id)) compare(entry);
-                if (method === "DELETE" || favoritesOnly() && !sent.favorite) await load(offset);
+                if (method === "DELETE" || isOn(favorites) && !sent.favorite) await load(offset);
                 else saved.textContent = "Saved";
             } catch {
                 now = {...kept};
@@ -354,7 +352,7 @@ async function openHistory(node, app, api, apply, enableDragging, warn) {
             if (!chosen) return;
             const result = await request(api, "POST", {action: "import", ...chosen});
             search.value = "";
-            showFavorites(false);
+            setToggle(favorites, false);
             await load();
             refreshLearning(app, api, warn);
             status.textContent = "Imported " + result.changed + " entries. Duplicates were skipped.";

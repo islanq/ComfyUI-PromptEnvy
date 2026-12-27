@@ -1,4 +1,5 @@
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, iconButton, iconSelect, iconToggle, isOn, searchBox, setOptions, setToggle } from "./components.js";
+import { icon } from "./icons.js";
 import { matchSnippets, snippets } from "./library_store.js";
 import { downloadJSON, readChosenFile } from "./save_notice.js";
 import { confirmClose, createModal, loadUIStyles, openModal } from "./ui.js";
@@ -7,7 +8,7 @@ export async function openLibrary(api, enableDragging, insert, initial = "positi
     await loadUIStyles();
     let items = [], current, dirty = false;
     const search = field("input", "Search snippets", {type:"search", placeholder:"Search names, categories or text", oninput:render});
-    const only = element("input", {type:"checkbox", onchange:render});
+    const only = iconToggle("star", "Favorites only", render);
     const list = field("select", "Saved snippets", {size:9, onchange:() =>
         discard() ? edit(items.find(item => item.name === list.value)) : render()});
     const file = element("input", {type:"file", accept:".json,.jsonl,.csv,.txt,.md", hidden:true, onchange:importFile});
@@ -18,34 +19,37 @@ export async function openLibrary(api, enableDragging, insert, initial = "positi
     const text = field("textarea", "Snippet text", {
         placeholder:"Prompt text, wildcards or {{@another_snippet}}", maxLength:16384, ...changed,
     });
-    const favorite = element("input", {type:"checkbox", ...changed});
+    const favorite = iconToggle("star", "Favorite", changed.oninput);
     const save = button("Save snippet", () => update({action:"save", update:!!current,
-        item:{name:name.value.trim(), category:category.value, text:text.value, favorite:favorite.checked}}), {className:"pe-button-accept"});
+        item:{name:name.value.trim(), category:category.value, text:text.value, favorite:isOn(favorite)}}), {icon:"floppy-disk", className:"pe-button-accept"});
     const remove = button("Delete", () => {
         if (confirm("Delete " + current.name + "? Workflows using this macro will need updating."))
             update({action:"delete", name:current.name});
-    });
+    }, {icon:"trash", kind:"remove"});
 
     const status = element("p", {role:"status"});
     const side = field("select", "Prompt side");
     setOptions(side, [["Positive", "positive"], ["Negative", "negative"]]);
     side.value = initial;
-    const macro = button("Insert macro", () => use("{{@" + current.name + "}}"));
+    const macro = button("Insert macro", () => use("{{@" + current.name + "}}"), {icon:"brackets-curly", kind:"direct", title:"Insert a link that follows later changes to this snippet"});
 
     const dialog = createModal("PromptEnvy Library · Snippets", "pe-panel pe-library", "Close PromptEnvy Library · Snippets");
+    dialog.querySelector("header").prepend(icon("books", "write"));
     const main = element("main", {},
-        element("div", {className:"column"}, search, element("label", {}, only, " Favorites only"), list,
-            element("div", {className:"tools"}, button("New", () => { if (discard()) { edit(); name.focus(); } }),
-                button("Import file", () => file.click()), button("Export JSON", () => downloadJSON(items, "promptenvy-snippets.json", 2))), file),
-        element("div", {className:"column"}, name, category, text,
-            element("div", {className:"tools"}, element("label", {}, favorite, " Favorite"), save, remove)));
-    dialog.append(element("div", {className:"pe-container"}, main), status, element("footer", {}, side,
-        button("Insert text", () => use(text.value)), button("Append text", () => use(text.value, true)), macro));
+        element("div", {className:"column"}, element("div", {className:"pe-library-row"}, searchBox(search), only), list,
+            element("div", {className:"tools"}, button("New", () => { if (discard()) { edit(); name.focus(); } }, {icon:"plus-circle", kind:"write"}),
+                iconButton("download-simple", "Import file", () => file.click()),
+                iconButton("export", "Export JSON", () => downloadJSON(items, "promptenvy-snippets.json", 2))), file),
+        element("div", {className:"column"}, element("div", {className:"pe-library-row"}, name, favorite), category, text,
+            element("div", {className:"tools"}, save, remove)));
+    dialog.append(element("div", {className:"pe-container"}, main), status, element("footer", {}, iconSelect("text-align-left", side),
+        button("Insert text", () => use(text.value), {icon:"text-t", kind:"write"}),
+        button("Append text", () => use(text.value, true), {icon:"text-indent", kind:"write"}), macro));
     const discard = () => !dirty || confirm("Discard unsaved snippet changes?");
     confirmClose(dialog, discard);
 
     function render() {
-        setOptions(list, matchSnippets(items, search.value, only.checked).map(item =>
+        setOptions(list, matchSnippets(items, search.value, isOn(only)).map(item =>
             [(item.favorite ? "★ " : "") + item.name + (item.category ? " · " + item.category : ""), item.name]));
         list.value = current?.name ?? "";
     }
@@ -55,7 +59,7 @@ export async function openLibrary(api, enableDragging, insert, initial = "positi
         name.value = item?.name ?? "";
         text.value = item?.text ?? "";
         category.value = item?.category ?? "";
-        favorite.checked = item?.favorite ?? false;
+        setToggle(favorite, item?.favorite);
         dirty = false;
         remove.disabled = macro.disabled = !item;
         status.textContent = item ? "Macro: {{@" + item.name + "}}" : "Save a snippet to use it as a macro.";

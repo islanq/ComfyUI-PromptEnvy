@@ -12,9 +12,6 @@ dialog.pe-history {position:fixed!important;inset:0!important;margin:auto!import
 .pe-history header {cursor:grab;touch-action:none;user-select:none;margin-bottom:14px}
 .pe-history .pe-modal-header > .pe-icon {font-size:22px}
 .pe-history .pe-modal-header strong {margin-right:auto;font:700 21px/1.2 var(--pe-font-title)}
-.pe-history .pe-history-search {position:relative;flex:1 1 220px;display:flex}
-.pe-history-search .pe-icon {position:absolute;left:11px;top:50%;translate:0 -50%;pointer-events:none;color:var(--pe-quiet)}
-.pe-history .pe-history-search input {padding:9px 10px 9px 36px;border-color:var(--pe-field-border);border-radius:10px;background:var(--pe-field)}
 .pe-history :is(input,select,button) {background:var(--pe-control);color:inherit;
     border:1px solid var(--pe-control-border);border-radius:8px;padding:7px 10px}
 .pe-history input:not([type=checkbox]) {flex:1;min-width:100px}

@@ -75,6 +75,45 @@ dialog.pe-modal {
     accent-color: var(--pe-accent);
 }
 
+.pe-search {
+    position: relative;
+    display: flex;
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.pe-search .pe-icon {
+    position: absolute;
+    top: 50%;
+    left: 11px;
+    translate: 0 -50%;
+    color: var(--pe-quiet);
+    pointer-events: none;
+}
+
+.pe-modal .pe-search input {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 10px 9px 36px;
+    border: 1px solid var(--pe-field-border);
+    border-radius: 10px;
+    color: inherit;
+    background: var(--pe-field);
+    font: 14px var(--pe-font);
+}
+
+.pe-modal .pe-toggle {
+    color: var(--pe-quiet);
+}
+
+.pe-modal .pe-toggle[aria-pressed=true] {
+    color: light-dark(#c98500, #f5c264);
+}
+
+.pe-toggle[aria-pressed=true] path {
+    opacity: 1;
+}
+
 .pe-select {
     position: relative;
     display: inline-flex;
