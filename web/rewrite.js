@@ -136,10 +136,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const [source, command, output] = [".pe-zen-input", ".pe-zen-instructions", ".pe-zen-output"]
             .map(section => zen.querySelector(section + " > textarea"));
         const [contextLabel, tokens] = zen.querySelectorAll(".pe-zen-caption small");
-        const contextual = contextPreview(output, quick ? "quickContextualView" : "contextualView", surrounding, () => {
-            const review = active?.review;
-            contextual.render(review?.choices[review.displayed ?? review.selected], active);
-        });
+        const contextual = contextPreview(output, quick ? "quickContextualView" : "contextualView", surrounding,
+            () => contextual.render(output.value || null, active));
         contextual.render(null);
         if (!quick) contextual.row.dataset.launchHidden = "";
         const [generateButton, append, replace] = zen.querySelectorAll(".pe-zen-actions button");

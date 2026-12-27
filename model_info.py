@@ -119,6 +119,8 @@ def _connect():
     db.execute("CREATE TABLE IF NOT EXISTS recent (file TEXT, kind TEXT, device TEXT, runs INTEGER, seconds REAL, tokens INTEGER, load REAL)")
     db.execute("""CREATE TABLE IF NOT EXISTS thoughts (file TEXT, level TEXT, device TEXT, runs INTEGER, seconds REAL, stopped INTEGER,
         PRIMARY KEY (file, level, device))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS lengths (file TEXT, device TEXT, runs INTEGER, words INTEGER, characters INTEGER,
+        PRIMARY KEY (file, device))""")
     db.execute("CREATE TABLE IF NOT EXISTS replies (file TEXT, settings TEXT, count INTEGER, PRIMARY KEY (file, settings))")
     db.execute("CREATE TABLE IF NOT EXISTS dings (id INTEGER PRIMARY KEY, file TEXT, settings TEXT, created TEXT, reason TEXT, payload TEXT)")
     return db
@@ -147,6 +149,16 @@ def record_thinking(path, level, device, runs, seconds, stopped):
                 seconds=seconds+excluded.seconds, stopped=stopped+excluded.stopped""", (str(path), level, device, runs, seconds, stopped))
     except (OSError, sqlite3.Error):
         logging.exception("[EnvyPrompt] Could not save thinking time")
+
+
+def record_length(path, device, runs, words, characters):
+    """Add the length of finished replies. Their text isn't kept."""
+    try:
+        with closing(_connect()) as db, db:
+            db.execute("""INSERT INTO lengths VALUES (?,?,?,?,?) ON CONFLICT DO UPDATE SET runs=runs+excluded.runs,
+                words=words+excluded.words, characters=characters+excluded.characters""", (str(path), device, runs, words, characters))
+    except (OSError, sqlite3.Error):
+        logging.exception("[EnvyPrompt] Could not save reply length")
 
 
 def _speeds(db, path):
@@ -258,7 +270,7 @@ def delete(path, others, roots):
             _recycle([path] if path.is_dir() else _parts(path))
         except OSError as error:
             raise ValueError("Could not delete this model. Another program may be using it. Free VRAM and try again.") from error
-        for table in ("cards", "speeds", "recent", "thoughts"):
+        for table in ("cards", "speeds", "recent", "thoughts", "lengths"):
             db.execute(f"DELETE FROM {table} WHERE file=?", (str(path),))
     return dict(deleted=True, recycled=os.name == "nt")
 
@@ -285,6 +297,8 @@ def _describe(db, path, abilities):
     return dict(facts | abilities, locked=_locked(db, path), recycles=os.name == "nt",
                 contents=dict(files=len(files), bytes=sum(p.stat().st_size for p in files)), strengths=strengths if abilities["writes"] else [],
                 speeds=_speeds(db, path), card=card,
+                lengths=[dict(device=device, runs=runs, words=round(words / runs, 1), characters=round(characters / runs)) for device, runs, words, characters in
+                         db.execute("SELECT device,runs,words,characters FROM lengths WHERE file=? ORDER BY runs DESC", (str(path),))],
                 thoughts=[dict(kind=level, device=device, runs=runs, think=round(seconds / runs, 2), stopped=stopped) for level, device, runs, seconds, stopped in
                           db.execute("SELECT level,device,runs,seconds,stopped FROM thoughts WHERE file=? ORDER BY seconds / runs", (str(path),))], dings=_dings(db, path),
                 replies=[dict(settings=json.loads(settings), count=count) for settings, count in

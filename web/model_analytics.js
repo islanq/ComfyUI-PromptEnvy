@@ -6,6 +6,7 @@ const measures = {
     seconds:{label:"Reply time", axis:"Seconds per reply", unit:" s"},
     load:{label:"Loading time", axis:"Seconds to load", unit:" s"},
     think:{label:"Think time", axis:"Seconds of thinking", unit:" s"},
+    words:{label:"Reply length", axis:"Words per reply", unit:" words", higher:true},
     errors:{label:"Error rate"},
     tests:{label:"Prompt tests"},
 };
@@ -65,11 +66,11 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
     // One entry per model and device. Loading doesn't depend on the task, so it combines them all.
     function entries(by, kind) {
         return rows.flatMap(row => {
-            const speeds = ((by === "think" ? row.thoughts : row.speeds) ?? []).filter(speed => by === "load" ? speed.loads : speed.kind === kind && speed[by]);
+            const speeds = (row[{think:"thoughts", words:"lengths"}[by] ?? "speeds"] ?? []).filter(speed => by === "words" || (by === "load" ? speed.loads : speed.kind === kind && speed[by]));
             return [...Map.groupBy(speeds, speed => speed.device)].map(([device, group]) => {
                 const weight = speed => by === "load" ? speed.loads : speed.runs;
                 const runs = group.reduce((sum, speed) => sum + weight(speed), 0);
-                return {row, device, runs, id:row.id + device, place:placeOf(device),
+                return {row, device, runs, characters:group[0].characters, id:row.id + device, place:placeOf(device),
                     value:group.reduce((sum, speed) => sum + speed[by] * weight(speed), 0) / runs,
                     recent:group.flatMap(speed => speed.recent ?? []).map(run => run[by]).filter(Boolean)};
             });
@@ -86,6 +87,7 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
             const line = text => element("span", {textContent:text});
             tip.replaceChildren(element("strong", {textContent:show(item.value, measure)}), line(short(item.row.name)),
                 line([item.device, item.row.quant, size(item.row.bytes)].filter(Boolean).join(" · ")),
+                ...(measure === "words" ? [line(item.characters.toLocaleString() + " characters")] : []),
                 line(item.runs + (measure === "load" ? " load" : " run") + (item.runs === 1 ? "" : "s") +
                     (item.recent.length > 1 ? " · recent " + show(Math.min(...item.recent), measure) + " to " + show(Math.max(...item.recent), measure) : "")));
             tip.hidden = false;
@@ -196,13 +198,13 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
             if (rating) drawErrors(); else note.textContent = "";
             return;
         }
-        const pondering = measure === "think";
+        const pondering = measure === "think", sizing = measure === "words";
         const kinds = pondering ? ["Light", "Medium", "Heavy", "Cram session"].filter(level => rows.some(row => row.thoughts?.some(({kind}) => kind === level))) :
             [...new Set(rows.flatMap(row => (row.speeds ?? []).map(speed => speed.kind)))].sort();
         taskName.textContent = task.ariaLabel = pondering ? "Level" : "Task";
         setOptions(task, kinds.map(kind => [kind, kind]));
         task.value = kinds.includes(picked) ? picked : kinds.includes("Speed test") ? "Speed test" : kinds.includes("Text") ? "Text" : kinds.includes("Medium") ? "Medium" : kinds[0] ?? "";
-        taskLabel.hidden = measure === "load" || !kinds.length;
+        taskLabel.hidden = measure === "load" || sizing || !kinds.length;
         const items = entries(measure, task.value), writing = entries("rate", task.value);
         const best = [["Fastest writer", writing[0], "rate"], ["Fastest that sees images", writing.find(item => item.row.vision === "ready"), "rate"],
             ["Quickest to load", entries("load")[0], "load"]].filter(([, item]) => item);
@@ -211,15 +213,15 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
             tile.append(element("small", {textContent:label}), element("strong", {textContent:show(item.value, by)}), element("span", {textContent:short(item.row.name)}));
             return tile;
         }));
-        const uneven = !pondering && measure !== "load" && task.value !== "Speed test";
-        note.textContent = !items.length && pondering ? "No think times yet. They fill in as models with Thinking on finish replies." : !items.length ? kinds.length ? "No results for this measure yet. Run a speed test to add them." : "Nothing measured yet. Test these models, or generate with them, to fill the charts." :
+        const uneven = !pondering && !sizing && measure !== "load" && task.value !== "Speed test";
+        note.textContent = !items.length && sizing ? "No reply lengths yet. They fill in as models finish replies." : !items.length && pondering ? "No think times yet. They fill in as models with Thinking on finish replies." : !items.length ? kinds.length ? "No results for this measure yet. Run a speed test to add them." : "Nothing measured yet. Test these models, or generate with them, to fill the charts." :
             uneven ? "These replies had different lengths, so times mostly reflect how much each model wrote. Speed tests compare models fairly." : "";
         const uncounted = measure === "rate" ? entries("seconds", task.value).length - items.length : 0;
         if (uncounted) note.textContent += " " + uncounted + (uncounted === 1 ? " result has" : " results have") + " no token count, so a speed test is needed to place " + (uncounted === 1 ? "it." : "them.");
         charts.hidden = !items.length;
         if (!items.length) return;
         title.textContent = measures[measure].label;
-        hint.textContent = (pondering ? "Shorter means less waiting." : measures[measure].higher ? "Longer is faster." : "Shorter is faster.") + " Double-click a model for its details." + (items.some(item => item.recent.length > 1) ? " Lines mark recent runs." : "");
+        hint.textContent = (sizing ? "Longest first, counting only the answer. Your instructions affect length too." : pondering ? "Shorter means less waiting." : measures[measure].higher ? "Longer is faster." : "Shorter is faster.") + " Double-click a model for its details." + (items.some(item => item.recent.length > 1) ? " Lines mark recent runs." : "");
         const used = Object.keys(places).filter(place => items.some(item => item.place === place));
         key.replaceChildren(...used.map(place => {
             const swatch = element("i");
@@ -227,7 +229,7 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
             return element("span", {}, swatch, place);
         }));
         scatterTitle.textContent = measures[measure].axis + " by file size";
-        scatterHint.textContent = measures[measure].higher ? "Best is top left: fast and small." : "Best is bottom left: fast and small.";
+        scatterHint.textContent = sizing ? "Whether bigger models write more." : measures[measure].higher ? "Best is top left: fast and small." : "Best is bottom left: fast and small.";
         drawBars(items);
         drawScatter(items);
     }

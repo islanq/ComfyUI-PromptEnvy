@@ -19,7 +19,7 @@ import threading
 
 if __package__:
     from .user_files import config_path, write_config
-    from .model_info import record, record_thinking
+    from .model_info import record, record_length, record_thinking
     from .vision import gguf_info
 else:
     # Windows embedded Python can omit the script directory from sys.path.
@@ -687,6 +687,15 @@ def _measure(body, answer):
     return dict(result, seconds=time.monotonic() - start)
 
 
+def _answer(result):
+    """The finished reply without its thoughts, or nothing if it was cut off."""
+    if "choices" not in result:
+        return result.get("text") or ""
+    choice = result["choices"][0]
+    text = (choice["message"].get("content") or "").rpartition("</think>")[2].strip()
+    return "" if choice.get("finish_reason") == "length" or text.startswith("<think>") else text
+
+
 def _record_speed(path, body, layers, result, start, load):
     seconds = result.get("seconds") or time.monotonic() - start
     results = result.get("results") or [result]
@@ -697,6 +706,9 @@ def _record_speed(path, body, layers, result, start, load):
               "GPU" if layers == -1 else f"{layers} GPU layers")
     record(path, kind, device, len(results), seconds,
            sum((r.get("usage") or {}).get("completion_tokens") or 0 for r in results), load)
+    answers = [] if body.get("speed_test") else list(filter(None, map(_answer, results)))
+    if answers:
+        record_length(path, device, len(answers), sum(len(text.split()) for text in answers), sum(map(len, answers)))
     # Replies that never thought have no time.
     thoughts = [r["thought"] for r in results if (r.get("thought") or {}).get("seconds")]
     if thoughts:

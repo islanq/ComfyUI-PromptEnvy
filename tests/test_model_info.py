@@ -142,6 +142,16 @@ class ModelInfo(TestCase):
         self.assertEqual(reply["choices"][0]["message"]["content"], "hm </think>a red fox ")
         self.assertNotIn("stopped", reply["thought"])
 
+    def test_reply_length(self):
+        reply = lambda text, finish="stop": dict(choices=[dict(message=dict(content=text), finish_reason=finish)])
+        save = lambda result, **body: native_ai._record_speed(self.path, dict(body, messages=[]), -1, result, 0, None)
+        save(reply("<think>one two three</think>\n\na red fox"))
+        save(dict(results=[reply("fox"), reply("cut off here", "length"), reply("<think>never done")]))
+        save(reply("a timed story"), speed_test=True)
+        self.assertEqual(self.describe()["lengths"], [dict(device="GPU", runs=2, words=2.0, characters=6)])
+        save(dict(text="red fox"), comfy_root="x")
+        self.assertIn(dict(device="ComfyUI", runs=1, words=2.0, characters=7), self.describe()["lengths"])
+
     def test_dings_and_reply_counts(self):
         body = dict(provider="native", action="rewrite", model="a", side="positive", mode="Custom", instructions="Return only the prompt.",
                     prompt="a cabin", template="Film look", sampling=dict(temperature=0.7), thinking=False)

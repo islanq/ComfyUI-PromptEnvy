@@ -261,7 +261,7 @@ def load_clip(ckpt_paths, clip_type, embedding_directory, disable_dynamic=False)
             data = dict(provider="comfy", model=model.name, encoder_type="krea2", prompt="",
                         action="rewrite", mode="Custom", instructions="Describe", side="positive")
             self.addCleanup(native_ai.release)
-            with patch.object(native_ai, "record"), patch.dict("sys.modules", folder_paths=folders, server=server), \
+            with patch.object(native_ai, "_record_speed"), patch.dict("sys.modules", folder_paths=folders, server=server), \
                  patch.object(comfy_ai, "discover", return_value=catalog), \
                  patch.object(comfy_ai, "_generate", side_effect=AssertionError("in-process call")):
                 for n in (1, 2):

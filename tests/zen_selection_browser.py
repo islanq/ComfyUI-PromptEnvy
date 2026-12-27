@@ -136,12 +136,25 @@ with sync_playwright() as pw:
     assert thoughts.evaluate("el=>!el.open && el.lastElementChild.textContent") == "planning"
     page.evaluate(send, "<think>planning</think>\nfoggy")
     expect(result).to_have_value("foggy")
+    # Switching the surrounding text off and on, or changing its length, keeps text that isn't finished.
+    around = page.get_by_label("Show surrounding text")
+    def toggle_keeps(text):
+        around.uncheck()
+        expect(result).to_be_visible()
+        expect(result).to_have_value(text)
+        around.check()
+        expect(projection.locator("span")).to_have_text(text)
+        page.get_by_label("Characters before").fill("3")
+        expect(projection.locator("span")).to_have_text(text)
+        page.get_by_label("Characters before").fill("240")
+    toggle_keeps("foggy")
     cancel.click()
     page.wait_for_function("window.cancelled?.request === calls.at(-1).request")
     assert page.evaluate("calls.at(-1).client_id") == "tab"
     # What was written stays, but can't be applied.
     expect(result).to_have_value("foggy")
     expect(page.get_by_text("Unfinished · Generation cancelled.")).to_be_visible()
+    toggle_keeps("foggy")
     expect(page.locator(".pe-zen-actions").get_by_role("button",name="Replace",exact=True)).to_be_disabled()
     expect(source).to_be_enabled()
     expect(page.locator('.pe-zen-actions small[role="status"]')).to_have_text("Generation cancelled.")
@@ -155,6 +168,7 @@ with sync_playwright() as pw:
     assert thoughts.evaluate("el=>el.lastElementChild.textContent") == "going in circles"
     page.get_by_role("button",name="Generate",exact=True).click()
     expect(result).to_have_value("polished <lora:test:0.7>")
+    toggle_keeps("polished <lora:test:0.7>")
     page.evaluate("localStorage.setItem('PromptEnvy.Rewrite.model',JSON.stringify({provider:'ollama',model:'fake',label:'Fake'}))")
     page.get_by_label("Runs",exact=True).fill("1")
     source.fill("new <lora:test:0.7>")

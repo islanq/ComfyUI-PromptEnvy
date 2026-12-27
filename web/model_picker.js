@@ -266,6 +266,11 @@ export function modelPicker(api, changed, closed) {
             row.vision_tensors != null && row.vision_tensors + " vision tensors" + (row.projector ? " in " + row.projector : "")].filter(Boolean);
         if (facts.length) parts.push(element("small", {textContent:facts.join(" · ")}));
         if (local) parts.push(element("strong", {textContent:"Speed on this computer"}), speedTable(row));
+        if (row.lengths?.length) {
+            const runs = row.lengths.reduce((sum, item) => sum + item.runs, 0);
+            const average = key => Math.round(row.lengths.reduce((sum, item) => sum + item[key] * item.runs, 0) / runs).toLocaleString();
+            parts.push(element("p", {textContent:"Average reply · " + average("words") + " words · " + average("characters") + " characters (" + runs + (runs === 1 ? " reply)" : " replies)")}));
+        }
         if (row.thoughts?.length) parts.push(element("p", {textContent:"Average think time · " + row.thoughts.map(({kind, device, think, runs, stopped}) =>
             kind + " " + seconds(think) + (device === row.thoughts[0].device ? "" : " on " + device) + (stopped ? " (stopped at the limit in " + stopped + " of " + runs + ")" : "")).join(" · ")}));
         if (complianceText(row)) parts.push(element("p", {textContent:complianceText(row)}));
