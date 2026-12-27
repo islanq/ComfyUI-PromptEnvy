@@ -258,6 +258,10 @@ class ModelInfo(TestCase):
                 model_info.delete(self.path, [], [])
 
     def test_lookup_needs_the_same_hash(self):
+        # Only the last two folder names may be sent, because models are often kept in owner/model folders.
+        folder = self.root / "maker" / "model"
+        folder.mkdir(parents=True)
+        self.path = self.path.rename(folder / self.path.name)
         digest = hashlib.sha256(self.path.read_bytes()).hexdigest()
         served = {"right/model": digest, "wrong/model": "0" * 64}
 
@@ -280,7 +284,7 @@ class ModelInfo(TestCase):
             self.assertEqual((card["repo"], card["base"], card["license"]), ("right/model", "maker/original", "mit"))
             self.assertEqual(card["text"], "A careful storyteller that keeps its descriptions grounded, warm and vivid.")
             self.assertIn("Creative writing", self.describe()["strengths"])
-            self.assertFalse(any(str(self.root) in c.args[0] for c in call.call_args_list))
+            self.assertFalse(any(self.root.name in c.args[0] for c in call.call_args_list))
             del served["right/model"]
             self.assertTrue(model_info.lookup(self.path, ABILITIES)["card"]["missing"])
         with patch.object(model_info, "_fetch", side_effect=ValueError("Could not reach provider")), self.assertRaises(ValueError):

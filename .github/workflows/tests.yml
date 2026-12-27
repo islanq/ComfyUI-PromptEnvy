@@ -1,0 +1,67 @@
+name: Tests
+
+on: pull_request
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces the run for its previous one.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # File paths and open files behave differently on Windows, where most people run ComfyUI.
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      # The CPU build of PyTorch is much smaller than the default one.
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install aiohttp numpy pillow pyyaml regex
+      - run: python -m unittest discover -s tests
+
+  javascript:
+    name: JavaScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Run every script, then fail if any of them failed
+        run: |
+          failed=0
+          for test in tests/*.mjs; do
+            node "$test" || { echo "::error::$test failed"; failed=1; }
+          done
+          exit $failed
+
+  browser:
+    name: Browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install aiohttp numpy pillow playwright regex
+      - run: python -m playwright install --with-deps chromium
+      - name: Run every script, then fail if any of them failed
+        run: |
+          failed=0
+          for test in tests/*_browser.py; do
+            python "$test" || { echo "::error::$test failed"; failed=1; }
+          done
+          exit $failed

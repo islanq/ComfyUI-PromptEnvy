@@ -13,7 +13,8 @@ class StorageTests(TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        # Windows can give the temporary folder a short name such as RUNNER~1, and the code returns the full one.
+        self.root = Path(tmp.name).resolve()
         self.manager = Mock()
         self.manager.get_request_user_filepath.return_value = str(self.root / "user")
         self.settings = {}
