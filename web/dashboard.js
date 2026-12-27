@@ -1,9 +1,8 @@
-import { addElement as add, button, element, field, setOptions } from "./components.js";
+import { addElement as add, button, element, field, setOptions, toolbar } from "./components.js";
 import { historyImageUrl, request, wordingCounts, wordingOptions } from "./history_store.js";
+import { progress } from "./predictions.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 import { openVocabulary, preferenceButtons } from "./vocabulary.js";
-
-const labels = {tags:"Top tags", pairs:"Tag combinations", picks:"Wildcard picks", models:"Models", clips:"CLIP / text encoders", loras:"LoRAs"};
 
 export async function openDashboard(api, enableDragging, app, entry) {
     await loadUIStyles();
@@ -17,14 +16,16 @@ export async function openDashboard(api, enableDragging, app, entry) {
         invalidate();
         load();
     }});
-    setOptions(side, [["Positive tags", "positive"], ["Negative tags", "negative"]]);
+    setOptions(side, [["Positive prompts", "positive"], ["Negative prompts", "negative"]]);
     const order = field("select", "Rank by", {onchange:load});
     setOptions(order, [["Most used", "uses"], ["Most liked", "likes"]]);
     const input = field("textarea", "Wording draft", {maxLength:8192, value:drafts.positive,
         placeholder:"Enter plain comma-separated tags or phrases", oninput:invalidate});
     const results = element("div", {className:"pe-results", ariaLive:"polite"});
     const status = element("p", {role:"status"});
-    const main = element("main");
+    const pages = {Overview:element("main"), Words:element("main"), Learning:element("main"), Setup:element("main")};
+    const wording = element("section", {className:"pe-wording"});
+    const tabs = [...Object.keys(pages), "Try wording"].map(label => button(label, () => showPage(label)));
     const copy = button("Copy draft", async () => {
         try {
             if (!input.value) return;
@@ -37,158 +38,154 @@ export async function openDashboard(api, enableDragging, app, entry) {
         }
     });
 
-    const dialog = createModal("Prompt dashboard", "pe-history pe-dashboard", "Close prompt dashboard");
+    const dialog = createModal("Prompt dashboard", "pe-history pe-dashboard pe-pages", "Close prompt dashboard");
     dialog.append(element("div", {className:"pe-history-bar"}, dialog.querySelector("header"),
-        element("div", {className:"controls"}, days, side, order, button("Refresh", load))),
-    element("section", {className:"pe-wording"}, element("b", {textContent:"Explore wording"}),
-        " · Similar contexts can have different meanings. ", input, button("Find alternatives", analyze), " ", copy, " ",
+        element("div", {className:"controls"}, days, side, order, button("Refresh", load)),
+        toolbar("Dashboard pages", {Pages:tabs})),
+    wording, status, ...Object.values(pages));
+    wording.append(element("p", {textContent:"Finds repeated tags, and phrases you use in similar prompts that could replace each other. Changes stay in this draft."}), input,
+        button("Find alternatives", analyze), " ", copy, " ",
         button("Vocabulary", () => openVocabulary(api, enableDragging, side.value, invalidate)), " ",
-        element("small", {textContent:"Draft only · Uses the selected side and period"}), results),
-    status, main);
+        results);
 
-    function visuals(grid, data, average) {
-        const {calendar, cloud, gallery, totals, longest} = data;
-        const heat = add(grid, "section");
-        const head = add(heat, "div", "", "pe-month");
-        add(head, "b", "Activity · UTC");
-        const month = add(head, "select");
-        month.setAttribute("aria-label", "Activity month");
-        const months = [...new Set(Object.keys(calendar).map(date => date.slice(0,7)))].sort().reverse();
-        for (const key of months) month.add(new Option(key, key));
-        const cells = add(heat, "div", "", "pe-calendar");
-        const readout = add(heat, "small");
-        readout.setAttribute("aria-live", "polite");
-        const peak = Math.max(...Object.values(calendar));
-        function drawMonth() {
-            cells.replaceChildren();
-            for (const label of ["Mo","Tu","We","Th","Fr","Sa","Su"]) add(cells, "small", label);
-            const first = new Date(month.value + "-01T00:00:00Z");
-            const offset = (first.getUTCDay() + 6) % 7;
-            const cursor = new Date(first);
-            let count = 0;
-            while (cursor.getUTCMonth() === first.getUTCMonth()) {
-                const date = cursor.toISOString().slice(0,10);
-                const runs = calendar[date] || 0;
-                count += runs;
-                const day = add(cells, "button", cursor.getUTCDate());
-                if (cursor.getUTCDate() === 1) day.style.gridColumnStart = offset + 1;
-                day.disabled = date < data.start || date > data.end;
-                day.title = date + " · " + runs + (runs === 1 ? " run" : " runs");
-                day.setAttribute("aria-label", day.title);
-                if (runs) day.style.background = "color-mix(in srgb, var(--accent) " +
-                    (15 + 45 * Math.sqrt(runs / peak)) + "%, transparent)";
-                day.onclick = day.onfocus = () => readout.textContent = day.title;
-                cursor.setUTCDate(cursor.getUTCDate() + 1);
+    function showPage(label) {
+        for (const tab of tabs) tab.ariaCurrent = tab.textContent === label ? "page" : "false";
+        for (const [name, page] of Object.entries(pages)) page.hidden = name !== label;
+        wording.hidden = label !== "Try wording";
+        status.hidden = !wording.hidden;
+        if (label === "Learning" && !pages.Learning.firstChild) learning();
+    }
+
+    // Ratings are optional, so mention them only where there are some.
+    function counts(row) {
+        return [row.uses + (row.uses === 1 ? " run" : " runs"), row.likes && row.likes + " liked",
+            row.rated && (row.stars / row.rated).toFixed(1) + " ★"].filter(Boolean).join(" · ");
+    }
+
+    function ranking(title, rows, note, choose) {
+        const section = element("section", {}, element("b", {textContent:title}), element("small", {textContent:note}));
+        for (const row of rows) {
+            const rank = element(choose ? "button" : "div", {className:"rank", title:row.label},
+                element("span", {textContent:choose ? row.label : row.label.split(/[\\/]/).pop()}),
+                element("small", {textContent:choose ? row[order.value] : counts(row)}), element("i"));
+            rank.lastChild.style.width = 100 * row[order.value] / rows[0][order.value] + "%";
+            if (choose) {
+                rank.type = "button";
+                rank.onclick = () => choose(row, rank);
             }
-            readout.textContent = count + " runs in range · Stronger green shows more activity";
+            section.append(rank);
         }
-        month.onchange = drawMonth;
-        drawMonth();
+        return section;
+    }
 
-        const words = add(grid, "section");
-        add(words, "b", "Tag cloud · " + side.value);
-        const wrap = add(words, "div", "", "pe-cloud");
-        const summary = add(words, "small", cloud.length ? "Select a tag to see its results." : "No matching tags.");
-        summary.setAttribute("aria-live", "polite");
-        for (const tag of cloud) {
-            const chip = add(wrap, "button", tag.label);
-            chip.style.fontSize = (12 + 12 * tag[order.value] / cloud[0][order.value]) + "px";
-            chip.onclick = () => {
-                for (const el of wrap.children) el.setAttribute("aria-pressed", String(el === chip));
-                summary.textContent = tag.label + " · " + tag.uses + " used · " + tag.likes +
-                    " liked · " + average(tag) + " · " + tag.rated + " rated";
-            };
+    function overview({totals, activity, activeDays, gallery}) {
+        const stats = element("div", {className:"stats"}, ...Object.entries({
+            Runs:totals.uses, "Different prompts":totals.prompts, "Different words":totals.words, "Days used":activeDays,
+            ...totals.likes && {"Liked runs":totals.likes},
+        }).map(([label, value]) => element("span", {}, label, element("b", {textContent:value.toLocaleString()}))));
+
+        const most = Math.max(1, ...activity.map(([, count]) => count));
+        const caption = element("small", {ariaLive:"polite", textContent:"Point at a day to see its runs."});
+        const bars = element("div", {className:"days"}, ...activity.map(([date, count]) => {
+            const label = date + " · " + count + (count === 1 ? " run" : " runs");
+            const show = () => caption.textContent = label;
+            const bar = element("button", {type:"button", ariaLabel:label, onclick:show, onfocus:show, onmouseenter:show}, element("i"));
+            bar.firstChild.style.height = count / most * 100 + "%";
+            return bar;
+        }));
+        const chart = element("section", {}, element("b", {textContent:"Runs per day"}), bars,
+            element("div", {className:"axis"}, element("small", {textContent:activity[0][0]}), caption, element("small", {textContent:"Today (UTC)"})));
+
+        const rated = gallery.some(item => item.rating);
+        const showcase = element("section", {hidden:!gallery.length}, element("b", {textContent:rated ? "Highest-rated images" : "Latest images"}),
+            element("div", {className:"pe-showcase"}, ...gallery.map(item => {
+                const href = historyImageUrl(api, item.image);
+                const img = element("img", {alt:item.image.filename, loading:"lazy", onerror:() => img.replaceWith("Image unavailable"), src:href});
+                return element("a", {href, target:"_blank", rel:"noopener noreferrer", title:"Seed " + item.seed + " · " + item.image.filename},
+                    img, element("small", {textContent:(item.rating ? item.rating + " ★ · " : "") + item.date}));
+            })));
+        pages.Overview.replaceChildren(stats, chart, showcase);
+    }
+
+    function words({groups}) {
+        const detail = element("div", {className:"pe-word-detail", ariaLive:"polite"});
+        const grid = element("div", {className:"grid"});
+        function choose(row, rank) {
+            for (const el of grid.querySelectorAll(".rank")) el.ariaPressed = String(el === rank);
+            detail.replaceChildren(element("small", {textContent:row.next ?
+                "In " + row.uses + (row.uses === 1 ? " prompt" : " prompts") + (row.likes ? " · " + row.likes + " liked" : "") : counts(row)}));
+            rank.after(detail);
+            if (row.next?.length) detail.append(element("p", {}, "Usually followed by ",
+                ...row.next.map(([word, share]) => element("span", {className:"pe-next"}, word + " ", element("small", {textContent:Math.round(share * 100) + "%"})))));
+            else if (row.next) detail.append(element("p", {textContent:"Usually ends the phrase."}));
+            if (row.pairs?.length) detail.append(element("p", {}, "Often paired with ",
+                ...row.pairs.map(([word, share, usual]) => element("span", {className:"pe-next",
+                    title:"In " + Math.round(share * 100) + "% of prompts with " + row.label + ", and " + Math.round(usual * 100) + "% of all prompts"},
+                    word + " ", element("small", {textContent:Math.round(share * 100) + "% vs " + Math.round(usual * 100) + "%"})))),
+                element("small", {textContent:"Share of prompts with “" + row.label + "” vs all your prompts."}));
         }
+        const unit = order.value === "likes" ? "Liked prompts" : "Prompts";
+        grid.append(ranking("Phrases", groups.phrases, unit + " using each phrase", choose),
+            ranking("Words", groups.words, unit + " using each word", choose),
+            ranking("Tags", groups.tags, "Runs using each comma-separated part", choose));
+        for (const section of grid.children) if (!section.querySelector(".rank")) section.append(element("p", {textContent:"Nothing repeated yet."}));
+        pages.Words.replaceChildren(element("p", {textContent:"What your prompts are made of. Choose a word or phrase to see what usually comes next and what it is paired with."}), grid);
+    }
 
-        const milestones = add(grid, "section");
-        add(milestones, "b", "Personal milestones · selected period");
-        for (const [label, value, targets] of [
-            ["Recorded runs", totals.uses, [10,50,100,250,500,1000]],
-            ["Day streak", longest, [3,7,14,30,60,100,365]],
-            ["Favorites", totals.favorites, [1,5,10,25,50,100]],
-            ["A/B winners", totals.winners, [1,5,10,25,50,100]],
-        ]) {
-            const goal = targets.find(n => n > value) || targets.at(-1);
-            const achieved = targets.filter(n => n <= value).at(-1);
-            const line = add(milestones, "div", "", "pe-goal");
-            add(line, "span", label + (achieved ? " · ✓ " + achieved : ""));
-            add(line, "small", value >= goal ? value + " · Complete" : value + " / " + goal);
-            const bar = add(line, "progress");
-            bar.max = goal;
-            bar.value = Math.min(value, goal);
-            bar.setAttribute("aria-label", label);
-        }
-
-        const showcase = add(grid, "section");
-        add(showcase, "b", "Highest-rated outputs");
-        if (!gallery.length) add(showcase, "p", "Rate a run with a saved output in Prompt history to see it here.");
-        const cards = add(showcase, "div", "", "pe-showcase");
-        for (const item of gallery) {
-            const card = add(cards, "a");
-            card.href = historyImageUrl(api, item.image);
-            card.target = "_blank";
-            card.rel = "noopener noreferrer";
-            card.title = item.date + " · Seed " + item.seed + " · " + item.image.filename;
-            const img = add(card, "img");
-            img.alt = item.image.filename;
-            img.loading = "lazy";
-            img.onerror = () => img.replaceWith("Image unavailable");
-            img.src = card.href;
-            add(card, "small", item.rating + " ★ · " + item.date);
+    // Replays history to show how much better the editor guesses as more prompts are learned.
+    async function learning() {
+        const page = pages.Learning, ticket = version;
+        page.replaceChildren(element("p", {textContent:"Testing predictions on your newest prompts…"}));
+        try {
+            const texts = (await request(api, "GET", {texts:1}))[side.value];
+            const steps = await progress(texts);
+            if (ticket !== version) return;
+            if (!steps.length) {
+                page.replaceChildren(element("p", {textContent:"Record at least 20 different prompts to see how predictions improve. You have " + texts.length + "."}));
+                return;
+            }
+            const last = steps.at(-1);
+            const section = element("section", {}, element("b", {textContent:"Right word offered after two letters"}),
+                element("small", {textContent:"Tested on your newest prompts, which are left out of what it learns here."}));
+            for (const {prompts, words, right} of steps) {
+                const rank = element("div", {className:"rank"},
+                    element("span", {textContent:"First " + prompts.toLocaleString() + " prompts"}),
+                    element("small", {textContent:Math.round(right * 100) + "% · " + words.toLocaleString() + " words known"}), element("i"));
+                rank.lastChild.style.width = right * 100 + "%";
+                section.append(rank);
+            }
+            page.replaceChildren(element("p", {textContent:"How well predictions know your wording, using all recorded " + side.value + " prompts and templates in the latest 3,000 runs."}),
+                element("div", {className:"stats"}, ...Object.entries({"Prompts learned":texts.length.toLocaleString(),
+                    "Words known":last.words.toLocaleString(), "Right word offered":Math.round(last.right * 100) + "%"})
+                    .map(([label, value]) => element("span", {}, label, element("b", {textContent:value})))), section);
+        } catch (error) {
+            if (ticket === version) page.replaceChildren(element("p", {textContent:error.message}));
         }
     }
+
+    function setup({groups}) {
+        const sections = [["Models", groups.models], ["LoRAs", groups.loras], ["Text encoders", groups.clips],
+            ["Wildcard picks", groups.picks]].filter(([, rows]) => rows.length).map(([title, rows]) => ranking(title, rows, ""));
+        pages.Setup.replaceChildren(sections.length ? element("div", {className:"grid"}, ...sections) :
+            element("p", {textContent:"No models, LoRAs or wildcard picks recorded in this period."}));
+    }
+
     function render(data) {
-        const {totals:t, groups, activity, truncated, activeDays, peak, longest} = data;
-        if (!t.uses) {
-            status.textContent = "No runs in this period. Try All time or enable Record executed prompts in History settings and queue a prompt.";
+        order.hidden = !data.totals.likes && order.value === "uses";
+        if (!data.totals.uses) {
+            status.textContent = "No runs in this period. Try All time, or turn on Record executed prompts in History settings and queue a prompt.";
             return;
         }
-        status.textContent = (truncated ? "Latest 1,000 runs only. " : "") +
-            "Liked = favorite, rated 4–5 or an A/B winner. Each run counts once. Side filters tags, combinations and wildcard picks.";
-        const stats = add(main, "div", "", "stats");
-        const average = row => row.rated ? (row.stars / row.rated).toFixed(1) + " ★" : "Unrated";
-        for (const [label, value] of Object.entries({
-            Runs:t.uses, "Active days":activeDays, "Image links":t.images, Favorites:t.favorites,
-            "A/B winners":t.winners, Locked:t.locked, ["Rated · " + t.rated]:average(t),
-        })) add(add(stats, "span", label), "b", value);
-        const grid = add(main, "div", "", "grid");
-        const chart = add(grid, "section");
-        add(chart, "b", "Daily runs · last " + activity.length + " days (UTC)");
-        const highlight = add(chart, "div");
-        highlight.style.marginTop = "12px";
-        add(highlight, "small", "Busiest day · " + peak[0] + " · " + peak[1] + (peak[1] === 1 ? " run" : " runs"));
-        add(highlight, "br");
-        add(highlight, "small", "Longest streak · " + longest + (longest === 1 ? " day" : " days"));
-        const bars = add(chart, "div", "", "days");
-        const max = Math.max(1, ...activity.map(day => day[1]));
-        const caption = add(chart, "small", activity[0][0] + " – " + activity.at(-1)[0] + " · Select a day");
-        for (const [date, count] of activity) {
-            const bar = add(bars, "button");
-            bar.title = date + " · " + count + (count === 1 ? " run" : " runs");
-            bar.setAttribute("aria-label", bar.title);
-            bar.onclick = bar.onfocus = bar.onmouseenter = () => caption.textContent = bar.title;
-            add(bar, "i").style.height = (count / max * 100) + "%";
-        }
-        visuals(grid, data, average);
-        for (const [key, title] of Object.entries(labels)) {
-            const section = add(grid, "section");
-            add(section, "b", title);
-            const rows = groups[key];
-            if (!rows.length) {
-                add(section, "p", key === "picks" && !t.withPicks ? "No recorded picks on this side." : "No matching runs.");
-                continue;
-            }
-            for (const row of rows) {
-                const rank = add(section, "div", "", "rank");
-                add(rank, "span", row.label);
-                add(rank, "small", row.uses + " used · " + row.likes + " liked · " + average(row));
-                add(rank, "i").style.width = (100 * row[order.value] / rows[0][order.value]) + "%";
-            }
-        }
+        status.textContent = data.truncated ? "Showing the latest " + data.limit.toLocaleString() + " runs." : "";
+        overview(data);
+        words(data);
+        setup(data);
+        if (!pages.Learning.hidden) learning();
     }
+
     async function load() {
         const ticket = ++version;
-        main.replaceChildren();
+        for (const page of Object.values(pages)) page.replaceChildren();
         status.textContent = "Reading history…";
         try {
             const result = await request(api, "GET", {dashboard:1, days:days.value, side:side.value, order:order.value});
@@ -240,6 +237,7 @@ export async function openDashboard(api, enableDragging, app, entry) {
             if (ticket === analysis) results.textContent = error.message;
         }
     }
+    showPage(entry ? "Try wording" : "Overview");
     openModal(dialog, enableDragging);
     load();
 }

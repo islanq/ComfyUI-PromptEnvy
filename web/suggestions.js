@@ -31,6 +31,7 @@ export function remember(node, side, value) {
 }
 
 export const maxId = "PromptEnvy.Autocomplete.MaxSuggestions";
+export const wordsId = "PromptEnvy.Autocomplete.NextWords";
 export const spacesId = "PromptEnvy.Autocomplete.RemoveUnderscores";
 export function formatTag(tag) {
     return app.ui.settings.getSettingValue(spacesId) ? tag.replaceAll("_", " ") : tag;

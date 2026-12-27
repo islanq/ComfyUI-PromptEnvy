@@ -395,7 +395,7 @@ In **Settings → PromptEnvy → History**, turn on **Record executed prompts** 
 
 After a successful job, the connected browser checks ComfyUI job history for the recorded run. Reopen **Prompt History** after completion to see searchable model and LoRA names and links to saved images. PromptEnvy follows downstream connections and reads literal `ckpt_name`, `unet_name` and `lora_name` inputs from those nodes and their dependencies. Merged branches can show several loaders. Custom loaders and dynamically supplied names may be missing. These details are informational and restoring text leaves the workflow loaders unchanged.
 
-The **CLIP** line lists text encoder filenames from connected CLIP loaders, including multi-encoder loaders and matching Director client branches. **Embedded** identifies the checkpoint supplying CLIP when a separate encoder filename is unavailable. These names come from graph connections, independently of the token counter setting. Custom switches, dynamically supplied filenames and inactive paths can make the list incomplete or include unused encoders. The dashboard groups recorded encoders under **CLIP / text encoders**.
+The **CLIP** line lists text encoder filenames from connected CLIP loaders, including multi-encoder loaders and matching Director client branches. **Embedded** identifies the checkpoint supplying CLIP when a separate encoder filename is unavailable. These names come from graph connections, independently of the token counter setting. Custom switches, dynamically supplied filenames and inactive paths can make the list incomplete or include unused encoders. The dashboard lists recorded encoders under **Setup → Text encoders**.
 
 Each entry can include up to 64 names per category and 64 output image references. Available temporary output previews can be archived as reduced WebP copies in the history database. JSON exports include image references. If job history is unavailable, the prompt record still works.
 
@@ -609,18 +609,22 @@ Set **History influence** above zero, then open **Resolve & Preview → Suggesti
 
 ### Prompt dashboard
 
-Open **Prompt History → Dashboard** to explore the current history database, including imports. Use **Refresh** after recording more prompts. Pick the last 7 days, last 30 days or all time. The dashboard summarizes up to the latest 1,000 entries in that period and flags truncated results. Dates use UTC. The daily chart shows the last 30 days for All time. Select a bar for the exact count. Busiest day and longest streak cover the selected sample.
+Open **Prompt History → Dashboard** to see what your recorded prompts are made of, including imports. Pick the last 7 days, last 30 days or all time, and positive or negative prompts. It reads up to the latest 3,000 runs and says so when there are more. Everything is worked out on your computer from the history you already have. Use **Refresh** after more runs.
 
-- **Most used** counts distinct runs. **Most liked** counts runs marked favorite, rated 4–5 or chosen as an A/B winner, once per run. Star averages exclude unrated entries. Counts describe associations with a prompt, not the effect of a particular tag.
-- Choose positive or negative for tags, pairs and wildcard selections. Each ranking shows up to six results. Tags are comma-separated, case-insensitive and treat underscores as spaces. Analysis uses the first 32 distinct tags up to 96 characters and pairs the first 16. Model and LoRA rankings cover both sides.
-- New unlocked runs record the selected wildcard list lines before nested expansion and cleanup, up to 32 per side with names and lines up to 128 characters each. These selections travel with history JSON exports. Older or locked runs have no inferred picks. Image counts refer to recorded links, including files that may have moved.
+![The Words page listing phrases, words and tags with what usually comes next](docs/dashboard-words.png)
 
-#### Visual dashboard
+- **Overview** shows runs, different prompts, different words and days used, a chart of runs per day (UTC) and your latest images. Rated images come first. All time charts the last 30 days.
+- **Words** lists your most used phrases, words and comma-separated tags. Choose a phrase or word to see what usually comes next and what it is **often paired with**: "57% vs 40%" means it is in 57% of prompts with that word and 40% of all prompts. Phrases have two to six words, appear in at least two different prompts and work for sentences as well as tags. Weights, LoRA tags and very common words such as "the" are left out. Repeated runs of one prompt count once for phrases and words. Tags count every run.
+- **Learning** shows how [predictions](#next-words-and-phrases) improve as history grows. It hides your newest tenth of prompts, learns from more and more of the older ones, then counts how often the right next word is offered after two typed letters. It uses all recorded prompts and templates in the latest 3,000 runs, whatever period is chosen, and needs 20 different prompts.
 
-- **Tag cloud** sizes up to 24 tags by use or likes on the selected side. Select a tag to inspect its counts and average rating.
-- **Activity calendar** shows UTC months with recorded runs. Green intensity scales with daily activity across the sample. Select a date for its count. Days outside the filter are disabled.
-- **Personal milestones** show progress toward the next target for recorded runs, longest streak, favorites and A/B winners. Changing the period recalculates progress.
-- **Highest-rated outputs** shows the first saved image from each of up to six rated runs, breaking ties by newest run. Click an image to open the original on the ComfyUI server. Missing files leave the run's date and rating visible.
+  ![The Learning page with a bar for each step of history learned](docs/dashboard-learning.png)
+
+- **Setup** lists the models, LoRAs, text encoders and wildcard picks you use most. Model and LoRA lists cover both prompt sides.
+- **Try wording** checks a draft for repeated tags and possible replacements. See [Explore wording](#explore-wording).
+
+**Rank by → Most liked** appears once a run in the period is a favorite, rated 4–5 or an A/B winner. Counts describe what appeared together, not the effect of a word.
+
+New unlocked runs record the selected wildcard list lines before nested expansion and cleanup, up to 32 per side with names and lines up to 128 characters each. These selections travel with history JSON exports. Older or locked runs have no inferred picks.
 
 ### Explore wording
 
@@ -628,7 +632,7 @@ Drag the lower-right corner of **Prompt History** or **Dashboard** to resize. Ea
 
 In **Resolve & Preview**, click **Wording** beside a template or editable preview to check that field against up to 1,000 recent history entries on the same prompt side. Underlines mark phrases with suggestions. Each choice shows the proposed change, supporting context and before/after token counts when available. Click a choice to apply it or **Dismiss** to keep the text. Changing a template requires resolving again. A preview edit leaves the template intact and supports **Undo**. For templates containing wildcards or other syntax, check the resolved preview if it contains plain text.
 
-Choose **Explore wording** on a history entry or paste plain comma-separated text into the dashboard draft. Select the period and positive or negative side, then click **Find alternatives**. **Try in draft** lets you review a change and run the analysis again. **Copy draft** copies the result. Closing discards the draft and leaves history and workflow prompts unchanged.
+Choose **Explore wording** on a history entry or paste plain comma-separated text into **Dashboard → Try wording**. Select the period and positive or negative side, then click **Find alternatives**. **Try in draft** lets you review a change and run the analysis again. **Copy draft** copies the result. Closing discards the draft and leaves history and workflow prompts unchanged.
 
 PromptEnvy checks for repeated tags and compares the surrounding tags of phrases in the latest 1,000 runs for the selected period. For example, if both “early morning light” and “dawn” appear alongside “forest” and “river” in separate prompts, it can suggest exchanging them. The local comparison uses cosine similarity of tag co-occurrence counts, requires two shared tags and excludes phrases seen together. Similar contexts can include opposites. Review the wording before using it.
 
@@ -636,7 +640,7 @@ Up to three candidates are compared using full prompt counts from the selected t
 
 ### Personal vocabulary
 
-Open **Wording → Vocabulary** in the editor or **Vocabulary** on the dashboard. Choose the positive or negative side, enter an original phrase and an alternative, then select **Save rule**. These rules work with recording disabled and no existing runs.
+Open **Wording → Vocabulary** in the editor or **Dashboard → Try wording → Vocabulary**. Choose the positive or negative side, enter an original phrase and an alternative, then select **Save rule**. These rules work with recording disabled and no existing runs.
 
 For example, save **boy → man** as a positive rule. Type `There was a boy` and click **man** or press **Tab** to change just that word without adding a comma. Continue typing to leave the text unchanged. In **Resolve & Preview**, click inside an underlined phrase to see its alternatives, or click **Wording** to review them. The match also works in `There was a boy working on a car` and skips `cowboy`, LoRA tags and wildcard names.
 
@@ -962,13 +966,29 @@ Use one unquoted directory per line. Append to an existing file to keep earlier 
 
 Start a comma-separated tag with two letters, or press **Ctrl+Space** after a comma to browse suggestions. Try `portrait, so` and `landscape, so` to see how the other tags affect the order. Use the arrow keys and **Tab** or click a suggestion. **Escape** dismisses it. **Enter** still inserts a newline for ordinary tags.
 
+#### Next words and phrases
+
+![A menu under the prompt offering the next word and a whole phrase, with how many recorded prompts used each](docs/next-words.png)
+
+With **Record executed prompts** on, the editor learns your wording and offers the next word as you type, inside sentences as well as tags. Press **Tab** to accept it. A space is added and the word after it is offered, so you can keep pressing Tab. When your prompts agree on a longer phrase, it appears last: press **↑** once to reach it. The number shows how many of your recorded prompts used it. **Ctrl+Space** also shows weaker guesses.
+
+![After a comma the menu offers wording that goes with the rest of the prompt](docs/paired-words.png)
+
+Start a new part of the prompt, after a comma, period or line break, and the menu offers wording that goes with what you have already written. After "shot from behind" it might offer "looking back", which it would not for "portrait photo". It finds the 80 earlier prompts sharing the most unusual words and phrases with yours, then favors wording that appears in them more than it usually does. The label names the wording each suggestion goes with.
+
+Predictions come from your latest 3,000 runs, separately for positive and negative prompts, and skip runs rated 1–2. Each distinct prompt counts once. New runs are learned right away and deleted runs are forgotten. Code blocks, script expressions, comments, wildcards, macros and LoRA tags are never learned, and nothing is offered while you type inside them. Everything stays on your ComfyUI server and in this browser. Turn this off with **Predict next words** in **Settings → PromptEnvy → Autocomplete**.
+
+Predictions appear in **Resolve & Preview** and the quick prompt editor. Text boxes on the nodes themselves only suggest wildcards.
+
+#### Tags
+
 Suggestions combine a tag dictionary, built-in context hints and simple tags from the last 30 saves or locks per prompt side on this node. **Save templates** teaches the template tags and **Lock preview** teaches the final tags. Learned terms appear in lowercase. Editing a field alone does not train suggestions. This history stays in browser memory and clears on page reload. The default dictionary works offline. Suggestions leave queued output unchanged unless you accept an edit.
 
 #### Autocomplete settings
 
-Under **Settings → PromptEnvy → Autocomplete**, adjust **Max suggestions** from 1 to 50 (default 6) for tags, wildcards and LoRAs. Enable **Auto remove underscores** to display and insert `long_hair` as `long hair`. This option starts off and always preserves wildcard names.
+Under **Settings → PromptEnvy → Autocomplete**, adjust **Max suggestions** from 1 to 50 (default 6) for next words, tags, wildcards and LoRAs. When both match, tags come first and next words follow. Enable **Auto remove underscores** to display and insert `long_hair` as `long hair`. This option starts off and always preserves wildcard names.
 
-Click or press Tab to insert a suggestion followed by a comma and space. Existing commas are reused. For a wildcard inside a sentence or choice, press Enter to insert it without a comma.
+Click or press Tab to insert a tag followed by a comma and space. Existing commas are reused. For a wildcard inside a sentence or choice, press Enter to insert it without a comma.
 
 #### Personal dictionary
 
@@ -1063,7 +1083,7 @@ Run tests from the repository root with `python -m unittest discover -s tests`.
 | Prompt editing | [Resolve, Reroll, edit, lock, and undo](#preview-controls), [syntax highlighting and weight shortcuts](#editing-prompts), a [live token counter](#token-counter), [wording suggestions](#explore-wording), and [prompt checks](#check-prompts). |
 | Templates and cleanup | [Nested, weighted, and conditional choices](#template-reference), a [wildcard manager with search, test drafts, and file watching](#wildcard-lists), [named upstream text inputs](#named-inputs), and [ordered cleanup recipes with drag-and-drop, regex, and per-step dry runs](#cleanup-recipes). |
 | History and storage | [Search, ratings, favorites, tags, image previews, and A/B comparisons](#prompt-history-and-learning), a [history dashboard](#prompt-dashboard), [session, project, and global memory](#memory), [snippets](#snippet-library-and-macros), [prompt pairs](#prompt-pairs), and [portable prompt bundles and profile backups](#portable-prompts-and-profile-backups). |
-| Suggestions and AI | [Contextual prompt suggestions](#contextual-suggestions), [personal tag rankings and embeddings](#train-personal-suggestions), [LoRA recommendations](#lora-triggers-and-recommendations), and [selected-text rewriting in Zen](#rewrite-highlighted-text) with local models or [external inference servers](#external-inference-servers). |
+| Suggestions and AI | [Next-word predictions](#next-words-and-phrases), [contextual prompt suggestions](#contextual-suggestions), [personal tag rankings and embeddings](#train-personal-suggestions), [LoRA recommendations](#lora-triggers-and-recommendations), and [selected-text rewriting in Zen](#rewrite-highlighted-text) with local models or [external inference servers](#external-inference-servers). |
 | API and scripting | [Civitai prompt lookup, image metadata, and provider endpoint schemas](#civitai-images-endpoint), [cached Community collections](#use-community-in-the-editor), and [user-defined template functions](#define-your-own-functions). |
 | Images and workflow | [Embedded workflow inspection and an import gallery](#import-prompts-from-an-image), [PNG metadata output](#saving-png-metadata), [sweeps and comparison grids](#comparison-grids), [conditional switches](#conditional-workflow-controls), [branch queue buttons](#envytrigger), and a [per-workflow seed and cache dashboard](#seed-and-cache-inspector). [Director broadcasts](#director-and-envyous-clients) and [EnvySeed](#envyseed-and-external-previews) share prompt settings and seeds across nodes. |
 

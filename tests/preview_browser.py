@@ -1598,7 +1598,43 @@ with sync_playwright() as pw:
     inspector.get_by_text("Clear live", exact=True).click()
     dismiss_panel(inspector)
     page.evaluate("api.fetchApi = realApi; app.graph = {_nodes:[]}")
+    page.evaluate("""() => {
+        api.fetchApi = async (url, opts) => url === "/promptenvy/history?texts=1" ? {ok:true, json:() => ({positive:[], negative:[
+            "a chair by soft window light from the left, calm", "a lamp in soft window light from the left, warm",
+            "a vase near soft window light, film grain"]})} : realApi(url, opts);
+        window.dispatchEvent(new Event("promptenvy-history-changed"));
+    }""")
     negative.focus()
+    negative.fill("a table and soft wi")
+    page.locator(".pe-next-word").first.wait_for()
+    negative.press("Tab")
+    assert negative.input_value() == "a table and soft window "
+    guesses = page.locator(".pe-next-word")
+    assert guesses.locator("small").first.inner_text() == "3 prompts"
+    assert [text.split("\n")[0] for text in guesses.all_inner_texts()] == ["light", "light from the left"]
+    negative.press("ArrowUp")
+    negative.press("Tab")
+    assert negative.input_value() == "a table and soft window light from the left "
+    negative.fill("a table and soft wi here")
+    negative.evaluate("el => {el.setSelectionRange(19,19); el.dispatchEvent(new Event('input'))}")
+    negative.press("Tab")
+    assert negative.input_value() == "a table and soft window here"
+    assert negative.evaluate("el => el.selectionStart") == len("a table and soft window ")
+    negative.fill("sof")
+    assert negative.evaluate("() => !document.querySelector('.pe-suggestions').firstChild.matches('.pe-next-word')"), "Tags come first"
+    assert page.locator(".pe-suggestions [role=option]").count() == 6
+    assert guesses.last.inner_text().startswith("soft window light")
+    negative.fill("```soft wi")
+    assert not page.locator(".pe-next-word").count()
+    page.evaluate('prefs["PromptEnvy.Autocomplete.NextWords"] = false')
+    negative.fill("a table and soft wi")
+    assert not page.locator(".pe-next-word").count()
+    page.evaluate('prefs["PromptEnvy.Autocomplete.NextWords"] = true')
+    page.evaluate("""() => {
+        api.fetchApi = async (url, opts) => url === "/promptenvy/history?texts=1" ?
+            {ok:true, json:() => ({positive:[], negative:[]})} : realApi(url, opts);
+        window.dispatchEvent(new Event("promptenvy-history-changed"));
+    }""")
     negative.fill("long ha")
     page.get_by_text("long_hair", exact=True).wait_for()
     negative.press("Tab")
@@ -1822,19 +1858,25 @@ with sync_playwright() as pw:
         page.get_by_role("button", name="Dashboard", exact=True).click()
         dash = page.locator(".pe-dashboard")
         dash.locator(".stats").wait_for(timeout=4000)
+        page.set_viewport_size({"width":480,"height":420})
         check_header(dash)
+        page.set_viewport_size({"width":1280,"height":720})
         assert dash.locator(".stats b").first.inner_text() == "3"
         assert dash.locator(".days button").count() == 30
-        dash.locator(".pe-cloud").get_by_text("test2").click()
-        assert "5.0 ★" in dash.locator(".pe-cloud + small").inner_text()
-        dash.locator(".pe-calendar button:enabled").last.click()
-        assert "3 runs" in dash.locator(".pe-calendar + small").inner_text()
-        assert dash.locator("progress").count() == 4
         assert dash.locator(".pe-showcase a").count() == 2
         assert "filename=2.png" in dash.locator(".pe-showcase a").first.get_attribute("href")
         assert "5 ★" in dash.locator(".pe-showcase a").first.inner_text()
         dash.locator(".pe-showcase a").last.scroll_into_view_if_needed()
         dash.locator(".pe-showcase").get_by_text("Image unavailable", exact=False).wait_for(timeout=4000)
+        pages = dash.get_by_role("toolbar", name="Dashboard pages")
+        pages.get_by_text("Words").click()
+        assert dash.locator(".stats").is_hidden()
+        dash.locator(".rank").filter(has_text="test2").first.click()
+        assert "1 run · 1 liked · 5.0 ★" in dash.locator(".pe-word-detail").inner_text()
+        pages.get_by_text("Learning").click()
+        dash.get_by_text("Record at least 20 different prompts", exact=False).wait_for(timeout=4000)
+        pages.get_by_text("Setup").click()
+        pages.get_by_text("Overview").click()
         dash.evaluate("el=>el.scrollTop=0")
         bounds = dash.bounding_box()
         page.mouse.move(bounds["x"]+bounds["width"]-4, bounds["y"]+bounds["height"]-4)
@@ -1858,15 +1900,16 @@ with sync_playwright() as pw:
         dash.get_by_text("Find alternatives").click()
         dash.get_by_text("Token counts unavailable", exact=False).wait_for(timeout=3000)
         page.evaluate("window.noTokenizer = false")
+        pages.get_by_text("Overview").click()
         dash.get_by_label("Dashboard period").select_option("7")
         dash.locator(".days button").last.wait_for()
         assert dash.locator(".days button").count() == 7
         dash.locator(".days button").last.click()
-        assert "3 runs" in dash.locator(".days + small").inner_text()
+        assert "3 runs" in dash.locator(".days + .axis").inner_text()
         dash.get_by_label("Prompt side").select_option("negative")
         dash.locator(".stats").wait_for()
         assert "clouds" not in dash.inner_text()
-        assert not dash.locator(".pe-cloud button").count()
+        assert not dash.locator(".rank").filter(has_text="test2").count()
         assert dash.locator(".pe-showcase a").count() == 2
         dash.get_by_label("Rank by").select_option("likes")
         dash.locator(".stats").wait_for()

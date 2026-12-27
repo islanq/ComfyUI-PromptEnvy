@@ -638,3 +638,44 @@ dialog.pe-dictionary[open] {
 @media (prefers-reduced-motion: reduce) {
     .pe-magnifier { animation: none; }
 }
+
+/* Page tabs, such as Browse, Stacks and Manage */
+.pe-pages .pe-toolbar > div {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid #8886;
+}
+
+.pe-pages .pe-toolbar button {
+    padding: 7px 16px;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 6px 6px 0 0;
+    background: none;
+}
+
+.pe-pages .pe-toolbar button:hover {
+    background: #8883;
+}
+
+.pe-pages .pe-toolbar button[aria-current=page] {
+    border-bottom-color: #59c598;
+    font-weight: 600;
+}
+
+.pe-suggestions .pe-next-word {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    width: 100%;
+    padding: 6px;
+    font: inherit;
+    text-align: left;
+    border: 0;
+    cursor: pointer;
+}
+
+.pe-suggestions .pe-next-word small {
+    opacity: .7;
+    white-space: nowrap;
+}
