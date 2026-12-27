@@ -279,13 +279,53 @@ dialog.pe-modal.pe-panel {
     border-top: 1px solid var(--pe-divider);
 }
 
-.pe-recommendations section {
+.pe-suggestion-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pe-recommendations :is(.pe-panel-scroll, section) {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
-    gap: 14px;
-    height: 100%;
-    padding-top: 8px;
-    box-sizing: border-box;
+    align-content: start;
+    gap: 6px;
+}
+
+.pe-panel.pe-recommendations .pe-personal {
+    flex: none;
+    min-height: 0;
+    border: 0;
+    background: var(--pe-card);
+}
+
+.pe-personal .pe-suggestion-tools {
+    margin: 10px 0;
+}
+
+.pe-recommendations button.pe-suggestion:not([hidden]):has(> .pe-icon) {
+    display: flex;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 9px 12px;
+    border-color: transparent;
+    border-radius: 10px;
+    background: var(--pe-card);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.pe-recommendations button.pe-suggestion:hover {
+    background: var(--pe-hover);
+}
+
+.pe-suggestion span {
+    min-width: 0;
+}
+
+.pe-suggestion small {
+    display: block;
+    margin-top: 2px;
+    color: var(--pe-quiet);
 }
 
 .pe-panel details {
@@ -1186,13 +1226,6 @@ dialog.pe-modal.pe-prompt-dialog {
     padding: 8px;
     color: inherit;
     background: var(--pe-control);
-}
-
-.pe-recommendations .pe-panel-scroll button {
-    display: block;
-    margin: 10px 0 4px;
-    white-space: normal;
-    overflow-wrap: anywhere;
 }
 
 dialog.pe-dictionary[open] {

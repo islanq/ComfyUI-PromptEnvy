@@ -98,7 +98,7 @@ The browser includes referenced definitions with each queue request. These can a
 
 Open **Resolve & Preview → Memory**. The panel opens in Session. Choose a scope before saving, or select an entry and use **Copy to project** or **Copy to global**. Copying preserves the source. Entries with identical names are separate snapshots.
 
-![The Memory panel showing a recent wildcard pick](memory.png)
+![The Memory window with a saved snippet and recent wildcard picks beside a new snippet ready to save](memory.png)
 
 | Scope | Lifetime and visibility |
 | --- | --- |

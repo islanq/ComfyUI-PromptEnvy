@@ -58,6 +58,8 @@ The browser downloads the file on startup or when the setting changes. Use a tru
 
 Set **History influence** above zero, then open **Resolve & Preview → Suggestions** beside either template. Click a suggestion to append it to that side. This uses the same local history signal as tag autocomplete. Hover a history-backed autocomplete entry for its evidence. No language model or external lookup is involved.
 
+![The Suggestions window listing phrases that go with “portrait photo”, each with its run and like counts](suggestions-panel.png)
+
 - The panel checks the last 20 recorded entries. It counts distinct runs containing each simple tag on the selected side, skips ratings of 1–2 and omits tags already present. “Liked” counts runs with a favorite, a 4–5 rating or an A/B win. The counts describe your history, not a prediction of quality.
 - A shared prompt tag or connected input tag boosts a run's contribution. The reader checks referenced `caption` and `input_1` inputs and applicable PromptEnvy Input chains for literal text widgets. It cannot see text generated only during execution.
 - An exact checkpoint or UNet path match gets a larger boost than a family match. Runs identified solely with a different recognized family are skipped unless the exact model matches. Unknown models remain eligible.

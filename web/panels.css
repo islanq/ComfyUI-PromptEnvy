@@ -307,22 +307,84 @@ dialog.pe-modal.pe-library {
     }
 }
 
-.pe-library option {
+:is(.pe-library, .pe-memory) option {
     padding: 8px 9px;
     border-radius: 7px;
 }
 
-.pe-library option:hover {
+:is(.pe-library, .pe-memory) option:hover {
     background: var(--pe-hover);
 }
 
 /* Browsers draw their own color behind the chosen option, so cover it with a gradient. */
-.pe-library option:checked {
+:is(.pe-library, .pe-memory) option:checked {
     background: linear-gradient(color-mix(in srgb, var(--pe-write) 22%, var(--pe-field)) 0 100%);
 }
 
 .pe-library footer p {
     flex: 1;
+}
+
+/* Memory */
+.pe-memory-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.pe-memory main {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
+    gap: 12px;
+}
+
+.pe-memory section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--pe-card);
+}
+
+.pe-memory :is(input, select[size], textarea) {
+    min-width: 0;
+    margin: 0;
+    border: 1px solid var(--pe-field-border);
+    border-radius: 10px;
+    color: inherit;
+    background: var(--pe-field);
+}
+
+.pe-memory input {
+    flex: none;
+    padding: 9px 12px;
+    font: 14px var(--pe-font);
+}
+
+.pe-memory-row > input {
+    flex: 1 1 160px;
+}
+
+.pe-memory select[size] {
+    flex: 1 1 100px;
+    padding: 4px;
+    font: 14px var(--pe-font);
+}
+
+.pe-memory textarea {
+    flex: 1 1 100px;
+    height: auto;
+    min-height: 80px;
+}
+
+.pe-memory button.pe-icon-button {
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
 }
 
 /* Seed and cache inspector */

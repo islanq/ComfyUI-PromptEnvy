@@ -21,15 +21,15 @@ export function personalControls(panel, node, side, api, reopen) {
         } finally {
             train.disabled = forget.disabled = false;
         }
-    });
-    const forget = button("Forget personal", () => { forgetPersonal(node, side); reopen(); }, {hidden:!lab});
+    }, {icon:"brain", kind:"direct"});
+    const forget = button("Forget personal", () => { forgetPersonal(node, side); reopen(); }, {icon:"trash", kind:"remove", hidden:!lab});
     panel.querySelector("header").after(element("details", {className:"pe-personal"},
         element("summary", {textContent:lab
             ? "Personal · " + lab.documents + " tag sets · " + lab.boosted + " boosted · " +
                 (lab.trained ? lab.trained.dimensions + " dimensions" : "Statistics only")
             : "Personal · Train from history"}),
         element("p", {textContent:"Use up to 500 recent eligible runs across models on this server. Only this side and node, until reload. Retrain after new runs."}),
-        train, " ", forget, status));
+        element("div", {className:"pe-suggestion-tools"}, train, forget), status));
 }
 
 function snapshotPanel(node, entry, apply, dialog, status) {
