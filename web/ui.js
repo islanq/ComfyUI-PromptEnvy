@@ -38,6 +38,22 @@ export function openModal(dialog, enableDragging = () => {}, owner = document.bo
     enableDragging(dialog);
 }
 
+// Ask before the close button or Escape discards work. mayClose returns whether to go ahead.
+export function confirmClose(dialog, mayClose) {
+    dialog.querySelector(".pe-button-close").onclick = () => { if (mayClose()) dialog.close(); };
+    dialog.oncancel = event => { if (!mayClose()) event.preventDefault(); };
+}
+
+// Keep a window at a fixed place. The shared stylesheet centers windows with !important, so these need it too.
+export function pinWindow(panel, inset) {
+    panel.style.setProperty("margin", "0", "important");
+    panel.style.setProperty("inset", inset, "important");
+}
+
+export function insetAt(left, top) {
+    return top + "px auto auto " + left + "px";
+}
+
 // Omit action to show an acknowledgement notice instead of a confirmation.
 export async function showPrompt({title, message, event, action, danger = false}) {
     const anchor = event?.currentTarget;
@@ -83,8 +99,7 @@ export async function showPrompt({title, message, event, action, danger = false}
             const below = point.y + 8;
             const above = (bounds?.top ?? point.y) - height - 8;
             const top = below + height <= innerHeight - 8 ? below : Math.max(8, above);
-            dialog.style.setProperty("margin", "0", "important");
-            dialog.style.setProperty("inset", top + "px auto auto " + left + "px", "important");
+            pinWindow(dialog, insetAt(left, top));
         }
     });
 }
@@ -108,8 +123,7 @@ export function movableGrip(panel, grip) {
         const left = Math.max(visible - box.width, Math.min(innerWidth - visible, x));
         const top = Math.max(0, Math.min(innerHeight - grip.offsetHeight - 40, y));
         panel.style.setProperty("position", "fixed", "important");
-        panel.style.setProperty("margin", "0", "important");
-        panel.style.setProperty("inset", top + "px auto auto " + left + "px", "important");
+        pinWindow(panel, insetAt(left, top));
     }
     grip.onpointerdown = e => {
         if (e.button !== 0 || e.target.closest("button")) return;

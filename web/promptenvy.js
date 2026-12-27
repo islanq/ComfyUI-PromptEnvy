@@ -3,7 +3,7 @@ import { app } from "../../scripts/app.js";
 import { openApiDebug } from "./api_debug.js";
 import { autocomplete } from "./autocomplete.js";
 import { setupCommunity } from "./community_store.js";
-import { envyLog, envyWarn } from "./console.js";
+import { envyLog, envyWarn, showWarning } from "./console.js";
 import { conditionHistory, testCondition } from "./condition_store.js";
 import { configure, setupWords } from "./dictionary.js";
 import { closePreview, configurePrePreview, openEditor } from "./editor.js";
@@ -89,6 +89,16 @@ function editorValue(node, name, serializeValue) {
     return {widget:field};
 }
 
+// Call refresh each time ComfyUI has finished running one of the node's methods.
+function refreshAfter(node, method, refresh) {
+    const original = node[method];
+    node[method] = function(...args) {
+        const result = original?.apply(this, args);
+        queueMicrotask(refresh);
+        return result;
+    };
+}
+
 function setupAdapterSide(node) {
     const side = widget(node, "side");
     if (!side) return;
@@ -97,12 +107,7 @@ function setupAdapterSide(node) {
         (side.options ??= {}).hidden = side.hidden;
         node.setDirtyCanvas?.(true, true);
     };
-    const configure = node.configure;
-    node.configure = function(...args) {
-        const result = configure.apply(this, args);
-        queueMicrotask(refresh);
-        return result;
-    };
+    refreshAfter(node, "configure", refresh);
     const menu = node.getExtraMenuOptions;
     node.getExtraMenuOptions = function(canvas, options) {
         const result = menu?.call(this, canvas, options);
@@ -162,18 +167,8 @@ function setupNegativePrompt(node) {
         node.setDirtyCanvas?.(true, true);
     }
 
-    const configure = node.configure;
-    node.configure = function(...args) {
-        const result = configure.apply(this, args);
-        queueMicrotask(refresh);
-        return result;
-    };
-    const connections = node.onConnectionsChange;
-    node.onConnectionsChange = function(...args) {
-        const result = connections?.apply(this, args);
-        queueMicrotask(refresh);
-        return result;
-    };
+    refreshAfter(node, "configure", refresh);
+    refreshAfter(node, "onConnectionsChange", refresh);
     const changed = field.callback;
     field.callback = function(...args) {
         const result = changed?.apply(this, args);
@@ -412,10 +407,7 @@ app.registerExtension({
             tooltip: "Replace underscores with spaces in suggestions and inserted tags. Wildcards stay intact.",
         });
         const id = "PromptEnvy.Autocomplete.DictionaryURL";
-        const warn = detail => {
-            envyWarn(detail);
-            app.extensionManager?.toast?.add({severity: "warn", summary: "PromptEnvy", detail, life: 7000});
-        };
+        const warn = detail => showWarning(app, detail);
         for (const kind of ["History", "Snippets"]) {
             app.ui.settings.addSetting({
                 id: "PromptEnvy.Storage." + kind + "Directory",

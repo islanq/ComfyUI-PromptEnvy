@@ -1,5 +1,6 @@
 // Imported images kept in the ComfyUI profile. Keep DOM code in image_import.js and import_gallery.js.
 import { metadataObject } from "./image_metadata.js";
+import { readReply } from "./requests.js";
 
 const address = "/promptenvy/image-archive";
 
@@ -8,16 +9,12 @@ export async function archiveImage(api, file, fields, documents, choices) {
     upload.append("image", file);
     upload.append("metadata", JSON.stringify({fields:Object.fromEntries(fields), documents, choices}));
     const response = await api.fetchApi(address, {method:"POST", body:upload});
-    const result = await response.json();
-    if (!response.ok) throw Error(result.error || "Image archive unavailable.");
+    await readReply(response, "Image archive unavailable.");
     return response;
 }
 
 export async function importedImages(api, q, page) {
-    const response = await api.fetchApi(address + "?" + new URLSearchParams({q, page}));
-    const data = await response.json();
-    if (!response.ok) throw Error(data.error || "Could not load images.");
-    return data;
+    return readReply(await api.fetchApi(address + "?" + new URLSearchParams({q, page})), "Could not load images.");
 }
 
 export function importedImageUrl(api, digest) {

@@ -1,4 +1,6 @@
 // One completed snapshot per Comfy server and user. A dialog never owns the scan.
+import { postJSON } from "./requests.js";
+
 let current, pending, running, forced, restored;
 const listeners = new Set();
 const day = 86400000;
@@ -38,8 +40,7 @@ const cards = new Map();
 export async function loraCard(api, name) {
     const known = current?.metadata.get(name);
     if (known) return known;
-    if (!cards.has(name)) cards.set(name, api.fetchApi("/promptenvy/history", {method:"POST",
-        headers:{"Content-Type":"application/json"}, body:JSON.stringify({action:"lora_catalog", names:[name]})}).then(async response => {
+    if (!cards.has(name)) cards.set(name, postJSON(api, "/promptenvy/history", {action:"lora_catalog", names:[name]}).then(async response => {
         if (!response.ok) throw Error("LoRA information unavailable");
         return (await response.json()).items[0];
     }).catch(error => { cards.delete(name); throw error; }));
@@ -81,9 +82,8 @@ async function scan(api, getIndex, force) {
         const batches = [];
         for (let j = i; j < i + 144 && j < todo.length; j += 48) {
             const names = todo.slice(j, j + 48);
-            batches.push(api.fetchApi("/promptenvy/history", {method:"POST",
-                headers:{"Content-Type":"application/json"}, signal:AbortSignal.timeout(90000),
-                body:JSON.stringify({action:"lora_catalog", names})}).then(async response => {
+            batches.push(postJSON(api, "/promptenvy/history", {action:"lora_catalog", names},
+                {signal:AbortSignal.timeout(90000)}).then(async response => {
                 if (!response.ok) throw Error("Could not index LoRAs. Try Refresh.");
                 const data = await response.json();
                 for (const item of data.items) metadata.set(item.name, item);

@@ -1,6 +1,7 @@
 import { button, element, field, setOptions } from "./components.js";
 import { shortName as short, testJobs, testScores, testTemperatures } from "./model_store.js";
 import { readRewrite, saveRewrite } from "./rewrite_store.js";
+import { downloadJSON } from "./save_notice.js";
 
 const fields = [["name", "Name", "input"], ["system_prompt", "System prompt (optional)", "textarea"], ["instructions", "Instructions", "textarea"],
     ["prompt", "Prompt", "textarea"], ["expected", "Expected result", "textarea"]];
@@ -17,11 +18,7 @@ export function promptTests({ask, pick, run}) {
     }}, ...fields.map(([key, label]) => element("label", {}, label, inputs[key])),
         element("div", {}, element("button", {type:"submit", textContent:"Save test", className:"pe-button-primary"}), button("Cancel", () => { form.hidden = true; })));
     const file = element("input", {type:"file", accept:".json,application/json", hidden:true, onchange:loadFile});
-    const saveFile = button("Save file", () => {
-        const link = element("a", {download:"prompt-tests.json", href:URL.createObjectURL(new Blob([JSON.stringify(tests.map(({id, ...test}) => test), null, 2)], {type:"application/json"}))});
-        link.click();
-        URL.revokeObjectURL(link.href);
-    });
+    const saveFile = button("Save file", () => downloadJSON(tests.map(({id, ...test}) => test), "prompt-tests.json", 2));
     const temperatures = field("input", "Temperatures", {value:readRewrite("testTemperatures") ?? "0", size:9, title:"Separate several with commas, such as 0, 0.7. At 0 a model repeats the same reply.",
         oninput:() => { saveRewrite("testTemperatures", temperatures.value); label(); }});
     const thinking = field("select", "Thinking in tests", {onchange:() => label()});

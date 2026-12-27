@@ -2,7 +2,7 @@
 import { button, element, field, setOptions } from "./components.js";
 import { updatePathTooltip } from "./model_paths.js";
 import { readRewrite, requestLocalAI } from "./rewrite_store.js";
-import { createModal, loadUIStyles, movableGrip } from "./ui.js";
+import { createModal, insetAt, loadUIStyles, movableGrip, pinWindow } from "./ui.js";
 
 // Keep only the current batch in the open editor. Never log prompt text.
 export function modelDebug(anchor, editorLayout) {
@@ -53,10 +53,7 @@ export function modelDebug(anchor, editorLayout) {
         editorLayout(view, "PromptEnvy.modelDebug.layout.v3", false);
         const rect = view.getBoundingClientRect();
         if (view.style.margin !== "0px") {
-            view.style.setProperty("margin", "0", "important");
-            view.style.setProperty("inset",
-                Math.max(0, (innerHeight - rect.height) / 2) + "px auto auto " +
-                Math.max(0, (innerWidth - rect.width) / 2) + "px", "important");
+            pinWindow(view, insetAt(Math.max(0, (innerWidth - rect.width) / 2), Math.max(0, (innerHeight - rect.height) / 2)));
         }
         text.scrollTop = 0;
         constrain();

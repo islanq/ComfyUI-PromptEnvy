@@ -1,4 +1,6 @@
 // Seed sources, draws, previews and the seed widgets on nodes. Keep DOM code in seed_editor.js.
+import { postJSON } from "./requests.js";
+
 const lastSeeds = new WeakMap();
 const lastButtons = new WeakMap();
 const liveDraws = new WeakMap();
@@ -495,8 +497,8 @@ export async function queuePreview(app, api, node, draft, clients = [], signal) 
     if (typeof api.queuePrompt === "function") {
         queued = await api.queuePrompt(0, {workflow, output:prompt});
     } else {
-        const response = await api.fetchApi("/prompt", {method:"POST", headers:{"Content-Type":"application/json"}, signal,
-            body:JSON.stringify({prompt, client_id:api.clientId, extra_data:{extra_pnginfo:{workflow}}})});
+        const response = await postJSON(api, "/prompt",
+            {prompt, client_id:api.clientId, extra_data:{extra_pnginfo:{workflow}}}, {signal});
         queued = await response.json();
         if (!response.ok) throw Error(queued.error?.message || "Could not queue seed preview.");
     }

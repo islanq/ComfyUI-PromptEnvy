@@ -152,10 +152,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
                 const suffix = text.slice(ctx.end);
                 const insert = value.endsWith(", ") && /^\s*[,)]/.test(suffix) ? value.slice(0,-2) : value;
                 field.setRangeText(insert, ctx.start, ctx.end, "end");
-                close();
-                accepting = true;
-                try { field.dispatchEvent(new Event("input", {bubbles:true})); }
-                finally { accepting = false; }
+                announceChoice();
                 if (next && insert === value) suggest();
             };
             menu.append(button);
@@ -173,6 +170,13 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         const embedding = activeEmbedding(side, recommendationModel(node, field).family);
         return predictWords(side, field.value.slice(0, end), suggestionLimit(), manual, embedding && {embedding, balance:balance()});
     }
+    // Report text inserted from the menu to the rest of the editor, without reopening the menu.
+    function announceChoice() {
+        close();
+        accepting = true;
+        try { field.dispatchEvent(new Event("input", {bubbles:true})); }
+        finally { accepting = false; }
+    }
     // Accepting a word adds a space and offers the one after it.
     function wordOption({text, prompts, partner, source}, start, end) {
         const option = document.createElement("button");
@@ -187,10 +191,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
             const space = /^\s/.test(field.value.slice(end));
             field.setRangeText(text + (space ? "" : " "), start, end, "end");
             if (space) field.setSelectionRange(field.selectionEnd + 1, field.selectionEnd + 1);
-            close();
-            accepting = true;
-            try { field.dispatchEvent(new Event("input", {bubbles:true})); }
-            finally { accepting = false; }
+            announceChoice();
             suggest(false, true);
         };
         return option;
@@ -250,13 +251,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
                         insertion += field.value[stop] === "\n" ? "," : ", ";
                     }
                     field.setRangeText(insertion, prediction?.start ?? prefix.start, stop, "end");
-                    close();
-                    accepting = true;
-                    try {
-                        field.dispatchEvent(new Event("input", {bubbles: true}));
-                    } finally {
-                        accepting = false;
-                    }
+                    announceChoice();
                 };
                 option.onclick = () => accept(true);
                 option.onEnter = () => accept(false);

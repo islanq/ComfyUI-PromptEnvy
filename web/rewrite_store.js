@@ -1,4 +1,5 @@
 // Local AI settings and prompt protection. Keep DOM code in rewrite.js, zen_controls.js, vision.js and local_ai.js.
+import { postJSON, readReply } from "./requests.js";
 import { savedAt } from "./save_notice.js";
 
 export const visionTemplates = {
@@ -72,9 +73,7 @@ export function protectRewrite(text, start, end) {
 }
 
 export function requestLocalAI(api, body, options = {}) {
-    return api.fetchApi("/promptenvy/local-ai", {
-        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body), ...options,
-    });
+    return postJSON(api, "/promptenvy/local-ai", body, options);
 }
 
 // Generate with a model on the ComfyUI host. Shows the text as it grows and stops the model on abort.
@@ -113,30 +112,21 @@ export function surroundingText(before, after, left, right) {
 
 // List, save, update, delete or migrate instruction presets. Returns the presets that remain.
 export async function presetRequest(api, action, payload = {}) {
-    const response = await api.fetchApi("/promptenvy/ai-presets", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action, ...payload}),
-    });
-    const data = await response.json();
-    if (!response.ok) throw Error(data.error || "Preset request failed.");
+    const response = await postJSON(api, "/promptenvy/ai-presets", {action, ...payload});
+    const {presets} = await readReply(response, "Preset request failed.");
     if (action === "save" || action === "update") savedAt(response);
-    return data.presets;
+    return presets;
 }
 
 export async function systemPromptRequest(api, body) {
-    const response = await api.fetchApi("/promptenvy/system-prompt", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify(body), signal:AbortSignal.timeout(15000),
-    });
-    const data = await response.json();
-    if (!response.ok) throw Error(data.error || "Could not access the system prompt file.");
-    return {response, prompt:data.prompt};
+    const response = await postJSON(api, "/promptenvy/system-prompt", body, {signal:AbortSignal.timeout(15000)});
+    const {prompt} = await readReply(response, "Could not access the system prompt file.");
+    return {response, prompt};
 }
 
 export async function downloadReference(api, url) {
-    const response = await api.fetchApi("/promptenvy/reference-image", {method:"POST",
-        headers:{"Content-Type":"application/json"}, body:JSON.stringify({url})});
-    if (!response.ok) throw Error((await response.json()).error || "Download failed.");
+    const response = await postJSON(api, "/promptenvy/reference-image", {url});
+    if (!response.ok) await readReply(response, "Download failed.");
     return response.blob();
 }
 

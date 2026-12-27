@@ -3,6 +3,7 @@ import { envyWarn } from "./console.js";
 import { queuedDirector } from "./director_snapshot.js";
 import { Predictions } from "./predictions.js";
 import { rankContext } from "./recommendations.js";
+import { postJSON, queuedJob, readReply } from "./requests.js";
 import { savedAt } from "./save_notice.js";
 import { countTokens } from "./token_store.js";
 
@@ -19,11 +20,8 @@ globalThis.window?.addEventListener("promptenvy-history-changed", () => {
 export async function request(api, method, data = {}) {
     const reading = method === "GET";
     const url = "/promptenvy/history" + (reading ? "?" + new URLSearchParams(data) : "");
-    const response = await api.fetchApi(url, reading ? {} : {
-        method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "History request failed");
+    const response = await (reading ? api.fetchApi(url, {}) : postJSON(api, url, data, {method}));
+    const result = await readReply(response, "History request failed");
     if (method === "PATCH" || ["import", "personal_train"].includes(data.action) ||
         (data.action === "wording" && ["save", "import"].includes(data.operation)) ||
         (data.action === "preference" && data.winner !== undefined)) savedAt(response);
@@ -256,9 +254,7 @@ export function trackJobs(app, api, warn) {
             for (const delay of [150, 500, 1500]) {
                 await new Promise(resolve => setTimeout(resolve, delay));
                 if (!enabled()) return;
-                const response = await api.fetchApi("/history/" + encodeURIComponent(id));
-                if (!response.ok) continue;
-                const job = (await response.json())[id];
+                const job = await queuedJob(api, id);
                 if (!job?.prompt?.[2] || !job.outputs) continue;
                 for (const [node, output] of Object.entries(job.outputs)) {
                     for (const run of output.promptenvy_run || []) {

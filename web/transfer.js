@@ -1,5 +1,5 @@
 import { button, element, field } from "./components.js";
-import { savedAt, downloadFile } from "./save_notice.js";
+import { downloadBlob, savedAt } from "./save_notice.js";
 import { exportBundle, mergeBrowser, readBundle, transferLimit, transferRequest } from "./transfer_store.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 
@@ -35,12 +35,7 @@ export async function openTransfer(api, settings, templates, drag) {
     async function download(action) {
         const {blob, summary} = await exportBundle(api, settings, action,
             {positive:templates.positive.value, negative:templates.negative.value});
-        const link = element("a", {
-            href:URL.createObjectURL(blob),
-            download:"PromptEnvy-" + action + "-" + new Date().toISOString().slice(0,10) + ".json",
-        });
-        downloadFile(link);
-        setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+        downloadBlob(blob, "PromptEnvy-" + action + "-" + new Date().toISOString().slice(0,10) + ".json");
         status.textContent = summary;
     }
 

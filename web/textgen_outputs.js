@@ -1,4 +1,6 @@
 // Reconcile only missing display events for a completed local TextGen run.
+import { queuedJob } from "./requests.js";
+
 const usesTextGen = values => values.some(v => typeof v === "string" && /\blocal\.textGen\s*\(/.test(v));
 
 export function watchTextGenOutputs(app, api) {
@@ -46,9 +48,7 @@ export function watchTextGenOutputs(app, api) {
             if (current !== run) return;
             let job;
             try {
-                const response = await api.fetchApi("/history/" + encodeURIComponent(run.id), {cache:"no-store"});
-                if (!response.ok) continue;
-                job = (await response.json())[run.id];
+                job = await queuedJob(api, run.id, {cache:"no-store"});
             } catch { continue; }
             if (current !== run || run.graph !== (app.rootGraph ?? app.graph)) return;
             const prompt = job?.prompt?.[2];
