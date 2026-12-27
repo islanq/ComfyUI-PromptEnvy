@@ -1,6 +1,7 @@
 // Tell the server console when a PromptEnvy switch changes.
 import { api } from "../../scripts/api.js";
 import { envyLog, envyWarn } from "./console.js";
+import { postJSON } from "./requests.js";
 
 const toggleStates = new Map();
 
@@ -18,8 +19,7 @@ export function toggleChanged(id, name, enabled) {
 export function announceSetting(id, name, enabled, silent = false) {
     if (typeof enabled !== "boolean") return;
     if (!silent) envyLog(name + ": " + (enabled ? "ACTIVATED" : "DEACTIVATED"));
-    api.fetchApi("/promptenvy/setting", {method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({key:id.split(".").at(-1), enabled, silent, client_id:api.clientId})})
+    postJSON(api, "/promptenvy/setting", {key:id.split(".").at(-1), enabled, silent, client_id:api.clientId})
         .then(response => { if (!response.ok) throw Error("Restart ComfyUI to enable console updates."); })
         .catch(error => envyWarn("setting", error));
 }

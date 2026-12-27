@@ -2,6 +2,7 @@
 import { macroData } from "./library_store.js";
 import { names, previewTemplateSource } from "./prompt_node.js";
 import { cleanBeforePreview } from "./recipe_store.js";
+import { postJSON, readReply } from "./requests.js";
 
 export function waitForPreview(signal, run) {
     signal.throwIfAborted();
@@ -55,13 +56,8 @@ export async function withMacros(api, values) {
 }
 
 export async function resolveDraft(api, draft, variables, signal) {
-    const response = await api.fetchApi("/promptenvy/resolve", {
-        method:"POST", headers:{"Content-Type":"application/json"}, signal,
-        body:JSON.stringify({...draft, includePicks:true, variables}),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Resolution failed.");
-    return result;
+    return readReply(await postJSON(api, "/promptenvy/resolve", {...draft, includePicks:true, variables}, {signal}),
+        "Resolution failed.");
 }
 
 // Undo and redo for resolved previews.

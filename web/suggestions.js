@@ -5,6 +5,7 @@ import { matches, normalize, personalMatches } from "./dictionary.js";
 import { learned, personalIndex } from "./history_store.js";
 import { wordingFor } from "./predictions.js";
 import { blendSuggestions, familyCheck, inputTags } from "./recommendations.js";
+import { postJSON } from "./requests.js";
 
 // Keep learned tags scoped to one node and the lifetime of this page.
 const historyByNode = new WeakMap();
@@ -118,10 +119,7 @@ export function predict(node, side, text, end, manual, getContext) {
 // Installed LoRAs whose Civitai version appears in the collection behind the embedding.
 export async function installedLoras(api, embedding, context, text) {
     const stats = embedding.loras;
-    const response = await api.fetchApi("/promptenvy/history", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"lora_versions", versions:stats.map(s => s.version)}),
-    });
+    const response = await postJSON(api, "/promptenvy/history", {action:"lora_versions", versions:stats.map(s => s.version)});
     if (!response.ok) throw Error();
     const files = await response.json();
     const used = text.replaceAll("\\", "/").toLowerCase();

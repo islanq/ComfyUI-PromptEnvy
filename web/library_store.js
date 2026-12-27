@@ -1,12 +1,10 @@
 // Saved snippets and prompt pairs. Keep DOM code in library.js and pairs.js.
+import { postJSON, readReply } from "./requests.js";
 import { savedAt } from "./save_notice.js";
 
 export async function snippets(api, data = {action: "list"}) {
-    const response = await api.fetchApi("/promptenvy/snippets", {
-        method: "POST", signal: AbortSignal.timeout(15000), headers: {"Content-Type": "application/json"}, body: JSON.stringify(data),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Library unavailable");
+    const response = await postJSON(api, "/promptenvy/snippets", data, {signal:AbortSignal.timeout(15000)});
+    const result = await readReply(response, "Library unavailable");
     if (["save", "import"].includes(data.action)) savedAt(response);
     return result;
 }

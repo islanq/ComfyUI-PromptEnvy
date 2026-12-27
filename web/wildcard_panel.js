@@ -2,7 +2,7 @@ import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { autocomplete } from "./autocomplete.js";
 import { button, element, field, setOptions } from "./components.js";
-import { createModal, loadUIStyles, openModal } from "./ui.js";
+import { confirmClose, createModal, loadUIStyles, openModal } from "./ui.js";
 import { wildcardMatches } from "./wildcard_search.js";
 import { wildcardChanges, wildcardNames, wildcardStore } from "./wildcard_store.js";
 import { enableDragging } from "./windows.js";
@@ -66,8 +66,7 @@ export async function browseLists(editor, seed) {
     panel.dataset.layout = "PromptEnvy.pe-editor.pe-lists.pe-wildcards.layout.v1";
     panel.append(search, select, results, text, status, element("footer", {}, test, save, reload));
     const discard = () => !store.dirty || confirm("Discard unsaved list edits?");
-    panel.querySelector(".pe-button-close").onclick = () => { if (discard()) panel.close(); };
-    panel.oncancel = event => { if (!discard()) event.preventDefault(); };
+    confirmClose(panel, discard);
     panel.oninput = event => event.stopPropagation();
 
     function filterLists() {

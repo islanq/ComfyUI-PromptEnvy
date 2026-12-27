@@ -1,9 +1,8 @@
 """Edit existing wildcard lists with optimistic concurrency checks."""
 import hashlib
-import os
-import tempfile
 from threading import Lock
 
+from .user_files import replace_file
 from .wildcard_readers import parse_options, locate_list
 from .engine import LIMIT, TOKEN, WILDCARDS, resolve
 
@@ -46,14 +45,5 @@ def edit_list(data, root=WILDCARDS):
         if action != "save" or data.get("revision") != revision:
             raise ValueError("File changed. Reopen the list before saving.")
         encoded = text.encode("utf-8")
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
-            temporary = tmp.name
-        try:
-            with open(temporary, "wb") as stream:
-                stream.write(encoded)
-            os.chmod(temporary, path.stat().st_mode & 0o777)
-            os.replace(temporary, path)
-        finally:
-            if os.path.exists(temporary):
-                os.unlink(temporary)
+        replace_file(path, encoded, keep_mode=True)
         return {"location": str(path), "revision": hashlib.sha256(path.suffix.encode() + encoded).hexdigest()}

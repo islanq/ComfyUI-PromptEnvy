@@ -364,9 +364,11 @@ except ModuleNotFoundError as exc:
         raise
 else:
     import asyncio
+    import sqlite3
     from aiohttp import web
     import folder_paths
 
+    from .responses import NO_STORE, error_response, json_only, read_part, reports_errors, storage_response
     from .user_files import migrate, settings_middleware
     from . import reboot
     reboot.register(PromptServer.instance.routes)
@@ -384,6 +386,7 @@ else:
     PromptServer.instance.add_on_prompt_handler(free_local_model)
 
     @PromptServer.instance.routes.post("/promptenvy/setting")
+    @json_only
     async def setting_state(request):
         labels = {
             "DisplayLoaded": "Display LoRAs loaded", "ForcePopulate": "Force LoRA populate",
@@ -392,8 +395,6 @@ else:
             "MonitorCache": "Start seed and cache monitoring automatically",
             "Record": "Record executed prompts", "Locked": "Locked", "Broadcast": "Broadcast",
         }
-        if request.content_type != "application/json":
-            raise web.HTTPUnsupportedMediaType()
         data = await request.json()
         if not isinstance(data, dict) or not isinstance(data.get("key"), str) or data["key"] not in labels or type(data.get("enabled")) is not bool:
             raise web.HTTPBadRequest()
@@ -418,15 +419,13 @@ else:
     @PromptServer.instance.routes.get("/promptenvy/lora-roots")
     async def lora_roots(request):
         return web.json_response(await asyncio.to_thread(loras.roots, folder_paths),
-                                 headers={"Cache-Control": "no-store"})
+                                 headers=NO_STORE)
 
     @PromptServer.instance.routes.get("/promptenvy/scripts")
+    @reports_errors()
     async def script_catalog(request):
         from .microscript import suggestions
-        try:
-            return web.json_response(await asyncio.to_thread(suggestions), headers={"Cache-Control": "no-store"})
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+        return web.json_response(await asyncio.to_thread(suggestions), headers=NO_STORE)
 
     @PromptServer.instance.routes.get("/promptenvy/wildcards")
     async def list_wildcards(request):
@@ -435,7 +434,7 @@ else:
     @PromptServer.instance.routes.get("/promptenvy/wildcards/watch")
     async def wildcard_changes(request):
         state = await asyncio.to_thread(watch_wildcards, request.query.get("version"), request.query.get("name"))
-        return web.json_response(state, headers={"Cache-Control": "no-store"})
+        return web.json_response(state, headers=NO_STORE)
 
     @PromptServer.instance.routes.post("/promptenvy/condition")
     async def condition_preview(request):
@@ -443,97 +442,70 @@ else:
             result = await asyncio.to_thread(test_condition, await request.json())
             return web.json_response(result)
         except (ValueError, TypeError, KeyError, OSError, RuntimeError, ImportError, AttributeError) as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+            return error_response(exc)
 
     @PromptServer.instance.routes.post("/promptenvy/director")
+    @reports_errors()
     async def director_preview(request):
-        try:
-            return web.json_response(await asyncio.to_thread(preview_clients, await request.json()))
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+        return web.json_response(await asyncio.to_thread(preview_clients, await request.json()))
 
     @PromptServer.instance.routes.post("/promptenvy/api-debug")
     async def api_debug(request):
         from .script_civitai import last_response
-        return web.json_response(last_response(), headers={"Cache-Control": "no-store"})
+        return web.json_response(last_response(), headers=NO_STORE)
 
     @PromptServer.instance.routes.post("/promptenvy/pre-preview")
+    @reports_errors()
     async def pre_preview_cleanup(request):
-        try:
-            result = await asyncio.to_thread(recipes.clean_templates, await request.json())
-            return web.json_response(result)
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
+        result = await asyncio.to_thread(recipes.clean_templates, await request.json())
+        return web.json_response(result)
 
     @PromptServer.instance.routes.post("/promptenvy/resolve")
+    @reports_errors("Cannot read wildcard file", status=400, failures=(OSError, RuntimeError))
     async def resolve_preview(request):
-        try:
-            result = await asyncio.to_thread(preview, await request.json())
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
-        except (OSError, RuntimeError):
-            return web.json_response({"error": "Cannot read wildcard file"}, status=400)
+        result = await asyncio.to_thread(preview, await request.json())
         return web.json_response(result)
 
     from .history import history
-    from urllib.parse import quote
 
-    def storage_response(result, *locations):
-        headers = {"Cache-Control": "no-store"}
-        if locations:
-            headers["X-PromptEnvy-Location"] = quote("\n".join(map(str, locations)))
-        return web.json_response(result, headers=headers)
-
-    import sqlite3
+    def profile_path(request, kind):
+        return database(PromptServer.instance.user_manager, request, kind)
 
     @PromptServer.instance.routes.post("/promptenvy/system-prompt")
+    @json_only
+    @reports_errors("Could not access the system prompt file.")
     async def system_prompt_request(request):
         from .local_ai import manage_system_prompt
-        if request.content_type != "application/json":
-            raise web.HTTPUnsupportedMediaType()
-        try:
-            path = database(PromptServer.instance.user_manager, request, "ai_system_prompt").with_suffix(".txt")
-            result = await asyncio.to_thread(manage_system_prompt, path, await request.json())
-            return storage_response(result, path)
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
-        except OSError:
-            return web.json_response({"error": "Could not access the system prompt file."}, status=500)
+        path = profile_path(request, "ai_system_prompt").with_suffix(".txt")
+        result = await asyncio.to_thread(manage_system_prompt, path, await request.json())
+        return storage_response(result, path)
 
     @PromptServer.instance.routes.post("/promptenvy/ai-presets")
+    @json_only
+    @reports_errors("Could not access AI presets")
     async def ai_presets_request(request):
         from .local_ai import manage_presets
-        if request.content_type != "application/json":
-            raise web.HTTPUnsupportedMediaType()
-        try:
-            path = database(PromptServer.instance.user_manager, request, "ai_presets").with_suffix(".json")
-            result = await asyncio.to_thread(manage_presets, path, await request.json())
-            return storage_response(result, path)
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
-        except OSError:
-            return web.json_response({"error": "Could not access AI presets"}, status=500)
+        path = profile_path(request, "ai_presets").with_suffix(".json")
+        result = await asyncio.to_thread(manage_presets, path, await request.json())
+        return storage_response(result, path)
 
     @PromptServer.instance.routes.post("/promptenvy/reference-image")
+    @reports_errors()
     async def reference_image(request):
         from .image_url import download
         from .vision import normalize
-        try:
-            data = await request.json()
-            if not isinstance(data, dict) or not isinstance(data.get("url"), str):
-                raise ValueError("Enter a direct image URL.")
-            raw = await asyncio.to_thread(download, data["url"])
-            image, _ = await asyncio.to_thread(normalize, raw, 1536)
-            return web.Response(body=image, content_type="image/jpeg", headers={"Cache-Control":"no-store"})
-        except ValueError as exc:
-            return web.json_response({"error":str(exc)}, status=400)
+        data = await request.json()
+        if not isinstance(data, dict) or not isinstance(data.get("url"), str):
+            raise ValueError("Enter a direct image URL.")
+        raw = await asyncio.to_thread(download, data["url"])
+        image, _ = await asyncio.to_thread(normalize, raw, 1536)
+        return web.Response(body=image, content_type="image/jpeg", headers=NO_STORE)
 
     @PromptServer.instance.routes.post("/promptenvy/local-ai")
+    @json_only
     async def local_ai_request(request):
         from .local_ai import IncompleteReply, run
         from .native_ai import watch
-        if request.content_type != "application/json":
-            raise web.HTTPUnsupportedMediaType()
         debug = None
         status = 200
         try:
@@ -550,32 +522,28 @@ else:
             result, status = {"error": str(exc)}, 400
         if debug:
             result = {**result, "debug": debug}
-        return web.json_response(result, status=status, headers={"Cache-Control": "no-store"})
+        return web.json_response(result, status=status, headers=NO_STORE)
 
     @PromptServer.instance.routes.post("/promptenvy/community")
+    @json_only
+    @reports_errors("Could not read the community collections")
     async def community_collections(request):
         from .community import community
-        if request.content_type != "application/json":
-            raise web.HTTPUnsupportedMediaType()
-        try:
-            path = database(PromptServer.instance.user_manager, request, "community")
-            return storage_response(await asyncio.to_thread(community, path, await request.json()), path)
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
-        except (OSError, sqlite3.Error):
-            return web.json_response({"error": "Could not read the community collections"}, status=500)
+        path = profile_path(request, "community")
+        return storage_response(await asyncio.to_thread(community, path, await request.json()), path)
 
     @PromptServer.instance.routes.post("/promptenvy/transfer")
+    @json_only
+    @reports_errors("Transfer failed. Check storage and file permissions.", status=400,
+                    failures=(OSError, sqlite3.Error, RuntimeError))
     async def transfer_data(request):
         from .transfer import MAX_BYTES, export_data, restore
-        if request.content_type != "application/json":
-            raise web.HTTPUnsupportedMediaType()
         try:
             if request.content_length and request.content_length > MAX_BYTES:
                 raise ValueError("Transfer exceeds 64 MiB")
             data = await request.json()
             kinds = ["snippets", "history", "memory"]
-            paths = {key: database(PromptServer.instance.user_manager, request, key) for key in kinds}
+            paths = {key: profile_path(request, key) for key in kinds}
             if data["action"] == "restore":
                 result = await asyncio.to_thread(restore, paths, data["bundle"])
             elif data["action"] == "backup":
@@ -585,103 +553,72 @@ else:
             else:
                 raise ValueError("Unknown transfer operation")
             return storage_response(result, *paths.values(), WILDCARDS)
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
-        except (KeyError, TypeError, AttributeError, RecursionError, OverflowError):
-            return web.json_response({"error": "Malformed PromptEnvy bundle"}, status=400)
-        except (OSError, sqlite3.Error, RuntimeError):
-            return web.json_response({"error": "Transfer failed. Check storage and file permissions."}, status=400)
+        except (KeyError, TypeError, AttributeError, RecursionError, OverflowError) as exc:
+            raise ValueError("Malformed PromptEnvy bundle") from exc
 
     @PromptServer.instance.routes.post("/promptenvy/memory")
+    @json_only
+    @reports_errors("Memory unavailable")
     async def prompt_memory(request):
         from .memory import memory
-        if request.content_type != "application/json":
-            raise web.HTTPUnsupportedMediaType()
-        try:
-            path = database(PromptServer.instance.user_manager, request, "memory")
-            result = await asyncio.to_thread(memory, path, await request.json())
-            return storage_response(result, path)
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
-        except (OSError, sqlite3.Error):
-            return web.json_response({"error": "Memory unavailable"}, status=500)
+        path = profile_path(request, "memory")
+        result = await asyncio.to_thread(memory, path, await request.json())
+        return storage_response(result, path)
 
     @PromptServer.instance.routes.get("/promptenvy/image-archive")
     @PromptServer.instance.routes.post("/promptenvy/image-archive")
+    @reports_errors("Image archive storage unavailable")
     async def prompt_image_archive(request):
         from .image_archive import list_imports, read_preview, save_import
 
-        try:
-            manager = PromptServer.instance.user_manager
-            kind = "history" if request.method == "GET" and request.query.get("history") == "1" else "imports"
-            path = database(manager, request, kind)
-            if request.method == "GET":
-                if "digest" in request.query:
-                    image = await asyncio.to_thread(read_preview, path, request.query["digest"])
-                    if image is None:
-                        raise web.HTTPNotFound()
-                    return web.Response(body=image, content_type="image/webp", headers={"Cache-Control": "private"})
-                page = max(0, min(100000, int(request.query.get("page", "0"))))
-                result = await asyncio.to_thread(list_imports, path, request.query.get("q", "")[:256], page)
-            else:
-                reader = await request.multipart()
-                part = await reader.next()
-                if part is None or part.name != "image":
-                    raise ValueError("Image upload missing.")
-                raw = bytearray()
-                while chunk := await part.read_chunk():
-                    raw.extend(chunk)
-                    if len(raw) > 64 * 1024 * 1024:
-                        raise ValueError("Choose an image under 64 MiB.")
-                metadata = await reader.next()
-                content = bytearray()
-                if metadata is not None and metadata.name == "metadata":
-                    while chunk := await metadata.read_chunk():
-                        content.extend(chunk)
-                        if len(content) > 16 * 1024 * 1024:
-                            raise ValueError("Image metadata exceeds 16 MiB.")
-                result = await asyncio.to_thread(save_import, path, raw, part.filename or "Image",
-                                                 json.loads(content) if content else {})
-            return storage_response(result, path)
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
-        except (OSError, sqlite3.Error):
-            return web.json_response({"error": "Image archive storage unavailable"}, status=500)
+        kind = "history" if request.method == "GET" and request.query.get("history") == "1" else "imports"
+        path = profile_path(request, kind)
+        if request.method == "GET":
+            if "digest" in request.query:
+                image = await asyncio.to_thread(read_preview, path, request.query["digest"])
+                if image is None:
+                    raise web.HTTPNotFound()
+                return web.Response(body=image, content_type="image/webp", headers={"Cache-Control": "private"})
+            page = max(0, min(100000, int(request.query.get("page", "0"))))
+            result = await asyncio.to_thread(list_imports, path, request.query.get("q", "")[:256], page)
+        else:
+            reader = await request.multipart()
+            part = await reader.next()
+            if part is None or part.name != "image":
+                raise ValueError("Image upload missing.")
+            raw = await read_part(part, 64 * 1024 * 1024, "Choose an image under 64 MiB.")
+            metadata = await reader.next()
+            content = b""
+            if metadata is not None and metadata.name == "metadata":
+                content = await read_part(metadata, 16 * 1024 * 1024, "Image metadata exceeds 16 MiB.")
+            result = await asyncio.to_thread(save_import, path, raw, part.filename or "Image",
+                                             json.loads(content) if content else {})
+        return storage_response(result, path)
 
     @PromptServer.instance.routes.get("/promptenvy/inspector")
     @PromptServer.instance.routes.post("/promptenvy/inspector")
+    @reports_errors("Inspector storage unavailable", invalid=(ValueError, TypeError))
     async def prompt_inspector(request):
         from .inspector_storage import diagnostics
-        try:
-            path = database(PromptServer.instance.user_manager, request, "inspector")
-            data = dict(request.query) if request.method == "GET" else await request.json()
-            result = await asyncio.to_thread(diagnostics, path, request.method, data)
-            return storage_response(result, path)
-        except (ValueError, TypeError) as exc:
-            return web.json_response({"error": str(exc)}, status=400)
-        except (OSError, sqlite3.Error):
-            return web.json_response({"error": "Inspector storage unavailable"}, status=500)
+        path = profile_path(request, "inspector")
+        data = dict(request.query) if request.method == "GET" else await request.json()
+        result = await asyncio.to_thread(diagnostics, path, request.method, data)
+        return storage_response(result, path)
 
     @PromptServer.instance.routes.get("/promptenvy/history")
     @PromptServer.instance.routes.post("/promptenvy/history")
     @PromptServer.instance.routes.patch("/promptenvy/history")
     @PromptServer.instance.routes.delete("/promptenvy/history")
+    @json_only
+    @reports_errors("History storage unavailable")
     async def prompt_history(request):
-        try:
-            manager = PromptServer.instance.user_manager
-            path = database(manager, request, "history")
-            if request.method == "GET":
-                data = dict(request.query)
-            else:
-                if request.content_type != "application/json":
-                    raise web.HTTPUnsupportedMediaType()
-                data = await request.json()
-            result = await asyncio.to_thread(history, path, request.method, data)
-            return storage_response(result, path)
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
-        except (OSError, sqlite3.Error):
-            return web.json_response({"error": "History storage unavailable"}, status=500)
+        path = profile_path(request, "history")
+        if request.method == "GET":
+            data = dict(request.query)
+        else:
+            data = await request.json()
+        result = await asyncio.to_thread(history, path, request.method, data)
+        return storage_response(result, path)
 
     from .counter import counts
 
@@ -698,26 +635,15 @@ else:
     from .wildcard_editor import edit_list
 
     @PromptServer.instance.routes.post("/promptenvy/list")
+    @json_only
+    @reports_errors("List unavailable or read-only", status=400, failures=(OSError, RuntimeError))
     async def wildcard_editor(request):
-        if request.content_type != "application/json":
-            raise web.HTTPUnsupportedMediaType()
-        try:
-            return web.json_response(await asyncio.to_thread(edit_list, await request.json()))
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
-        except (OSError, RuntimeError):
-            return web.json_response({"error": "List unavailable or read-only"}, status=400)
+        return web.json_response(await asyncio.to_thread(edit_list, await request.json()))
 
     @PromptServer.instance.routes.post("/promptenvy/snippets")
+    @json_only
+    @reports_errors("Snippet storage unavailable")
     async def snippets_request(request):
-        if request.content_type != "application/json":
-            raise web.HTTPUnsupportedMediaType()
-        try:
-            manager = PromptServer.instance.user_manager
-            path = database(manager, request, "snippets")
-            result = await asyncio.to_thread(library, path, await request.json())
-            return storage_response(result, path)
-        except ValueError as exc:
-            return web.json_response({"error": str(exc)}, status=400)
-        except (OSError, sqlite3.Error):
-            return web.json_response({"error": "Snippet storage unavailable"}, status=500)
+        path = profile_path(request, "snippets")
+        result = await asyncio.to_thread(library, path, await request.json())
+        return storage_response(result, path)

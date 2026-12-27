@@ -2,6 +2,7 @@
 import { app } from "../../scripts/app.js";
 import { envyWarn } from "./console.js";
 import { Embedding } from "./embedding.js";
+import { postJSON, readReply } from "./requests.js";
 
 export const civitaiKeyId = "PromptEnvy.Community.CivitaiKey";
 export const ratingId = "PromptEnvy.Community.MaximumRating";
@@ -32,12 +33,7 @@ export function setupCommunity(settings, api) {
 }
 
 export async function communityRequest(api, data) {
-    const response = await api.fetchApi("/promptenvy/community", {
-        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data),
-    });
-    const result = await response.json();
-    if (!response.ok) throw Error(result.error || "Community request failed.");
-    return result;
+    return readReply(await postJSON(api, "/promptenvy/community", data), "Community request failed.");
 }
 
 export async function loadEmbedding(api, id) {

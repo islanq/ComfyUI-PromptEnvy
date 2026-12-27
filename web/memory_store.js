@@ -1,13 +1,11 @@
 // Memory entries and their rules. Keep DOM code in memory.js so this also runs in Node tests.
 import { envyWarn } from "./console.js";
+import { postJSON, readReply } from "./requests.js";
 
 async function memoryRequest(api, data) {
-    const response = await api.fetchApi("/promptenvy/memory", {
-        method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(data),
-    });
-    const result = await response.json();
-    if (!response.ok) throw Error(result.error || "Memory unavailable");
-    return {items:result.items, response};
+    const response = await postJSON(api, "/promptenvy/memory", data);
+    const {items} = await readReply(response, "Memory unavailable");
+    return {items, response};
 }
 
 export function rememberPicks(api, picks) {

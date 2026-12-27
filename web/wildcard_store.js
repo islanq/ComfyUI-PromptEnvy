@@ -1,4 +1,6 @@
 // The open wildcard list and its draft. Keep DOM code in wildcard_panel.js.
+import { postJSON, readReply } from "./requests.js";
+
 const hints = {
     ".txt": "One option per line. # starts a comment.",
     ".csv": "First column or a text, prompt, value or option header. Optional weight column.",
@@ -33,12 +35,8 @@ export function wildcardStore(api, seed) {
         },
         // Read, test or save the open list. Returns a status message and, after a read, the text.
         async run(action, text) {
-            const response = await api.fetchApi("/promptenvy/list", {
-                method: "POST", headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({name:this.name, action, text, revision:this.revision, seed}),
-            });
-            const result = await response.json();
-            if (!response.ok) throw new Error(result.error);
+            const result = await readReply(await postJSON(api, "/promptenvy/list",
+                {name:this.name, action, text, revision:this.revision, seed}));
             if (action === "test") {
                 const message = "Seed " + seed + " · " + result.sample;
                 seed = (seed + 1) % (2 ** 53);

@@ -27,10 +27,25 @@ export function downloadFile(link) {
     savedAt("Check your browser’s downloads for " + link.download);
 }
 
-export function downloadJSON(data, filename, indent) {
+export function downloadBlob(blob, filename) {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, indent)], {type:"application/json"}));
+    link.href = URL.createObjectURL(blob);
     link.download = filename;
     downloadFile(link);
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    // The browser reads the blob after the click, so free it only once a large download has had time to start.
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
+export function downloadJSON(data, filename, indent) {
+    downloadBlob(new Blob([JSON.stringify(data, null, indent)], {type:"application/json"}), filename);
+}
+
+// The name and text of the file just chosen in a file input, or undefined if there is none.
+// Clears the input so the same file can be chosen again.
+export async function readChosenFile(input) {
+    const source = input.files[0];
+    if (!source) return;
+    input.value = "";
+    if (source.size > 8 * 1024 * 1024) throw Error("Choose a file up to 8 MiB.");
+    return {filename:source.name, content:new TextDecoder("utf-8", {fatal:true}).decode(await source.arrayBuffer())};
 }
