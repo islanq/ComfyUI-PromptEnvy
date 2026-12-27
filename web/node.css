@@ -1,0 +1,25 @@
+/* PromptEnvy buttons on nodes in ComfyUI's Nodes 2.0 view, which places the icon after the label. */
+.pe-node-icon {
+    flex: none;
+    order: -1;
+    width: 15px;
+    height: 15px;
+    background: currentColor;
+    mask: var(--pe-node-icon) center / contain no-repeat;
+}
+
+button:has(> .pe-node-icon) {
+    justify-content: flex-start;
+    gap: 8px;
+}
+
+button:has(> .pe-node-main) {
+    justify-content: center;
+    color: var(--pe-accept-text);
+    background: var(--pe-accept);
+}
+
+button:has(> .pe-node-main):hover {
+    color: var(--pe-accept-text);
+    background: color-mix(in srgb, var(--pe-accept) 88%, white);
+}

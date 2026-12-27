@@ -240,6 +240,8 @@ with sync_playwright() as pw:
         if (visible.some(w=>!w.tooltip && !w.options.tooltip) || labels !==
             "Seed source|Seed|Seed Control|Locked|Broadcast|Snippets|Prompt History|Seed & Cache Inspector|Edit Prompt|Resolve & Preview")
             throw Error("Unexpected PromptEnvy control layout: " + labels);
+        if (menu.widgets.filter(w=>w.type === "button" && !w.hidden).some(w=>!w.options.iconClass?.includes("pe-node-icon-")))
+            throw Error("A PromptEnvy node button has no icon");
         menu.configure({widgets_values:["cat","blur",7,"fixed",true,false,"","","Studio",true,""]});
         const saved = menu.widgets.filter(w=>w.serialize!==false);
         saved[7].callback(true);
@@ -269,6 +271,10 @@ with sync_playwright() as pw:
         launch();
     }""")
     page.evaluate("ruleButton.callback()")
+    # Counting findings rewrites this label and must keep its icon.
+    critique = page.locator("[data-action=critique]")
+    expect(critique).to_contain_text("Check prompts · ")
+    assert critique.locator("svg.pe-icon").count() == 1
     assert page.evaluate("ruleButton.label") in ("Test · True · Index 5 · text", "Test · False · Index 2 · text")
     page.evaluate('condition.onExecuted({promptenvy_branch:["True · Index 5 · text"]})')
     assert page.evaluate("ruleButton.label").startswith("Last run · True")

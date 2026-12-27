@@ -22,6 +22,7 @@ import { openPromptInput, trackCanvasPromptSelection } from "./quick_prompt.js";
 import { layoutSeeds, repeaterSelector, seedSelector, setupRepeater, setupSeedNode, watchSeeds } from "./seeds.js";
 import { announceSetting, toggleChanged, trackSetting } from "./settings_store.js";
 import { stashConfirmSetting } from "./stash_store.js";
+import { addNodeIcon, setupNodeIcons } from "./node_icons.js";
 import { maxId, spacesId, wordsId } from "./suggestions.js";
 import { watchTextGenOutputs } from "./textgen_outputs.js";
 import { setupThiefReceiver } from "./thief.js";
@@ -207,16 +208,20 @@ function setupPromptMenu(node) {
         ["locked", "Locked", "Use the current text literally, skipping expansion and cleanup. Restore templates in Resolve & Preview to recover the originals."],
         ["broadcast", "Broadcast", "Share the seed, variables and base adapter with Envyous Clients using this Director name."],
         ["director", "Director", "Enter the same name on each client. Enable only one broadcaster per name."],
-        ["macros", "Snippets", "Save, search and insert reusable text or a macro in either prompt."],
-        ["Prompt history", "Prompt History", "Review, rate or restore previous runs. Enable Record executed prompts in PromptEnvy settings to collect them."],
-        ["Seed & cache inspector", "Seed & Cache Inspector", "Start monitoring and queue two runs to compare seeds, inputs and cached nodes."],
-        ["Resolve / Preview", "Resolve & Preview", "Preview or lock resolved text, manage recipes and edit Director variables."],
+        ["macros", "Snippets", "Save, search and insert reusable text or a macro in either prompt.", "books", "write"],
+        ["Prompt history", "Prompt History", "Review, rate or restore previous runs. Enable Record executed prompts in PromptEnvy settings to collect them.",
+            "clock-counter-clockwise", "keep"],
+        ["Seed & cache inspector", "Seed & Cache Inspector", "Start monitoring and queue two runs to compare seeds, inputs and cached nodes.",
+            "fingerprint", "refine"],
+        ["Edit Prompt", "Edit Prompt", "Edit the node’s text without opening Resolve & Preview.", "pencil-simple", "write"],
+        ["Resolve / Preview", "Resolve & Preview", "Preview or lock resolved text, manage recipes and edit Director variables.", "eye", "main"],
     ];
     const toggleValues = new Map();
-    for (const [key, label, tooltip] of controls) {
+    for (const [key, label, tooltip, icon, kind] of controls) {
         const field = widget(node, key);
         if (!field) continue;
         field.label = label;
+        if (icon) addNodeIcon(field, icon, kind);
         if (key === "locked" || key === "broadcast") {
             const previous = field.callback;
             toggleValues.set(field,field.value);
@@ -312,6 +317,7 @@ app.registerExtension({
         };
     },
     setup() {
+        setupNodeIcons(app);
         window.EnvyTrigger = triggers(app, api);
         watchSeeds(app, api, watchTextGenOutputs(app, api));
         const settings = app.ui.settings;
@@ -447,7 +453,7 @@ app.registerExtension({
         if (node.comfyClass === "EnvyThief") return setupThiefAppearance(node, openThiefReadout);
         if (["EnvyTrigger", "EnvyGo"].includes(node.comfyClass)) return triggers(app, api).attach(node);
         if (node.comfyClass === "EnvyInfo") {
-            node.addWidget("button", "API debug", null, () => openApiDebug(api, enableDragging), {serialize:false});
+            addNodeIcon(node.addWidget("button", "API debug", null, () => openApiDebug(api, enableDragging), {serialize:false}), "bug", "refine");
             return;
         }
         if (node.comfyClass === "EnvyAdaptationLoader") return setupAdapterSide(node);
@@ -483,7 +489,7 @@ app.registerExtension({
             return recorded?.call(this, message, ...args);
         };
         node.addWidget("button", "Seed & cache inspector", null, () => openInspector(enableDragging, api, app), {serialize:false});
-        node.addWidget("button", "Edit Prompt", null, () => openPromptInput(node), {serialize:false, tooltip:"Edit the node’s text without opening Resolve & Preview."});
+        node.addWidget("button", "Edit Prompt", null, () => openPromptInput(node), {serialize:false});
         node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), { serialize: false });
         setupPromptMenu(node);
         layoutSeeds(node);

@@ -1,16 +1,30 @@
 // Panel sizes follow the shared rules so they win.
 const stylesheets = ["ui.css", "panels.css", "rewrite.css", "editor.css"];
 
-let stylesReady, promptCount = 0;
+let themeReady, stylesReady, promptCount = 0;
 
-export function loadUIStyles() {
-    stylesReady ??= Promise.all(stylesheets.map(name => new Promise(resolve => {
+function loadStyles(names) {
+    return Promise.all(names.map(name => new Promise(resolve => {
         const link = document.createElement("link");
         link.rel = "stylesheet";
         link.href = new URL(name, import.meta.url).href;
         link.onload = link.onerror = resolve;
         document.head.append(link);
     })));
+}
+
+// The shared colors and fonts, and the node buttons. Lists and notices need them before any window opens.
+export function loadTheme() {
+    if (!themeReady) {
+        const root = document.documentElement;
+        root.classList.toggle("pe-assume-dark", getComputedStyle(root).colorScheme === "normal");
+        themeReady = loadStyles(["tokens.css", "node.css"]);
+    }
+    return themeReady;
+}
+
+export function loadUIStyles() {
+    stylesReady ??= Promise.all([loadTheme(), loadStyles(stylesheets)]);
     return stylesReady;
 }
 
