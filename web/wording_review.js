@@ -1,11 +1,13 @@
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
 import { autocomplete, highlight } from "./autocomplete.js";
-import { iconButton } from "./components.js";
+import { button, element, iconButton } from "./components.js";
+import { icon } from "./icons.js";
 import { wordingCounts, wordingOptions } from "./history_store.js";
 import { openVocabulary, preferenceButtons } from "./vocabulary.js";
 import { loadWording, phraseMatches } from "./wording_store.js";
 import { attachRewrite } from "./rewrite.js";
+import { styleClose } from "./ui.js";
 import { editorLayout, enableDragging } from "./windows.js";
 
 export function editorWording(dialog, templates, fields, checkpoint) {
@@ -51,14 +53,14 @@ export function editorWording(dialog, templates, fields, checkpoint) {
                 const text = field.value;
                 const token = active = {field, layer};
                 const current = () => active === token && field.value === text && !field.disabled && dialog.open;
-                popup.innerHTML = '<button type="button">Dismiss</button><button data-vocab type="button">Vocabulary</button><p aria-live="polite"></p>';
-                popup.querySelector("button").onclick = clear;
-                popup.querySelector("[data-vocab]").onclick = () => {
-                    clear();
-                    openVocabulary(api, enableDragging, side, () => trigger.click());
-                };
-                const note = popup.querySelector("p");
-                note.textContent = "Checking saved prompts…";
+                const dismiss = element("button", {onclick:clear});
+                styleClose(dismiss, "Dismiss");
+                const note = element("p", {ariaLive:"polite", textContent:"Checking saved prompts…"});
+                popup.replaceChildren(element("header", {}, icon("text-aa", "refine"), element("b", {textContent:"Wording"}),
+                    button("Vocabulary", () => {
+                        clear();
+                        openVocabulary(api, enableDragging, side, () => trigger.click());
+                    }, {icon:"book-open-text", kind:"keep"}), dismiss), note);
                 popup.showPopover();
                 const box = trigger.getBoundingClientRect();
                 popup.style.left = Math.max(6, Math.min(box.left, innerWidth - popup.offsetWidth - 8)) + "px";
@@ -96,23 +98,20 @@ export function editorWording(dialog, templates, fields, checkpoint) {
                     if (!current()) return;
                     note.textContent = family + (counts ? " · Full prompt tokens" : " · Token counts unavailable");
                     options.forEach((option, i) => {
-                        const choice = document.createElement("button");
-                        choice.type = "button";
-                        choice.textContent = option.label;
-                        if (counts) choice.append(" · " + counts[0].tokens + " → " + counts[i+1].tokens);
-                        const detail = document.createElement("small");
-                        detail.textContent = option.evidence;
-                        choice.append(detail);
-                        choice.onclick = () => {
+                        const choice = button(option.label, () => {
                             if (!current()) return;
                             if (field !== template) checkpoint();
                             clear();
                             field.focus();
                             field.setRangeText(option.text, 0, text.length, "end");
                             field.dispatchEvent(new Event("input", {bubbles:true}));
-                        };
-                        popup.append(choice);
-                        preferenceButtons(api, popup, option, side, () => {
+                        });
+                        choice.append(element("small", {textContent:option.evidence}));
+                        const card = element("section", {}, choice);
+                        if (counts) card.append(element("small", {className:"pe-wording-tokens",
+                            textContent:counts[0].tokens + " → " + counts[i+1].tokens + " tokens"}));
+                        popup.append(card);
+                        preferenceButtons(api, card, option, side, () => {
                             if (current()) { clear(); trigger.click(); }
                         });
                     });

@@ -975,22 +975,18 @@ dialog.pe-modal.pe-api-debug {
     gap: 12px;
 }
 
-.pe-api-debug .pe-modal-header {
-    flex-wrap: wrap;
-    min-height: auto;
-}
-
-.pe-api-debug select {
-    padding: 8px;
-    color: inherit;
-    background: var(--pe-control);
-    border: 1px solid var(--pe-field-border);
-    border-radius: 6px;
+.pe-api-debug :is(small, [role=status]) {
+    color: var(--pe-quiet);
 }
 
 .pe-api-debug textarea {
     flex: 1;
-    padding: 8px;
+    min-height: 120px;
+    padding: 12px;
+    border: 1px solid var(--pe-field-border);
+    border-radius: 10px;
+    color: inherit;
+    background: var(--pe-field);
     resize: none;
     font: 13px/1.5 var(--pe-font-code);
 }

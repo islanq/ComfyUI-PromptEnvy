@@ -364,6 +364,21 @@ dialog.pe-modal.pe-library {
     gap: 8px;
 }
 
+.pe-seed-bar[hidden] {
+    display: none;
+}
+
+.pe-modal .pe-seed-bar input {
+    flex: none;
+    width: 170px;
+    height: 34px;
+    padding: 0 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--pe-field-border);
+    border-radius: 9px;
+    background: var(--pe-field);
+}
+
 .pe-panel-cards,
 .pe-memory main {
     display: grid;

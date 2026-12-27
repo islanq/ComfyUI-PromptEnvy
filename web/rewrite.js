@@ -243,13 +243,14 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             if (!savedPresets.length) { status.textContent = "No saved presets to update."; return; }
             const value = command.value;
             const popup = createModal("Update preset", "pe-update-preset");
+            popup.querySelector("header").prepend(icon("arrows-clockwise", "refine"));
             const constrain = movableGrip(popup, popup.querySelector("header"));
             const target = field("select", "Preset to update");
             setOptions(target, savedPresets.map(entry => [entry.name, entry.name]));
-            popup.append(element("label", {}, "Choose an existing preset", target),
+            popup.append(element("label", {}, "Choose an existing preset", iconSelect("star", target)),
                 element("small", {textContent:"Replace the selected preset with the current instructions."}),
                 element("footer", {}, button("Cancel", () => popup.close()),
-                    button("Update preset", () => popup.close("update"), {className:"pe-button-primary"})));
+                    button("Update preset", () => popup.close("update"), {icon:"check-circle", className:"pe-button-accept"})));
             if (savedPresets.some(entry => entry.name === selectedPreset)) target.value = selectedPreset;
             popup.addEventListener("close", async () => {
                 window.removeEventListener("resize", constrain);

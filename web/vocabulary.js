@@ -8,7 +8,7 @@ export function preferenceButtons(api, container, option, side, refresh) {
     if (!option.source) return;
     const message = element("small");
     const tools = element("div", {className:"pe-word-actions"});
-    for (const [kind, label] of [["prefer", "Prefer"], ["hide", "Hide"]]) {
+    for (const [kind, label, name, color] of [["prefer", "Prefer", "star", "refine"], ["hide", "Hide", "prohibit", "remove"]]) {
         if (option.kind === kind) continue;
         tools.append(button(label, async () => {
             for (const child of tools.children) child.disabled = true;
@@ -19,7 +19,7 @@ export function preferenceButtons(api, container, option, side, refresh) {
                 message.textContent = error.message;
                 for (const child of tools.children) child.disabled = false;
             }
-        }, {title:label + " " + option.label + " for " + side + " prompts"}));
+        }, {icon:name, kind:color, title:label + " " + option.label + " for " + side + " prompts"}));
     }
     container.append(tools, message);
 }

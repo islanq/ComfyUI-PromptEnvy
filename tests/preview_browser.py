@@ -2140,7 +2140,7 @@ with sync_playwright() as pw:
         click("undo")
         assert page.get_by_label("positive preview").input_value() == "sun, sun, trees"
         page.get_by_label("Check positive wording in template").click()
-        review.get_by_text("Dismiss").click()
+        review.get_by_label("Dismiss").click()
         assert not page.locator(".pe-wording-mark").count()
         history(db, "POST", dict(action="import", filename="phrases.json", content=json.dumps([
             {"positive":"early morning light, river, forest"}, {"positive":"dawn, river, forest"}])))

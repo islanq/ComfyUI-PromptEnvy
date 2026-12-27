@@ -25,6 +25,7 @@ export const sources = node => (node.graph?._nodes || []).filter(n =>
     n.comfyClass === "EnvySeed" && ![2,4].includes(n.mode));
 export const linkedSlot = node => node.inputs?.findIndex(i =>
     i.name === (node.comfyClass === "EnvyousClient" ? "seed_value" : "seed") && i.link != null) ?? -1;
+// On nodes these are plain text, so an emoji stands in for an icon.
 export const seedActions = ["🎲 Randomize each time", "⏸️ New Fixed Random Seed", "♻️ Use Last Seed"];
 // The same three actions, as named on nodes that follow a seed.
 export const seedModes = ["🎲 Random each time", "⏸ New fixed Random", "♻️ Use Last Seed"];
