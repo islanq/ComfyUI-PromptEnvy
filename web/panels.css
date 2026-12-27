@@ -44,12 +44,21 @@ dialog.pe-modal.pe-recipes {
     border-radius: 6px;
 }
 
-.pe-recipes nav button:first-of-type {
-    color: var(--pe-accept-text);
-    background: var(--pe-accept);
+.pe-recipes nav > input {
+    flex: 1 1 160px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border-color: var(--pe-field-border);
+    background: var(--pe-field);
 }
 
-.pe-recipes main {
+.pe-recipes nav button.pe-icon-button {
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
+}
+
+.pe-panel.pe-recipes main {
     display: grid;
     flex: 1;
     grid-template: minmax(0, 1fr) / 1fr 1fr;
@@ -58,13 +67,16 @@ dialog.pe-modal.pe-recipes {
 }
 
 @container (max-width: 700px) {
-    .pe-recipes main {
+    .pe-panel.pe-recipes main {
         grid-template: minmax(0, 1fr) minmax(0, 1fr) / 1fr;
     }
 }
 
 .pe-recipes section {
     min-width: 0;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--pe-card);
     overflow: auto;
 }
 
@@ -72,15 +84,30 @@ dialog.pe-modal.pe-recipes {
     margin: 8px 0;
     padding: 10px;
     border: 1px solid var(--pe-divider);
-    border-radius: 8px;
+    border-radius: 10px;
+    background: var(--pe-surface);
+}
+
+.pe-recipes article .row > .pe-icon {
+    color: var(--pe-quiet);
+}
+
+.pe-recipes section > .row > select {
+    flex: 1;
 }
 
 .pe-recipes article[draggable] {
     cursor: grab;
 }
 
+.pe-recipes section > .pe-panel-title {
+    margin-bottom: 10px;
+}
+
 .pe-recipes article label {
-    display: inline;
+    display: flex;
+    align-items: center;
+    gap: 7px;
     margin-right: auto;
     font-size: 14px;
 }
@@ -94,7 +121,11 @@ dialog.pe-modal.pe-recipes {
 .pe-recipes article :is(textarea, input[type=text]) {
     width: 100%;
     margin-top: 7px;
+    padding: 8px 10px;
     box-sizing: border-box;
+    border-color: var(--pe-field-border);
+    border-radius: 9px;
+    background: var(--pe-field);
     cursor: text;
 }
 
@@ -125,7 +156,7 @@ dialog.pe-modal.pe-recipes {
     gap: 8px;
 }
 
-.pe-recipes section:has(.pe-recipe-text) .row > select {
+.pe-recipes section:has(.pe-recipe-text) .row > .pe-select {
     margin-left: auto;
 }
 
@@ -161,9 +192,9 @@ dialog.pe-modal.pe-recipes {
     margin: 0;
     padding: 10px;
     overflow: auto;
-    border: 1px solid var(--pe-control-border);
-    border-radius: 8px;
-    background: var(--pe-control);
+    border: 1px solid var(--pe-field-border);
+    border-radius: 10px;
+    background: var(--pe-field);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font: 14px/1.7 var(--pe-font-code);
@@ -341,7 +372,7 @@ dialog.pe-modal.pe-library {
     gap: 12px;
 }
 
-:is(.pe-memory, .pe-ai) section {
+:is(.pe-memory, .pe-ai, .pe-transfer) section {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -628,6 +659,58 @@ dialog.pe-modal.pe-vocab {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
+}
+
+/* Transfer */
+dialog.pe-modal.pe-transfer {
+    width: min(760px, 94vw);
+    height: min(620px, 90dvh);
+}
+
+.pe-panel.pe-transfer main {
+    display: grid;
+    flex: 1;
+    grid-template-rows: auto minmax(260px, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.pe-transfer section {
+    align-items: flex-start;
+}
+
+.pe-transfer section:last-child {
+    grid-column: 1 / -1;
+}
+
+.pe-transfer p {
+    margin: 0;
+}
+
+.pe-transfer section > p {
+    flex: 1;
+}
+
+.pe-transfer textarea {
+    width: 100%;
+    margin: 0;
+    border: 1px solid var(--pe-field-border);
+    border-radius: 10px;
+    color: inherit;
+    background: var(--pe-field);
+}
+
+.pe-transfer label:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+@media (width < 640px) {
+    .pe-panel.pe-transfer main {
+        grid-template-rows: none;
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 /* Local AI */

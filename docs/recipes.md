@@ -14,6 +14,8 @@ Every step has a number and a color. **Preview** runs the whole recipe or bundle
 - In a bundle, steps inside a recipe are numbered under it, such as **2.1**.
 - Use the menu beside **Preview** to test the negative prompt.
 
+The icons beside **Save** rename, duplicate, delete, import and export. Rest the pointer on one to see its name.
+
 ![Pointing at step 1 marks the words it replaced](recipe-step.png)
 
 ![The result, with each change in its step's color](recipe-result.png)
