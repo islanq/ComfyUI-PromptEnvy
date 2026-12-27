@@ -149,3 +149,7 @@ Workflows and saved images can contain your prompts and settings, so review them
 ## Help and contributing
 
 Found a bug or have an idea? [Open an issue](https://github.com/islanq/ComfyUI-PromptEnvy/issues). To work on the code, start with the [development guide](docs/development.md).
+
+## License
+
+PromptEnvy is available under the [MIT License](LICENSE). The bundled fonts and icons keep their own licenses, listed in [Third-party notices](THIRD_PARTY_NOTICES.md).
