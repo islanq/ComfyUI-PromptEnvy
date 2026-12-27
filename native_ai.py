@@ -251,6 +251,25 @@ def _thinking_limit(budget, decode, closing, end, thought):
     return forced
 
 
+def _at_least(generate, minimum, end):
+    """Wrap a model's generate so the `end` token is blocked until `minimum` tokens are written."""
+    written = 0
+
+    def longer(tokens, **options):
+        nonlocal written
+        tokens = list(tokens)
+        if written < minimum:
+            with closing(generate(tokens, **dict(options, logit_bias={end: float("-inf")}))) as started:
+                for token in started:
+                    written += 1
+                    tokens.append(token)
+                    yield token
+                    if written >= minimum:
+                        break
+        yield from generate(tokens, **options)
+    return longer
+
+
 def _gguf(path, body, context, layers):
     """Load a GGUF and return a function that answers requests with it."""
     _stage("Importing llama-cpp-python")
@@ -291,7 +310,12 @@ def _gguf(path, body, context, layers):
                                          "top_k", "top_p", "min_p", "presence_penalty") if k in body}
         if "repetition_penalty" in body:
             options["repeat_penalty"] = body["repetition_penalty"]
-        if body.get("min_length"):
+        # A kept model may still have the previous request's minimum.
+        vars(model).pop("generate", None)
+        # Newer builds block tokens natively, but loop over the whole vocabulary in Python when given a logits processor.
+        if body.get("min_length") and "logit_bias" in inspect.signature(model.generate).parameters:
+            model.generate = _at_least(model.generate, body["min_length"], model.token_eos())
+        elif body.get("min_length"):
             from llama_cpp.llama import LogitsProcessorList, MinTokensLogitsProcessor
             options["logits_processor"] = LogitsProcessorList([
                 MinTokensLogitsProcessor(body["min_length"], model.token_eos())])

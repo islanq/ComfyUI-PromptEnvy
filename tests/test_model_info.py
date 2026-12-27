@@ -142,6 +142,20 @@ class ModelInfo(TestCase):
         self.assertEqual(reply["choices"][0]["message"]["content"], "hm </think>a red fox ")
         self.assertNotIn("stopped", reply["thought"])
 
+    def test_min_length_blocks_the_end_then_stops_blocking(self):
+        calls = []
+        def generate(tokens, logit_bias=None, **options):
+            calls.append((tokens[:], logit_bias, options))
+            for token in range(len(tokens), 99):
+                yield token
+        longer = native_ai._at_least(generate, 3, 7)
+        written = longer([0, 1], seed=5)
+        self.assertEqual([next(written) for _ in range(5)], [2, 3, 4, 5, 6])
+        self.assertEqual(calls, [([0, 1], {7: float("-inf")}, dict(seed=5)), ([0, 1, 2, 3, 4], None, dict(seed=5))])
+        # An answer continued from its thoughts has already written enough.
+        next(longer([0]))
+        self.assertEqual(calls[2:], [([0], None, {})])
+
     def test_reply_length(self):
         reply = lambda text, finish="stop": dict(choices=[dict(message=dict(content=text), finish_reason=finish)])
         save = lambda result, **body: native_ai._record_speed(self.path, dict(body, messages=[]), -1, result, 0, None)
