@@ -76,6 +76,19 @@ export function markChoice(input, options, index) {
     input.setAttribute("aria-activedescendant", options[index].id);
 }
 
+// A dashboard panel with an icon in its heading. Kind colors the icon and the panel's bars.
+export function panelSection(title, name, kind, ...children) {
+    const section = element("section", {}, element("b", {className:"pe-panel-title"}, icon(name, kind), title), ...children);
+    section.style.setProperty("--accent", "var(--pe-" + kind + ")");
+    return section;
+}
+
+// Headline numbers of a dashboard, each given as [label, value, icon, kind].
+export function statTiles(rows) {
+    return element("div", {className:"stats"}, ...rows.map(([label, value, name, kind]) => element("span", {},
+        element("span", {className:"pe-stat-label"}, icon(name, kind), label), element("b", {textContent:value}))));
+}
+
 // Create an element at the end of its parent.
 export function addElement(parent, tag, textContent = "", className = "") {
     return parent.appendChild(element(tag, {textContent, className}));

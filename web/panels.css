@@ -300,6 +300,14 @@ dialog.pe-modal.pe-inspector {
     border-radius: 7px;
 }
 
+.pe-inspector input[type=search] {
+    background: var(--pe-field);
+}
+
+.pe-inspector .pe-modal-header .pe-button-close {
+    margin-left: 0;
+}
+
 .pe-inspector .pe-button-primary {
     color: var(--pe-primary-text);
     background: var(--pe-primary);
@@ -344,7 +352,7 @@ dialog.pe-modal.pe-inspector {
 .pe-inspector th {
     position: sticky;
     top: 0;
-    background: var(--pe-control);
+    background: var(--pe-card);
 }
 
 .pe-inspector td:nth-child(2) {
