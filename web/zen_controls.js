@@ -217,7 +217,6 @@ export function systemPromptControls(api, zen) {
     zen.systemPromptLoading = () => enabled.checked && loading && !revision;
 }
 
-// The result shown inside the text around the selection.
 // Record a reply that ignored its instructions, with everything needed to see why.
 export function dingControls(models, status) {
     let entry;
@@ -248,6 +247,7 @@ export function dingControls(models, status) {
     return {controls:[ding, reason], show};
 }
 
+// The result shown inside the text around the selection.
 export function contextPreview(output, viewKey, surrounding, changed) {
     const saved = readRewrite(viewKey) || {};
     const enabled = element("input", {type:"checkbox", checked:saved.enabled !== false, onchange:change});
