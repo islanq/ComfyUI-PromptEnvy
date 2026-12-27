@@ -194,10 +194,18 @@ def _vision_handler(vision, layers, thinking=False):
     return handler(verbose=False, **options)
 
 
-def _set_thinking(model, thinking):
-    """Set a chat template's own thinking switch, which create_chat_completion cannot pass on."""
+# Vicuna's format, with the system message that llama-cpp-python's own version drops.
+PLAIN_TEMPLATE = ("{{ bos_token }}{% for m in messages %}{{ {'system':'', 'user':'USER: ', 'assistant':'ASSISTANT: '}[m.role] }}"
+                  "{{ m.content }} {% endfor %}ASSISTANT:")
+
+
+def _set_chat_format(model, name, thinking):
+    """Set what create_chat_completion cannot: a template's thinking switch, or a format for files without a template."""
     template = model.metadata.get("tokenizer.chat_template", "")
-    if "enable_thinking" not in template:
+    if not template and model.chat_format == "llama-2" and not re.search(r"llama-?2.*chat", name, re.I):
+        # llama-cpp-python assumes Llama 2 chat here, which makes other models return nothing.
+        template = PLAIN_TEMPLATE
+    elif "enable_thinking" not in template:
         return
     from llama_cpp import llama_chat_format as formats
     eos, bos = (model.detokenize([token], special=True).decode() if token != -1 else ""
@@ -264,7 +272,7 @@ def _gguf(path, body, context, layers):
             options["logits_processor"] = LogitsProcessorList([
                 MinTokensLogitsProcessor(body["min_length"], model.token_eos())])
         if not vision:
-            _set_thinking(model, body.get("enable_thinking", False))
+            _set_chat_format(model, path.name, body.get("enable_thinking", False))
         # Reusing the previous prompt's cache can change the result of a fixed seed.
         model.reset()
         if body.get("stream"):

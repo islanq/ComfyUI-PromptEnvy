@@ -181,15 +181,22 @@ class VisionTests(TestCase):
             self.assertEqual(launch.call_args.args[1].get("family"), family)
 
         formats = SimpleNamespace(Jinja2ChatFormatter=Mock(), chat_formatter_to_chat_completion_handler=lambda f: f)
-        model = Mock(metadata={"tokenizer.chat_template":"{{ enable_thinking }}"}, chat_handler=None)
+        model = Mock(metadata={"tokenizer.chat_template":"{{ enable_thinking }}"}, chat_format="", chat_handler=None)
         with patch.dict("sys.modules", llama_cpp=SimpleNamespace(llama_chat_format=formats)):
             for thinking in (True, False):
-                native_ai._set_thinking(model, thinking)
+                native_ai._set_chat_format(model, "a.gguf", thinking)
                 model.chat_handler(messages=[])
                 formats.Jinja2ChatFormatter.return_value.assert_called_with(enable_thinking=thinking, messages=[])
-            plain = Mock(metadata={}, chat_handler=None)
-            native_ai._set_thinking(plain, False)
-            self.assertIsNone(plain.chat_handler)
+            for name, template, chat_format, replaced in (
+                    ("wizardlm-llama2-13b.gguf", {}, "llama-2", True), ("Llama-2-7B-Chat.gguf", {}, "llama-2", False),
+                    ("mistral.gguf", {"tokenizer.chat_template":"[INST]"}, "mistral-instruct", False)):
+                plain = Mock(metadata=template, chat_format=chat_format, chat_handler=None)
+                native_ai._set_chat_format(plain, name, False)
+                self.assertEqual(plain.chat_handler is not None, replaced)
+        import jinja2
+        prompt = jinja2.Template(native_ai.PLAIN_TEMPLATE).render(bos_token="<s>", messages=[
+            dict(role="system", content="Edit."), dict(role="user", content="fog")])
+        self.assertEqual(prompt, "<s>Edit. USER: fog ASSISTANT:")
 
     def test_inspect_weights(self):
         with TemporaryDirectory() as tmp:

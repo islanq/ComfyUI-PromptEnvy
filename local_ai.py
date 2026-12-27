@@ -391,8 +391,10 @@ def _split_reply(choice, thinking=True):
         start = tag.end()
     answer.append(text[start:].strip())
     final = "\n".join(filter(None, answer))
-    if inside or not final or choice.get("finish_reason") == "length":
-        raise IncompleteReply("No complete final answer. Enable Thinking in Zen or increase Max length and context.")
+    if inside or choice.get("finish_reason") == "length":
+        raise IncompleteReply("The reply was cut off. Increase Max length" + (" or turn Thinking off." if thinking or inside else "."))
+    if not final:
+        raise IncompleteReply("The model returned an empty reply. Try again or choose another model.")
     return final, "\n\n".join(dict.fromkeys(filter(None, parts)))
 
 

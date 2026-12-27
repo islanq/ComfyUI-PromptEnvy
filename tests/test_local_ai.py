@@ -213,6 +213,7 @@ class LocalAITests(TestCase):
 import time
 class Llama:
     metadata = {}
+    chat_format = ""
     def __init__(self, model_path, **kwargs):
         self.path = model_path
     def reset(self):
@@ -253,6 +254,7 @@ class Llama:
         with fake_llama("""
 class Llama:
     metadata = {}
+    chat_format = ""
     def __init__(self, **kwargs):
         raise OSError("[WinError 126] missing CUDA DLL")
 """) as tmp:

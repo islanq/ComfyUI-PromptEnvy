@@ -14,6 +14,7 @@ BACKEND = """
 import os, time
 class Llama:
     metadata = {}
+    chat_format = ""
     def __init__(self, **kwargs):
         pass
     def reset(self):
