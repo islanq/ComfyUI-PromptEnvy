@@ -166,7 +166,7 @@ def _validate_reply(data, text):
             raise IncompleteReply("The model repeated the original text without meaningful changes.")
 
 
-DETAILS = ("models", "lookup", "lock", "delete")
+DETAILS = ("models", "lookup", "lock", "delete", "ding")
 # The same request for every model, long enough to compare writing speed.
 SPEED_TEST = dict(action="rewrite", mode="Custom", side="positive", prompt="a cabin in snow at dawn, soft light", runs=1, thinking=False,
                   instructions="Write a long, detailed story of at least 400 words about this scene.",
@@ -184,10 +184,29 @@ def _details(data, paths, abilities, folders, projectors=()):
         raise ValueError("Model unavailable. Rescan models.")
     if action == "lock":
         return model_info.lock(path, data.get("locked"))
+    if action == "ding":
+        return model_info.ding(path, data)
     if action == "delete":
         roots = [folders.models_dir, *(p for key in folders.folder_names_and_paths for p in folders.get_folder_paths(key))]
         return model_info.delete(path, [p for p in (*paths.values(), *projectors) if p != path], roots)
     return model_info.lookup(path, abilities(path))
+
+
+def _counted(path, data, result, count=1):
+    """Count Zen's replies under the settings that may affect how well a model follows instructions."""
+    template = data.get("template")
+    if isinstance(template, str) and count:
+        from .model_info import count_replies
+        on = lambda value: "On" if value else "Off"
+        values = data.get("sampling") or {}
+        settings = {"Instructions": template[:120], "System prompt": on((data.get("system_prompt") or "").strip()), "Thinking": on(data.get("thinking") is True),
+                    "Temperature": f"{values.get('temperature', DEFAULT_TEMPERATURE):g}" if values.get("do_sample", True) else "No sampling",
+                    "Images": on("images" in data)}
+        if data["provider"] == "comfy":
+            settings.update({"Encoder type": data["encoder_type"], "Chat template": on(data.get("use_default_template", True) is True)})
+        count_replies(path, settings, count)
+        result["settings"] = settings
+    return result
 
 
 def run(data, *, debug=None):
@@ -212,12 +231,22 @@ def run(data, *, debug=None):
     if provider == "native" and action in ("status", "eject"):
         from .native_ai import status, eject
         return status() if action == "status" else eject(data.get("job"))
+    if action == "tests":
+        from .prompt_tests import manage
+        return manage(data)
+    test = None
+    if action == "evaluate":
+        if provider not in ("native", "comfy"):
+            raise ValueError("Prompt tests work only with files on this computer.")
+        from .prompt_tests import request, save
+        test, data = data, request(data)
+        action = "rewrite"
     if action == "speed":
         if provider not in ("native", "comfy"):
             raise ValueError("Speed tests work only with files on this computer.")
         data = dict({k: data[k] for k in ("provider", "model", "layers", "encoder_type", "request") if k in data}, **SPEED_TEST)
         action = "rewrite"
-    if action not in (*DETAILS, "rank", "expand", "rewrite"):
+    if action not in (*DETAILS, "rank", "score", "expand", "rewrite"):
         raise ValueError("Unknown local AI action.")
     try:
         if provider == "comfy":
@@ -230,7 +259,7 @@ def run(data, *, debug=None):
                 paths = {name: Path(path) for name, path in catalog.get("paths", {}).items() if path}
                 details = _details(data, paths, encoder_abilities, folder_paths)
                 return dict(catalog, details=details) if action == "models" else details
-            if action == "rank":
+            if action in ("rank", "score"):
                 raise ValueError("ComfyUI text generation does not support ranking.")
             models = catalog["models"]
         elif provider == "native":
@@ -276,6 +305,11 @@ def run(data, *, debug=None):
         tags = data.get("tags", [])
         if model not in models:
             raise ValueError("Model unavailable. Discover models again.")
+        if action == "score":
+            if provider != "native":
+                raise ValueError("Prompt tests work only with files on this computer.")
+            from .prompt_tests import score
+            return score(data.get("ids"), paths[model], lambda texts: [_unit(r["embedding"]) for r in complete("embeddings", dict(model=model, input=texts))["data"]])
         override = isinstance(data.get("system_prompt"), str) and bool(data["system_prompt"].strip())
         if "images" in data:
             if provider == "native":
@@ -319,7 +353,7 @@ def run(data, *, debug=None):
                 runs.append(dict(seed=seed, messages=messages))
             return runs
 
-        def replies(runs, results):
+        def replies(path, runs, results):
             rows = []
             for item, result in zip(runs, results):
                 row = {"seed": item["seed"]}
@@ -335,7 +369,7 @@ def run(data, *, debug=None):
                 except (ValueError, IncompleteReply) as error:
                     row.update(error=str(error))
                 rows.append(row)
-            return dict(results=rows)
+            return _counted(path, data, dict(results=rows), sum("text" in row for row in rows))
 
         if provider == "comfy":
             options = comfy_ai.sampling(data)
@@ -347,13 +381,14 @@ def run(data, *, debug=None):
                 raise ValueError("Choose an installed encoder type.")
             if count > 1:
                 runs = batch(dict(options, temperature=options["temperature"] if options["do_sample"] else 0))
-                return replies(runs, comfy_ai.infer(data, messages, options, debug=debug, runs=runs))
+                return replies(catalog.get("paths", {}).get(model), runs, comfy_ai.infer(data, messages, options, debug=debug, runs=runs))
             text, reasoning = comfy_ai.infer(data, messages, options, debug=debug)
             if "speed_test" in data:
                 from .model_info import speeds
                 return dict(speeds=speeds(catalog["paths"][model]))
             _validate_reply(data, text)
-            return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2), tokens=None)
+            reply = dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2), tokens=None)
+            return save(catalog["paths"][model], test, data, reply) if test else _counted(catalog.get("paths", {}).get(model), data, reply)
         sampling = _sampling(data, provider)
         messages = _build_messages(data, sampling)
         thinking = data.get("thinking") is True
@@ -367,7 +402,7 @@ def run(data, *, debug=None):
         body = dict(model=model, stream=False, **sampling, messages=messages)
         if count > 1 and provider == "native":
             body["runs"] = batch(sampling)
-            return replies(body["runs"], complete("chat/completions", body)["results"])
+            return replies(paths[model], body["runs"], complete("chat/completions", body)["results"])
         if "speed_test" in data:
             from .model_info import speeds
             complete("chat/completions", dict(body, speed_test=True))
@@ -377,8 +412,16 @@ def run(data, *, debug=None):
             debug.update(result["vision_info"])
         text, reasoning = _split_reply(result["choices"][0], thinking=thinking)
         _validate_reply(data, text)
-        return dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2),
-                    tokens=(result.get("usage") or {}).get("completion_tokens"))
+        reply = dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2),
+                     tokens=(result.get("usage") or {}).get("completion_tokens"))
+        if test:
+            return save(paths[model], test, data, reply)
+        return _counted(paths[model], data, reply) if provider == "native" else reply
+    except IncompleteReply:
+        if not test:
+            raise
+        # An unfinished reply is a result too. Leaving it out would raise the model's average.
+        return save((catalog["paths"] if provider == "comfy" else paths)[model], test, data, dict(text="", seconds=round(time.monotonic() - start, 2)))
     except (TypeError, KeyError, AttributeError, IndexError) as exc:
         raise ValueError("Unexpected local model response. Check the model type.") from exc
 

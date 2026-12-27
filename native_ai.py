@@ -249,13 +249,15 @@ def _gguf(path, body, context, layers):
                             embedding=embedding, seed=body.get("seed", 0xffffffff), verbose=False, **extra)
 
     def embed(body):
-        result = model.create_embedding(input=body["input"])
-        for row in result["data"]:
-            vector = row["embedding"]
+        rows = []
+        # BERT-style GGUFs can't decode several texts in one batch.
+        for index, text in enumerate(body["input"]):
+            vector = model.create_embedding(input=text)["data"][0]["embedding"]
             if vector and isinstance(vector[0], list):
                 # Some GGUF backends expose one vector per token.
-                row["embedding"] = [sum(col) / len(vector) for col in zip(*vector)]
-        return result
+                vector = [sum(col) / len(vector) for col in zip(*vector)]
+            rows.append(dict(index=index, embedding=vector))
+        return {"data": rows}
 
     def generate(body):
         if vision:

@@ -81,6 +81,67 @@ class ModelInfo(TestCase):
         result = native_ai._measure(dict(max_tokens=128), lambda body: calls.append(body["max_tokens"]) or {})
         self.assertEqual((calls, set(result)), ([8, 128], {"seconds"}))
 
+    def test_dings_and_reply_counts(self):
+        body = dict(provider="native", action="rewrite", model="a", side="positive", mode="Custom", instructions="Return only the prompt.",
+                    prompt="a cabin", template="Film look", sampling=dict(temperature=0.7), thinking=False)
+        answer = dict(choices=[dict(message=dict(content="Here is a descriptive scene of a cabin"), finish_reason="stop")])
+        catalog = dict(models=["a"], entries={"a": {}})
+        with patch.object(native_ai, "discover", return_value=(catalog, {"a": self.path})), patch.object(native_ai, "infer", return_value=answer), \
+                patch.dict("sys.modules", folder_paths=SimpleNamespace()):
+            reply = local_ai.run(body)
+            local_ai.run(dict(body, thinking=True))
+            local_ai.run({k: v for k, v in body.items() if k != "template"})
+            ask = lambda **data: local_ai.run(dict(provider="native", action="ding", model="a", **data))
+            saved = ask(settings=reply["settings"], reply=reply["text"], messages=[dict(role="user", content="Return only the prompt.")], sampling=dict(seed=3))
+            self.assertEqual(ask(id=saved["id"], reason="Added extra text")["dings"][0]["reason"], "Added extra text")
+            info = self.describe()
+            self.assertEqual({r["settings"]["Thinking"]: r["count"] for r in info["replies"]}, {"Off": 1, "On": 1})
+            ding, = info["dings"]
+            self.assertIn(dict(settings=ding["settings"], count=1), info["replies"])
+            self.assertEqual((ding["settings"]["Instructions"], ding["settings"]["Temperature"], ding["reply"], ding["sampling"]),
+                             ("Film look", "0.7", reply["text"], dict(seed=3)))
+            with self.assertRaisesRegex(ValueError, "went wrong"):
+                ask(id=saved["id"], reason="Nope")
+            with self.assertRaisesRegex(ValueError, "can't be recorded"):
+                ask(reply="x")
+            self.assertEqual(ask(id=saved["id"])["dings"], [])
+
+    def test_prompt_tests(self):
+        run = lambda action, **data: local_ai.run(dict(provider="native", model="a", action=action, **data))
+        embedder = self.root / "bge.gguf"
+        vectors = {"red fox": [1.0, 0.0], "a red fox": [0.6, 0.8]}
+        def infer(path, body, options):
+            if "input" in body:
+                return dict(data=[dict(index=i, embedding=vectors[text]) for i, text in enumerate(body["input"])])
+            sent.append(body)
+            return dict(choices=[dict(message=dict(content="a red fox"), finish_reason="stop")])
+        sent, catalog = [], dict(models=["a", "e"], entries={})
+        with patch.object(native_ai, "discover", return_value=(catalog, {"a": self.path, "e": embedder})), patch.object(native_ai, "infer", side_effect=infer), \
+                patch.dict("sys.modules", folder_paths=SimpleNamespace()):
+            self.assertEqual(len(run("tests", examples=True)["tests"]), 4)
+            self.assertEqual(len(run("tests", examples=True)["tests"]), 4)
+            test = dict(name="Fox", instructions="Return only the prompt.", prompt="fox", expected="red fox")
+            key = run("tests", tests=[test])["tests"][-1]["id"]
+            ids = [run("evaluate", test=key, temperature=t, thinking=False)["id"] for t in (0, 0.7)]
+            self.assertEqual([body["temperature"] for body in sent], [0, 0.7])
+            local_ai.run(dict(provider="native", action="score", model="e", ids=ids))
+            first, second = run("tests")["results"]
+            self.assertEqual((first["file"], first["embedder"], first["score"], first["reply"]), (str(self.path), str(embedder), 0.6, "a red fox"))
+            self.assertEqual((first["settings"]["Temperature"], second["settings"]["Temperature"]), ("0", "0.7"))
+            run("evaluate", test=key, temperature=0)
+            self.assertEqual(sorted(r["score"] or 0 for r in run("tests")["results"]), [0, 0.6])
+            with patch.object(local_ai, "_split_reply", side_effect=local_ai.IncompleteReply("cut off")):
+                cut = run("evaluate", test=key, temperature=1)["id"]
+            local_ai.run(dict(provider="native", action="score", model="e", ids=[cut]))
+            self.assertEqual([(r["reply"], r["score"]) for r in run("tests")["results"] if r["id"] == cut], [("", 0)])
+            self.assertEqual(run("tests", id=key, test=dict(test, expected="a fox"))["results"], [])
+            self.assertEqual(len(run("tests", id=key, remove=True)["tests"]), 4)
+            for bad in (dict(tests=[dict(prompt="x")]), dict(tests="x")):
+                with self.assertRaises(ValueError):
+                    run("tests", **bad)
+            with self.assertRaisesRegex(ValueError, "removed"):
+                run("evaluate", test=key)
+
     def test_delete(self):
         parts = [self.root / f"big-0000{n}-of-00002.gguf" for n in (1, 2)]
         for part in parts:

@@ -1,9 +1,12 @@
 import { button, element, field, setOptions } from "./components.js";
+import { promptTests } from "./prompt_tests.js";
 
 const measures = {
     rate:{label:"Writing speed", axis:"Tokens per second", unit:" tok/s", higher:true},
     seconds:{label:"Reply time", axis:"Seconds per reply", unit:" s"},
     load:{label:"Loading time", axis:"Seconds to load", unit:" s"},
+    errors:{label:"Error rate"},
+    tests:{label:"Prompt tests"},
 };
 // Color shows where a model ran, so it never changes with rank or filters.
 const places = {GPU:"--gpu", ComfyUI:"--comfyui", "CPU or partial GPU":"--cpu"};
@@ -25,11 +28,11 @@ function ticks(most) {
 }
 
 // Charts of measured speeds for whichever models the dashboard is showing.
-export function modelAnalytics({choose, test, size}) {
-    let measure = "rate", rows = [], current, picked;
+export function modelAnalytics({choose, open, test, forget, ask, runPrompts, size}) {
+    let measure = "rate", rows = [], current, picked, split = "Model";
     const task = field("select", "Task", {onchange:() => { picked = task.value; paint(); }});
     const tabs = element("div", {role:"group", ariaLabel:"Measure"}, ...Object.entries(measures).map(([key, {label}]) => {
-        const tab = button(label, () => { measure = key; paint(); });
+        const tab = button(label, () => { measure = key; paint(); if (key === "tests") prompts.load(); });
         tab.dataset.measure = key;
         return tab;
     }));
@@ -44,8 +47,18 @@ export function modelAnalytics({choose, test, size}) {
     const tip = element("div", {className:"pe-analytics-tip", hidden:true});
     const charts = element("div", {className:"pe-analytics-charts"},
         element("div", {}, title, hint, key, bars), element("div", {}, scatterTitle, scatterHint, scatter));
+    // The first click of a double-click redraws the charts, so count clicks instead of waiting for dblclick.
+    const pick = row => event => event.detail > 1 ? open(row) : choose(row);
+    const prompts = promptTests({ask, pick, run:runPrompts});
+    const compare = field("select", "Compare by", {onchange:() => { split = compare.value; paint(); }});
+    const compareLabel = element("label", {}, "Compare by ", compare);
+    const errorBars = element("div", {className:"pe-analytics-bars", role:"group", ariaLabel:"Models by error rate"});
+    const records = element("div", {className:"pe-analytics-records"});
+    const errors = element("div", {className:"pe-analytics-charts pe-analytics-errors"},
+        element("div", {}, element("h4", {textContent:"Replies that didn’t follow instructions"}), element("small", {textContent:"Shorter is better. Few replies make a rate uncertain."}), errorBars),
+        element("div", {}, element("h4", {textContent:"Recorded replies"}), records));
     const view = element("div", {className:"pe-analytics", role:"region", ariaLabel:"Analytics", hidden:true},
-        element("div", {className:"pe-analytics-controls"}, tabs, taskLabel, testAll), tiles, note, charts, tip);
+        element("div", {className:"pe-analytics-controls"}, tabs, taskLabel, compareLabel, testAll), tiles, note, charts, errors, prompts.view, tip);
 
     // One entry per model and device. Loading doesn't depend on the task, so it combines them all.
     function entries(by, kind) {
@@ -100,7 +113,7 @@ export function modelAnalytics({choose, test, size}) {
                 mark.style.left = run / most * 100 + "%";
                 track.append(mark);
             }
-            const bar = button("", () => choose(item.row));
+            const bar = button("", pick(item.row));
             bar.append(element("span", {textContent:short(item.row.name)}), track, element("span", {textContent:show(item.value, measure)}));
             bar.style.setProperty("--mark", `var(${places[item.place]})`);
             bar.ariaLabel = [short(item.row.name), show(item.value, measure), item.device, item.runs + (item.runs === 1 ? " run" : " runs")].join(", ");
@@ -122,7 +135,7 @@ export function modelAnalytics({choose, test, size}) {
         for (const item of items) {
             const at = {cx:x(item.row.bytes / 1e9), cy:y(item.value)};
             const point = svg("g", {style:`--mark:var(${places[item.place]})`}, svg("circle", {...at, r:12}), svg("circle", {...at, r:item === named ? 7 : 5}));
-            point.addEventListener("click", () => choose(item.row));
+            point.addEventListener("click", pick(item.row));
             chart.append(interactive(point, item));
         }
         const name = short(named.row.name), end = x(named.row.bytes / 1e9) > width / 2;
@@ -131,18 +144,65 @@ export function modelAnalytics({choose, test, size}) {
         scatter.replaceChildren(chart);
     }
 
+    // One entry per model, or per model and value of the chosen setting.
+    function drawErrors() {
+        const settings = [...new Set(rows.flatMap(row => (row.replies ?? []).flatMap(reply => Object.keys(reply.settings))))].sort();
+        setOptions(compare, ["Model", ...settings].map(name => [name, name]));
+        compare.value = settings.includes(split) ? split : "Model";
+        const by = compare.value, valueOf = item => by === "Model" ? "" : item.settings[by] ?? "Not used";
+        const items = rows.flatMap(row => [...Map.groupBy(row.replies ?? [], valueOf)].map(([value, group]) => {
+            const total = group.reduce((sum, reply) => sum + reply.count, 0), missed = (row.dings ?? []).filter(ding => valueOf(ding) === value).length;
+            return {row, value, total, missed, rate:missed / total};
+        })).sort((a, b) => by !== "Model" && a.row.name.localeCompare(b.row.name) || b.rate - a.rate || b.total - a.total);
+        note.textContent = items.length ? "" : "Nothing counted yet. Zen counts each reply from now on. Click 🔔 under a reply that didn’t follow your instructions to record it here.";
+        errors.hidden = compareLabel.hidden = !items.length;
+        errorBars.replaceChildren(...items.map(({row, value, total, missed, rate}) => {
+            const name = short(row.name) + (value && " · " + value), score = Math.round(rate * 100) + "%";
+            const track = element("span", {className:"pe-analytics-track"}, element("i", {hidden:!missed}));
+            track.firstChild.style.width = rate * 100 + "%";
+            const bar = button("", pick(row), {title:"Click to choose. Double-click to see its details."});
+            bar.append(element("span", {textContent:name}), track, element("span", {textContent:score + " · " + missed + " of " + total}));
+            bar.ariaLabel = [name, score, missed + " of " + total + (total === 1 ? " reply" : " replies")].join(", ");
+            bar.setAttribute("aria-pressed", String(row.id === current?.id));
+            return bar;
+        }));
+        const found = rows.flatMap(row => (row.dings ?? []).map(ding => ({row, ding}))).sort((a, b) => b.ding.id - a.ding.id);
+        records.replaceChildren(...found.map(({row, ding}) => record(row, ding)));
+        if (!found.length) records.append(element("p", {textContent:"None for these models."}));
+    }
+    function record(row, ding) {
+        const part = (label, text) => [element("strong", {textContent:label}), element("pre", {textContent:text})];
+        const sampling = Object.entries(ding.sampling ?? {}).map(([key, value]) => key + " " + value).join(" · ");
+        return element("details", {}, element("summary", {}, element("strong", {textContent:ding.reason}), " " + short(row.name), element("small", {textContent:ding.created})),
+            ...part("Reply", ding.reply), ...ding.messages.flatMap(({role, content}) => part(role === "system" ? "System instructions" : "Request",
+                typeof content === "string" ? content : JSON.stringify(content, null, 2))),
+            element("small", {textContent:Object.entries(ding.settings).map(([key, value]) => key + ": " + value).join(" · ")}),
+            ...(sampling ? [element("small", {textContent:"Sampling: " + sampling})] : []),
+            button("Remove record", () => forget(row, ding.id)));
+    }
+
     function paint() {
+        const rating = measure === "errors", testing = measure === "tests";
+        for (const tab of tabs.children) tab.setAttribute("aria-pressed", String(tab.dataset.measure === measure));
+        tip.hidden = true;
+        tiles.hidden = rating || testing;
+        prompts.view.hidden = !testing;
+        errors.hidden = compareLabel.hidden = !rating;
+        testAll.hidden = rating || testing || !testAll.textContent;
+        if (rating || testing) {
+            taskLabel.hidden = charts.hidden = true;
+            if (rating) drawErrors(); else note.textContent = "";
+            return;
+        }
         const kinds = [...new Set(rows.flatMap(row => (row.speeds ?? []).map(speed => speed.kind)))].sort();
         setOptions(task, kinds.map(kind => [kind, kind]));
         task.value = kinds.includes(picked) ? picked : kinds.includes("Speed test") ? "Speed test" : kinds.includes("Text") ? "Text" : kinds[0] ?? "";
-        for (const tab of tabs.children) tab.setAttribute("aria-pressed", String(tab.dataset.measure === measure));
         taskLabel.hidden = measure === "load" || !kinds.length;
-        tip.hidden = true;
         const items = entries(measure, task.value), writing = entries("rate", task.value);
         const best = [["Fastest writer", writing[0], "rate"], ["Fastest that sees images", writing.find(item => item.row.vision === "ready"), "rate"],
             ["Quickest to load", entries("load")[0], "load"]].filter(([, item]) => item);
         tiles.replaceChildren(...best.map(([label, item, by]) => {
-            const tile = button("", () => choose(item.row));
+            const tile = button("", pick(item.row));
             tile.append(element("small", {textContent:label}), element("strong", {textContent:show(item.value, by)}), element("span", {textContent:short(item.row.name)}));
             return tile;
         }));
@@ -154,7 +214,7 @@ export function modelAnalytics({choose, test, size}) {
         charts.hidden = !items.length;
         if (!items.length) return;
         title.textContent = measures[measure].label;
-        hint.textContent = (measures[measure].higher ? "Longer is faster." : "Shorter is faster.") + (items.some(item => item.recent.length > 1) ? " Lines mark recent runs." : "");
+        hint.textContent = (measures[measure].higher ? "Longer is faster." : "Shorter is faster.") + " Double-click a model for its details." + (items.some(item => item.recent.length > 1) ? " Lines mark recent runs." : "");
         const used = Object.keys(places).filter(place => items.some(item => item.place === place));
         key.replaceChildren(...used.map(place => {
             const swatch = element("i");
@@ -168,13 +228,13 @@ export function modelAnalytics({choose, test, size}) {
     }
 
     return {
-        view,
-        draw(found, chosen, untested, testing, busy) {
+        view, reload:prompts.load,
+        draw(found, chosen, untested, testing, busy, embedders) {
             rows = found;
             current = chosen;
-            testAll.textContent = testing ? "Stop testing" : "Test " + untested + (untested === 1 ? " model" : " models");
-            testAll.hidden = !testing && !untested;
+            testAll.textContent = testing ? "Stop testing" : untested ? "Test " + untested + (untested === 1 ? " model" : " models") : "";
             testAll.disabled = busy && !testing;
+            prompts.draw(found, embedders, chosen, testing);
             paint();
         },
     };

@@ -49,6 +49,9 @@ TAG_NOTES = {
 }
 
 
+REASONS = ("Ignored instructions", "Added extra text", "Wrong format", "Refused", "Something else")
+
+
 def family(*names):
     for name in filter(None, names):
         for label, (pattern, _) in FAMILIES.items():
@@ -114,6 +117,8 @@ def _connect():
     db.execute("""CREATE TABLE IF NOT EXISTS speeds (file TEXT, kind TEXT, device TEXT, runs INTEGER, seconds REAL,
         tokens INTEGER, loads INTEGER, load_seconds REAL, PRIMARY KEY (file, kind, device))""")
     db.execute("CREATE TABLE IF NOT EXISTS recent (file TEXT, kind TEXT, device TEXT, runs INTEGER, seconds REAL, tokens INTEGER, load REAL)")
+    db.execute("CREATE TABLE IF NOT EXISTS replies (file TEXT, settings TEXT, count INTEGER, PRIMARY KEY (file, settings))")
+    db.execute("CREATE TABLE IF NOT EXISTS dings (id INTEGER PRIMARY KEY, file TEXT, settings TEXT, created TEXT, reason TEXT, payload TEXT)")
     return db
 
 
@@ -151,6 +156,42 @@ def _speeds(db, path):
 def speeds(path):
     with closing(_connect()) as db:
         return _speeds(db, path)
+
+
+def count_replies(path, settings, count):
+    """Count finished replies by the settings that produced them. Their text isn't kept."""
+    try:
+        with closing(_connect()) as db, db:
+            db.execute("INSERT INTO replies VALUES (?,?,?) ON CONFLICT DO UPDATE SET count=count+excluded.count",
+                       (str(path), json.dumps(settings, sort_keys=True), count))
+    except (OSError, sqlite3.Error):
+        logging.exception("[EnvyPrompt] Could not count replies")
+
+
+def _dings(db, path):
+    return [dict(json.loads(payload), id=key, settings=json.loads(settings), created=created, reason=reason)
+            for key, settings, created, reason, payload in db.execute(
+                "SELECT id,settings,created,reason,payload FROM dings WHERE file=? ORDER BY id DESC", (str(path),))]
+
+
+def ding(path, data):
+    """Save a reply that ignored its instructions, change the reason, or remove it."""
+    key, reason = data.get("id"), data.get("reason")
+    if reason not in (*REASONS, None):
+        raise ValueError("Choose what went wrong.")
+    with closing(_connect()) as db, db:
+        if key is None:
+            settings, reply, messages = data.get("settings"), data.get("reply"), data.get("messages")
+            if not isinstance(settings, dict) or not isinstance(reply, str) or not isinstance(messages, list):
+                raise ValueError("This reply can't be recorded.")
+            key = db.execute("INSERT INTO dings (file,settings,created,reason,payload) VALUES (?,?,?,?,?)", (
+                str(path), json.dumps(settings, sort_keys=True), time.strftime("%Y-%m-%d %H:%M"), reason or REASONS[0],
+                json.dumps(dict(reply=reply, messages=messages, sampling=data.get("sampling"))))).lastrowid
+        elif reason:
+            db.execute("UPDATE dings SET reason=? WHERE id=? AND file=?", (reason, key, str(path)))
+        else:
+            db.execute("DELETE FROM dings WHERE id=? AND file=?", (key, str(path)))
+        return dict(id=key, dings=_dings(db, path))
 
 
 def _parts(path):
@@ -228,7 +269,9 @@ def _describe(db, path, abilities):
     files = [p for p in path.rglob("*") if p.is_file()] if path.is_dir() else _parts(path)
     return dict(facts | abilities, locked=_locked(db, path), recycles=os.name == "nt",
                 contents=dict(files=len(files), bytes=sum(p.stat().st_size for p in files)), strengths=strengths if abilities["writes"] else [],
-                speeds=_speeds(db, path), card=card)
+                speeds=_speeds(db, path), card=card, dings=_dings(db, path),
+                replies=[dict(settings=json.loads(settings), count=count) for settings, count in
+                         db.execute("SELECT settings,count FROM replies WHERE file=?", (str(path),))])
 
 
 def describe(paths, abilities):

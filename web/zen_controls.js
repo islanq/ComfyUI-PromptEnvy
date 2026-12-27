@@ -200,6 +200,36 @@ export function systemPromptControls(api, zen) {
 }
 
 // The result shown inside the text around the selection.
+// Record a reply that ignored its instructions, with everything needed to see why.
+export function dingControls(models, status) {
+    let entry;
+    const ding = button("", () => save(entry.id ? {id:entry.id} : entry),
+        {title:"Save this reply, its instructions and settings, to track which models follow instructions. Saved only on this computer."});
+    const reason = field("select", "What went wrong", {onchange:() => save({id:entry.id, reason:reason.value})});
+    setOptions(reason, ["Ignored instructions", "Added extra text", "Wrong format", "Refused", "Something else"].map(text => [text, text]));
+    async function save(change) {
+        const target = entry, {provider, model} = target;
+        ding.disabled = reason.disabled = true;
+        try {
+            const {id} = await models.ding({...change, provider, model});
+            target.id = change.id && !change.reason ? undefined : id;
+            target.reason = change.reason;
+            status.textContent = target.id ? "Recorded. See Analytics › Error rate in the model list." : "Record removed.";
+        } catch (error) { status.textContent = error.message; }
+        ding.disabled = reason.disabled = false;
+        show(entry);
+    }
+    function show(next) {
+        entry = next;
+        ding.parentElement.hidden = !entry;
+        ding.textContent = entry?.id ? "🔔 Recorded" : "🔔 Didn’t follow instructions";
+        ding.setAttribute("aria-pressed", String(!!entry?.id));
+        reason.hidden = !entry?.id;
+        reason.value = entry?.reason ?? "Ignored instructions";
+    }
+    return {controls:[ding, reason], show};
+}
+
 export function contextPreview(output, viewKey, surrounding, changed) {
     const saved = readRewrite(viewKey) || {};
     const enabled = element("input", {type:"checkbox", checked:saved.enabled !== false, onchange:change});

@@ -15,6 +15,19 @@ const abilityBadges = [
         '<path d="M9 18h6M10 21h4M9 18c0-2-.3-3-1.5-4a6 6 0 1 1 9 0c-1.2 1-1.5 2-1.5 4"/>'],
     ["tools", "Tool calling", "Trained to call tools in apps that offer them. Zen doesn’t use tools", '<path d="M10 3 21 14l-3.5 3.5-11-11zM11.5 11.5 3.5 20.5"/>'],
 ];
+// [label, tooltip, test]. A model must have every checked ability and match any checked file type.
+const abilityFilters = [
+    ["Sees images", "Reads reference images", row => row.vision === "ready"],
+    ["Thinking", "Can think before answering, or always does", row => !!row.thinking],
+    ["Tool calling", "Trained to call tools", row => row.tools],
+    ["MTP", "Includes multi-token prediction layers", row => row.mtp],
+    ["Locked", "Protected from deletion here", row => row.locked],
+];
+const typeFilters = [
+    ["GGUF", "GGUF files", row => row.provider === "native" && row.backend !== "transformers"],
+    ["ComfyUI", "ComfyUI text encoders", row => row.provider === "comfy"],
+    ["Folders", "Model folders, which run on CPU", row => row.backend === "transformers"],
+];
 const all = "All", unusable = "Can’t write text";
 const fileName = path => path.split(/[\\/]/).pop();
 const seconds = value => value == null ? "" : (value < 10 ? value.toFixed(1) : Math.round(value)) + " s";
@@ -29,13 +42,15 @@ export function modelPicker(api, changed, closed) {
     const lookupAll = button("Look up all", lookupMissing,
         {title:"Match every model on Hugging Face. Sends searches based on file names, never your files."});
     const charts = button("📊 Analytics", () => { charting = !charting; render(); }, {title:"Compare measured speeds"});
-    const analytics = modelAnalytics({choose, test:testMissing, size});
+    const analytics = modelAnalytics({choose, test:testMissing, open:openDetails, forget, ask, runPrompts, size});
     const sort = field("select", "Sort models", {value:"name", onchange:() => { saveRewrite("modelSort", sort.value); render(); }});
     setOptions(sort, [["Name", "name"], ["Fastest here", "speed"], ["Smallest", "size"]]);
     sort.value = readRewrite("modelSort") ?? "name";
     const sorting = element("label", {}, "Sort ", sort);
     const search = field("input", "Search models", {type:"search", placeholder:"Search all families", oninput:render});
     const families = element("div", {className:"pe-model-families", role:"group", ariaLabel:"Model family"});
+    const filters = element("div", {className:"pe-model-filters", role:"group", ariaLabel:"Filter models"});
+    const checked = new Set();
     const list = element("div", {className:"pe-model-list", role:"group", ariaLabel:"Models"});
     const layers = element("input", {type:"number", max:256, onchange:saveDevice});
     const gpu = element("label", {}, "Run on ", layers);
@@ -55,7 +70,7 @@ export function modelPicker(api, changed, closed) {
     const box = element("div", {className:"pe-model-picker", hidden:true, role:"group", ariaLabel:"Choose a model"},
         element("div", {className:"pe-model-source"}, element("label", {}, "Models from ", source), search,
             sorting, charts, element("span", {className:"pe-model-text", role:"group", ariaLabel:"Text size"}, smaller, larger), rescan, lookupAll, button("Done", closed, {className:"pe-button-primary"})),
-        families, main, analytics.view, note);
+        filters, families, main, analytics.view, note);
     resizeText(0);
     const device = gpuPicker(layers, readRewrite("model")?.layers ?? 0);
     const usesComfy = () => readRewrite("engine") === "comfy";
@@ -165,14 +180,34 @@ export function modelPicker(api, changed, closed) {
         item.setAttribute("aria-pressed", String(row === current));
         return item;
     }
+    function drawFilters() {
+        const available = group => group.filter(([label, , has]) => checked.has(label) || rows.some(has));
+        const box = ([label, title]) => {
+            const input = element("input", {type:"checkbox", checked:checked.has(label), onchange:() => {
+                if (input.checked) checked.add(label); else checked.delete(label);
+                render();
+                [...filters.querySelectorAll("input")].find(other => other.ariaLabel === label)?.focus();
+            }, ariaLabel:label});
+            return element("label", {title}, input, label);
+        };
+        const groups = [available(abilityFilters), available(typeFilters)].filter(group => group.length);
+        filters.hidden = !groups.length;
+        filters.replaceChildren(...groups.map(group => element("span", {}, ...group.map(box))));
+    }
+    function passes(row) {
+        const types = typeFilters.filter(([label]) => checked.has(label));
+        return abilityFilters.every(([label, , has]) => !checked.has(label) || has(row)) && (!types.length || types.some(([, , has]) => has(row)));
+    }
     function render() {
         const current = selected(), focused = document.activeElement?.dataset?.model;
-        const groups = Map.groupBy(rows, familyOf);
+        const pool = rows.filter(passes);
+        const groups = Map.groupBy(pool, familyOf);
+        drawFilters();
         const names = [...groups.keys()].sort((a, b) =>
             (a === unusable) - (b === unusable) || (a === "Other") - (b === "Other") || a.localeCompare(b, undefined, {numeric:true}));
-        if (chosenFamily !== all && !groups.has(chosenFamily)) chosenFamily = current ? familyOf(current) : all;
+        if (chosenFamily !== all && !groups.has(chosenFamily)) chosenFamily = current && groups.has(familyOf(current)) ? familyOf(current) : all;
         const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-        const usable = rows.filter(row => row.writes !== false).length;
+        const usable = pool.filter(row => row.writes !== false).length;
         families.replaceChildren(...[all, ...names].map(name => {
             const tab = button(name + " " + (name === all ? usable : groups.get(name).length), () => {
                 chosenFamily = name;
@@ -193,7 +228,7 @@ export function modelPicker(api, changed, closed) {
         charts.setAttribute("aria-pressed", String(charting));
         if (charting) {
             const compared = shown.filter(name => name !== unusable).flatMap(name => groups.get(name) ?? []).filter(matches);
-            analytics.draw(compared, current, untested(compared).length, !!testing, !!busy);
+            analytics.draw(compared, current, untested(compared).length, !!testing, !!busy, rows.filter(row => row.role === "Embedding"));
         }
         // Speed and size rank every family together.
         const ranked = sort.value !== "name";
@@ -231,8 +266,33 @@ export function modelPicker(api, changed, closed) {
             row.vision_tensors != null && row.vision_tensors + " vision tensors" + (row.projector ? " in " + row.projector : "")].filter(Boolean);
         if (facts.length) parts.push(element("small", {textContent:facts.join(" · ")}));
         if (local) parts.push(element("strong", {textContent:"Speed on this computer"}), speedTable(row));
+        if (complianceText(row)) parts.push(element("p", {textContent:complianceText(row)}));
         if (local) parts.push(element("strong", {textContent:"Hugging Face"}), ...cardParts(row, card));
         about.replaceChildren(...parts);
+    }
+    // Leave the charts and show this model in the list.
+    function openDetails(row) {
+        charting = false;
+        choose(row);
+        const item = [...list.querySelectorAll("button")].find(item => item.dataset.model === row.id);
+        item?.scrollIntoView({block:"center"});
+        item?.focus();
+    }
+    async function ding(body) {
+        const result = await ask({...body, action:"ding"});
+        const row = rows.find(row => row.id === body.provider + ":" + body.model);
+        if (row) row.dings = result.dings;
+        return result;
+    }
+    function forget(row, id) {
+        work("", async () => {
+            await ding({provider:row.provider, model:row.model, id});
+            return "Record removed.";
+        });
+    }
+    function complianceText({replies = [], dings = []}) {
+        const total = replies.reduce((sum, reply) => sum + reply.count, 0);
+        return total ? dings.length + " of " + total + (total === 1 ? " reply" : " replies") + " marked 🔔 for not following instructions" : "";
     }
     function speedTable({speeds = []}) {
         if (!speeds.length) return element("p", {textContent:"Not measured yet. Times are averaged as you use it, or click Test speed."});
@@ -328,13 +388,52 @@ export function modelPicker(api, changed, closed) {
             return row.name + (recycled ? " moved to the Recycle Bin." : " deleted.");
         });
     }
-    async function measure(row, signal) {
-        const response = await generateLocalAI(api, {provider:row.provider, model:row.model, action:"speed",
+    async function reply(row, body, signal) {
+        const response = await generateLocalAI(api, {...body, provider:row.provider, model:row.model,
             ...(row.provider === "comfy" ? {encoder_type:typeFor(row.model)} : {layers:readRewrite("model")?.layers ?? 0})}, () => {},
             {cache:"no-store", signal:AbortSignal.any([signal, AbortSignal.timeout(300000)])});
         const data = await response.json();
         if (!response.ok) throw Error(data.error || "Request failed (HTTP " + response.status + ").");
-        row.speeds = data.speeds;
+        return data;
+    }
+    async function measure(row, signal) {
+        row.speeds = (await reply(row, {action:"speed"}, signal)).speeds;
+    }
+    // Finish each model before loading the next, then score its replies together.
+    function runPrompts(jobs, embedder, saved = []) {
+        if (testing) return testing.abort();
+        testing = new AbortController();
+        const {signal} = testing;
+        work("Running prompt tests…", async () => {
+            const failures = [];
+            let tried = 0, finished = 0;
+            const score = async ids => {
+                note.textContent = "Scoring " + ids.length + " replies…";
+                try { await ask({provider:"native", model:embedder, action:"score", ids}); }
+                catch (error) { failures.push("Scoring · " + error.message); }
+                await analytics.reload();
+            };
+            if (saved.length) await score(saved);
+            for (const [row, group] of Map.groupBy(jobs, job => job.row)) {
+                const ids = [];
+                for (const {name, body} of group) {
+                    if (box.hidden || signal.aborted) break;
+                    note.textContent = "Reply " + ++tried + " of " + jobs.length + " · " + row.name + " · " + name;
+                    try { ids.push((await reply(row, {...body, action:"evaluate"}, signal)).id); }
+                    catch (error) {
+                        if (signal.aborted) break;
+                        failures.push(row.name + " · " + name + " · " + error.message);
+                        // The model itself failed, so its other tests would too.
+                        break;
+                    }
+                }
+                finished += ids.length;
+                if (ids.length) await score(ids);
+                if (box.hidden || signal.aborted) break;
+            }
+            testing = null;
+            return (jobs.length ? finished + " of " + jobs.length + " replies finished." : "Saved replies scored.") + (failures.length ? " Failed: " + failures.join("; ") : "");
+        });
     }
     function testSpeed() {
         const row = selected();
@@ -437,7 +536,7 @@ export function modelPicker(api, changed, closed) {
         closed();
     });
     return {
-        box, config, load, actions, sync, toggle, usesComfy,
+        box, config, load, actions, sync, toggle, usesComfy, ding,
         catalog:() => comfy,
         projectors:() => native.projectors ?? {},
         // "ready", "projector", "" for text only, or undefined when unknown.

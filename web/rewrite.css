@@ -113,7 +113,7 @@
     .pe-model-main {flex:1 1 auto;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
     .pe-model-list {max-height:none}
 }
-.pe-model-main[hidden],.pe-analytics[hidden],.pe-analytics-charts[hidden],.pe-analytics label[hidden],.pe-model-source label[hidden] {display:none!important}
+.pe-model-main[hidden],.pe-analytics[hidden],.pe-analytics-charts[hidden],.pe-analytics-tiles[hidden],.pe-analytics-controls button[hidden],.pe-model-filters[hidden],.pe-zen-ding[hidden],.pe-tests [hidden],.pe-analytics label[hidden],.pe-model-source label[hidden] {display:none!important}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-source button[aria-pressed=true],:is(.pe-editor,.pe-quick-prompt) .pe-analytics-controls button[aria-pressed=true] {color:#fff;background:var(--pe-primary);border-color:var(--pe-primary-border)}
 .pe-analytics {--gpu:#338ced;--comfyui:#e76624;--cpu:#00a888;position:relative;flex:1 1 auto;min-height:0;overflow:auto;padding:2px}
 .pe-analytics-controls,.pe-analytics-tiles,.pe-analytics-key {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -146,6 +146,36 @@
 .pe-analytics svg circle {fill:var(--mark);stroke:var(--pe-surface);stroke-width:2}
 .pe-analytics svg circle:first-child {fill:transparent;stroke:none}
 .pe-analytics svg g.pe-linked circle:last-of-type {stroke:var(--pe-text)}
+.pe-analytics-errors {--mark:#e5484d}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-errors .pe-analytics-bars button {grid-template-columns:minmax(0,46%) minmax(0,1fr) 104px}
+.pe-analytics-track i[hidden] {display:none}
+.pe-analytics-records {display:grid;gap:4px;margin-top:8px}
+.pe-analytics-records details {padding:6px 8px;border:1px solid var(--pe-divider);border-radius:6px}
+.pe-analytics-records summary {cursor:pointer;overflow-wrap:anywhere}
+.pe-analytics-records summary small {margin-left:8px}
+.pe-analytics-records details > strong {display:block;margin-top:8px;font-size:12px}
+.pe-analytics-records pre {max-height:180px;margin:2px 0;padding:6px 8px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.45 system-ui;background:var(--pe-control);border-radius:4px}
+.pe-analytics-records details > small {display:block;margin:6px 0}
+.pe-tests {display:grid;gap:10px;margin-top:10px}
+:is(.pe-editor,.pe-quick-prompt) .pe-tests .pe-analytics-controls > * {margin-left:0;width:auto}
+:is(.pe-editor,.pe-quick-prompt) .pe-tests .pe-analytics-controls :is(input,select) {width:auto;max-width:230px}
+.pe-tests-list {display:flex;flex-wrap:wrap;gap:6px}
+.pe-tests-list > div {display:flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid var(--pe-divider);border-radius:6px}
+:is(.pe-editor,.pe-quick-prompt) .pe-tests-list label {display:inline-flex;align-items:center;gap:5px;margin:0}
+:is(.pe-editor,.pe-quick-prompt) .pe-tests-list input {width:auto;margin:0}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-tests-list button {min-height:0;padding:2px 7px;font-size:12px}
+.pe-tests form {display:grid;gap:8px;padding:10px;border:1px solid var(--pe-border);border-radius:6px}
+.pe-tests form > div {display:flex;gap:8px}
+:is(.pe-editor,.pe-quick-prompt) .pe-tests form textarea {height:64px;min-height:44px;resize:vertical}
+.pe-analytics-scores {--mark:var(--pe-accent)}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-scores .pe-analytics-bars button {grid-template-columns:minmax(0,46%) minmax(0,1fr) 92px}
+.pe-analytics-scores .pe-analytics-bars small {display:block;font-size:11px}
+.pe-model-filters,.pe-model-filters span {display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.pe-model-filters span + span {padding-left:14px;border-left:1px solid var(--pe-divider)}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-filters label {display:inline-flex;align-items:center;gap:5px;margin:0;font-size:13px}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-filters input {width:auto;margin:0}
+.pe-zen-ding {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-ding select {width:auto}
 .pe-analytics-tip {position:absolute;z-index:1;display:grid;gap:2px;max-width:270px;padding:8px 10px;pointer-events:none;color:var(--pe-text);background:var(--pe-surface);border:1px solid var(--pe-border);border-radius:var(--pe-radius);box-shadow:0 4px 14px #0008;font-size:12px;overflow-wrap:anywhere}
 .pe-analytics-tip[hidden] {display:none}
 .pe-analytics-tip strong {font-size:15px}

@@ -59,10 +59,30 @@ with sync_playwright() as pw:
             }
             (window.localCalls ??= []).push(data);
             if (data.action === "models" && data.provider === "comfy")
-                return {ok:true,json:()=>({models:data.refresh ? ["new.safetensors"] : ["old.safetensors","twin.safetensors"],encoder_types:["krea2","wan"],
+                return {ok:true,json:()=>({models:data.refresh ? ["new.safetensors"] : ["old.safetensors","twin.safetensors"],encoder_types:["krea2","wan"],paths:{"old.safetensors":"/enc/old"},
                     details:{"old.safetensors":{family:"Qwen3-VL",note:"Built to read images.",writes:true,vision:"ready",vision_tensors:315,locked:false,recycles:true,contents:{files:1,bytes:5e9},strengths:["Long text"],quant:"Q4_K_M",mtp:true,thinking:"switch",tools:true,
-                        bytes:5e9,speeds:[{kind:"Text",device:"ComfyUI",runs:3,seconds:1.24,rate:50,load:2,loads:1,recent:[{seconds:1,rate:45,load:2},{seconds:1.4,rate:55,load:null}]}],card:null}}})};
+                        bytes:5e9,dings:window.dings ?? [],replies:[{settings:{Instructions:"Custom",Thinking:"Off"},count:3},{settings:{Instructions:"Custom",Thinking:"On"},count:1}],speeds:[{kind:"Text",device:"ComfyUI",runs:3,seconds:1.24,rate:50,load:2,loads:1,recent:[{seconds:1,rate:45,load:2},{seconds:1.4,rate:55,load:null}]}],card:null}}})};
             if (data.action === "speed") return {ok:true,json:()=>({speeds:[{kind:"Speed test",device:"ComfyUI",runs:1,seconds:2,rate:64,load:3,loads:1,recent:[]}]})};
+            if (data.action === "tests") {
+                window.promptTests ??= [];
+                if (data.examples) promptTests = [{id:1,name:"Tags",system_prompt:"",instructions:"Return only tags.",prompt:"a fox",expected:"red fox"}];
+                if (data.tests) promptTests = [...promptTests, ...data.tests.map(test => ({...test, id:promptTests.length + 1}))];
+                return {ok:true,json:()=>({tests:promptTests,results:window.promptResults ?? []})};
+            }
+            if (data.action === "evaluate") {
+                (window.promptResults ??= []).push({id:promptResults.length + 1,file:"/enc/old",test:data.test,settings:{Temperature:String(data.temperature),Thinking:data.thinking ? "On" : "Off"},
+                    reply:data.temperature ? "red fox" : "Here is a descriptive scene of a red fox",seconds:1,created:"now",embedder:null,score:null});
+                return {ok:true,json:()=>({id:promptResults.length})};
+            }
+            if (data.action === "score") {
+                for (const result of promptResults) if (data.ids.includes(result.id)) Object.assign(result, {embedder:"/embed/bge.gguf",score:result.settings.Temperature === "0" ? 0.8 : 0.9});
+                return {ok:true,json:()=>({scored:data.ids.length})};
+            }
+            if (data.action === "ding") {
+                window.dings = data.id ? data.reason ? dings.map(ding => ({...ding, reason:data.reason})) : [] :
+                    [{id:1,settings:data.settings,created:"2026-12-26 12:00",reason:"Ignored instructions",reply:data.reply,messages:data.messages,sampling:data.sampling}];
+                return {ok:true,json:()=>({id:1,dings})};
+            }
             if (data.action === "lock") return {ok:true,json:()=>({locked:data.locked})};
             if (data.action === "delete") return {ok:true,json:()=>({deleted:true,recycled:true})};
             if (data.action === "lookup") return {ok:true,json:()=>({family:"Qwen3-VL",writes:true,vision:"ready",strengths:[],speeds:[],
@@ -74,7 +94,7 @@ with sync_playwright() as pw:
             }
             if (data.provider === "native" && data.action === "models") return {ok:true,json:()=>({
                 models:["a","b"], roots:["/models/LLM"], missing:[], entries:{
-                    a:{label:"Chat · chat.gguf",role:"Chat"}, b:{label:"Embedding · bge.gguf",role:"Embedding"}
+                    a:{label:"Chat · chat.gguf",role:"Chat"}, b:{label:"Embedding · bge.gguf",role:"Embedding",path:"/embed/bge.gguf"}
                 }
             })};
             return {ok:true,json:()=>data.action === "models" ? {models:["embed","one","two"]} :
@@ -939,6 +959,46 @@ with sync_playwright() as pw:
     analytics.get_by_role("button", name="Writing speed", exact=True).click()
     analytics.get_by_role("button", name=re.compile("^Test ")).click()
     analytics.get_by_role("button", name="twin, 64 tok/s, ComfyUI, 1 run").wait_for(timeout=3000)
+    # A double-click on a point or bar leaves the charts for that model's details.
+    analytics.locator("svg g").last.dblclick()
+    assert analytics.is_hidden() and details.is_visible()
+    toolbar.get_by_role("button", name="📊 Analytics").click()
+    analytics.get_by_role("button", name="old, 64 tok/s, ComfyUI, 1 run").dblclick()
+    assert analytics.is_hidden() and model("comfy:old.safetensors").get_attribute("aria-pressed") == "true"
+    filters = toolbar.get_by_role("group", name="Filter models")
+    filters.get_by_label("Sees images").check()
+    assert model("comfy:old.safetensors").is_visible() and model("comfy:twin.safetensors").count() == 0
+    filters.get_by_label("GGUF").check()
+    assert toolbar.get_by_text("No models match.").is_visible()
+    filters.get_by_label("ComfyUI").check()
+    assert model("comfy:old.safetensors").is_visible()
+    for name in ("Sees images", "GGUF", "ComfyUI"):
+        filters.get_by_label(name).uncheck()
+    toolbar.get_by_role("button", name="📊 Analytics").click()
+    analytics.get_by_role("button", name="Error rate", exact=True).click()
+    analytics.get_by_role("button", name="old, 0%, 0 of 4 replies").wait_for(timeout=3000)
+    analytics.get_by_label("Compare by").select_option("Thinking")
+    assert analytics.get_by_role("button", name="old · On, 0%, 0 of 1 reply").is_visible()
+    # Prompt tests run on the models shown, then rank them by similarity.
+    analytics.get_by_role("button", name="Prompt tests", exact=True).click()
+    analytics.get_by_role("button", name="Add examples").click()
+    analytics.get_by_label("Tags", exact=True).wait_for()
+    analytics.get_by_role("button", name="+ Add test").click()
+    for name, text in (("Name", "Fox"), ("Instructions", "Return only the prompt."), ("Prompt", "fox"), ("Expected result", "a red fox")):
+        analytics.locator("form").get_by_label(name, exact=True).fill(text)
+    analytics.get_by_role("button", name="Save test").click()
+    analytics.get_by_label("Fox", exact=True).uncheck()
+    filters.get_by_label("Sees images").check()
+    analytics.get_by_label("Temperatures").fill("0, 0.7")
+    analytics.get_by_role("button", name="Run 2 replies").click()
+    ranked = analytics.get_by_role("group", name="Models by similarity").get_by_role("button")
+    expect(ranked).to_have_count(2)
+    assert ranked.first.get_attribute("aria-label") == "old, Temperature 0.7 · Thinking Off, similarity 0.90, 1 of 1 tests"
+    assert ranked.last.get_attribute("aria-label").endswith("similarity 0.80, 1 of 1 tests, 1 with extra text")
+    analytics.locator(".pe-tests details summary").first.click()
+    assert "red fox" in analytics.locator(".pe-tests details pre").first.inner_text()
+    filters.get_by_label("Sees images").uncheck()
+    analytics.get_by_role("button", name="Writing speed", exact=True).click()
     assert page.evaluate("localCalls.filter(c => c.action === 'speed' && c.provider === 'comfy').map(c => c.encoder_type).join()") == "krea2,krea2"
     toolbar.get_by_role("button", name="📊 Analytics").click()
     toolbar.get_by_role("button", name="Larger text", exact=True).click()

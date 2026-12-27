@@ -28,12 +28,13 @@ with sync_playwright() as pw:
             const body=JSON.parse(options.body);
             if(body.action==='status')return Response.json({phase:'Idle'});
             if(body.action==='cancel') { window.cancelled=body; return Response.json({phase:'Stopping'}); }
+            if(body.action==='ding') { (window.dinged??=[]).push(body); return Response.json({id:4,dings:[]}); }
             if(body.action==='rewrite') {
                 calls.push(body);
                 if(window.hold)return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason)));
                 if(window.failNext){window.failNext=false;return Response.json({error:"One run failed"},{status:500});}
                 if(body.runs>1)return Response.json({results:Array.from({length:body.runs},(_,i)=>({text:"choice "+(i+1),seed:i}))});
-                return Response.json({text:body.prompt.replace('new','polished')});
+                return Response.json({text:body.prompt.replace('new','polished'),settings:{Instructions:body.template},debug:{messages:[{role:'user',content:'Sent to the model'}]}});
             }
             return Response.json({models:[]});
         }});
@@ -72,6 +73,16 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Generate",exact=True).click()
     expect(result).to_have_value("polished subject")
     assert page.evaluate("calls.at(-1).prompt") == "new subject"
+    # The bell saves the reply with what the model was told, takes a reason, and can be undone.
+    page.get_by_role("button",name="🔔 Didn’t follow instructions").click()
+    page.get_by_label("What went wrong").select_option("Added extra text")
+    page.wait_for_function("window.dinged?.length === 2")
+    first, second = page.evaluate("dinged")
+    assert first["reply"] == "polished subject" and first["settings"]["Instructions"] and first["messages"][0]["content"]
+    assert second["id"] == 4 and second["reason"] == "Added extra text"
+    page.get_by_role("button",name="🔔 Recorded").click()
+    page.get_by_role("button",name="🔔 Didn’t follow instructions").wait_for()
+    assert "reason" not in page.evaluate("dinged.at(-1)")
     projection = page.get_by_role("region",name="Contextual finalized result")
     expect(projection).to_be_visible()
     expect(projection).to_have_text("outer before polished subject after tail")

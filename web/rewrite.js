@@ -6,7 +6,7 @@ import { savedAt } from "./save_notice.js";
 import { stashSelection } from "./stash_store.js";
 import { createModal, movableGrip, styleClose } from "./ui.js";
 import { referencePanel, visionTemplates } from "./vision.js";
-import { contextPreview, systemPromptControls, zenControls } from "./zen_controls.js";
+import { contextPreview, dingControls, systemPromptControls, zenControls } from "./zen_controls.js";
 
 export function attachRewrite(dialog, templates, fields, api, checkpoint, count, editorLayout, scriptSettings, {quick = false, surrounding = {}} = {}) {
     const panel = element("div", {className:"pe-rewrite", popover:"auto", role:"dialog", ariaLabel:"Selection tools"});
@@ -121,6 +121,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             <div class="pe-zen-output">
             <div class="pe-zen-caption"><strong>Result</strong><small aria-live="polite"></small></div>
             <textarea readonly aria-label="Final result" placeholder="Choose a template or describe your edit, then generate."></textarea>
+            <div class="pe-zen-ding" hidden></div>
             <div hidden><small>Choices · hover to preview, click to select</small><div class="pe-zen-options"></div></div></div></div>
             <div class="pe-zen-actions"><button data-generate>Generate</button>
             <button disabled>Append</button><button disabled>Replace</button></div>`;
@@ -147,6 +148,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const list = zen.querySelector(".pe-zen-options");
         const thinking = thinkingBox("");
         list.parentElement.after(thinking);
+        const dings = dingControls(models, status);
+        zen.querySelector(".pe-zen-ding").append(...dings.controls);
         source.value = active.text ?? active.original.slice(active.start, active.end);
         const applySource = button("Apply text", () => { if (!active?.pending) applySelection(source.value); }, {
             className:"pe-button-primary", title:"Replace the original selection with this edited text without running AI"});
@@ -287,6 +290,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             output.value = tokens.textContent = "";
             contextual.render(null);
             thinking.hidden = true;
+            dings.show(review?.sent[review.selected]);
             if (!review) return;
             const {choices, apply, notes} = review;
             append.hidden = review.protected;
@@ -299,6 +303,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             };
             const show = index => {
                 review.displayed = index;
+                dings.show(review.sent[review.selected]);
                 output.value = choices[index];
                 contextual.render(choices[index], active);
                 output.scrollTop = 0;
@@ -618,7 +623,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 for (const [index, row] of (batch && data.results || [data]).entries()) {
                     try {
                         if (row.error) throw Error(row.error);
-                        use(row, current.signal, row.seed ?? payload.sampling?.seed);
+                        use({settings:data.settings, ...row}, current.signal, row.seed ?? payload.sampling?.seed);
                         debug.add(row, payload);
                     } catch (error) {
                         debug.add({...row, error:error.message}, payload, response.ok ? undefined : response.status);
@@ -674,7 +679,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const independent = !!params && mode === "Alternatives";
         request({...references, provider, model, context:references.images ? Math.max(context || 0, 4096 * references.images.length) : context, layers, encoder_type:config.encoder_type, use_default_template:config.use_default_template, mtp:config.mtp, thinking, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
             instructions:mode === "Custom" ? instructions.value : "",
-            system_prompt:zen?.systemPrompt(),
+            system_prompt:zen?.systemPrompt(), template:zen?.querySelector('select[aria-label="Rewrite template"]').selectedOptions[0]?.text,
             prompt:mask.prompt, ...(zen?.querySelector("[data-context]").checked ?
                 {include_context:true, before:before.slice(-240), after:after.slice(0,240)} : {})}, (data, signal, seed) => {
             const lines = mode === "Alternatives" && !independent ? data.text.split(/\r?\n/).filter(s => s.trim()).slice(0,3) : [data.text];
@@ -694,10 +699,13 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 return add("small", seed == null ? "" : "Seed " + seed);
             });
             if (!active.review) {
-                active.review = {choices:[], seeds:[], reasoning:[], notes:[], apply, selected:0, protected:mask.protected};
+                active.review = {choices:[], sent:[], seeds:[], reasoning:[], notes:[], apply, selected:0, protected:mask.protected};
                 active.review.retry = add("button", "Regenerate", () => generate(mode));
             }
             active.review.choices.push(...choices);
+            // What a ding records. Only counted replies have settings.
+            active.review.sent.push(...choices.map(reply => data.settings && data.debug?.messages &&
+                {provider, model, settings:data.settings, messages:data.debug.messages, sampling:{...sampling, seed}, reply}));
             active.review.seeds.push(...choices.map(() => seed));
             active.review.notes.push(...notes);
             active.review.reasoning.push(...choices.map(() => data.reasoning));
