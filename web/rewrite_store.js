@@ -1,4 +1,4 @@
-// Local AI settings and prompt protection. Keep DOM code in rewrite.js, zen_controls.js, vision.js and local_ai.js.
+// Local AI settings and prompt protection. Keep DOM code in rewrite.js, the zen files, vision.js and local_ai.js.
 import { postJSON, readReply } from "./requests.js";
 import { savedAt } from "./save_notice.js";
 

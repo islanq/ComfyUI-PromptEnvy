@@ -42,6 +42,7 @@ with sync_playwright() as pw:
                 if(body.runs>1)return Response.json({results:Array.from({length:body.runs},(_,i)=>({text:"choice "+(i+1),seed:i}))});
                 return Response.json({text:body.prompt.replace('new','polished'),settings:{Instructions:body.template},debug:{messages:[{role:'user',content:'Sent to the model'}]}});
             }
+            if(body.provider==='comfy'&&window.comfyModels){window.comfyListed=true;return Response.json(comfyModels);}
             return Response.json({models:[]});
         }});
         const dialog=document.querySelector('dialog');
@@ -260,6 +261,22 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Apply text",exact=True).click()
     expect(working).to_have_value("changed externally")
     expect(page.locator('.pe-zen-actions small[role="status"]')).to_have_text("Prompt changed. Select the text again.")
+    page.get_by_role("button",name="Close Zen",exact=True).click()
+
+    # -1 still means a random seed once ComfyUI's model list, whose seeds start at 0, has loaded.
+    page.evaluate("""() => {
+        window.comfyModels = {models:['encoder'],encoder_types:['krea2'],details:{},mtp:[],sampling:{seed:[0,0,2147483647]}};
+        for (const [key,value] of Object.entries({engine:'comfy',comfyModel:{provider:'comfy',model:'encoder',encoder_type:'krea2'},
+            comfySampling:{seed:-1,random:true,runs:1}})) localStorage.setItem('PromptEnvy.Rewrite.'+key,JSON.stringify(value));
+    }""")
+    working.fill("before target after")
+    open_selection()
+    page.wait_for_function("window.comfyListed")
+    page.get_by_role("button",name="Close Zen",exact=True).click()
+    open_selection()
+    page.get_by_role("button",name="Generate",exact=True).click()
+    expect(result).to_have_value("target")
+    assert page.evaluate("calls.at(-1).sampling.seed") >= 0
     assert not errors, errors
     browser.close()
 print("Zen selection draft checks passed: manual apply/undo, cancel, compact reopen, edited AI input, syntax protection, stale-result reset, deletion, outside-edit guard, contextual projection, sequential failure recovery, native three-run batch and hover preview.")
