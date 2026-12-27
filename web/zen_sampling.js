@@ -116,7 +116,7 @@ function samplingInputs(rows, models) {
         if (engine === comfy) return;
         engine = comfy;
         // The model list's seed range has no -1, which means random here.
-        const listed = models.catalog()?.sampling;
+        const listed = {...models.catalog()?.sampling, seed:sharedRanges.seed};
         const saved = read(), ranges = comfy ? {...comfyRanges, ...listed} : localRanges;
         for (const [name, input] of Object.entries(inputs)) {
             if (input.type === "checkbox") {
