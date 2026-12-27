@@ -1,4 +1,5 @@
-import { button, element, field as labelled } from "./components.js";
+import { button, element, field as labelled, iconButton } from "./components.js";
+import { icon } from "./icons.js";
 import { loadStash, saveStash, stashConfirmSetting } from "./stash_store.js";
 import { createModal, loadUIStyles, openModal, showPrompt } from "./ui.js";
 
@@ -18,9 +19,10 @@ export function attachStash(editor, trigger, templates, previews, checkpoint, dr
         const position = field.selectionEnd;
         const original = field.value;
         const status = element("p", {role:"status"});
-        const list = element("div");
+        const list = element("div", {className:"pe-panel-scroll"});
         const panel = createModal("Stash", "pe-panel pe-stash");
         panel.dataset.layout = "PromptEnvy.pe-modal.pe-editor.pe-stash.layout.v1";
+        panel.querySelector("header").prepend(icon("archive", "keep"));
         panel.append(status, list);
 
         function render() {
@@ -50,15 +52,15 @@ export function attachStash(editor, trigger, templates, previews, checkpoint, dr
                     field.dispatchEvent(new Event("input", {bubbles:true}));
                     panel.close();
                     field.focus();
-                }, {className:"pe-button-primary", disabled:!editable});
-                const remove = button("Delete", async event => {
+                }, {icon:"text-t", kind:"write", disabled:!editable});
+                const remove = iconButton("trash", "Delete", async event => {
                     if (settings.getSettingValue(stashConfirmSetting) !== false &&
                         !await showPrompt({title:"Delete stash entry", message:"Delete this stash entry?",
                             event, action:"Delete", danger:true})) return;
                     if (!panel.open || !remove.isConnected) return;
                     try { saveStash(entries.filter((_, i) => i !== index)); render(); }
                     catch (error) { status.textContent = "Could not delete the entry. " + error.message; }
-                }, {className:"pe-button-danger"});
+                }, {kind:"remove"});
                 return element("article", {}, input, element("nav", {}, insert, remove));
             }
         }

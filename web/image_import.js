@@ -1,4 +1,5 @@
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, iconSelect, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { archiveImage, imageDocuments } from "./image_archive_store.js";
 import { imageChoices, imageFields } from "./image_metadata.js";
 import { openImportGallery } from "./import_gallery.js";
@@ -6,7 +7,8 @@ import { savedAt } from "./save_notice.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 
 const keys = ["positive", "negative"];
-const jsonActions = ["Insert selection at cursor", "Replace prompt with selected text", "Append prompt with selected text"];
+const sideIcons = {positive:["plus-circle", "write"], negative:["minus-circle", "remove"]};
+const jsonActions = [["Insert selection at cursor", "text-t", "write"], ["Replace prompt with selected text", "swap", "refine"], ["Append prompt with selected text", "text-indent", "keep"]];
 
 function targetSelect(value) {
     const select = field("select", "Target template");
@@ -38,9 +40,11 @@ export function attachImageImport(editor, opener, templates, drag, api) {
             onchange:() => read(picker.files[0]),
         });
         const image = element("img", {hidden:true, alt:"Selected image"});
-        const choose = button("Choose image", () => { picker.value = ""; picker.click(); });
+        const choose = button("Choose image", () => { picker.value = ""; picker.click(); }, {icon:"image", kind:"keep"});
         const status = element("p", {role:"status", textContent:"Imported images are cataloged in your ComfyUI profile."});
-        const select = field("select", "Prompt source", {hidden:true, onchange:showChoice});
+        const select = field("select", "Prompt source", {onchange:showChoice});
+        const source = iconSelect("stack", select);
+        source.hidden = true;
         const checks = {}, areas = {};
         for (const key of keys) {
             checks[key] = element("input", {type:"checkbox", disabled:true, onchange:updateApply});
@@ -50,24 +54,26 @@ export function attachImageImport(editor, opener, templates, drag, api) {
             if (opener.disabled) return;
             for (const key of keys) if (checks[key].checked) commit(templates[key], areas[key].value);
             panel.close();
-        }, {className:"pe-button-primary", disabled:true});
+        }, {icon:"check-circle", className:"pe-button-accept", disabled:true});
         const json = field("textarea", "Embedded workflow JSON", {readOnly:true, spellcheck:false});
         const target = targetSelect(side);
-        const details = element("details", {hidden:true}, element("summary", {textContent:"Embedded workflow · JSON"}),
-            button("Pop out JSON", popOut), json, ...jsonControls(json, target));
+        const details = element("details", {hidden:true}, element("summary", {}, icon("brackets-curly", "direct"), "Embedded workflow · JSON"),
+            button("Pop out JSON", popOut, {icon:"corners-out", kind:"direct"}), json, ...jsonControls(json, target));
         details.dataset.workflow = "";
         let url, revision = 0, choices = [];
 
         const panel = createModal("Import image prompts", "pe-panel pe-panel-small pe-image-import");
         panel.dataset.layout = "PromptEnvy.pe-modal.pe-editor.pe-lists.pe-image-import.layout.v1";
-        panel.querySelector(".pe-button-close").before(button("Gallery", () => openImportGallery(panel, api, drag)));
+        panel.querySelector(".pe-button-close").before(button("Gallery", () => openImportGallery(panel, api, drag), {icon:"images", kind:"keep"}));
+        panel.querySelector("header").prepend(icon("image", "keep"));
         panel.append(
-            element("div", {className:"drop"}, image, choose, " ", picker, " or drop a PNG, JPEG or WebP here"),
-            status, select,
-            ...keys.map(key => element("details", {open:true},
-                element("summary", {textContent:key === "positive" ? "Positive template" : "Negative template"}),
-                element("label", {}, checks[key], " Apply " + key), areas[key])),
-            element("footer", {}, apply), details,
+            element("main", {className:"pe-panel-scroll"},
+                element("div", {className:"drop"}, image, choose, picker, "or drop a PNG, JPEG or WebP here"),
+                status, source,
+                element("div", {className:"pe-panel-cards"}, ...keys.map(key => element("section", {},
+                    element("label", {}, checks[key], icon(...sideIcons[key]), "Apply " + key), areas[key]))),
+                details),
+            element("footer", {}, apply),
         );
         panel.addEventListener("close", () => { revision++; if (url) URL.revokeObjectURL(url); });
         acceptDrop(panel, read);
@@ -80,7 +86,7 @@ export function attachImageImport(editor, opener, templates, drag, api) {
         }
 
         function jsonControls(json, target, popup) {
-            const actions = jsonActions.map((label, i) => button(label, () => {
+            const actions = jsonActions.map(([label, name, kind], i) => button(label, () => {
                 const selected = json.value.slice(json.selectionStart,json.selectionEnd);
                 if (!selected || opener.disabled) { json.focus(); return; }
                 const field = templates[target.value];
@@ -90,14 +96,15 @@ export function attachImageImport(editor, opener, templates, drag, api) {
                 popup?.close();
                 panel.close();
                 field.focus();
-            }));
-            return [element("nav", {}, "Target ", target, element("small", {textContent:"Select text in the JSON above."})),
+            }, {icon:name, kind}));
+            return [element("nav", {}, "Target ", iconSelect("text-align-left", target), element("small", {textContent:"Select text in the JSON above."})),
                 element("nav", {}, ...actions)];
         }
 
         function popOut() {
             const popup = createModal("Embedded workflow · JSON", "pe-panel pe-image-json");
             popup.dataset.layout = "PromptEnvy.pe-modal.pe-editor.pe-stash.pe-image-json.layout.v1";
+            popup.querySelector("header").prepend(icon("brackets-curly", "direct"));
             const text = field("textarea", "Embedded workflow JSON", {readOnly:true, spellcheck:false, value:json.value});
             popup.append(text, ...jsonControls(text, targetSelect(target.value), popup));
             openModal(popup, drag, panel);
@@ -123,7 +130,7 @@ export function attachImageImport(editor, opener, templates, drag, api) {
             if (!file) return;
             const current = ++revision;
             if (url) URL.revokeObjectURL(url);
-            image.hidden = select.hidden = details.hidden = apply.disabled = true;
+            image.hidden = source.hidden = details.hidden = apply.disabled = true;
             details.open = false;
             select.replaceChildren();
             for (const key of keys) {
@@ -154,7 +161,7 @@ export function attachImageImport(editor, opener, templates, drag, api) {
                 }
                 status.textContent = file.name + " · Only checked templates will be replaced. Seeds stay unchanged.";
                 setOptions(select, choices.map((item, i) => [item.label, i]));
-                select.hidden = false;
+                source.hidden = false;
                 showChoice();
             } catch (error) {
                 if (current === revision) status.textContent = error instanceof RangeError ? "Incomplete image metadata." : error.message;

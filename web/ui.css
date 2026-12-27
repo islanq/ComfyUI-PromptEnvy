@@ -1062,29 +1062,6 @@ dialog.pe-modal.pe-api-debug {
     font: 13px/1.5 var(--pe-font-code);
 }
 
-dialog.pe-modal.pe-stash {
-    width: min(620px, 92vw);
-    height: min(680px, 86dvh);
-    resize: both;
-    overflow: auto;
-}
-
-.pe-stash article {
-    display: grid;
-    gap: 6px;
-    margin: 8px 0 14px;
-}
-
-.pe-stash textarea {
-    width: 100%;
-    min-height: 76px;
-}
-
-.pe-stash nav {
-    display: flex;
-    gap: 6px;
-}
-
 dialog.pe-modal.pe-model-debug {
     width: min(740px, 90vw);
     height: min(520px, 75dvh);
@@ -1119,39 +1096,6 @@ dialog.pe-modal.pe-model-debug {
     cursor: nwse-resize;
     touch-action: none;
     user-select: none;
-}
-
-dialog.pe-image-import[open] {width:min(820px,94vw);height:min(790px,92dvh);overflow:auto}
-.pe-image-import .pe-modal-header .pe-button-close {margin-left:0}
-.pe-image-import > * {flex-shrink:0}
-.pe-image-import .drop {border:1px dashed var(--pe-control-border);padding:12px;border-radius:8px;text-align:center}
-.pe-image-import img {max-height:180px;max-width:100%;margin:auto}
-.pe-image-import img:not([hidden]) {display:block;margin-bottom:8px}
-.pe-image-import textarea {width:100%;box-sizing:border-box;min-height:90px}
-.pe-image-import [data-workflow] textarea {height:260px;font:13px var(--pe-font-code);white-space:pre}
-dialog.pe-panel.pe-image-import > details,
-dialog.pe-panel.pe-image-import > details[open] {display:block;flex:none;min-height:0}
-dialog.pe-image-import > details::details-content {display:block;flex:none}
-.pe-panel.pe-image-import > details > label {display:flex;align-items:center;gap:6px;margin:0 0 6px}
-.pe-image-import > details > label input {width:auto;margin:0}
-.pe-panel.pe-image-import > details:not([data-workflow]) > textarea {height:clamp(90px,16dvh,170px);margin:0}
-dialog.pe-modal.pe-image-json[open] {gap:8px;width:min(620px,92vw);height:min(680px,86dvh)}
-.pe-panel.pe-image-json > textarea {flex:1;min-height:120px;resize:none;font:13px/1.5 var(--pe-font-code);white-space:pre}
-.pe-image-json nav {flex-wrap:wrap;align-items:center}
-dialog.pe-image-import > details:not([open]) > :not(summary) {display:none!important}
-dialog.pe-image-import > details > summary {display:list-item;cursor:pointer;padding:9px}
-dialog.pe-image-import > details > summary:focus-visible {outline:2px solid currentColor}
-.pe-image-import nav {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
-.pe-image-import [hidden] {display:none!important}
-
-.pe-import-gallery-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
-    gap: 12px;
-}
-
-.pe-import-gallery-grid a {
-    overflow-wrap: anywhere;
 }
 
 .pe-modal .pe-modal-header strong {

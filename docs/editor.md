@@ -37,7 +37,9 @@ With linked inputs, you can edit templates and insert snippets. Click **Resolve*
 ![The small prompt editor suggesting a wildcard name](quick-edit.png)
 
 - Click **Edit Prompt** on the canvas node to work in a small editor. Highlight a range before opening it to edit that selection.
-- Select text in Resolve & Preview and choose **Add to stash** to cut it into browser-stored working notes. Open **Stash** and choose **Insert at cursor** to reuse it.
+- Select text in Resolve & Preview and choose **Add to stash** to cut it into browser-stored working notes. Open **Stash** and choose **Insert at cursor** to reuse it. You can edit a stashed note in place.
+
+  ![The Stash window with three saved notes, each with an insert button and a trash can](stash.png)
 - Edit either template in the left column. **Save templates** writes the templates and current local seed to the node and turns off locking. To keep a fixed result instead, click **Resolve**, edit the preview and choose **Lock preview**. Restoring brings back the edited templates.
 - Type `__` in a standard PromptEnvy node text box or in the preview editor’s template column to suggest local wildcard files, including subfolders. Narrow the list by typing, move with the arrow keys and accept with Tab, Enter or a click. Escape dismisses suggestions. Leave the field and return to refresh the list. Suggestions include `wildcards/` and configured extra folders. The resolved preview column accepts literal text only.
 - Select text in any editable field and press Ctrl+↑ or Ctrl+↓ (⌘ on Mac) to adjust emphasis by 0.1. Selecting a complete expression such as `(cat:1.2)` adjusts its existing weight.
