@@ -1,5 +1,6 @@
-import { addElement as add, button, element, field, setOptions, toolbar } from "./components.js";
+import { addElement as add, button, element, field, iconButton, iconSelect, panelSection, setLabel, setOptions, statTiles, toolbar } from "./components.js";
 import { historyImageUrl, request, wordingCounts, wordingOptions } from "./history_store.js";
+import { icon } from "./icons.js";
 import { progress } from "./predictions.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 import { openVocabulary, preferenceButtons } from "./vocabulary.js";
@@ -25,27 +26,32 @@ export async function openDashboard(api, enableDragging, app, entry) {
     const status = element("p", {role:"status"});
     const pages = {Overview:element("main"), Words:element("main"), Learning:element("main"), Setup:element("main")};
     const wording = element("section", {className:"pe-wording"});
-    const tabs = [...Object.keys(pages), "Try wording"].map(label => button(label, () => showPage(label)));
+    const tabs = [["Overview", "squares-four", "keep"], ["Words", "text-aa", "write"], ["Learning", "brain", "direct"],
+        ["Setup", "sliders-horizontal", "refine"], ["Try wording", "pencil-simple", "write"]]
+        .map(([label, name, kind]) => button(label, () => showPage(label), {icon:name, kind}));
     const copy = button("Copy draft", async () => {
         try {
             if (!input.value) return;
             await navigator.clipboard.writeText(input.value);
-            copy.textContent = "Copied";
-            setTimeout(() => copy.textContent = "Copy draft", 1500);
+            setLabel(copy, "check-circle", "Copied");
+            setTimeout(() => setLabel(copy, "copy", "Copy draft"), 1500);
         } catch {
             input.select();
             results.textContent = "Draft selected. Use your copy shortcut.";
         }
-    });
+    }, {icon:"copy"});
 
     const dialog = createModal("Prompt dashboard", "pe-history pe-dashboard pe-pages", "Close prompt dashboard");
+    const ranked = iconSelect("sort-descending", order);
+    dialog.querySelector("header").prepend(icon("chart-bar", "keep"));
     dialog.append(element("div", {className:"pe-history-bar"}, dialog.querySelector("header"),
-        element("div", {className:"controls"}, days, side, order, button("Refresh", load)),
+        element("div", {className:"controls"}, iconSelect("calendar-blank", days), iconSelect("text-align-left", side), ranked,
+            iconButton("arrows-clockwise", "Refresh", load)),
         toolbar("Dashboard pages", {Pages:tabs})),
     wording, status, ...Object.values(pages));
     wording.append(element("p", {textContent:"Finds repeated tags, and phrases you use in similar prompts that could replace each other. Changes stay in this draft."}), input,
-        button("Find alternatives", analyze), " ", copy, " ",
-        button("Vocabulary", () => openVocabulary(api, enableDragging, side.value, invalidate)), " ",
+        button("Find alternatives", analyze, {icon:"sparkle", className:"pe-button-primary"}), " ", copy, " ",
+        button("Vocabulary", () => openVocabulary(api, enableDragging, side.value, invalidate), {icon:"book-open-text"}), " ",
         results);
 
     function showPage(label) {
@@ -62,8 +68,8 @@ export async function openDashboard(api, enableDragging, app, entry) {
             row.rated && (row.stars / row.rated).toFixed(1) + " ★"].filter(Boolean).join(" · ");
     }
 
-    function ranking(title, rows, note, choose) {
-        const section = element("section", {}, element("b", {textContent:title}), element("small", {textContent:note}));
+    function ranking([title, name, kind], rows, note, choose) {
+        const section = panelSection(title, name, kind, element("small", {textContent:note}));
         for (const row of rows) {
             const rank = element(choose ? "button" : "div", {className:"rank", title:row.label},
                 element("span", {textContent:choose ? row.label : row.label.split(/[\\/]/).pop()}),
@@ -79,10 +85,10 @@ export async function openDashboard(api, enableDragging, app, entry) {
     }
 
     function overview({totals, activity, activeDays, gallery}) {
-        const stats = element("div", {className:"stats"}, ...Object.entries({
-            Runs:totals.uses, "Different prompts":totals.prompts, "Different words":totals.words, "Days used":activeDays,
-            ...totals.likes && {"Liked runs":totals.likes},
-        }).map(([label, value]) => element("span", {}, label, element("b", {textContent:value.toLocaleString()}))));
+        const stats = statTiles([["Runs", totals.uses, "play", "write"], ["Different prompts", totals.prompts, "text-align-left", "keep"],
+            ["Different words", totals.words, "text-aa", "direct"], ["Days used", activeDays, "calendar-blank", "refine"],
+            ...totals.likes ? [["Liked runs", totals.likes, "heart", "remove"]] : [],
+        ].map(([label, value, ...look]) => [label, value.toLocaleString(), ...look]));
 
         const most = Math.max(1, ...activity.map(([, count]) => count));
         const caption = element("small", {ariaLive:"polite", textContent:"Point at a day to see its runs."});
@@ -93,17 +99,18 @@ export async function openDashboard(api, enableDragging, app, entry) {
             bar.firstChild.style.height = count / most * 100 + "%";
             return bar;
         }));
-        const chart = element("section", {}, element("b", {textContent:"Runs per day"}), bars,
+        const chart = panelSection("Runs per day", "chart-bar", "write", bars,
             element("div", {className:"axis"}, element("small", {textContent:activity[0][0]}), caption, element("small", {textContent:"Today (UTC)"})));
 
         const rated = gallery.some(item => item.rating);
-        const showcase = element("section", {hidden:!gallery.length}, element("b", {textContent:rated ? "Highest-rated images" : "Latest images"}),
+        const showcase = panelSection(rated ? "Highest-rated images" : "Latest images", rated ? "star" : "images", rated ? "refine" : "keep",
             element("div", {className:"pe-showcase"}, ...gallery.map(item => {
                 const href = historyImageUrl(api, item.image);
                 const img = element("img", {alt:item.image.filename, loading:"lazy", onerror:() => img.replaceWith("Image unavailable"), src:href});
                 return element("a", {href, target:"_blank", rel:"noopener noreferrer", title:"Seed " + item.seed + " · " + item.image.filename},
                     img, element("small", {textContent:(item.rating ? item.rating + " ★ · " : "") + item.date}));
             })));
+        showcase.hidden = !gallery.length;
         pages.Overview.replaceChildren(stats, chart, showcase);
     }
 
@@ -125,9 +132,9 @@ export async function openDashboard(api, enableDragging, app, entry) {
                 element("small", {textContent:"Share of prompts with “" + row.label + "” vs all your prompts."}));
         }
         const unit = order.value === "likes" ? "Liked prompts" : "Prompts";
-        grid.append(ranking("Phrases", groups.phrases, unit + " using each phrase", choose),
-            ranking("Words", groups.words, unit + " using each word", choose),
-            ranking("Tags", groups.tags, "Runs using each comma-separated part", choose));
+        grid.append(ranking(["Phrases", "quotes", "write"], groups.phrases, unit + " using each phrase", choose),
+            ranking(["Words", "text-aa", "keep"], groups.words, unit + " using each word", choose),
+            ranking(["Tags", "tag", "direct"], groups.tags, "Runs using each comma-separated part", choose));
         for (const section of grid.children) if (!section.querySelector(".rank")) section.append(element("p", {textContent:"Nothing repeated yet."}));
         pages.Words.replaceChildren(element("p", {textContent:"What your prompts are made of. Choose a word or phrase to see what usually comes next and what it is paired with."}), grid);
     }
@@ -145,7 +152,7 @@ export async function openDashboard(api, enableDragging, app, entry) {
                 return;
             }
             const last = steps.at(-1);
-            const section = element("section", {}, element("b", {textContent:"Right word offered after two letters"}),
+            const section = panelSection("Right word offered after two letters", "brain", "direct",
                 element("small", {textContent:"Tested on your newest prompts, which are left out of what it learns here."}));
             for (const {prompts, words, right} of steps) {
                 const rank = element("div", {className:"rank"},
@@ -155,23 +162,24 @@ export async function openDashboard(api, enableDragging, app, entry) {
                 section.append(rank);
             }
             page.replaceChildren(element("p", {textContent:"How well predictions know your wording, using all recorded " + side.value + " prompts and templates in the latest 3,000 runs."}),
-                element("div", {className:"stats"}, ...Object.entries({"Prompts learned":texts.length.toLocaleString(),
-                    "Words known":last.words.toLocaleString(), "Right word offered":Math.round(last.right * 100) + "%"})
-                    .map(([label, value]) => element("span", {}, label, element("b", {textContent:value})))), section);
+                statTiles([["Prompts learned", texts.length.toLocaleString(), "text-align-left", "keep"],
+                    ["Words known", last.words.toLocaleString(), "text-aa", "write"],
+                    ["Right word offered", Math.round(last.right * 100) + "%", "check-circle", "direct"]]), section);
         } catch (error) {
             if (ticket === version) page.replaceChildren(element("p", {textContent:error.message}));
         }
     }
 
     function setup({groups}) {
-        const sections = [["Models", groups.models], ["LoRAs", groups.loras], ["Text encoders", groups.clips],
-            ["Wildcard picks", groups.picks]].filter(([, rows]) => rows.length).map(([title, rows]) => ranking(title, rows, ""));
+        const sections = [[["Models", "cube", "keep"], groups.models], [["LoRAs", "stack", "direct"], groups.loras],
+            [["Text encoders", "text-t", "write"], groups.clips], [["Wildcard picks", "asterisk", "refine"], groups.picks]]
+            .filter(([, rows]) => rows.length).map(([heading, rows]) => ranking(heading, rows, ""));
         pages.Setup.replaceChildren(sections.length ? element("div", {className:"grid"}, ...sections) :
             element("p", {textContent:"No models, LoRAs or wildcard picks recorded in this period."}));
     }
 
     function render(data) {
-        order.hidden = !data.totals.likes && order.value === "uses";
+        ranked.hidden = !data.totals.likes && order.value === "uses";
         if (!data.totals.uses) {
             status.textContent = "No runs in this period. Try All time, or turn on Record executed prompts in History settings and queue a prompt.";
             return;

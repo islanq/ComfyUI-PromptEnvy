@@ -1,4 +1,5 @@
-import { addElement, button } from "./components.js";
+import { addElement, button, iconButton, iconSelect, panelSection, setLabel, statTiles } from "./components.js";
+import { icon } from "./icons.js";
 import { cacheStatistics, clearRuns, dashboardPeriod, hasRuns, inspectRun, inspectorRows, isRecording, nodeDuration,
     nodeLabel, runsInPeriod, savedRuns, toggleRecording, watchRuns, workflowIdentity, workflowRuns } from "./inspector_store.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
@@ -16,19 +17,17 @@ function dashboardRank(section, label, detail, fraction) {
 
 function renderCacheDashboard(main, statistics) {
     const {totals, activity, mostCached, slowest, patterns} = statistics;
-    const stats = addElement(main, "div", "", "stats");
-    const headline = {
-        Runs:statistics.runs, Completed:statistics.completed, Failed:statistics.failed,
-        "Active days":statistics.activeDays,
-        "Cache hit rate":statistics.hitRate == null ? "—" : Math.round(100 * statistics.hitRate) + "%",
-        "Median run time":dashboardSeconds(statistics.medianTime),
-    };
-    for (const [label, value] of Object.entries(headline))
-        addElement(addElement(stats, "span", label), "b", value);
+    main.append(statTiles([
+        ["Runs", statistics.runs, "play", "keep"], ["Completed", statistics.completed, "check-circle", "write"],
+        ["Failed", statistics.failed, "warning-circle", "remove"], ["Active days", statistics.activeDays, "calendar-blank", "refine"],
+        ["Cache hit rate", statistics.hitRate == null ? "—" : Math.round(100 * statistics.hitRate) + "%", "database", "write"],
+        ["Median run time", dashboardSeconds(statistics.medianTime), "timer", "direct"]]));
 
     const grid = addElement(main, "div", "", "grid");
-    const chart = addElement(grid, "section");
-    addElement(chart, "b", "Daily runs · UTC");
+    function section(...heading) {
+        return grid.appendChild(panelSection(...heading));
+    }
+    const chart = section("Daily runs · UTC", "chart-bar", "keep");
     const bars = addElement(chart, "div", "", "days");
     const caption = addElement(chart, "small", activity[0][0] + " – " + activity.at(-1)[0]);
     caption.setAttribute("aria-live", "polite");
@@ -42,28 +41,24 @@ function renderCacheDashboard(main, statistics) {
         addElement(bar, "i").style.height = (count / max * 100) + "%";
     }
 
-    const cache = addElement(grid, "section");
-    addElement(cache, "b", "Cache activity · completed runs");
+    const cache = section("Cache activity · completed runs", "database", "write");
     const maxObservations = Math.max(1, ...Object.values(totals));
     for (const [label, count] of [["Cache hits",totals.Cached], ["Executed",totals.Started], ["Unknown",totals.Unknown]])
         dashboardRank(cache, label, count, count / maxObservations);
     addElement(cache, "small", "Unknown nodes are excluded from the hit rate.");
 
-    const hits = addElement(grid, "section");
-    addElement(hits, "b", "Most cache hits");
+    const hits = section("Most cache hits", "lightning", "write");
     if (!mostCached.length) addElement(hits, "p", "No cache hits in this period.");
     for (const node of mostCached.slice(0,8))
         dashboardRank(hits, node.label, node.cached + " of " + (node.cached + node.started), node.cached / mostCached[0].cached);
 
-    const time = addElement(grid, "section");
-    addElement(time, "b", "Slowest nodes · median execution time");
+    const time = section("Slowest nodes · median execution time", "timer", "direct");
     if (!slowest.length) addElement(time, "p", "No node timings in this period.");
     for (const node of slowest.slice(0,8))
         dashboardRank(time, node.label, dashboardSeconds(node.median) + " · " + node.times.length + " measured",
             node.median / Math.max(1, slowest[0].median));
 
-    const observations = addElement(grid, "section");
-    addElement(observations, "b", "Observed patterns");
+    const observations = section("Observed patterns", "eye", "refine");
     if (!patterns.length) addElement(observations, "p", "Patterns appear as more runs are recorded.");
     for (const warning of patterns.slice(0,12)) {
         dashboardRank(observations, warning.label, warning.strength + " · " + warning.count + "/" + warning.sample);
@@ -79,11 +74,14 @@ async function openCacheDashboard(api, current, enableDragging) {
         <label>Workflow <select aria-label="Dashboard workflow"></select></label>
         <select aria-label="Dashboard period"><option value="7">Last 7 days</option>
             <option value="30" selected>Last 30 days</option><option value="recent">Latest 100 runs</option></select>
-        <button type="button">Refresh</button>
         </div></div><p role="status"></p><main></main>`);
-    panel.querySelector(".pe-history-bar").prepend(panel.querySelector("header"));
+    const heading = panel.querySelector("header");
+    heading.prepend(icon("database", "write"));
+    panel.querySelector(".pe-history-bar").prepend(heading);
     const [picker, period] = panel.querySelectorAll("select");
-    const refresh = panel.querySelector(".controls button");
+    const refresh = iconButton("arrows-clockwise", "Refresh", load);
+    const controls = panel.querySelector(".controls");
+    controls.append(iconSelect("calendar-blank", period), refresh);
     const status = panel.querySelector("[role=status]");
     const main = panel.querySelector("main");
     let revision = 0, saved = [], savedCount = 0;
@@ -126,7 +124,7 @@ async function openCacheDashboard(api, current, enableDragging) {
             if (ticket === revision) period.disabled = false;
         }
     }
-    picker.onchange = refresh.onclick = load;
+    picker.onchange = load;
     period.onchange = render;
     panel.addEventListener("close", () => { revision++; });
     openModal(panel, enableDragging);
@@ -142,7 +140,8 @@ export async function openInspector(enableDragging, api, app) {
     const dialog = createModal("Seed & cache inspector", "pe-panel pe-inspector", "Close seed and cache inspector");
     dialog.dataset.layout = "PromptEnvy.pe-inspector.layout.v1";
     const toggle = button("", () => { toggleRecording(); render(); }, {className:"pe-button-primary"});
-    const clear = button("Clear live", () => { clearRuns(); render(); }, {title:"Clear live records in this tab"});
+    const clear = button("Clear live", () => { clearRuns(); render(); }, {icon:"broom", title:"Clear live records in this tab"});
+    dialog.querySelector("header").prepend(icon("fingerprint", "refine"));
     dialog.querySelector(".pe-button-close").before(toggle, clear);
     dialog.insertAdjacentHTML("beforeend", `<nav><label>Workflow <select aria-label="Workflow"></select></label><button data-dashboard>Dashboard</button>
         <small role="status" data-storage></small></nav>
@@ -156,6 +155,7 @@ export async function openInspector(enableDragging, api, app) {
     <small>Cached means ComfyUI reported a cache hit. Started means execution began. Received means live output arrived. Recovered means output came from job history. Unknown means neither event was observed. Input changes are comparisons, not cache decisions.</small>`);
     const [workflowPicker, selected, baseline, filter] = dialog.querySelectorAll("select");
     const dashboardButton = dialog.querySelector("[data-dashboard]");
+    dashboardButton.prepend(icon("chart-bar", "keep"));
     const storage = dialog.querySelector("[data-storage]");
     const current = workflowIdentity(app?.graph?.serialize?.());
     let archived = [], revision = 0, sortKey = 2, direction = 1;
@@ -195,7 +195,7 @@ export async function openInspector(enableDragging, api, app) {
         if (choices.some(r => r.id === old)) select.value = old;
     }
     function render() {
-        toggle.textContent = isRecording() ? "Stop monitoring" : "Start monitoring";
+        setLabel(toggle, isRecording() ? "stop" : "play", isRecording() ? "Stop monitoring" : "Start monitoring");
         clear.disabled = !hasRuns();
         const key = workflowPicker.value;
         const available = workflowRuns(archived, key, current);

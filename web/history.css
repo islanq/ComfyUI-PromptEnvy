@@ -18,6 +18,7 @@ dialog.pe-history {position:fixed!important;inset:0!important;margin:auto!import
 .pe-history :is(input,select,button) {background:var(--pe-control);color:inherit;
     border:1px solid var(--pe-control-border);border-radius:8px;padding:7px 10px}
 .pe-history input:not([type=checkbox]) {flex:1;min-width:100px}
+.pe-history .pe-select select {padding:0 30px 0 34px;border-radius:9px}
 .pe-history button {cursor:pointer}
 .pe-history button:disabled {opacity:.45}
 .pe-history button[aria-pressed=true]:not(.pe-icon-button) {opacity:1;background:var(--pe-primary);color:var(--pe-primary-text)}
@@ -65,7 +66,7 @@ dialog.pe-history {position:fixed!important;inset:0!important;margin:auto!import
 .pe-history .pe-history-run > .controls {margin-top:auto;padding-top:4px}
 .pe-history-more {display:flex;gap:4px;margin-left:auto}
 .pe-history .pe-history-more button {width:32px;height:32px;font-size:15px}
-.pe-history form > .pe-icon-button {width:34px;height:34px;font-size:16px}
+:is(.pe-history form,.pe-dashboard .controls) > button.pe-icon-button {width:34px;height:34px;font-size:16px}
 .pe-history p {white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto;margin:8px 0}
 .pe-history .controls {margin-top:10px}
 .pe-history aside > section {grid-column:1/-1}
@@ -74,26 +75,30 @@ dialog.pe-history {position:fixed!important;inset:0!important;margin:auto!import
 
 dialog.pe-dashboard {width:min(960px,94vw);height:min(760px,90dvh);--accent:var(--pe-write)}
 .pe-dashboard .grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));align-items:start;gap:12px;margin-top:12px}
-.pe-dashboard section {padding:14px;border:1px solid var(--pe-divider);border-radius:12px;min-width:0}
+.pe-dashboard section {padding:14px;border-radius:12px;min-width:0;background:var(--pe-card)}
+.pe-panel-title {display:flex;align-items:center;gap:8px;font:600 16px/1.3 var(--pe-font-title)}
+.pe-panel-title .pe-icon {font-size:17px}
+.pe-stat-label {display:flex;align-items:center;gap:6px;color:var(--pe-quiet)}
 .pe-dashboard .stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:12px 0}
 .pe-dashboard main[hidden],.pe-dashboard section[hidden] {display:none}
 .pe-dashboard main > section {margin-top:12px}
-.pe-dashboard .stats span {background:var(--pe-tint);padding:10px;border-radius:8px;font-size:12px}
-.pe-dashboard .stats b {display:block;font-size:21px;font-variant-numeric:tabular-nums}
+.pe-dashboard .stats > span {background:var(--pe-card);padding:12px;border-radius:12px;font-size:12px}
+.pe-dashboard .stats b {display:block;margin-top:3px;font:700 23px/1.2 var(--pe-font-title);font-variant-numeric:tabular-nums}
 .pe-dashboard .days {display:flex;gap:3px;height:110px;margin:10px 0 4px}
 .pe-dashboard .axis {display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
 .pe-dashboard .days button {flex:1;min-width:0;padding:0;display:flex;align-items:end;border:0;border-radius:4px 4px 0 0;background:var(--pe-tint)}
 .pe-dashboard .days i {width:100%;background:var(--accent);border-radius:4px 4px 0 0}
-.pe-dashboard .days button:focus i,.pe-dashboard .days button:hover i {background:var(--pe-refine)}
+.pe-dashboard .days button:is(:focus,:hover) i {background:var(--pe-refine)}
 .pe-dashboard .rank {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;margin-top:8px}
 .pe-dashboard button.rank {width:100%;padding:5px 7px;border-color:transparent;background:none;text-align:left}
 .pe-dashboard button.rank:hover {background:var(--pe-tint)}
-.pe-dashboard button.rank[aria-pressed=true] {border-color:var(--accent);background:color-mix(in srgb, var(--pe-write) 15%, transparent)}
+.pe-dashboard button.rank[aria-pressed=true] {border-color:var(--accent);background:color-mix(in srgb, var(--accent) 15%, transparent);color:inherit}
 .pe-dashboard section > b + small {display:block}
 .pe-dashboard .pe-word-detail {margin:2px 0 8px;padding:6px 8px;border-left:3px solid var(--accent)}
 .pe-dashboard .pe-word-detail p {margin:4px 0 0;max-height:none;overflow:visible}
 .pe-dashboard .pe-toolbar {margin-top:12px}
-.pe-dashboard .pe-next {display:inline-block;margin:0 5px 4px 0;padding:2px 9px;border:1px solid color-mix(in srgb, var(--pe-write) 38%, transparent);border-radius:12px}
+.pe-dashboard .pe-toolbar > div {flex-wrap:wrap}
+.pe-dashboard .pe-next {display:inline-block;margin:0 5px 4px 0;padding:2px 9px;border:1px solid color-mix(in srgb, var(--accent) 38%, transparent);border-radius:12px}
 .pe-dashboard .rank span {overflow-wrap:anywhere}
 .pe-dashboard .rank i {grid-column:1/-1;height:4px;background:var(--accent);border-radius:4px}
 .pe-dashboard small {opacity:.85;font-variant-numeric:tabular-nums}
@@ -102,8 +107,9 @@ dialog.pe-dashboard {width:min(960px,94vw);height:min(760px,90dvh);--accent:var(
 .pe-dashboard .pe-showcase a {min-width:0;color:inherit;overflow-wrap:anywhere}
 .pe-dashboard .pe-showcase img {width:100%;height:100px;display:block;object-fit:contain;border-radius:6px;background:var(--pe-tint)}
 .pe-dashboard .pe-wording {margin-top:12px;overflow-wrap:anywhere}
+.pe-dashboard .pe-wording section {background:var(--pe-tint)}
 .pe-dashboard textarea {display:block;width:100%;box-sizing:border-box;min-height:70px;resize:vertical;
-    color:inherit;background:var(--pe-tint);border:1px solid var(--pe-field-border);padding:8px;border-radius:6px;margin:8px 0}
+    color:inherit;background:var(--pe-field);border:1px solid var(--pe-field-border);padding:10px 12px;border-radius:10px;margin:8px 0;font:13px/1.6 var(--pe-font-code)}
 .pe-dashboard .pe-results section {margin-top:8px}
 .pe-dashboard .pe-results button {margin-left:8px}
 .pe-dashboard .pe-results {margin-top:8px}

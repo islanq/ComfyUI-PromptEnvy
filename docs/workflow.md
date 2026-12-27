@@ -140,3 +140,5 @@ Click **Seed & Cache Inspector** on a PromptEnvy node, choose **Start monitoring
 - **Input changes** compares queued input signatures, resolved client text, variable values and upstream graph links. Upstream IDs identify branches to investigate. A changed input does not prove why a node executed. Unchanged inputs can still run after cache eviction, file changes or custom node invalidation.
 - Monitoring is independent of prompt history recording. Completed, failed, and interrupted jobs are saved when job history is available. PromptEnvy uses ComfyUI’s workflow ID when present and uses the graph’s structure otherwise. Saved runs live in `PromptEnvy/inspector.sqlite3` in the active profile. **Clear live** clears the tab’s live records. To monitor at startup, enable **Start seed and cache monitoring automatically** in ComfyUI settings.
 - **Dashboard** shows daily runs, cache hits, node timings, and recurring patterns for the latest 100 saved runs per workflow. Timing and cache totals use completed runs.
+
+  ![The Seed & cache dashboard with run counts, cache hits and the slowest nodes](seed-cache-dashboard.png)

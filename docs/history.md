@@ -39,6 +39,9 @@ Open **Prompt History → Dashboard** to see what your recorded prompts are made
 ![The Words page listing phrases, words and tags with what usually comes next](dashboard-words.png)
 
 - **Overview** shows runs, different prompts, different words and days used, a chart of runs per day (UTC) and your latest images. Rated images come first. All time charts the last 30 days.
+
+  ![The Overview page with headline numbers, runs per day and the highest-rated images](dashboard-overview.png)
+
 - **Words** lists your most used phrases, words and comma-separated tags. Choose a phrase or word to see what usually comes next and what it is **often paired with**: "57% vs 40%" means it is in 57% of prompts with that word and 40% of all prompts. Phrases have two to six words, appear in at least two different prompts and work for sentences as well as tags. Weights, LoRA tags and very common words such as "the" are left out. Repeated runs of one prompt count once for phrases and words. Tags count every run.
 - **Learning** shows how [predictions](suggestions.md#next-words-and-phrases) improve as history grows. It hides your newest tenth of prompts, learns from more and more of the older ones, then counts how often the right next word is offered after two typed letters. It uses all recorded prompts and templates in the latest 3,000 runs, whatever period is chosen, and needs 20 different prompts.
 

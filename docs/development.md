@@ -29,7 +29,7 @@ Shared helpers keep features consistent, so use them before writing a new versio
 
 Icon colors show the kind of tool: `write` puts words in the prompt, `keep` finds and restores work, `refine` cleans and checks, `direct` covers models, LoRAs and other nodes, and `remove` deletes or closes.
 
-`web/icons.js` holds the icons. To show one on a window's button, name it: `button("Library", open, {icon:"books", kind:"write"})`. Use `iconButton()` for a small repeated action that shows only its icon. Its label becomes the tooltip and the name for screen readers, and `setIcon()` changes both later. `setLabel()` changes the icon and text of a button that shows both. `iconSelect()` puts an icon in a dropdown. For a button on a node, call `addNodeIcon()` from `web/node_icons.js`. It covers ComfyUI's classic and Nodes 2.0 views.
+`web/icons.js` holds the icons. To show one on a window's button, name it: `button("Library", open, {icon:"books", kind:"write"})`. Use `iconButton()` for a small repeated action that shows only its icon. Its label becomes the tooltip and the name for screen readers, and `setIcon()` changes both later. `setLabel()` changes the icon and text of a button that shows both. `iconSelect()` puts an icon in a dropdown. Dashboards use `statTiles()` for headline numbers and `panelSection()` for a panel, whose kind also colors its bars. For a button on a node, call `addNodeIcon()` from `web/node_icons.js`. It covers ComfyUI's classic and Nodes 2.0 views.
 
 The icons are from Phosphor 2.1.1. The fonts are Gabarito and JetBrains Mono, and their licenses are in `web/assets/`.
 

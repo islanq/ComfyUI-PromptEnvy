@@ -81,6 +81,10 @@ dialog.pe-modal {
     align-items: center;
 }
 
+.pe-select[hidden] {
+    display: none;
+}
+
 .pe-select .pe-icon {
     position: absolute;
     left: 10px;
@@ -168,6 +172,18 @@ dialog.pe-modal.pe-panel {
     margin-right: 9px;
     border-radius: 50%;
     background: var(--pe-brand);
+}
+
+.pe-panel .pe-modal-header:has(> .pe-icon) strong {
+    font: 700 21px/1.2 var(--pe-font-title);
+}
+
+.pe-panel .pe-modal-header > .pe-icon {
+    font-size: 22px;
+}
+
+.pe-panel .pe-modal-header > .pe-icon + strong::before {
+    display: none;
 }
 
 .pe-panel button {
