@@ -1,0 +1,155 @@
+// PromptEnvy's entries in ComfyUI's settings, and what changing them does. They are added in the order shown here.
+import { setupCommunity } from "./community_store.js";
+import { envyLog, envyWarn } from "./console.js";
+import { configure, setupWords } from "./dictionary.js";
+import { setupHistory } from "./history.js";
+import { monitorSetting, setupInspector } from "./inspector_recorder.js";
+import { populateLoras } from "./lora_store.js";
+import { magnifierSetting, setupMagnifier } from "./magnifier.js";
+import { modelPathModes, modelPathSetting, setModelPathMode } from "./model_paths.js";
+import { announceSetting, toggleChanged, trackSetting } from "./settings_store.js";
+import { stashConfirmSetting } from "./stash_store.js";
+import { maxId, spacesId, wordsId } from "./suggestions.js";
+import { budgetId, encoderId, families, filenameId } from "./token_store.js";
+import { watchId } from "./wildcard_panel.js";
+import { placementSetting, sizeSetting } from "./windows.js";
+
+export const logSetting = "PromptEnvy.LoRAs.DisplayLoaded";
+const forceSetting = "PromptEnvy.LoRAs.ForcePopulate";
+const dictionarySetting = "PromptEnvy.Autocomplete.DictionaryURL";
+// Switches whose changes are reported in the server console.
+const reported = [monitorSetting, sizeSetting, placementSetting, magnifierSetting, logSetting, forceSetting,
+    watchId, spacesId, wordsId, "PromptEnvy.History.Record"];
+
+// warn shows a problem to the user.
+export function setupSettings(app, api, warn) {
+    const {settings} = app.ui;
+    addWindowSettings(settings);
+    addLoraSettings(settings, api);
+    setupCommunity(settings, api);
+    addModelSettings(settings);
+    addEditorSettings(settings);
+    for (const kind of ["History", "Snippets"]) settings.addSetting({
+        id:"PromptEnvy.Storage." + kind + "Directory", name:kind + " directory", type:"text", defaultValue:"PromptEnvy",
+        tooltip:"Folder relative to your ComfyUI user directory. Switching does not move files. Reload after changing.",
+    });
+    setupHistory(app, api, warn, toggleChanged);
+    setupInspector(api, settings, toggleChanged, app);
+    // ComfyUI reports saved values while settings are added, so only later changes count.
+    for (const id of reported) trackSetting(id, settings.getSettingValue(id));
+    setupWords(settings);
+    addDictionarySetting(settings, warn);
+}
+
+// An on or off setting whose changes are reported.
+function addSwitch(settings, id, name, defaultValue, tooltip) {
+    settings.addSetting({id, name, type:"boolean", defaultValue, tooltip, onChange:enabled => toggleChanged(id, name, enabled)});
+}
+
+function addWindowSettings(settings) {
+    settings.addSetting({id:stashConfirmSetting, name:"Confirm before deleting stash entries", type:"boolean", defaultValue:true});
+    settings.addSetting({
+        id:modelPathSetting, name:"Always show full paths", type:"combo", defaultValue:"Always",
+        options:modelPathModes, onChange:setModelPathMode,
+        tooltip:"Control path visibility in PromptEnvy model menus.",
+    });
+    setModelPathMode(settings.getSettingValue(modelPathSetting));
+    addSwitch(settings, sizeSetting, "Remember window size", true, "Restore the size of PromptEnvy windows when reopened.");
+    addSwitch(settings, placementSetting, "Remember window placement", true, "Restore window positions when reopened.");
+    addSwitch(settings, magnifierSetting, "Magnify text while selecting", true, "Show an enlarged view of the text above the pointer while you drag to select it.");
+    setupMagnifier(() => settings.getSettingValue(magnifierSetting) !== false);
+}
+
+function addLoraSettings(settings, api) {
+    const logs = () => settings.getSettingValue(logSetting) === true;
+    addSwitch(settings, logSetting, "Display LoRAs loaded", false,
+        "Print the LoRA path and model weight in the ComfyUI server console when a loader applies it.");
+    // Tell the server the current choice on every new connection, since it forgets when it restarts.
+    let synced;
+    const syncLogging = () => {
+        if (!api.clientId || api.clientId === synced) return;
+        synced = api.clientId;
+        announceSetting(logSetting, "Display LoRAs loaded", logs(), true);
+    };
+    syncLogging();
+    api.addEventListener("status", syncLogging);
+    api.addEventListener("reconnected", () => { synced = undefined; syncLogging(); });
+    api.addEventListener("executed", ({detail}) => {
+        if (logs()) for (const message of detail.output?.promptenvy_load_log || []) envyLog(message);
+    });
+
+    // Works like a button: it switches itself off when the catalog is ready.
+    settings.addSetting({id:forceSetting, name:"Force LoRA populate", type:"boolean", defaultValue:false,
+        tooltip:"Switch on to rebuild the local LoRA catalog now. Resets when finished.",
+        async onChange(enabled) {
+            if (!toggleChanged(forceSetting, "Force LoRA populate", enabled) || !enabled) return;
+            try { await populateLoras(api, true); }
+            catch (error) { alert(error.message); }
+            finally { await settings.setSettingValue(forceSetting, false); }
+        }});
+    // Leave ComfyUI a moment to finish loading first.
+    setTimeout(() => populateLoras(api).catch(error => envyWarn("LoRA index", error)), 1000);
+}
+
+// Models that scripts and Zen use.
+function addModelSettings(settings) {
+    for (const [key, name, tooltip] of [
+        ["TextModel", "TextGen model", "Installed text encoder filename or relative path."],
+        ["EncoderType", "TextGen encoder type", "ComfyUI CLIP type. Defaults to krea2 when available."],
+        ["GGUFModel", "GGUF model", "Installed GGUF filename, full path or model ID."],
+    ]) settings.addSetting({id:"PromptEnvy.Scripts." + key, name, type:"text", defaultValue:"", tooltip});
+    settings.addSetting({
+        id:"PromptEnvy.Scripts.GGUFLayers", name:"GGUF GPU layers", type:"number", defaultValue:0,
+        attrs:{min:-1,max:256,step:1}, tooltip:"0 for CPU, -1 for full GPU, or the number of layers to offload.",
+    });
+    settings.addSetting({
+        id:"PromptEnvy.LocalAI.KeepLoaded", name:"Keep local model loaded (minutes)", type:"number", defaultValue:5,
+        attrs:{min:0,max:60,step:1}, tooltip:"How long GGUF and ComfyUI text models stay in memory after a request. 0 unloads right away. Queueing a workflow always unloads them.",
+    });
+}
+
+function addEditorSettings(settings) {
+    settings.addSetting({
+        id:"PromptEnvy.Scripts.ResolutionOrder", name:"Resolution order", type:"combo",
+        options:["As written", "Local text first", "Functions first"], defaultValue:"As written",
+        tooltip:"Choose which operations draw from the seed first. Choices and wildcards used as arguments always resolve before their function.",
+    });
+    addSwitch(settings, watchId, "Watch wildcard files", false,
+        "Check shared lists every three seconds while the editor is visible. Reopen the editor after changing this setting.");
+    // Token counts are drawn again once the new value is saved.
+    const onChange = () => queueMicrotask(() => document.dispatchEvent(new Event("promptenvy-encoder")));
+    settings.addSetting({
+        id:encoderId, name:"Text encoder family", type:"combo", options:families, defaultValue:"CLIP-L", onChange,
+        tooltip:"Preview token counter only. Choose the tokenizer used by your workflow.",
+    });
+    settings.addSetting({
+        id:budgetId, name:"Non-CLIP text token budget", type:"number", defaultValue:0, attrs:{min:0, step:1}, onChange,
+        tooltip:"Optional content-token warning threshold. 0 shows counts only.",
+    });
+    settings.addSetting({
+        id:filenameId, name:"SentencePiece encoder filename", type:"text", defaultValue:"", onChange,
+        tooltip:"Gemma 2 or UMT5 only. Leave blank for discovery or enter the exact relative text_encoders filename.",
+    });
+    settings.addSetting({
+        id:maxId, name:"Max suggestions", type:"slider", defaultValue:6, attrs:{min:1, max:50, step:1},
+        tooltip:"Maximum number of tag or wildcard suggestions.",
+    });
+    addSwitch(settings, wordsId, "Predict next words", true,
+        "Offer the next word or phrase while you type, learned from your recorded prompts. Nothing leaves this ComfyUI server and browser.");
+    addSwitch(settings, spacesId, "Auto remove underscores", false,
+        "Replace underscores with spaces in suggestions and inserted tags. Wildcards stay intact.");
+}
+
+function addDictionarySetting(settings, warn) {
+    let timer;
+    settings.addSetting({
+        id:dictionarySetting, name:"Remote tag dictionary URL", type:"text", defaultValue:"",
+        tooltip:"Raw UTF-8 tag or tag,count lines. Leave blank for bundled autocomplete.txt.",
+        // Wait until typing stops.
+        onChange(value) {
+            clearTimeout(timer);
+            timer = setTimeout(() => configure(value, warn), 600);
+        },
+    });
+    configure(settings.getSettingValue(dictionarySetting), warn);
+}

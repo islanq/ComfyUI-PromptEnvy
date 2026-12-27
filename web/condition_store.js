@@ -1,4 +1,4 @@
-// Test a condition node's rule on the server. Keep node code in promptenvy.js.
+// Test a condition node's rule on the server. Keep node code in node_setup.js.
 import { macroData } from "./library_store.js";
 import { widget } from "./prompt_node.js";
 import { postJSON, readReply } from "./requests.js";
