@@ -420,6 +420,9 @@ function syncPreviewTarget(receiver, target, value) {
     source.setDirtyCanvas?.(true, true);
 }
 
+// Models and reference images affect the condition, not the resolved text.
+export const feedsText = input => input.link != null && !["adapter", "image", "image_2"].includes(input.name);
+
 // Submit a separate output job. Only upstream prompt dependencies enter this queue.
 export async function queuePreview(app, api, node, draft, clients = [], signal) {
     signal?.throwIfAborted();
@@ -430,7 +433,7 @@ export async function queuePreview(app, api, node, draft, clients = [], signal) 
         n.inputs?.forEach((p, index) => { if (p.link != null) visit(n.getInputNode?.(index)); });
     }
     node.inputs?.forEach((p, index) => {
-        if (p.link != null && p.name !== "adapter") visit(node.getInputNode?.(index));
+        if (feedsText(p)) visit(node.getInputNode?.(index));
     });
     for (const client of clients) visit(client.getInputNode?.(linkedSlot(client)));
     const targets = new Map();
@@ -471,7 +474,7 @@ export async function queuePreview(app, api, node, draft, clients = [], signal) 
         Object.values(entry.inputs).forEach(include);
     }
     for (const p of node.inputs || []) {
-        if (p.link == null || p.name === "adapter") continue;
+        if (!feedsText(p)) continue;
         if (inputs[p.name] === undefined) throw Error("Cannot read connected " + p.name);
         draft[p.name] = inputs[p.name];
         include(draft[p.name]);
