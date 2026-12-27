@@ -871,6 +871,10 @@ Under **ComfyUI Settings → PromptEnvy**, **Remember window size** and **Rememb
 
 ### Visual LoRA browser
 
+![The Browse page with a LoRA's details open beside the grid](docs/lora-browse.png)
+
+The window has three pages. **Browse** finds and adds LoRAs, **Stacks** holds saved sets, and **Manage** refreshes the library, finds duplicates and lists your LoRA folders.
+
 Click **+ LoRA** beside a template. The browser opens with the cursor in its search box. Click a card to add that LoRA, and click it again to remove it. Adding it back restores its last weight. Press **Enter** in the search box to add the first match. **Save templates** commits the edits to the node.
 
 - Choose a folder on the left to see only its LoRAs and subfolders. Scroll down to load more.
@@ -879,17 +883,21 @@ Click **+ LoRA** beside a template. The browser opens with the cursor in its sea
 - Open **ⓘ** on a card, or click a LoRA's name under the template, to show its details beside the grid. Trigger words and your usual weight come first, and one click puts either in the prompt. **Your stats** shows runs, average weight, weight range, last use, usual weights, models and the share of rated runs you liked, from your last 1,000 recorded runs. Stats stay on your computer. Press **Esc** to close the details.
 - **My notes** holds your notes, trigger words, display name and web page for the LoRA. **Save** stores all four.
 - Search by relative path, title, author, family or trigger phrase in any word order. Indexing starts in the background at startup. On the first scan, filenames appear first and the family dropdown becomes available when indexing completes. Closing the browser does not interrupt the scan. The latest completed catalog is cached in browser storage where available. Reopening checks for added or removed filenames. Full metadata refreshes run on startup or opening if the catalog is over a day old. The previous results stay available during refresh. The family filter groups known base model labels and keeps missing metadata under **Unknown**. A family label does not guarantee compatibility.
-- Select **★** to favorite a LoRA. Check **Favorites** to show only starred entries. **Refresh** reloads the model index and metadata.
+- Select **★** to favorite a LoRA. Check **Favorites** to show only starred entries. **Manage → Check for new files** finds added or removed LoRAs. **Reload all details** also reads every file's metadata again.
 - Place a local image beside a model, for example `lighting.preview.png` or `lighting.jpg` next to `lighting.safetensors`. The browser supports PNG, JPEG and WebP previews up to 32 MiB and 24 megapixels. It generates thumbnails locally. Cards without usable previews still support search and insertion.
-- Below the cards, expand **Reusable stacks**, name the current template's LoRAs and choose **Save current stack**. This captures up to 64 literal tags in order, including weights and disabled states. **Load stack** replaces the template's LoRA tags. **Append stack** adds the saved tags, with **Avoid duplicates when appending** enabled by default. To rename a selected stack, enter its new name and choose **Rename stack**. Stacks are saved in the active ComfyUI profile.
-- In the prompt editor's LoRA list, open **⋯**. **Strip paths** removes folders from LoRA tags and **Save as stack** opens stack management. Filenames must uniquely identify installed LoRAs when their folders are omitted.
+- On **Stacks**, name the LoRAs in your prompt and choose **Save current stack**. This captures up to 64 literal tags in order, including weights and disabled states. Using an existing name asks before replacing that stack.
+- Each stack is a card listing its LoRAs and weights. **Add** puts them at the end of the prompt and skips LoRAs already there, unless you clear **Skip LoRAs already in the prompt when adding**. **Replace** swaps the prompt's LoRAs for the stack and keeps your other text. LoRAs missing from your folders are marked. Stacks are saved in the active ComfyUI profile.
+
+  ![Saved stacks as cards with Add and Replace](docs/lora-stacks.png)
+
+- In the prompt editor's LoRA list, open **⋯**. **Strip paths** removes folders from LoRA tags and **Save as stack** opens the **Stacks** page. Filenames must uniquely identify installed LoRAs when their folders are omitted.
 - Favorites and named stacks are stored in the active ComfyUI user's history database, independent of recording. They are excluded from history JSON exports.
 
 #### Friendly names and optional online lookup
 
 Cards use the model name in a local Civitai sidecar when available, then the filename with underscores replaced by spaces. Embedded training titles remain searchable. **ⓘ** shows the original path and embedded title.
 
-Use **Find duplicates** in the LoRA browser to group identical files and populate `user/lora_hashes.sqlite3` in the PromptEnvy extension folder. Later scans reuse fingerprints for unchanged files. Local tags can use a unique filename without a folder. Civitai prompt imports reuse indexed SHA-256 hashes and can match remote tag names with different folders, separators or Krea2/KR2 spelling. Ambiguous and unresolved imports appear in API debug. Run the duplicate scan again after adding or replacing LoRAs to make their hashes available to imports.
+Use **Manage → Find duplicates** in the LoRA browser to group identical files and populate `user/lora_hashes.sqlite3` in the PromptEnvy extension folder. Later scans reuse fingerprints for unchanged files. Local tags can use a unique filename without a folder. Civitai prompt imports reuse indexed SHA-256 hashes and can match remote tag names with different folders, separators or Krea2/KR2 spelling. Ambiguous and unresolved imports appear in API debug. Run the duplicate scan again after adding or replacing LoRAs to make their hashes available to imports.
 
 Open **ⓘ** on a card and choose **Look up** under **Online details** to save a verified match. Browsing and refreshing stay local. The server reads the file to compute SHA-256. It never uploads the model, local path or prompt.
 
@@ -927,9 +935,9 @@ The companion node checks all names against ComfyUI's index before loading. Use 
 
 ### LoRA directories
 
-Open **Resolve & Preview → + LoRA → LoRA folders**. ComfyUI's registered roots appear in lookup order with their availability on the **server**. Identical relative paths share one search entry and the first matching root wins. Different subfolders remain distinct. **Refresh folders and search** checks the folders and reloads the index.
+Open **Resolve & Preview → + LoRA → Manage**. ComfyUI's registered roots appear in lookup order with their availability on the **server**. Identical relative paths share one search entry and the first matching root wins. Different subfolders remain distinct. **Check for new files** checks the folders and reloads the index.
 
-ComfyUI's existing `extra_model_paths.yaml` entries are included automatically. To add more roots through PromptEnvy, enter absolute server paths in the folder panel and select **Download lora_paths.txt**, or copy [lora_paths.example.txt](user/lora_paths.example.txt) to `user/lora_paths.txt`. Example file contents on Windows are shown below.
+ComfyUI's existing `extra_model_paths.yaml` entries are included automatically. To add more roots through PromptEnvy, enter absolute server paths under **Add folders** and select **Download lora_paths.txt**, or copy [lora_paths.example.txt](user/lora_paths.example.txt) to `user/lora_paths.txt`. Example file contents on Windows are shown below.
 
 ```text
 D:\Models\LoRAs

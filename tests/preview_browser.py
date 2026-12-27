@@ -1198,8 +1198,10 @@ with sync_playwright() as pw:
     page.get_by_label("Add LoRA to positive").click()
     search = page.get_by_label("Search LoRA catalog")
     assert search.evaluate("el => el === document.activeElement")
-    folders = page.locator(".pe-lora-folders")
-    folders.locator("summary").click()
+    pages = page.locator(".pe-catalog").get_by_role("toolbar", name="LoRA window")
+    pages.get_by_text("Manage").click()
+    assert search.is_hidden()
+    folders = page.locator(".pe-lora-manage")
     folders.get_by_text("1. /comfy/models/loras · Available").wait_for()
     folders.get_by_text("2. /extra · Missing").wait_for()
     folders.get_by_label("Additional LoRA folders").fill("relative")
@@ -1209,8 +1211,9 @@ with sync_playwright() as pw:
     with page.expect_download() as paths:
         folders.get_by_text("Download lora_paths.txt").click()
     assert paths.value.path().read_text().splitlines() == ["D:/LoRA collection", "/mnt/extra"]
-    folders.get_by_text("Refresh folders and search").click()
-    folders.locator("summary").click()
+    folders.get_by_text("Check for new files", exact=True).click()
+    page.get_by_text("Up to date. 4 LoRAs found.").wait_for()
+    pages.get_by_text("Browse").click()
     search.fill("moss light")
     page.get_by_label("Add MOSS/Style/lighting.safetensors").click()
     dismiss_panel(page.locator(".pe-catalog"))
@@ -1257,7 +1260,7 @@ with sync_playwright() as pw:
     page.evaluate("""window.extraModels = Array.from({length:125}, (_, i) =>
         "Other/Sliders/" + "long_path_".repeat(6) + i + (i%2 ? "_v1" : "") + ".safetensors")""")
     catalog = browse()
-    cards = catalog.locator("article")
+    cards = catalog.locator("main article")
     catalog.get_by_text("129 LoRAs", exact=True).wait_for()
     assert cards.count() == 60
     catalog.locator("main").evaluate("el => { el.scrollTop = el.scrollHeight; }")
@@ -1304,7 +1307,11 @@ with sync_playwright() as pw:
     lookup_panel.wait_for(state="detached")
     assert catalog.is_visible() and about.evaluate("el => el === document.activeElement")
     assert cards.first.locator("b").inner_text() == "Custom light"
-    catalog.get_by_text("Refresh", exact=True).click()
+    pages = catalog.get_by_role("toolbar", name="LoRA window")
+    pages.get_by_text("Manage").click()
+    catalog.get_by_text("Reload all details", exact=True).click()
+    catalog.get_by_text("Up to date. 129 LoRAs found.").wait_for()
+    pages.get_by_text("Browse").click()
     cards.first.get_by_title("Details", exact=True).wait_for()
     for width, height in [(1000, 680), (440, 550)]:
         page.set_viewport_size({"width":width, "height":height})
@@ -1322,14 +1329,15 @@ with sync_playwright() as pw:
     assert cards.last.locator(".pe-lora-card").is_enabled()
     page.set_viewport_size({"width":1280,"height":720})
     catalog.get_by_label("Model family").select_option("Krea2")
-    assert catalog.locator("article").count() == 2
+    assert catalog.locator("main article").count() == 2
     catalog.get_by_label("Search LoRA catalog").fill("lit_style sli ada gold")
-    assert catalog.locator("article").count() == 1
+    assert catalog.locator("main article").count() == 1
     page.wait_for_function("document.querySelector('.pe-catalog img')?.naturalWidth === 120")
     catalog.get_by_label("Favorite " + path).click()
     catalog.locator("button[aria-pressed=true]").wait_for()
     catalog.get_by_label("Add " + path).click()
-    catalog.get_by_text("Reusable stacks").click()
+    pages.get_by_text("Stacks").click()
+    catalog.get_by_text("No stacks yet", exact=False).wait_for()
     catalog.get_by_label("Stack name").fill("Lighting")
     catalog.get_by_text("Save current stack").click()
     catalog.get_by_text("Stack saved.").wait_for()
@@ -1339,10 +1347,41 @@ with sync_playwright() as pw:
     catalog = browse()
     assert page.evaluate("catalogCalls") == count
     catalog.get_by_label("Favorites").check()
-    assert catalog.locator("article").count() == 1
-    assert catalog.locator("details").first.evaluate("el => el.open")
-    catalog.get_by_label("Saved stacks").select_option("Lighting")
-    catalog.get_by_text("Append stack").click()
+    assert catalog.locator("main article").count() == 1
+    pages.get_by_text("Stacks").click()
+    stack = catalog.locator(".pe-stack-card")
+    assert stack.locator("header").inner_text().split("\n") == ["Lighting", "2 LoRAs"]
+    assert "off · -0.7" in stack.inner_text() and "0.65" in stack.inner_text()
+    template.evaluate("el => { el.value = 'fog, <lora:z:1>, cat, <lora:y:1>'; }")
+    catalog.get_by_label("Replace Lighting").click()
+    assert template.input_value() == "fog, <lora-off:Krea2/Style/light.safetensors:-0.7>, <lora:lighting_v1:0.65>, cat"
+    # Without LoRAs to swap, Replace keeps the prompt and adds the stack.
+    template.evaluate("el => { el.value = 'fog, cat'; }")
+    catalog.get_by_label("Replace Lighting").click()
+    assert template.input_value() == "fog, cat, <lora-off:Krea2/Style/light.safetensors:-0.7>, <lora:lighting_v1:0.65>"
+    # Add skips a LoRA whose tag is written differently.
+    template.evaluate("(el, path) => { el.value = 'fog, <lora:' + path + ':1>'; }", path)
+    catalog.get_by_label("Add Lighting").click()
+    assert template.input_value() == f"fog, <lora:{path}:1>, <lora-off:Krea2/Style/light.safetensors:-0.7>"
+    catalog.get_by_label("Add Lighting").click()
+    catalog.get_by_text("These LoRAs are already in the template.").wait_for()
+    catalog.get_by_label("Stack name").fill("Lighting")
+    catalog.get_by_text("Save current stack").click()
+    page.locator(".pe-prompt-dialog").get_by_text("Cancel", exact=True).click()
+    catalog.get_by_label("Rename Lighting").click()
+    catalog.get_by_label("New name for Lighting").fill("Evening")
+    page.keyboard.press("Enter")
+    catalog.get_by_label("Delete Evening").click()
+    page.locator(".pe-prompt-dialog").get_by_role("button", name="Delete", exact=True).click()
+    catalog.get_by_text("No stacks yet", exact=False).wait_for()
+    template.evaluate("el => { el.value = 'portrait'; }")
+    catalog.get_by_label("Stack name").fill("Empty")
+    dismiss_panel(catalog)
+    # Save as stack opens on the Stacks page, ready for a name.
+    template.fill(f"portrait, <lora-off:Krea2/Style/light.safetensors:-0.7>, <lora:lighting_v1:0.65>")
+    page.get_by_label("More LoRA actions").click()
+    page.get_by_text("Save as stack").click()
+    assert catalog.get_by_label("Stack name").evaluate("el => el === document.activeElement")
     dismiss_panel(catalog)
     assert template.input_value() == f"portrait, <lora-off:Krea2/Style/light.safetensors:-0.7>, <lora:lighting_v1:0.65>"
     collections_dir.cleanup()

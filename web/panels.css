@@ -345,30 +345,6 @@ dialog.pe-modal.pe-vocab {
     background: #28744e;
 }
 
-.pe-lora-folders {
-    display: block;
-    min-height: 0;
-    max-height: 35vh;
-    padding: 5px;
-    overflow: auto;
-}
-
-.pe-lora-folders summary {
-    cursor: pointer;
-}
-
-.pe-lora-folders [role=status] {
-    overflow-wrap: anywhere;
-}
-
-.pe-lora-folders textarea {
-    width: 100%;
-    height: 70px;
-    box-sizing: border-box;
-    color: inherit;
-    background: var(--pe-control);
-}
-
 .pe-lora-stats {
     margin-block: 10px;
 }
@@ -416,17 +392,6 @@ dialog.pe-modal.pe-vocab {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-}
-
-.pe-catalog .pe-scan-report {
-    flex: none;
-    padding: 8px;
-    border: 1px solid var(--pe-field-border);
-    border-radius: 7px;
-}
-
-.pe-catalog .pe-scan-report pre {
-    max-height: 12em;
 }
 
 .pe-thief-readout {

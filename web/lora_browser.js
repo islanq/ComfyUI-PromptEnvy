@@ -1,7 +1,8 @@
-import { button, element, field as labeled, setOptions } from "./components.js";
+import { button, element, field as labeled, setOptions, toolbar } from "./components.js";
 import { editCatalog, populateCatalog, watchCatalog } from "./lora_cache.js";
 import { loraDetails } from "./lora_details.js";
-import { folderPanel } from "./lora_folders.js";
+import { managePanel } from "./lora_manage.js";
+import { stackPanel } from "./lora_stacks.js";
 import { family, loraPicture, loraRequest, pathKey, removeTag, replaceStack, stackKey, stackTags, uniqueStackTags } from "./lora_store.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 
@@ -13,7 +14,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
     await loadUIStyles();
     if (!field.isConnected || document.querySelector("dialog.pe-catalog[open]")) return;
     const abort = new AbortController();
-    let items = [], favorites = new Set(), saved = [], indexed = 0, busy = false;
+    let items = [], favorites = new Set(), indexed = 0, busy = false;
     let folder = "", shown = batch, hits = [], usage = {uses:{}, modified:{}}, byName = new Map(), details, selected;
     const cards = new Map(), removed = new Map();
     let view = {sort:"name", list:false};
@@ -21,10 +22,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
     const post = data => loraRequest(api, data,
         AbortSignal.any([abort.signal, AbortSignal.timeout(data.action === "lora_lookup" ? 90000 : 30000)]));
     const tags = () => stackTags(field.value);
-    const chosen = () => saved.find(stack => stack.name === stacks.value);
 
-    const reload = button("Refresh", () => load(true));
-    const duplicates = button("Find duplicates", findDuplicates);
     const search = labeled("input", "Search LoRA catalog", {type:"search", placeholder:"Search name, folder, author or trigger",
         oninput:() => render(true), onkeydown:event => {
             if (event.key === "ArrowDown") grid.querySelector("button")?.focus();
@@ -40,26 +38,6 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
     sort.value = view.sort;
     const compact = button("List", () => { saveView({list:!view.list}); showView(); }, {title:"Show one LoRA per line"});
     const folders = element("nav", {className:"pe-lora-tree", ariaLabel:"LoRA folders"});
-    const scanStatus = element("div", {role:"status"});
-    const duplicateResults = element("pre");
-    const scanReport = element("section", {className:"pe-scan-report", hidden:true}, scanStatus, duplicateResults);
-
-    const name = labeled("input", "Stack name", {type:"text", maxLength:100, placeholder:"Name for current template stack"});
-    const save = button("Save current stack", saveCurrent);
-    const stacks = labeled("select", "Saved stacks", {onchange:showStack});
-    const loadStack = button("Load stack", useStack);
-    const append = button("Append stack", () => { if (chosen()) insert(chosen().tags); });
-    const rename = button("Rename stack", () => {
-        const title = name.value.trim();
-        if (!chosen() || !title) { status.textContent = "Enter the new stack name."; return; }
-        collection("rename", {old_name:chosen().name, name:title});
-    });
-    const remove = button("Delete", () => {
-        if (stacks.value && confirm("Delete stack “" + stacks.value + "”?")) collection("delete", {name:stacks.value});
-    });
-    const contents = element("pre");
-    const avoid = element("input", {type:"checkbox", checked:true});
-
     const status = element("div", {role:"status"});
     const grid = element("main", {onscroll:() => {
         if (shown >= hits.length || grid.scrollHeight - grid.scrollTop - grid.clientHeight > 800) return;
@@ -73,17 +51,28 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
     const dialog = createModal("LoRA browser", "pe-catalog", "Close LoRA browser");
     const title = dialog.querySelector("strong");
     const done = dialog.querySelector(".pe-button-close");
-    done.before(reload, duplicates);
-    const stackPanel = element("details", {}, element("summary", {textContent:"Reusable stacks"}),
-        element("small", {textContent:"Saved in your ComfyUI user profile."}),
-        element("div", {className:"stack"}, name, save),
-        element("div", {className:"stack"}, stacks, loadStack, append, rename, remove), contents,
-        element("label", {}, avoid, "Avoid duplicates when appending"));
-    dialog.append(
-        element("nav", {}, search, filter, sort, element("label", {}, only, " Favorites"), compact), scanReport,
-        library,
-        element("footer", {}, counter, status), stackPanel, folderPanel(api, () => load()));
+    const stacks = stackPanel({api, tags, collection, find:name => items.find(item => item.path === find(name)), add:insert,
+        replace:values => {
+            if (field.disabled || field.readOnly) return;
+            if (tags().length) write(replaceStack(field.value, values));
+            else addTags(values);
+            status.textContent = "Replaced the prompt’s LoRAs.";
+        }});
+    const manage = managePanel({api, request:post, refresh:async force => {
+        if (await load(force)) status.textContent = "Up to date. " + items.length + " LoRAs found.";
+    }, signal:abort.signal});
+    const browse = element("section", {className:"pe-lora-view"},
+        element("nav", {}, search, filter, sort, element("label", {}, only, " Favorites"), compact), library, counter);
+    const views = {Browse:browse, Stacks:stacks.panel, Manage:manage.panel};
+    const tabs = Object.keys(views).map(label => button(label, () => showTab(label)));
+    dialog.append(toolbar("LoRA window", {Pages:tabs}), ...Object.values(views), status);
 
+    function showTab(label) {
+        for (const tab of tabs) tab.ariaCurrent = tab.textContent === label ? "page" : "false";
+        for (const [name, view] of Object.entries(views)) view.hidden = name !== label;
+        status.textContent = "";
+        if (label === "Manage") manage.read();
+    }
     function saveView(changes) {
         Object.assign(view, changes);
         try { localStorage.setItem(viewKey, JSON.stringify(view)); } catch {}
@@ -93,77 +82,22 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         compact.ariaPressed = String(view.list);
     }
 
-    async function findDuplicates() {
-        duplicates.disabled = true;
-        scanReport.hidden = false;
-        duplicateResults.hidden = true;
-        const start = Date.now();
-        function showProgress() {
-            duplicates.textContent = "Scanning…";
-            scanStatus.textContent = "Scanning LoRA files · " + Math.floor((Date.now() - start) / 1000) + "s elapsed";
-        }
-        showProgress();
-        const timer = setInterval(showProgress, 1000);
-        try {
-            let result = await post({action:"lora_duplicates"});
-            while (result.state === "running" && !abort.signal.aborted) {
-                await new Promise(resolve => setTimeout(resolve, 1000));
-                if (abort.signal.aborted) return;
-                result = await post({action:"lora_duplicates_status"});
-            }
-            if (abort.signal.aborted) return;
-            if (result.state !== "complete") throw Error(result.error || "The scan stopped. Try again.");
-            const {duplicates:groups, indexed} = result;
-            scanStatus.textContent = !indexed ? "Scan finished. No LoRA files could be indexed." :
-                !groups.length ? "Scan finished. No byte-for-byte duplicates among " + indexed + " indexed LoRAs." :
-                "Scan finished. Found " + groups.length + " duplicate groups across " + indexed + " indexed LoRAs.";
-            duplicateResults.textContent = groups.map(group => group.join("\n")).join("\n\n");
-            duplicateResults.hidden = !groups.length;
-        } catch (error) {
-            if (abort.signal.aborted) return;
-            scanStatus.textContent = "Duplicate scan failed. " + (error.message || String(error));
-        } finally {
-            clearInterval(timer);
-            duplicates.textContent = "Find duplicates";
-            duplicates.disabled = false;
-        }
-    }
-
     function heading() {
         title.textContent = "LoRA browser · " + field.getAttribute("aria-label") + " · " + tags().length + " in prompt";
-    }
-    function showStack() {
-        append.disabled = remove.disabled = loadStack.disabled = rename.disabled = !chosen();
-        contents.textContent = chosen()?.tags.join("\n") || "";
+        stacks.update();
     }
     async function collection(operation, changes = {}) {
         if (busy) return;
-        busy = save.disabled = done.disabled = true;
+        busy = done.disabled = true;
         try {
             const data = await post({action:"lora_collection", operation, ...changes});
-            const selected = ["save", "rename"].includes(operation) ? changes.name : stacks.value;
-            saved = data.stacks;
             favorites = new Set(data.favorites);
-            setOptions(stacks, [["Choose a stack", ""], ...saved.map(stack => [stack.name, stack.name])]);
-            stacks.value = selected || "";
-            showStack();
-            status.textContent = operation === "save" ? "Stack saved." : "";
+            stacks.draw(data.stacks);
+            status.textContent = {save:"Stack saved.", rename:"Stack renamed.", delete:"Stack deleted."}[operation] ?? "";
             render();
+            return true;
         } catch (error) { status.textContent = error.message; }
-        finally { busy = save.disabled = done.disabled = false; }
-    }
-    function saveCurrent() {
-        const title = name.value.trim();
-        const values = tags().map(tag => tag[0]);
-        if (!title || !values.length) { status.textContent = "Enter a name and add at least one LoRA."; return; }
-        const overwrite = saved.some(stack => stack.name === title);
-        if (!overwrite || confirm("Replace stack “" + title + "”?"))
-            collection("save", {name:title, tags:values, overwrite});
-    }
-    function useStack() {
-        if (!chosen() || field.disabled || field.readOnly) return;
-        if (!tags().length) return insert(chosen().tags);
-        write(replaceStack(field.value, chosen().tags));
+        finally { busy = done.disabled = false; }
     }
     function write(text) {
         field.value = text;
@@ -171,9 +105,9 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         heading();
         render();
     }
-    function insert(values) {
+    function insert(values, unique) {
         if (field.disabled || field.readOnly) return;
-        if (avoid.checked) values = uniqueStackTags(values, tags());
+        if (unique) values = uniqueStackTags(values, tags()).filter(value => !tagOf(stackTags(value)[0][1]));
         if (!values.length) {
             status.textContent = "These LoRAs are already in the template.";
             return;
@@ -231,7 +165,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         selected = undefined;
         render();
     }
-    const tagOf = path => tags().find(tag => find(tag[1]) === find(path));
+    const tagOf = path => find(path) && tags().find(tag => find(tag[1]) === find(path));
     const prompt = {
         toggle,
         hasWord:word => field.value.split(/[,\n]/).some(part => part.trim().toLowerCase() === word.toLowerCase()),
@@ -353,6 +287,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         for (const {path} of items) byName.set(stackKey(path), path);
         cards.clear();
         drawFolders();
+        stacks.draw();
         indexed = pending ? metadata.size : items.length;
         filter.disabled = !!pending;
         if (!pending) {
@@ -373,26 +308,24 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         }
     }
     async function load(force = false) {
-        reload.disabled = true;
-        try { await populateCatalog(api, getIndex, force); }
+        try {
+            await populateCatalog(api, getIndex, force);
+            return true;
+        }
         catch (error) { status.textContent = error.message; }
-        finally { reload.disabled = false; }
     }
     const direct = !!wanted;
     dialog.oncancel = event => {
-        if (!busy && (!details || direct)) return;
+        if (!busy && (!details || direct || browse.hidden)) return;
         event.preventDefault();
         if (!busy) closeDetails();
     };
     dialog.addEventListener("close", () => { unsubscribe(); abort.abort(); });
     openModal(dialog, enableDragging);
     showView();
-    if (saveStack) {
-        stackPanel.open = true;
-        name.focus();
-    } else search.focus();
+    showTab(saveStack ? "Stacks" : "Browse");
+    (saveStack ? stacks.name : search).focus();
     heading();
-    showStack();
     collection("list");
     const unsubscribe = watchCatalog(displayCatalog);
     load();
