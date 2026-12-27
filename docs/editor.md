@@ -22,7 +22,7 @@ Drag the middle divider to give more room to the template or preview. Both promp
 
 The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus** temporarily expands the window.
 
-The tools sit in four groups: insert, saved work, cleanup and checks, and Director. Tab enters the row once, then the arrow keys, Home and End move between buttons. Actions on the current preview stay at the bottom.
+The tools sit in four groups, and each group's icons share a color: green to insert, blue for saved work, amber for cleanup and checks, and violet for Director. The node's buttons use the same colors. Tab enters the row once, then the arrow keys, Home and End move between buttons. Actions on the current preview stay at the bottom.
 
 With local inputs, opening the editor resolves the current templates on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed. Undo and redo navigate up to 30 recent resolutions within the dialog. Closing discards uncommitted changes.
 

@@ -71,7 +71,7 @@ dialog.pe-modal.pe-recipes {
 .pe-recipes article {
     margin: 8px 0;
     padding: 10px;
-    border: 1px solid #8885;
+    border: 1px solid var(--pe-divider);
     border-radius: 8px;
 }
 
@@ -100,7 +100,7 @@ dialog.pe-modal.pe-recipes {
 
 .pe-recipes article textarea {
     height: auto;
-    font: 13.3333px monospace;
+    font: 13.3333px var(--pe-font-code);
 }
 
 .pe-recipes article[data-current] {
@@ -166,7 +166,7 @@ dialog.pe-modal.pe-recipes {
     background: var(--pe-control);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    font: 14px/1.7 monospace;
+    font: 14px/1.7 var(--pe-font-code);
 }
 
 .pe-recipe-text[aria-busy=true] {
@@ -301,8 +301,8 @@ dialog.pe-modal.pe-inspector {
 }
 
 .pe-inspector .pe-button-primary {
-    color: white;
-    background: #286647;
+    color: var(--pe-primary-text);
+    background: var(--pe-primary);
 }
 
 .pe-inspector th button {
@@ -348,19 +348,19 @@ dialog.pe-modal.pe-inspector {
 }
 
 .pe-inspector td:nth-child(2) {
-    font: 13px/1.6 monospace;
+    font: 13px/1.6 var(--pe-font-code);
 }
 
 .pe-inspector td[data-state=Cached] {
-    color: #58c799;
+    color: var(--pe-write);
 }
 
 .pe-inspector td[data-state=Started] {
-    color: #80bafe;
+    color: var(--pe-keep);
 }
 
 .pe-inspector :is(td[data-state=Failed], td.changed) {
-    color: #edac65;
+    color: var(--pe-refine);
 }
 
 /* Vocabulary */
@@ -393,7 +393,7 @@ dialog.pe-modal.pe-vocab {
 }
 
 .pe-vocab form button.pe-button-primary {
-    color: white;
+    color: var(--pe-primary-text);
     background: var(--pe-primary);
 }
 
@@ -412,11 +412,11 @@ dialog.pe-modal.pe-vocab {
     box-sizing: border-box;
     overflow: auto;
     color: var(--pe-text);
-    font: 13px system-ui;
+    font: 13px var(--pe-font);
     background: var(--pe-surface);
     border: 1px solid var(--pe-control-border);
     border-radius: 9px;
-    box-shadow: 0 8px 28px #0005;
+    box-shadow: 0 8px 28px var(--pe-shadow);
 }
 
 .pe-lora-search .pe-suggestions {
@@ -439,8 +439,8 @@ dialog.pe-modal.pe-vocab {
 }
 
 .pe-lora-search .pe-suggestions button.pe-selected {
-    color: white;
-    background: #28744e;
+    color: var(--pe-primary-text);
+    background: var(--pe-primary);
 }
 
 .pe-lora-stats {

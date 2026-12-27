@@ -1,12 +1,22 @@
 // Basic controls for PromptEnvy windows. Styles come from ui.css.
+import { icon } from "./icons.js";
+
 export function element(tag, props = {}, ...children) {
     const el = Object.assign(document.createElement(tag), props);
     el.append(...children);
     return el;
 }
 
-export function button(label, onclick, props = {}) {
-    return element("button", {type:"button", textContent:label, onclick, ...props});
+// Name an icon from icons.js to show it before the label. Kind sets its color.
+export function button(label, onclick, {icon:name, kind, ...props} = {}) {
+    const control = element("button", {type:"button", textContent:label, onclick, ...props});
+    if (name) control.prepend(icon(name, kind));
+    return control;
+}
+
+// Change a button's text and keep its icon.
+export function setLabel(control, label) {
+    control.lastChild.textContent = label;
 }
 
 // An input, select or textarea whose name is read by screen readers.

@@ -14,6 +14,7 @@ PromptEnvy is a prompt workspace for [ComfyUI](https://github.com/comfyanonymous
 - **A visual LoRA browser.** Search by any word, see trigger words and your usual weights, and save sets as stacks.
 - **Local AI built in.** Rewrite text or describe an image with GGUF models, ComfyUI text encoders, Ollama, LM Studio, or llama.cpp.
 - **One director, many prompts.** Share seeds, variables, and LoRA choices across every stage of a workflow.
+- **Find tools by color.** Icons on the node and in the editor are green for writing, blue for saved work, amber for cleanup and checks, and violet for Director. Colors follow ComfyUI's light and dark themes.
 
 ## Install
 

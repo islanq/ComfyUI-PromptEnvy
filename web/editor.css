@@ -34,7 +34,7 @@
     box-sizing: border-box;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    font: var(--pe-working-text-size, 14px)/1.5 monospace;
+    font: var(--pe-working-text-size, 14px)/1.5 var(--pe-font-code);
     scrollbar-gutter: stable;
     tab-size: 4;
 }
@@ -48,7 +48,7 @@
 }
 
 .pe-editor .pe-code textarea::selection {
-    background: #5896ff66;
+    background: color-mix(in srgb, var(--pe-keep) 40%, transparent);
     color: transparent;
 }
 
@@ -59,7 +59,7 @@
 }
 
 .pe-editor .pe-wording-mark {
-    text-decoration: underline dotted #53c59b 2px;
+    text-decoration: underline dotted var(--pe-write) 2px;
     text-underline-offset: 3px;
 }
 
@@ -89,25 +89,25 @@
 }
 
 .pe-editor .pe-depth-0 {
-    color: #f5c859;
+    color: var(--pe-refine);
 }
 
 .pe-editor .pe-depth-1 {
-    color: #62dbea;
+    color: var(--pe-keep);
 }
 
 .pe-editor .pe-depth-2 {
-    color: #d3a1ff;
+    color: var(--pe-direct);
 }
 
 .pe-editor .pe-pair-active {
-    color: #121417;
-    background: #ffe277;
+    color: var(--pe-accept-text);
+    background: var(--pe-refine);
     border-radius: 2px;
 }
 
 .pe-editor .pe-token-5 {
-    color: #ff7777;
+    color: var(--pe-remove);
     text-decoration: underline wavy;
 }
 
@@ -116,15 +116,15 @@
 }
 
 .pe-editor .pe-token-1 {
-    color: color-mix(in srgb,currentColor 35%,#c865fa);
+    color: color-mix(in srgb,currentColor 35%,var(--pe-direct));
 }
 
 .pe-editor .pe-token-2 {
-    color: color-mix(in srgb,currentColor 30%,#19c886);
+    color: color-mix(in srgb,currentColor 30%,var(--pe-write));
 }
 
 .pe-editor .pe-token-3 {
-    color: color-mix(in srgb,currentColor 30%,#f89c25);
+    color: color-mix(in srgb,currentColor 30%,var(--pe-refine));
 }
 
 dialog.pe-editor.expanded {
@@ -205,25 +205,25 @@ dialog.pe-editor.expanded {
     width: 36px;
     height: 20px;
     border-radius: 12px;
-    background: radial-gradient(circle at 10px 10px,#eee 7px,transparent 8px),#686868;
+    background: radial-gradient(circle at 10px 10px,white 7px,transparent 8px),var(--pe-switch-off);
 }
 
 .pe-editor button[aria-checked=true]::before {
-    background: radial-gradient(circle at 26px 10px,white 7px,transparent 8px),#09855c;
+    background: radial-gradient(circle at 26px 10px,white 7px,transparent 8px),var(--pe-primary-border);
 }
 
 .pe-editor details.pe-client summary::marker {
-    color: #68afff;
+    color: var(--pe-keep);
 }
 
 .pe-editor .pe-client small {
     float: right;
     opacity: .8;
-    font: 12px/22px monospace;
+    font: 12px/22px var(--pe-font-code);
 }
 
 .pe-editor .pe-client[data-error] small {
-    color: #ff937e;
+    color: var(--pe-remove);
 }
 
 .pe-editor .pe-client textarea {
@@ -303,7 +303,7 @@ dialog.pe-editor.expanded {
 
 .pe-editor .pe-vars span {
     flex: 1 1 100px;
-    color: #86d9b1;
+    color: var(--pe-write);
     overflow-wrap: anywhere;
 }
 
@@ -312,7 +312,7 @@ dialog.pe-editor.expanded {
 }
 
 .pe-editor .pe-variables small {
-    color: #ff937e;
+    color: var(--pe-remove);
 }
 
 .pe-editor .pe-variables[hidden],
@@ -322,11 +322,11 @@ dialog.pe-editor.expanded {
 
 .pe-editor .pe-client-status {
     font-size: 12px;
-    color: #85bdfa;
+    color: var(--pe-keep);
 }
 
 .pe-editor > header span {
-    font: 12px monospace;
+    font: 12px var(--pe-font-code);
     opacity: .8;
 }
 
@@ -346,7 +346,7 @@ dialog.pe-editor.expanded {
     height: 23px;
     padding: 0 8px;
     cursor: pointer;
-    font: 12px system-ui;
+    font: 12px var(--pe-font);
     background: var(--pe-control);
     color: inherit;
     border: 1px solid var(--pe-control-border);
@@ -369,8 +369,8 @@ dialog.pe-editor.expanded {
     flex: none;
     display: flex;
     align-items: center;
-    background: #45c78c16;
-    border: 1px solid #45c78c60;
+    background: color-mix(in srgb, var(--pe-write) 9%, transparent);
+    border: 1px solid color-mix(in srgb, var(--pe-write) 38%, transparent);
     border-radius: 7px;
     padding: 1px 4px 1px 9px;
     cursor: grab;
@@ -381,7 +381,7 @@ dialog.pe-editor.expanded {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font: 12px system-ui;
+    font: 12px var(--pe-font);
     margin-right: 5px;
 }
 
@@ -399,11 +399,11 @@ dialog.pe-editor.expanded {
     border: 0;
     padding: 2px 5px;
     background: transparent;
-    font: 15px system-ui;
+    font: 15px var(--pe-font);
 }
 
 .pe-editor .pe-chip button:hover {
-    background: #8884;
+    background: var(--pe-hover);
 }
 
 .pe-editor details[open]:has(.pe-chip) {
@@ -411,11 +411,11 @@ dialog.pe-editor.expanded {
 }
 
 .pe-editor .pe-plan:hover {
-    border-color: #45c78c;
+    border-color: var(--pe-write);
 }
 
 .pe-editor details:nth-child(2) summary::marker {
-    color: #db8079;
+    color: var(--pe-remove);
 }
 
 .pe-editor label:has(.pe-lora-panel:not(:empty)) {
@@ -453,9 +453,9 @@ dialog.pe-editor.expanded {
 }
 
 .pe-editor .pe-lora-toolbar > .pe-check:hover {
-    color: white;
+    color: var(--pe-primary-text);
     border-color: var(--pe-accent);
-    background: #09855c;
+    background: var(--pe-primary);
 }
 
 .pe-editor .pe-lora-menu {
@@ -494,7 +494,7 @@ dialog.pe-editor.expanded {
     width: 32px;
     height: 3px;
     border-radius: 4px;
-    background: #8888;
+    background: var(--pe-control-border);
 }
 
 .pe-editor .pe-lora-resize:focus-visible {
@@ -547,7 +547,7 @@ dialog.pe-editor.expanded {
     padding: 3px;
     border: 0;
     background: none;
-    font: 13px system-ui;
+    font: 13px var(--pe-font);
 }
 
 .pe-editor .pe-lora-row .pe-lora-grip {
@@ -585,7 +585,7 @@ dialog.pe-editor.expanded {
     height: 30px;
     overflow: hidden;
     border-radius: 6px;
-    background: #9764ef40;
+    background: color-mix(in srgb, var(--pe-direct) 25%, transparent);
 }
 
 .pe-editor .pe-lora-picture img {
@@ -616,7 +616,7 @@ dialog.pe-editor.expanded {
     width: 46px;
     padding: 4px 1px;
     text-align: center;
-    border: 1px solid #8885;
+    border: 1px solid var(--pe-divider);
     border-radius: 5px;
     background: var(--pe-control);
     color: inherit;
@@ -638,25 +638,25 @@ dialog.pe-editor.expanded {
 
 .pe-editor output {
     float: right;
-    font: 12px monospace;
+    font: 12px var(--pe-font-code);
 }
 
 .pe-editor output[data-level] {
     padding: 2px 6px;
     border-radius: 5px;
-    background: #8882;
+    background: var(--pe-tint);
 }
 
 .pe-editor output[data-level=ok] {
-    background: #32b6802b;
+    background: color-mix(in srgb, var(--pe-write) 17%, transparent);
 }
 
 .pe-editor output[data-level=near] {
-    background: #f3ad3855;
+    background: color-mix(in srgb, var(--pe-refine) 33%, transparent);
 }
 
 .pe-editor output[data-level=over] {
-    background: #eb595950;
+    background: color-mix(in srgb, var(--pe-remove) 31%, transparent);
 }
 
 .pe-editor .pe-code textarea {
