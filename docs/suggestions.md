@@ -36,6 +36,8 @@ Click or press Tab to insert a tag followed by a comma and space. Existing comma
 
 Open **Resolve & Preview → Dictionary**. Search the bundled tags and click a match to add it, or enter your own words and phrases, one per line or separated by commas. Click **Save dictionary**. Remove lines and save to delete entries. You can also edit the comma-separated list in **Settings → PromptEnvy → Autocomplete → Personal dictionary**.
 
+![Personal dictionary with bundled tags matching “light” above a list of your own words](dictionary.png)
+
 Personal matches appear first in both prompt fields, in the order you saved them. Capitalization, spaces and underscores are ignored when checking for duplicates. The editor keeps the original spelling so you can switch underscore removal on and off. Your personal list is stored in your ComfyUI settings and stays active when you switch remote dictionaries.
 
 ### Choose a tag dictionary
@@ -92,6 +94,8 @@ Up to three candidates are compared using full prompt counts from the selected t
 Open **Wording → Vocabulary** in the editor or **Dashboard → Try wording → Vocabulary**. Choose the positive or negative side, enter an original phrase and an alternative, then select **Save rule**. These rules work with recording disabled and no existing runs.
 
 For example, save **boy → man** as a positive rule. Type `There was a boy` and click **man** or press **Tab** to change just that word without adding a comma. Continue typing to leave the text unchanged. In **Resolve & Preview**, click inside an underlined phrase to see its alternatives, or click **Wording** to review them. The match also works in `There was a boy working on a car` and skips `cowboy`, LoRA tags and wildcard names.
+
+![Personal vocabulary with one rule chosen from the list and ready to change above it](vocabulary.png)
 
 - **Prefer** prioritizes a replacement, for example “early morning light” → “dawn”.
 - **Synonym** offers an additional alternative without giving it priority.

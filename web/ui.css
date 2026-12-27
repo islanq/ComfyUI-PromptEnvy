@@ -1104,27 +1104,6 @@ dialog.pe-modal.pe-prompt-dialog {
     gap: 8px;
 }
 
-.pe-dictionary .pe-picks {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-    max-height: 120px;
-    overflow: auto;
-}
-
-dialog.pe-dictionary[open] {
-    align-items: stretch;
-    text-align: left;
-}
-.pe-dictionary > :is(header, footer, input, textarea, label, p) {
-    box-sizing: border-box;
-    width: 100%;
-    margin: 0;
-}
-.pe-dictionary footer { justify-content: flex-end; }
-
-
-
 /* Keep client actions in the label row, out of the textarea's growing grid row. */
 .pe-editor .pe-client-caption {display:flex;align-items:center;gap:5px;min-height:28px}
 

@@ -1,5 +1,6 @@
-import { button, element, field } from "./components.js";
+import { button, element, field, panelSection, searchBox } from "./components.js";
 import { bundledTags, normalize, personalId, personalWords, saveWords, searchTags, uniqueWords } from "./dictionary.js";
+import { icon } from "./icons.js";
 import { savedAt } from "./save_notice.js";
 import { confirmClose, createModal, loadUIStyles, openModal } from "./ui.js";
 
@@ -20,13 +21,16 @@ export async function editWords(settings, enableDragging, format) {
             status.textContent = error instanceof RangeError ? error.message :
                 "Could not save the dictionary. Your changes are still here.";
         }
-    }, {className:"pe-button-primary"});
+    }, {icon:"floppy-disk", className:"pe-button-accept"});
 
     const dialog = createModal("Personal dictionary", "pe-panel pe-panel-small pe-dictionary", "Close Personal dictionary");
     dialog.dataset.layout = "PromptEnvy.pe-modal.pe-editor.pe-lists.pe-dictionary.layout.v1";
-    dialog.append(search, picks,
-        element("label", {htmlFor:text.id, textContent:"Your words · one per line or comma-separated"}),
-        text, status, element("footer", {}, save));
+    dialog.querySelector("header").prepend(icon("book-open-text", "write"));
+    dialog.append(
+        panelSection("Bundled tags", "tag", "refine", searchBox(search), picks),
+        panelSection("Your words", "text-aa", "write",
+            element("label", {htmlFor:text.id, textContent:"One per line or comma-separated"}), text),
+        status, element("footer", {}, save));
     const initial = text.value;
     const discard = () => text.value === initial || confirm("Discard dictionary changes?");
     confirmClose(dialog, discard);
@@ -40,7 +44,7 @@ export async function editWords(settings, enableDragging, format) {
                 text.value = [text.value.trim(), tag].filter(Boolean).join("\n");
                 text.scrollTop = text.scrollHeight;
                 render();
-            }, {disabled:words.has(key)})));
+            }, {icon:"plus-circle", kind:"write", disabled:words.has(key)})));
         if (!picks.childElementCount) picks.textContent = "No matching bundled tags.";
     }
 

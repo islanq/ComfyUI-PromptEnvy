@@ -1,4 +1,5 @@
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, iconSelect, panelSection, searchBox, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { downloadJSON } from "./save_notice.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 import { vocabularyRequest } from "./wording_store.js";
@@ -33,11 +34,11 @@ export async function openVocabulary(api, enableDragging, initialSide, changed) 
     const target = field("input", "Alternative phrase", {placeholder:"Alternative phrase", maxLength:96, required:true});
     const kind = field("select", "Preference");
     setOptions(kind, [["Prefer", "prefer"], ["Synonym", "synonym"], ["Hide", "hide"]]);
-    const save = element("button", {className:"pe-button-primary", textContent:"Save rule"});
+    const save = button("Save rule", null, {type:"submit", icon:"floppy-disk", className:"pe-button-accept"});
     const form = element("form", {onsubmit:event => {
         event.preventDefault();
         update("save", [{source:source.value,target:target.value,kind:kind.value,side:side.value}]);
-    }}, side, source, target, kind, save);
+    }}, iconSelect("text-align-left", side), source, icon("arrow-right"), target, iconSelect("star", kind), save);
     const status = element("p", {role:"status", textContent:"Loading…"});
     const search = field("input", "Search vocabulary", {type:"search", placeholder:"Search both sides", oninput:filter});
     const list = field("select", "Saved rules", {size:7, onchange:() => {
@@ -49,16 +50,19 @@ export async function openVocabulary(api, enableDragging, initialSide, changed) 
         target.value = item.target;
         kind.value = item.kind;
     }});
-    const remove = button("Remove rule", () => update("remove", [rules[list.value]]));
-    const upload = button("Import JSON", () => file.click());
-    const download = button("Export JSON", () => downloadJSON(rules, "promptenvy-vocabulary.json", 2));
+    const remove = button("Remove rule", () => update("remove", [rules[list.value]]), {icon:"trash", kind:"remove"});
+    const upload = button("Import JSON", () => file.click(), {icon:"download-simple", kind:"write"});
+    const download = button("Export JSON", () => downloadJSON(rules, "promptenvy-vocabulary.json", 2), {icon:"export", kind:"direct"});
     const file = element("input", {type:"file", accept:".json", hidden:true, onchange:importFile});
 
     const dialog = createModal("Personal vocabulary", "pe-panel pe-vocab", "Close Personal vocabulary");
     dialog.dataset.layout = "PromptEnvy.pe-vocab.layout.v1";
+    dialog.querySelector("header").prepend(icon("book-open-text", "keep"));
     dialog.append(
         element("p", {textContent:"Rules suggest a change in one direction only. Saving the same pair updates its preference."}),
-        form, status, search, list, element("nav", {}, remove, upload, download, file),
+        panelSection("Add or change a rule", "pencil-simple", "write", form),
+        panelSection("Your rules", "list-checks", "keep", searchBox(search), list, element("nav", {}, remove, upload, download, file)),
+        status,
     );
     const close = dialog.querySelector(".pe-button-close");
 
