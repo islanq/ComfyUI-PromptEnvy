@@ -189,14 +189,18 @@ def run_id(data):
     return run
 
 
+def read_payload(db, run):
+    row = db.execute("SELECT payload FROM prompts WHERE run=?", (run,)).fetchone()
+    return json.loads(row["payload"]) if row else None
+
+
 def locked_payload(db, run):
     """Read a run's payload for editing, or None if the run is gone.
 
     Takes the write lock first, so another request can't change the payload before it is saved.
     """
     db.execute("BEGIN IMMEDIATE")
-    row = db.execute("SELECT payload FROM prompts WHERE run=?", (run,)).fetchone()
-    return json.loads(row["payload"]) if row else None
+    return read_payload(db, run)
 
 
 def save_payload(db, run, payload):
@@ -285,12 +289,6 @@ def update_context(db, data):
     payload = locked_payload(db, run)
     if payload is None:
         return {"updated": False}
-    removed = payload.get("removed_images", [])
-    context["images"] = [image for image in context["images"] if without_archive(image) not in removed]
-    # ComfyUI clears its temp folder, so keep a copy of previews stored there.
-    if any(image.get("type") == "temp" for image in context["images"]):
-        from .image_archive import archive_history
-        archive_history(db, context["images"])
     previous = payload.get("context", {}).get("snapshot")
     snapshot = context.get("snapshot")
     if previous and not snapshot:
@@ -301,6 +299,14 @@ def update_context(db, data):
         identity = json.dumps([run, snapshot], sort_keys=True, ensure_ascii=False)
         run = hashlib.sha256(identity.encode()).hexdigest()[:32]
         add_run(db, run, payload)
+        # It may exist already, with its own list of removed images.
+        payload = read_payload(db, run)
+    removed = payload.get("removed_images", [])
+    context["images"] = [image for image in context["images"] if without_archive(image) not in removed]
+    # ComfyUI clears its temp folder, so keep a copy of previews stored there.
+    if any(image.get("type") == "temp" for image in context["images"]):
+        from .image_archive import archive_history
+        archive_history(db, context["images"])
     if snapshot and payload.get("locked") and "original" in snapshot:
         payload["templates"] = snapshot["original"]
     payload["context"] = context

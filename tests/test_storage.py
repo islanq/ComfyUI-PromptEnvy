@@ -64,6 +64,26 @@ class StorageTests(TestCase):
         run = "b" * 32
         self.assertFalse(post("remove_image", image=images[1]))
 
+    def test_removed_image_stays_removed_after_client_changes(self):
+        path = self.root / "history"
+        run = "a" * 32
+        image = dict(filename="a.png", subfolder="")
+        history(path, "POST", dict(positive="fog", negative="", seed=1, run=run, locked=False, cleanup=False,
+                                   templates=dict(positive="fog", negative="")))
+        def report(director):
+            history(path, "POST", dict(action="context", run=run, context=dict(
+                models=[], loras=[], images=[image], snapshot=dict(version=1, director=director))))
+        report("Main")
+        # A cached output keeps its run ID, so changed settings are saved as a second run.
+        report("Other")
+        second = history(path, "GET", {})["entries"][0]
+        self.assertNotEqual(second["run"], run)
+        history(path, "POST", dict(action="remove_image", run=second["run"], image=image))
+        report("Other")
+        second, first = history(path, "GET", {})["entries"]
+        self.assertEqual(second["context"]["images"], [])
+        self.assertEqual(first["context"]["images"], [image])
+
     def test_annotations(self):
         path = self.root / "history"
         history(path, "POST", dict(action="import", filename="h.txt", content="fog"))
