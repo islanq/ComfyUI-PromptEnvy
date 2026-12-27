@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { averageLengths, chosenModel, chooseModel, compareFamilies, encoderTypeFor, errorEntries, familyOf, hostRows, modelOrders,
+    passesFilters, placeFor, reconcileChoices, runTestJobs, saveEncoderType, speedEntries, speedOf, testJobs, testScores,
+    testTemperatures, untestedModels, unusable } from "../web/model_store.js";
+
+const native = {models:["m1", "m2"], entries:{m1:{path:"D:\\models\\big.gguf", label:"GGUF · big.gguf"}, m2:{label:"bge", role:"Embedding"}}};
+const comfy = {models:["sub/qwen.safetensors"], encoder_types:["flux", "krea2"]};
+const rows = hostRows(native, comfy).map(row => ({...row, id:row.provider + ":" + row.model}));
+assert.deepEqual(rows.map(row => [row.name, familyOf(row)]), [["big.gguf", "Other"], ["bge", unusable], ["qwen.safetensors", "Other"]]);
+assert.deepEqual([unusable, "Other", "Qwen 10", "Qwen 3"].sort(compareFamilies), ["Qwen 3", "Qwen 10", "Other", unusable]);
+
+// Choices, including ones whose file has gone.
+chooseModel(rows[0], {native, comfy});
+assert.deepEqual([chosenModel().model, chosenModel().label, chosenModel().layers], ["m1", "GGUF · big.gguf", 0]);
+chooseModel(rows[2], {native, comfy});
+assert.equal(chosenModel().encoder_type, "krea2");
+saveEncoderType("sub/qwen.safetensors", "flux");
+assert.equal(encoderTypeFor("sub/qwen.safetensors", comfy.encoder_types), "flux");
+assert.equal(encoderTypeFor("sub/qwen.safetensors", ["other"]), "other", "A type ComfyUI no longer offers is dropped");
+assert.equal(encoderTypeFor("new"), "");
+reconcileChoices(native, {...comfy, models:[]});
+assert.equal(chosenModel(), null);
+
+const on = (...labels) => new Set(labels);
+assert(passesFilters({provider:"native", vision:"ready"}, on("Sees images", "GGUF", "ComfyUI")));
+assert(!passesFilters({provider:"native", vision:"ready"}, on("Sees images", "Thinking")));
+assert(!passesFilters({provider:"comfy"}, on("GGUF")));
+
+// Prefer a speed test, then the device in use.
+const speeds = [{kind:"Text", device:"CPU", rate:9, runs:3}, {kind:"Speed test", device:"GPU", rate:50, runs:1}, {kind:"Speed test", device:"CPU", rate:5, runs:1}];
+const quick = {...rows[0], name:"a", speeds, bytes:2}, slow = {...rows[0], id:"slow", name:"b", bytes:1};
+assert.equal(placeFor(quick), "CPU");
+assert.equal(speedOf(quick).rate, 5);
+assert.deepEqual([slow, quick].sort(modelOrders.speed), [quick, slow]);
+assert.deepEqual([quick, slow].sort(modelOrders.size), [slow, quick]);
+assert.deepEqual(untestedModels([quick, slow, {...slow, backend:"transformers"}, {...slow, provider:"ollama"}]), [slow]);
+assert.deepEqual(speedEntries([quick], "rate", "Speed test", true).map(item => [item.device, item.value]), [["GPU", 50], ["CPU", 5]]);
+assert.deepEqual(averageLengths([{runs:1, words:10, characters:50}, {runs:3, words:20, characters:90}]), {runs:4, words:18, characters:80});
+
+const replies = [{count:4, settings:{Mode:"Rewrite"}}, {count:1, settings:{}}];
+const marked = {...quick, replies, dings:[{settings:{Mode:"Rewrite"}}]};
+assert.deepEqual(errorEntries([marked], "Model").map(({total, missed}) => [total, missed]), [[5, 1]]);
+assert.deepEqual(errorEntries([marked], "Mode").map(({value, rate}) => [value, rate]), [["Rewrite", .25], ["Not used", 0]]);
+
+// Prompt tests
+assert.deepEqual(testTemperatures("0, 0.7, 0"), [0, .7]);
+assert.deepEqual(testTemperatures("0, 3"), []);
+assert.deepEqual(testTemperatures("hot"), []);
+const tests = [{id:1, name:"One"}, {id:2, name:"Two"}], thinker = {...slow, thinking:"switch"};
+const jobs = testJobs([quick, thinker, {...slow, writes:false}], tests, [0], "both");
+assert.deepEqual(jobs.map(job => [job.row.id, job.name, job.body.thinking]), [["native:m1", "One", false], ["native:m1", "Two", false],
+    ["slow", "One", false], ["slow", "Two", false], ["slow", "One", true], ["slow", "Two", true]]);
+const result = (test, score, reply) => ({test, score, reply, file:quick.path, embedder:"e", settings:{Temperature:0}});
+const {groups} = testScores([quick], [result(1, .9, "A cat"), result(2, .5, "Here is your prompt"), result(3, 1, "")], tests, "e");
+assert.deepEqual(groups.map(({mean, extras, setup}) => [mean, extras, setup]), [[.7, 1, "Temperature 0"]]);
+
+// A failed model skips its other tests. Stopping isn't a failure.
+const scored = [], controller = new AbortController();
+const options = {hidden:() => false, signal:controller.signal, progress() {}, score:ids => { scored.push(ids); }};
+assert.deepEqual(await runTestJobs(jobs, {...options, reply:async job => {
+    if (job.row === quick && job.name === "Two") throw Error("Out of memory");
+    return {id:job.row.id + job.name};
+}}), {finished:5, failures:["a · Two · Out of memory"]});
+assert.deepEqual(scored.map(ids => ids.length), [1, 4]);
+assert.deepEqual(await runTestJobs(jobs, {...options, reply:async () => { controller.abort(); throw Error("Aborted"); }}), {finished:0, failures:[]});

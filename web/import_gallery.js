@@ -1,4 +1,5 @@
 import { button, element, field } from "./components.js";
+import { importedImages, importedImageUrl } from "./image_archive_store.js";
 import { createModal, openModal } from "./ui.js";
 
 export function openImportGallery(parent, api, drag) {
@@ -21,7 +22,7 @@ export function openImportGallery(parent, api, drag) {
     panel.addEventListener("close", () => { revision++; });
 
     function card(item) {
-        const href = api.apiURL("/promptenvy/image-archive?" + new URLSearchParams({digest:item.digest}));
+        const href = importedImageUrl(api, item.digest);
         return element("a", {
             href, target:"_blank", rel:"noopener noreferrer",
             title:item.width + " × " + item.height + " · " + item.created + " · " + item.digest,
@@ -33,10 +34,8 @@ export function openImportGallery(parent, api, drag) {
         previous.disabled = next.disabled = true;
         status.textContent = "Loading images…";
         try {
-            const response = await api.fetchApi("/promptenvy/image-archive?" + new URLSearchParams({q:query,page}));
-            const data = await response.json();
+            const data = await importedImages(api, query, page);
             if (current !== revision) return;
-            if (!response.ok) throw Error(data.error || "Could not load images.");
             grid.replaceChildren(...data.items.map(card));
             status.textContent = data.items.length ? "Page " + (page + 1) : "No matching imported images.";
             previous.disabled = !page;

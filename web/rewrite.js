@@ -1,11 +1,12 @@
 import { button, element, field, setOptions } from "./components.js";
 import { modelDebug, nativeMonitor, thinkingBox } from "./model_controls.js";
 import { modelPicker } from "./model_picker.js";
-import { generateLocalAI, protectRewrite, readRewrite, saveRewrite } from "./rewrite_store.js";
+import { presetRequest, readRewrite, rewriteChoices, rewriteDraft, rewriteRequest, rewriteTemplates, runRewrites, saveRewrite,
+    scriptDefaults } from "./rewrite_store.js";
 import { savedAt } from "./save_notice.js";
 import { stashSelection } from "./stash_store.js";
 import { createModal, movableGrip, styleClose } from "./ui.js";
-import { referencePanel, visionTemplates } from "./vision.js";
+import { referencePanel } from "./vision.js";
 import { contextPreview, dingControls, systemPromptControls, zenControls } from "./zen_controls.js";
 
 export function attachRewrite(dialog, templates, fields, api, checkpoint, count, editorLayout, scriptSettings, {quick = false, surrounding = {}} = {}) {
@@ -44,18 +45,16 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     custom.before(modelBar, models.box);
     async function useForScripts({target}) {
         const config = models.config();
-        const comfy = config?.provider === "comfy";
-        if (!config || (!comfy && (config.provider !== "native" || !/\.gguf\b/i.test(config.label)))) {
+        const defaults = scriptDefaults(config);
+        if (!defaults) {
             status.textContent = "Select a ComfyUI text encoder or a GGUF chat model first.";
             return;
         }
-        const defaults = comfy ? {TextModel:config.model, EncoderType:config.encoder_type} :
-            {GGUFModel:config.model, GGUFLayers:config.layers ?? 0};
         target.disabled = true;
         try {
             for (const [key, value] of Object.entries(defaults))
                 await scriptSettings.setSettingValue("PromptEnvy.Scripts." + key, value);
-            status.textContent = "Saved default for " + (comfy ? "local.textGen" : "local.ggufGen");
+            status.textContent = "Saved default for " + (config.provider === "comfy" ? "local.textGen" : "local.ggufGen");
             savedAt("Saved in the active ComfyUI profile · comfy.settings.json · PromptEnvy.Scripts");
         } catch (error) { status.textContent = error.message; }
         finally { target.disabled = false; }
@@ -174,18 +173,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             zen.render();
         };
         contextLabel.textContent = active.side + (active.preview ? " preview" : " template");
-        const templates = {
-            Rewrite:"Improve clarity while preserving meaning.",
-            Expand:"Add concrete visual details.",
-            Condense:"Use fewer words while preserving key details.",
-            Alternatives:"Generate at least three independently seeded alternatives.",
-            Cinematic:"Describe the framing, lighting and atmosphere in cinematic language. Keep the subject and action.",
-            "Prompt tags":"Convert the selection to concise comma-separated visual tags.",
-            "Natural language":"Turn the selection into a fluent visual description without adding new subjects.",
-            ...visionTemplates,
-            Custom:"",
-        };
-        setOptions(picker, Object.keys(templates).map(name => [name, name]));
+        setOptions(picker, Object.keys(rewriteTemplates).map(name => [name, name]));
         const saved = element("optgroup", {label:"Saved instructions"});
         picker.append(saved);
         function populateSaved() {
@@ -193,7 +181,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         }
         populateSaved();
         picker.onchange = () => {
-            command.value = templates[picker.value] ?? presetText(picker.value.slice(6));
+            command.value = rewriteTemplates[picker.value] ?? presetText(picker.value.slice(6));
             generateButton.textContent = "Generate";
             if (picker.value === "Custom") command.focus();
         };
@@ -202,7 +190,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         if (picker.value === "Custom") command.value = instructions.value;
         const initial = readRewrite("defaultInstruction");
         if (!editingCustom && active.start !== active.end && initial?.text) {
-            picker.value = templates[initial.mode] === initial.text ? initial.mode : "Custom";
+            picker.value = rewriteTemplates[initial.mode] === initial.text ? initial.mode : "Custom";
             command.value = initial.text;
         }
         const makeDefault = button("Set as default", () => {
@@ -263,7 +251,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 popup.remove();
                 if (!confirmed || !active || active.pending) return;
                 try {
-                    await presetRequest("update", {name, old_name:name, instructions:value.trim()});
+                    await updatePresets("update", {name, old_name:name, instructions:value.trim()});
                     presets.value = name;
                     zen?.selectPreset?.(name);
                 } catch (error) { status.textContent = error.message; }
@@ -535,15 +523,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     const update = button("Update", () => editPreset("update", presets.value, instructions.value));
     remove.textContent = "Delete";
     remove.before(update);
-    async function presetRequest(action, payload = {}) {
-        const response = await api.fetchApi("/promptenvy/ai-presets", {
-            method:"POST", headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({action, ...payload}),
-        });
-        const data = await response.json();
-        if (!response.ok) throw Error(data.error || "Preset request failed.");
-        if (action === "save" || action === "update") savedAt(response);
-        savedPresets = data.presets;
+    async function updatePresets(action, payload) {
+        savedPresets = await presetRequest(api, action, payload);
         listPresets();
     }
     function listPresets() {
@@ -558,9 +539,9 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         try {
             const legacy = readRewrite("presets");
             if (Array.isArray(legacy) && legacy.length) {
-                await presetRequest("migrate", {presets:legacy});
+                await updatePresets("migrate", {presets:legacy});
                 saveRewrite("presets", []);
-            } else await presetRequest("list");
+            } else await updatePresets("list");
         } catch (error) { status.textContent = error.message; }
     }
     presets.onchange = () => instructions.value = presetText(presets.value);
@@ -568,14 +549,14 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         try {
             if (action === "delete") {
                 if (!name || !window.confirm("Delete preset " + name + "?")) return;
-                await presetRequest(action, {name});
+                await updatePresets(action, {name});
                 return;
             }
             if (!value.trim()) throw Error("Enter instructions first.");
             if (action === "update" && !name) throw Error("Select a saved preset first.");
             const next = window.prompt("Preset name", name || value.trim().slice(0,85));
             if (!next?.trim()) return;
-            await presetRequest(action, {name:next.trim(), old_name:name, instructions:value.trim()});
+            await updatePresets(action, {name:next.trim(), old_name:name, instructions:value.trim()});
             presets.value = next.trim();
             if (zen) zen.selectPreset?.(next.trim());
         } catch (error) { status.textContent = error.message; }
@@ -619,34 +600,15 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
             position();
         };
         try {
-            const failures = [];
-            const batch = runs > 1 && ["native", "comfy"].includes(body.provider);
-            for (let i = 0; i < (batch ? 1 : runs); i++) {
-                const payload = body.sampling ? {...body, sampling:{...body.sampling,
-                    seed:(body.sampling.seed + i) % 2147483648}} : body;
-                pending = payload;
-                if (runs > 1) status.textContent = batch ? "Generating " + runs + " choices…" : "Generating " + (i+1) + " of " + runs + "…";
-                const response = await generateLocalAI(api, {...payload, runs:batch ? runs : 1, debug:true}, showText,
-                    {cache:"no-store", signal:current.signal});
-                const data = await debug.response(response);
-                if (current.signal.aborted) return;
-                if (!response.ok && !data.retryable) {
-                    const error = data.error || "Local request failed.";
-                    debug.add({...data, error}, payload, response.status);
-                    failures.push("Run " + (i + 1) + " · " + error);
-                    continue;
-                }
-                for (const [index, row] of (batch && data.results || [data]).entries()) {
-                    try {
-                        if (row.error) throw Error(row.error);
-                        use({settings:data.settings, ...row}, current.signal, row.seed ?? payload.sampling?.seed);
-                        debug.add(row, payload);
-                    } catch (error) {
-                        debug.add({...row, error:error.message}, payload, response.ok ? undefined : response.status);
-                        failures.push("Run " + (i + index + 1) + " · " + error.message);
-                    }
-                }
-            }
+            const failures = await runRewrites(api, body, runs, {
+                signal:current.signal, read:debug.response, writing:showText, record:debug.add,
+                use:(data, seed) => use(data, current.signal, seed),
+                starting(payload, i, batch) {
+                    pending = payload;
+                    if (runs > 1) status.textContent = batch ? "Generating " + runs + " choices…" : "Generating " + (i+1) + " of " + runs + "…";
+                },
+            });
+            if (!failures) return;
             status.textContent = failures.join(" ");
             if (!failures.length && active.review && new Set(active.review.choices).size < active.review.choices.length)
                 status.textContent = "Repeated wording detected. Check Sample and try a higher temperature.";
@@ -670,33 +632,26 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         const config = models.config();
         if (!config) return showModels(true);
         if (config.provider === "comfy") Object.assign(config, zen?.nativeOptions());
-        const {original, start, end, side} = active;
-        const before = original.slice(0, start), after = original.slice(end);
-        const text = active.text ?? original.slice(start, end);
-        const edited = before + text + after;
-        let mask;
-        try { mask = protectRewrite(edited, start, start + text.length); }
+        const {side} = active;
+        let draft;
+        try { draft = rewriteDraft(active); }
         catch (error) { debug.reset(); debug.add({error:error.message}, config); status.textContent = error.message; position(); return; }
+        const {before, text, after, edited, mask} = draft;
         showModels(false);
         active.mode = mode;
         custom.hidden = !!zen || mode !== "Custom";
-        const {provider, model, context, layers} = config;
         let references;
         try { references = zen?.references(config) || {}; }
         catch (error) { debug.reset(); debug.add({error:error.message}, config); status.textContent = error.message; return; }
         const params = zen?.sampling();
         if (zen && !params) return;
-        const {runs = 1, thinking = false, effort, ...sampling} = params || {};
-        const independent = !!params && mode === "Alternatives";
-        request({...references, provider, model, context:references.images ? Math.max(context || 0, 4096 * references.images.length) : context, layers, encoder_type:config.encoder_type, use_default_template:config.use_default_template, mtp:config.mtp, thinking, effort, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
-            instructions:mode === "Custom" ? instructions.value : "",
-            system_prompt:zen?.systemPrompt(), template:zen?.querySelector('select[aria-label="Rewrite template"]').selectedOptions[0]?.text,
-            prompt:mask.prompt, ...(zen?.querySelector("[data-context]").checked ?
-                {include_context:true, before:before.slice(-240), after:after.slice(0,240)} : {})}, (data, signal, seed) => {
-            const lines = mode === "Alternatives" && !independent ? data.text.split(/\r?\n/).filter(s => s.trim()).slice(0,3) : [data.text];
-            const choices = lines.map(line => mask.restore(line.trim()));
-            if ((before.trim() || after.trim()) && choices.some(value => [original.trim(), edited.trim()].includes(value.trim())))
-                throw Error("The model repeated the full prompt. Try again with surrounding text off.");
+        const {body, runs, sampling} = rewriteRequest(draft, config, {mode, side, references, params,
+            instructions:instructions.value, systemPrompt:zen?.systemPrompt(),
+            template:zen?.querySelector('select[aria-label="Rewrite template"]').selectedOptions[0]?.text,
+            context:zen?.querySelector("[data-context]").checked});
+        const {provider, model} = config;
+        request(body, (data, signal, seed) => {
+            const choices = rewriteChoices(draft, body, data.text);
             function apply(value, append) { applySelection(value, append, signal); }
             function add(tag, label, click) {
                 return results.appendChild(element(tag, {textContent:label, onclick:click}));
@@ -728,6 +683,6 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
                 zen?.refreshTokens?.();
                 position();
             });
-        }, independent ? Math.max(3, runs) : runs, mask.preview);
+        }, runs, mask.preview);
     }
 }

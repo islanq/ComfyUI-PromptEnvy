@@ -1,4 +1,5 @@
 import { button, element, field, setOptions } from "./components.js";
+import { errorEntries, replySettings, shortName as short, speedEntries } from "./model_store.js";
 import { promptTests } from "./prompt_tests.js";
 
 const measures = {
@@ -12,8 +13,6 @@ const measures = {
 };
 // Color shows where a model ran, so it never changes with rank or filters.
 const places = {GPU:"--gpu", ComfyUI:"--comfyui", "CPU or partial GPU":"--cpu"};
-const placeOf = device => places[device] ? device : "CPU or partial GPU";
-const short = name => name.replace(/\.(?:gguf|safetensors|sft)$/i, "");
 const show = (value, measure) => (value < 10 ? value.toFixed(1) : Math.round(value)) + measures[measure].unit;
 
 function svg(tag, props = {}, ...children) {
@@ -63,20 +62,7 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
     const view = element("div", {className:"pe-analytics", role:"region", ariaLabel:"Analytics", hidden:true},
         element("div", {className:"pe-analytics-controls"}, tabs, taskLabel, compareLabel, testAll), tiles, note, charts, errors, prompts.view, tip);
 
-    // One entry per model and device. Loading doesn't depend on the task, so it combines them all.
-    function entries(by, kind) {
-        return rows.flatMap(row => {
-            const speeds = (row[{think:"thoughts", words:"lengths"}[by] ?? "speeds"] ?? []).filter(speed => by === "words" || (by === "load" ? speed.loads : speed.kind === kind && speed[by]));
-            return [...Map.groupBy(speeds, speed => speed.device)].map(([device, group]) => {
-                const weight = speed => by === "load" ? speed.loads : speed.runs;
-                const runs = group.reduce((sum, speed) => sum + weight(speed), 0);
-                return {row, device, runs, characters:group[0].characters, id:row.id + device, place:placeOf(device),
-                    value:group.reduce((sum, speed) => sum + speed[by] * weight(speed), 0) / runs,
-                    recent:group.flatMap(speed => speed.recent ?? []).map(run => run[by]).filter(Boolean)};
-            });
-        }).sort((a, b) => measures[by].higher ? b.value - a.value : a.value - b.value);
-    }
-
+    const entries = (by, kind) => speedEntries(rows, by, kind, measures[by].higher);
     function link(id) {
         for (const mark of view.querySelectorAll("[data-id]")) mark.classList.toggle("pe-linked", mark.dataset.id === id);
     }
@@ -148,16 +134,11 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
         scatter.replaceChildren(chart);
     }
 
-    // One entry per model, or per model and value of the chosen setting.
     function drawErrors() {
-        const settings = [...new Set(rows.flatMap(row => (row.replies ?? []).flatMap(reply => Object.keys(reply.settings))))].sort();
+        const settings = replySettings(rows);
         setOptions(compare, ["Model", ...settings].map(name => [name, name]));
         compare.value = settings.includes(split) ? split : "Model";
-        const by = compare.value, valueOf = item => by === "Model" ? "" : item.settings[by] ?? "Not used";
-        const items = rows.flatMap(row => [...Map.groupBy(row.replies ?? [], valueOf)].map(([value, group]) => {
-            const total = group.reduce((sum, reply) => sum + reply.count, 0), missed = (row.dings ?? []).filter(ding => valueOf(ding) === value).length;
-            return {row, value, total, missed, rate:missed / total};
-        })).sort((a, b) => by !== "Model" && a.row.name.localeCompare(b.row.name) || b.rate - a.rate || b.total - a.total);
+        const items = errorEntries(rows, compare.value);
         note.textContent = items.length ? "" : "Nothing counted yet. Zen counts each reply from now on. Click 🔔 under a reply that didn’t follow your instructions to record it here.";
         errors.hidden = compareLabel.hidden = !items.length;
         errorBars.replaceChildren(...items.map(({row, value, total, missed, rate}) => {

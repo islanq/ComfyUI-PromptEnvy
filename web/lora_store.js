@@ -99,3 +99,15 @@ export async function readLora(api, name, {words} = {}) {
     }
     return result;
 }
+
+export async function loraRoots(api) {
+    const response = await api.fetchApi("/promptenvy/lora-roots", {cache:"no-store"});
+    if (!response.ok) throw new Error();
+    return response.json();
+}
+
+// Contents of lora_paths.txt for folders typed one per line, or nothing unless every path is absolute.
+export function loraPathsFile(text) {
+    const lines = [...new Set(text.split(/\r?\n/).map(s => s.trim()).filter(Boolean))];
+    if (lines.length && lines.every(line => /^(?:[a-z]:[\\/]|\/|\\\\)/i.test(line))) return lines.join("\n") + "\n";
+}

@@ -1,5 +1,5 @@
 import { button, element, field as labeled } from "./components.js";
-import { freshLoraIndex } from "./lora_store.js";
+import { freshLoraIndex, loraPathsFile, loraRoots } from "./lora_store.js";
 import { downloadFile } from "./save_notice.js";
 
 // Upkeep for the LoRA library. refresh(true) reads every file's details again. signal ends a scan with the window.
@@ -30,21 +30,19 @@ export function managePanel({api, request, refresh, signal}) {
     async function read() {
         status.textContent = "Checking registered folders…";
         try {
-            const response = await api.fetchApi("/promptenvy/lora-roots", {cache:"no-store"});
-            if (!response.ok) throw new Error();
-            const roots = await response.json();
+            const roots = await loraRoots(api);
             status.textContent = roots.length ? "" : "No registered LoRA folders.";
             status.append(...roots.map(({path, state}, i) => element("div", {textContent:(i+1) + ". " + path + " · " + state})));
         } catch { status.textContent = "Could not read LoRA folders. Restart ComfyUI and refresh."; }
     }
     function download() {
-        const lines = [...new Set(input.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean))];
-        if (!lines.length || lines.some(line => !/^(?:[a-z]:[\\/]|\/|\\\\)/i.test(line))) {
+        const text = loraPathsFile(input.value);
+        if (!text) {
             message.textContent = " Enter absolute paths without quotes.";
             return;
         }
         const link = document.createElement("a");
-        link.href = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], {type:"text/plain"}));
+        link.href = URL.createObjectURL(new Blob([text], {type:"text/plain"}));
         link.download = "lora_paths.txt";
         downloadFile(link);
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);

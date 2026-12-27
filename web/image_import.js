@@ -1,5 +1,6 @@
 import { button, element, field, setOptions } from "./components.js";
-import { imageChoices, imageFields, metadataObject } from "./image_metadata.js";
+import { archiveImage, imageDocuments } from "./image_archive_store.js";
+import { imageChoices, imageFields } from "./image_metadata.js";
 import { openImportGallery } from "./import_gallery.js";
 import { savedAt } from "./save_notice.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
@@ -12,16 +13,6 @@ function targetSelect(value) {
     setOptions(select, [["Positive", "positive"], ["Negative", "negative"]]);
     select.value = value;
     return select;
-}
-
-async function archiveImage(api, file, fields, documents, choices) {
-    const upload = new FormData();
-    upload.append("image", file);
-    upload.append("metadata", JSON.stringify({fields:Object.fromEntries(fields), documents, choices}));
-    const response = await api.fetchApi("/promptenvy/image-archive", {method:"POST", body:upload});
-    const result = await response.json();
-    if (!response.ok) throw Error(result.error || "Image archive unavailable.");
-    return response;
 }
 
 export function attachImageImport(editor, opener, templates, drag, api) {
@@ -148,11 +139,7 @@ export function attachImageImport(editor, opener, templates, drag, api) {
                 url = URL.createObjectURL(file);
                 image.src = url;
                 image.hidden = false;
-                const documents = {};
-                for (const key of ["workflow", "prompt"]) {
-                    const data = metadataObject(fields.get(key));
-                    if (data) documents[key] = data;
-                }
+                const documents = imageDocuments(fields);
                 if (Object.keys(documents).length) {
                     json.value = JSON.stringify(documents.prompt && documents.workflow ? documents :
                         documents.workflow ?? documents.prompt,null,2);

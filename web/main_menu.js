@@ -1,3 +1,6 @@
+import { rebootServer } from "./reboot_store.js";
+import { wildcardChanges } from "./wildcard_store.js";
+
 export function mainMenu(app, api, openEditor) {
     function notify(detail, severity = "info") {
         if (app.extensionManager?.toast?.add) {
@@ -7,39 +10,7 @@ export function mainMenu(app, api, openEditor) {
 
     async function reboot() {
         if (!window.confirm("Reboot ComfyUI for everyone on this server? Running and queued jobs may be lost. Save your workflow first.")) return;
-        const post = {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"};
-        if (["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)) {
-            try {
-                const ticket = await api.fetchApi("/promptenvy/reboot-token", post);
-                if (!ticket.ok) {
-                    notify(`Reboot unavailable (HTTP ${ticket.status}). Restart ComfyUI manually once after updating PromptEnvy.`, "error");
-                    return;
-                }
-                const {token} = await ticket.json();
-                if (!token) throw Error();
-                const result = await api.fetchApi("/promptenvy/reboot", {
-                    ...post, headers: {...post.headers, "X-PromptEnvy-Reboot-Token": token},
-                });
-                if (result.status === 202) notify("Restart scheduled. Wait for ComfyUI to reconnect.");
-                else notify(`Restart rejected (HTTP ${result.status}). Check the server console.`, "error");
-            } catch {
-                notify("Could not confirm the restart. Check the ComfyUI console.", "warn");
-            }
-            return;
-        }
-        let response;
-        try {
-            response = await api.fetchApi("/manager/reboot", post);
-            // Older Manager releases expose only GET.
-            if (response.status === 405) response = await api.fetchApi("/manager/reboot", {cache: "no-store"});
-        } catch {
-            // Manager can replace the process before sending an HTTP response.
-            notify("Connection closed. Wait for ComfyUI to reconnect or check its console.", "warn");
-            return;
-        }
-        if (response.ok) notify("Reboot requested. Wait for ComfyUI to reconnect.");
-        else if (response.status === 403) notify("ComfyUI-Manager denied the reboot request.", "error");
-        else notify(`Reboot unavailable (HTTP ${response.status}). Check that ComfyUI-Manager is enabled.`, "error");
+        notify(...await rebootServer(api, window.location.hostname));
     }
 
     async function refresh() {
@@ -47,10 +18,7 @@ export function mainMenu(app, api, openEditor) {
             const panels = [...document.querySelectorAll(".pe-wildcards[open]")];
             const states = await Promise.all((panels.length ? panels : [null]).map(async panel => {
                 const name = panel?.querySelector("select").value || "";
-                const query = new URLSearchParams({name, version: ""});
-                const response = await api.fetchApi("/promptenvy/wildcards/watch?" + query, {cache: "no-store"});
-                if (!response.ok) throw Error();
-                const state = await response.json();
+                const state = await wildcardChanges(api, {name});
                 if (!Array.isArray(state.names)) throw Error();
                 return {panel, name, state};
             }));

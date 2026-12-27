@@ -1,5 +1,5 @@
 import { button, element, field, setOptions } from "./components.js";
-import { readRewrite, saveRewrite, surroundingText } from "./rewrite_store.js";
+import { readRewrite, saveRewrite, surroundingText, systemPromptRequest } from "./rewrite_store.js";
 import { savedAt, saveLocation } from "./save_notice.js";
 import { movableGrip } from "./ui.js";
 
@@ -181,17 +181,7 @@ export function systemPromptControls(api, zen) {
         notice.textContent = "";
     });
 
-    async function request(body) {
-        const response = await api.fetchApi("/promptenvy/system-prompt", {
-            method:"POST", headers:{"Content-Type":"application/json"},
-            body:JSON.stringify(body), signal:AbortSignal.timeout(15000),
-        });
-        const data = await response.json();
-        if (!response.ok) throw Error(data.error || "Could not access the system prompt file.");
-        return {response, prompt:data.prompt};
-    }
-
-    request({action:"load"}).then(({response, prompt:saved}) => {
+    systemPromptRequest(api, {action:"load"}).then(({response, prompt:saved}) => {
         if (!zen.isConnected || revision) return;
         if (saved != null) {
             prompt.value = saved;
@@ -208,7 +198,7 @@ export function systemPromptControls(api, zen) {
         save.disabled = reset.disabled = prompt.readOnly = true;
         notice.textContent = "Saving…";
         try {
-            const {response} = await request({action:"save", prompt:value});
+            const {response} = await systemPromptRequest(api, {action:"save", prompt:value});
             try { localStorage.removeItem("PromptEnvy.Rewrite.systemPrompt"); } catch {}
             if (!zen.isConnected) return;
             prompt.value = value;

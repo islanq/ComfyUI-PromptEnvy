@@ -1,19 +1,6 @@
 import { button, element, field as labeled } from "./components.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
-
-const field = (node, name) => node.widgets?.find(widget => widget.name === name);
-
-export function widgetRules(node) {
-    let config;
-    try { config = JSON.parse(field(node, "rules")?.value || "{}"); } catch { config = {}; }
-    return {
-        regex: config?.regex === true,
-        match: Array.isArray(config?.match) ? config.match.map(String) : [],
-        replace: Array.isArray(config?.replace) ? config.replace.map(rule => ({
-            pattern: String(rule.pattern ?? ""), replacement: String(rule.replacement ?? ""),
-        })) : [],
-    };
-}
+import { field, widgetRules } from "./thief_store.js";
 
 export async function openWidgetRules(node, changed, enableDragging) {
     await loadUIStyles();

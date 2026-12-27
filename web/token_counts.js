@@ -1,11 +1,6 @@
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
-
-export const encoderId = "PromptEnvy.Tokens.Encoder";
-export const filenameId = "PromptEnvy.Tokens.SentencePieceFile";
-export const budgetId = "PromptEnvy.Tokens.Budget";
-export const families = ["CLIP-L", "LongCLIP", "Qwen 2.5 / 3 / VL / Krea 2", "Qwen 3.5",
-    "T5-XXL", "UMT5-XXL", "Gemma 2"];
+import { budgetId, countTokens, encoderId, filenameId, tokenLimits, tokenUse } from "./token_store.js";
 
 export function liveCounts(dialog) {
     const fields = Array.from(dialog.querySelectorAll("textarea"));
@@ -18,9 +13,7 @@ export function liveCounts(dialog) {
         const setting = id => app.ui.settings.getSettingValue(id);
         const family = setting(encoderId) || "CLIP-L";
         const filename = (setting(filenameId) || "").trim();
-        const label = family === families[2] ? "Qwen 2.5/3" : family;
-        const capacity = {"CLIP-L": 75, LongCLIP: 246}[family];
-        const budget = capacity || Math.max(0, Math.floor(Number(setting(budgetId)) || 0));
+        const limits = tokenLimits(family, setting(budgetId)), {label} = limits;
         const texts = fields.map(field => field.disabled ? "" : field.value);
         badges.forEach((badge, i) => {
             badge.title = family + " · Text only, excluding special tokens, padding and chat templates";
@@ -29,20 +22,13 @@ export function liveCounts(dialog) {
         });
         timer = setTimeout(async () => {
             try {
-                const response = await api.fetchApi("/promptenvy/tokens", {
-                    method: "POST", headers: {"Content-Type": "application/json"},
-                    body: JSON.stringify({texts, family, filename}), signal,
-                });
-                if (!response.ok) throw new Error();
-                const result = await response.json();
+                const result = await countTokens(api, {texts, family, filename}, signal);
                 if (signal.aborted) return;
                 badges.forEach((badge, i) => {
                     if (fields[i].disabled) return;
-                    const {tokens, chunks} = result[i];
-                    const over = capacity ? chunks > 1 : budget && tokens > budget;
-                    badge.textContent = label + " " + tokens + (budget ? " / " + budget : " tokens")
-                        + (capacity && chunks > 1 ? " · " + chunks + " chunks" : "");
-                    badge.dataset.level = over ? "over" : budget && tokens >= budget * 0.86 ? "near" : "ok";
+                    const {text, level} = tokenUse(result[i], limits);
+                    badge.textContent = text;
+                    badge.dataset.level = level;
                 });
             } catch {
                 if (!signal.aborted) badges.forEach(badge => { badge.textContent = label + " unavailable";

@@ -1,14 +1,12 @@
 // A larger view beside a thumbnail while the pointer rests on it. S saves the original and Escape closes the view.
+import { downloadImage } from "./community_store.js";
 import { element } from "./components.js";
 
 const wait = 300, margin = 12;
 let close;
 
-// Browsers ignore the download attribute on another site's address, so fetch the image first.
 async function saveImage(url, name) {
-    const response = await fetch(url, {referrerPolicy:"no-referrer"});
-    const blob = await response.blob();
-    if (!response.ok || !blob.type.startsWith("image/")) throw Error("Civitai sent no image (" + response.status + ")");
+    const blob = await downloadImage(url);
     const link = element("a", {href:URL.createObjectURL(blob), download:name + "." + (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg")});
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);

@@ -3,7 +3,10 @@ import { providers } from "./local_ai.js";
 import { modelAnalytics } from "./model_analytics.js";
 import { gpuPicker } from "./model_controls.js";
 import { pathMode } from "./model_paths.js";
-import { generateLocalAI, readRewrite, requestLocalAI, saveRewrite } from "./rewrite_store.js";
+import { abilityFilters, abilityKeys, askModel, averageLengths, chooseModel, chosenModel, compareFamilies, compliance,
+    encoderTypeFor, familyOf, fileName, hostRows, modelOrders, passesFilters, reconcileChoices, runTestJobs,
+    saveEncoderType, saveModel, shortName, speedOf, testModel, typeFilters, untestedModels, unusable, usesComfy } from "./model_store.js";
+import { readRewrite, saveRewrite } from "./rewrite_store.js";
 
 // [key, label, tooltip, icon]. Template-based badges say what the model was trained for, not what Zen uses.
 const abilityBadges = [
@@ -15,27 +18,14 @@ const abilityBadges = [
         '<path d="M9 18h6M10 21h4M9 18c0-2-.3-3-1.5-4a6 6 0 1 1 9 0c-1.2 1-1.5 2-1.5 4"/>'],
     ["tools", "Tool calling", "Trained to call tools in apps that offer them. Zen doesn’t use tools", '<path d="M10 3 21 14l-3.5 3.5-11-11zM11.5 11.5 3.5 20.5"/>'],
 ];
-// [label, tooltip, test]. A model must have every checked ability and match any checked file type.
-const abilityFilters = [
-    ["Sees images", "Reads reference images", row => row.vision === "ready"],
-    ["Thinking", "Can think before answering, or always does", row => !!row.thinking],
-    ["Tool calling", "Trained to call tools", row => row.tools],
-    ["MTP", "Includes multi-token prediction layers", row => row.mtp],
-    ["Locked", "Protected from deletion here", row => row.locked],
-];
-const typeFilters = [
-    ["GGUF", "GGUF files", row => row.provider === "native" && row.backend !== "transformers"],
-    ["ComfyUI", "ComfyUI text encoders", row => row.provider === "comfy"],
-    ["Folders", "Model folders, which run on CPU", row => row.backend === "transformers"],
-];
-const all = "All", unusable = "Can’t write text";
-const fileName = path => path.split(/[\\/]/).pop();
+const all = "All";
 const seconds = value => value == null ? "" : (value < 10 ? value.toFixed(1) : Math.round(value)) + " s";
 const size = bytes => bytes ? (bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB" : Math.round(bytes / 1e6) + " MB") : "";
 const count = value => value == null ? "" : Intl.NumberFormat(undefined, {notation:"compact"}).format(value);
 
 // A dashboard of GGUF files, ComfyUI text encoders and inference servers, for the selection menu and Zen.
 export function modelPicker(api, changed, closed) {
+    const config = chosenModel, ask = body => askModel(api, body), typeFor = model => encoderTypeFor(model, comfy.encoder_types);
     const source = field("select", "Model source", {onchange:() => load()});
     setOptions(source, [["This computer", "host"], ...providers.filter(([, id]) => id !== "native")]);
     const rescan = button("Rescan", () => load(true), {title:"Look for new models"});
@@ -73,13 +63,8 @@ export function modelPicker(api, changed, closed) {
         filters, families, main, analytics.view, note);
     resizeText(0);
     const device = gpuPicker(layers, readRewrite("model")?.layers ?? 0);
-    const usesComfy = () => readRewrite("engine") === "comfy";
     let native = {}, comfy = {}, rows = [], chosenFamily, scan = 0, listed, busy, charting = false, testing;
 
-    function config() {
-        const saved = readRewrite(usesComfy() ? "comfyModel" : "model");
-        return saved?.model ? saved : null;
-    }
     const abilities = current => (current?.provider === "comfy" ? comfy.details : native.entries)?.[current?.model] ?? current;
     const selected = () => { const current = config(); return rows.find(row => row.id === current?.provider + ":" + current?.model); };
 
@@ -93,31 +78,21 @@ export function modelPicker(api, changed, closed) {
         changed();
     }
     function save(key, value) {
-        saveRewrite("engine", key === "comfyModel" ? "comfy" : "local");
-        saveRewrite(key, value);
+        saveModel(key, value);
         sync();
     }
     function saveDevice() {
         const current = config();
         if (current?.provider === "native") save("model", {...current, layers:device.value()});
     }
-    // Each encoder keeps its own type.
-    function typeFor(model) {
-        const types = comfy.encoder_types ?? [], saved = readRewrite("encoderTypes")?.[model];
-        return types.includes(saved) ? saved : types.includes("krea2") ? "krea2" : types[0] ?? "";
-    }
-    function saveType(model, type) {
-        saveRewrite("encoderTypes", {...readRewrite("encoderTypes"), [model]:type});
-    }
     function saveEncoder() {
         const current = config();
-        saveType(current.model, encoderType.value);
+        saveEncoderType(current.model, encoderType.value);
         save("comfyModel", {...current, encoder_type:encoderType.value});
     }
-    function choose({provider, model, vision}) {
-        if (provider === "comfy") return save("comfyModel", {provider, model, encoder_type:typeFor(model), vision});
-        save("model", {provider, model, vision, label:native.entries?.[model]?.label ?? model,
-            layers:readRewrite("model")?.layers ?? 0, context:readRewrite("model")?.context});
+    function choose(row) {
+        chooseModel(row, {native, comfy});
+        sync();
     }
 
     function resizeText(step) {
@@ -131,28 +106,10 @@ export function modelPicker(api, changed, closed) {
         if (step) note.textContent = "Text size " + sizes[next] + "%";
     }
 
-    function placeFor(row) {
-        const value = readRewrite("model")?.layers ?? 0;
-        return row.provider === "comfy" ? "ComfyUI" : value === -1 ? "GPU" : value ? value + " GPU layers" : "CPU";
-    }
-    // Prefer a speed test over everyday replies, and the chosen device over others.
-    function speedOf(row) {
-        const place = placeFor(row);
-        const rank = speed => (speed.kind === "Speed test" ? 2 : 0) + (speed.device === place ? 1 : 0);
-        return (row.speeds ?? []).filter(speed => ["Speed test", "Text"].includes(speed.kind)).sort((a, b) => rank(b) - rank(a))[0];
-    }
     const speedText = speed => speed?.rate ? Math.round(speed.rate) + " tok/s" : seconds(speed?.seconds);
-    const familyOf = row => row.writes === false ? unusable : row.family || "Other";
-    const orders = {
-        name:(a, b) => a.name.localeCompare(b.name),
-        speed:(a, b) => (speedOf(b)?.rate ?? 0) - (speedOf(a)?.rate ?? 0) ||
-            (speedOf(a)?.seconds ?? 1e9) - (speedOf(b)?.seconds ?? 1e9) || orders.name(a, b),
-        size:(a, b) => (a.bytes ?? Infinity) - (b.bytes ?? Infinity) || orders.name(a, b),
-    };
     function abilitiesOf(row) {
-        const has = {vision:row.vision === "ready", projector:row.vision === "projector", thinking:row.thinking === "switch",
-            reasoning:row.thinking === "always", tools:row.tools};
-        return row.writes === false ? [] : abilityBadges.filter(([key]) => has[key]);
+        const keys = abilityKeys(row);
+        return abilityBadges.filter(([key]) => keys.includes(key));
     }
     function abilityBadge([key, label, title, icon], text) {
         const badge = element("span", {className:"pe-model-badge pe-badge-" + key, title:text ? title : label + ". " + title + "."});
@@ -173,7 +130,7 @@ export function modelPicker(api, changed, closed) {
         const facts = [row.provider === "comfy" ? "ComfyUI" : row.provider !== "native" ? "" : row.backend === "transformers" ? "Folder · CPU only" : "GGUF",
             row.parameters, size(row.bytes)].filter(Boolean).join(" · ");
         const item = button("", () => choose(row), {className:"pe-model-row", title:pathMode() === "On Hover" ? row.path ?? "" : ""});
-        item.append(element("strong", {textContent:row.name.replace(/\.(?:gguf|safetensors|sft)$/i, "")}),
+        item.append(element("strong", {textContent:shortName(row.name)}),
             element("span", {textContent:speedText(speed), title:speed ? "Average here · " + speed.kind + " · " + speed.device : ""}),
             element("span", {className:"pe-model-foot"}, element("small", {textContent:facts}), badges(row)));
         item.dataset.model = row.id;
@@ -194,17 +151,12 @@ export function modelPicker(api, changed, closed) {
         filters.hidden = !groups.length;
         filters.replaceChildren(...groups.map(group => element("span", {}, ...group.map(box))));
     }
-    function passes(row) {
-        const types = typeFilters.filter(([label]) => checked.has(label));
-        return abilityFilters.every(([label, , has]) => !checked.has(label) || has(row)) && (!types.length || types.some(([, , has]) => has(row)));
-    }
     function render() {
         const current = selected(), focused = document.activeElement?.dataset?.model;
-        const pool = rows.filter(passes);
+        const pool = rows.filter(row => passesFilters(row, checked));
         const groups = Map.groupBy(pool, familyOf);
         drawFilters();
-        const names = [...groups.keys()].sort((a, b) =>
-            (a === unusable) - (b === unusable) || (a === "Other") - (b === "Other") || a.localeCompare(b, undefined, {numeric:true}));
+        const names = [...groups.keys()].sort(compareFamilies);
         if (chosenFamily !== all && !groups.has(chosenFamily)) chosenFamily = current && groups.has(familyOf(current)) ? familyOf(current) : all;
         const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
         const usable = pool.filter(row => row.writes !== false).length;
@@ -228,13 +180,13 @@ export function modelPicker(api, changed, closed) {
         charts.setAttribute("aria-pressed", String(charting));
         if (charting) {
             const compared = shown.filter(name => name !== unusable).flatMap(name => groups.get(name) ?? []).filter(matches);
-            analytics.draw(compared, current, untested(compared).length, !!testing, !!busy, rows.filter(row => row.role === "Embedding"));
+            analytics.draw(compared, current, untestedModels(compared).length, !!testing, !!busy, rows.filter(row => row.role === "Embedding"));
         }
         // Speed and size rank every family together.
         const ranked = sort.value !== "name";
         const sections = ranked ? [["", shown.flatMap(name => groups.get(name) ?? [])]] : shown.map(name => [name, groups.get(name) ?? []]);
         list.replaceChildren(...sections.flatMap(([name, members]) => {
-            const found = members.filter(matches).sort(orders[sort.value]);
+            const found = members.filter(matches).sort(modelOrders[sort.value]);
             const heading = sections.length > 1 && found.length ? [element("strong", {className:"pe-model-family", textContent:name})] : [];
             return [...heading, ...found.map(row => rowButton(row, current))];
         }));
@@ -267,9 +219,8 @@ export function modelPicker(api, changed, closed) {
         if (facts.length) parts.push(element("small", {textContent:facts.join(" · ")}));
         if (local) parts.push(element("strong", {textContent:"Speed on this computer"}), speedTable(row));
         if (row.lengths?.length) {
-            const runs = row.lengths.reduce((sum, item) => sum + item.runs, 0);
-            const average = key => Math.round(row.lengths.reduce((sum, item) => sum + item[key] * item.runs, 0) / runs).toLocaleString();
-            parts.push(element("p", {textContent:"Average reply · " + average("words") + " words · " + average("characters") + " characters (" + runs + (runs === 1 ? " reply)" : " replies)")}));
+            const {runs, words, characters} = averageLengths(row.lengths);
+            parts.push(element("p", {textContent:"Average reply · " + words.toLocaleString() + " words · " + characters.toLocaleString() + " characters (" + runs + (runs === 1 ? " reply)" : " replies)")}));
         }
         if (row.thoughts?.length) parts.push(element("p", {textContent:"Average think time · " + row.thoughts.map(({kind, device, think, runs, stopped}) =>
             kind + " " + seconds(think) + (device === row.thoughts[0].device ? "" : " on " + device) + (stopped ? " (stopped at the limit in " + stopped + " of " + runs + ")" : "")).join(" · ")}));
@@ -297,9 +248,9 @@ export function modelPicker(api, changed, closed) {
             return "Record removed.";
         });
     }
-    function complianceText({replies = [], dings = []}) {
-        const total = replies.reduce((sum, reply) => sum + reply.count, 0);
-        return total ? dings.length + " of " + total + (total === 1 ? " reply" : " replies") + " marked 🔔 for not following instructions" : "";
+    function complianceText(row) {
+        const {total, missed} = compliance(row);
+        return total ? missed + " of " + total + (total === 1 ? " reply" : " replies") + " marked 🔔 for not following instructions" : "";
     }
     function speedTable({speeds = []}) {
         if (!speeds.length) return element("p", {textContent:"Not measured yet. Times are averaged as you use it, or click Test speed."});
@@ -324,12 +275,6 @@ export function modelPicker(api, changed, closed) {
 
     async function request(provider, refresh) {
         return ask({provider, action:"models", refresh});
-    }
-    async function ask(body) {
-        const response = await requestLocalAI(api, body, {cache:"no-store"});
-        const data = await response.json();
-        if (!response.ok) throw Error(data.error || "Request failed (HTTP " + response.status + ").");
-        return data;
     }
     // Run one lookup or test at a time, then show its outcome.
     async function work(message, task) {
@@ -395,49 +340,29 @@ export function modelPicker(api, changed, closed) {
             return row.name + (recycled ? " moved to the Recycle Bin." : " deleted.");
         });
     }
-    async function reply(row, body, signal) {
-        const response = await generateLocalAI(api, {...body, provider:row.provider, model:row.model,
-            ...(row.provider === "comfy" ? {encoder_type:typeFor(row.model)} : {layers:readRewrite("model")?.layers ?? 0})}, () => {},
-            {cache:"no-store", signal:AbortSignal.any([signal, AbortSignal.timeout(300000)])});
-        const data = await response.json();
-        if (!response.ok) throw Error(data.error || "Request failed (HTTP " + response.status + ").");
-        return data;
-    }
+    const reply = (row, body, signal) => testModel(api, row, body, signal, comfy.encoder_types);
     async function measure(row, signal) {
         row.speeds = (await reply(row, {action:"speed"}, signal)).speeds;
     }
-    // Finish each model before loading the next, then score its replies together.
     function runPrompts(jobs, embedder, saved = []) {
         if (testing) return testing.abort();
         testing = new AbortController();
         const {signal} = testing;
         work("Running prompt tests…", async () => {
-            const failures = [];
-            let tried = 0, finished = 0;
-            const score = async ids => {
+            const score = async (ids, failures) => {
                 note.textContent = "Scoring " + ids.length + " replies…";
                 try { await ask({provider:"native", model:embedder, action:"score", ids}); }
                 catch (error) { failures.push("Scoring · " + error.message); }
                 await analytics.reload();
             };
-            if (saved.length) await score(saved);
-            for (const [row, group] of Map.groupBy(jobs, job => job.row)) {
-                const ids = [];
-                for (const {name, body} of group) {
-                    if (box.hidden || signal.aborted) break;
-                    note.textContent = "Reply " + ++tried + " of " + jobs.length + " · " + row.name + " · " + name;
-                    try { ids.push((await reply(row, {...body, action:"evaluate"}, signal)).id); }
-                    catch (error) {
-                        if (signal.aborted) break;
-                        failures.push(row.name + " · " + name + " · " + error.message);
-                        // The model itself failed, so its other tests would too.
-                        break;
-                    }
-                }
-                finished += ids.length;
-                if (ids.length) await score(ids);
-                if (box.hidden || signal.aborted) break;
-            }
+            const early = [];
+            if (saved.length) await score(saved, early);
+            const {finished, failures:later} = await runTestJobs(jobs, {
+                score, signal, hidden:() => box.hidden,
+                reply:({row, body}) => reply(row, {...body, action:"evaluate"}, signal),
+                progress(tried, {row, name}) { note.textContent = "Reply " + tried + " of " + jobs.length + " · " + row.name + " · " + name; },
+            });
+            const failures = [...early, ...later];
             testing = null;
             return (jobs.length ? finished + " of " + jobs.length + " replies finished." : "Saved replies scored.") + (failures.length ? " Failed: " + failures.join("; ") : "");
         });
@@ -449,12 +374,9 @@ export function modelPicker(api, changed, closed) {
             return row.name + " · " + speedText(speedOf(row));
         });
     }
-    // Model folders run on CPU only, which can take minutes each.
-    const untested = found => found.filter(row => ["native", "comfy"].includes(row.provider) && row.backend !== "transformers" &&
-        !row.speeds?.some(speed => speed.kind === "Speed test" && speed.device === placeFor(row)));
     function testMissing(found) {
         if (testing) return testing.abort();
-        const waiting = untested(found);
+        const waiting = untestedModels(found);
         testing = new AbortController();
         const {signal} = testing;
         work("Testing models…", async () => {
@@ -472,14 +394,6 @@ export function modelPicker(api, changed, closed) {
         });
     }
 
-    function hostRows() {
-        return [...(native.models ?? []).map(model => {
-            const entry = native.entries?.[model] ?? {};
-            return {...entry, provider:"native", model, name:entry.path ? fileName(entry.path) : entry.label ?? model,
-                writes:entry.writes !== false && entry.role !== "Embedding"};
-        }), ...(comfy.models ?? []).map(model => ({...comfy.details?.[model], provider:"comfy", model,
-            name:fileName(model), path:comfy.paths?.[model]}))];
-    }
     async function load(refresh = false) {
         const revision = ++scan, server = source.value;
         rescan.disabled = true;
@@ -494,12 +408,9 @@ export function modelPicker(api, changed, closed) {
             const catalogs = await Promise.all([attempt("native"), attempt("comfy")]);
             if (revision !== scan) return;
             [native, comfy] = catalogs;
-            found = hostRows();
+            found = hostRows(native, comfy);
             setOptions(encoderType, (comfy.encoder_types ?? []).map(name => [name, name]));
-            // Keep the type chosen before each encoder had its own.
-            const chosen = readRewrite("comfyModel");
-            if (chosen?.model && chosen.encoder_type && !readRewrite("encoderTypes")?.[chosen.model]) saveType(chosen.model, chosen.encoder_type);
-            forgetMissing();
+            reconcileChoices(native, comfy);
         } else {
             const {models = [], details = {}} = await attempt(server);
             if (revision !== scan) return;
@@ -511,12 +422,6 @@ export function modelPicker(api, changed, closed) {
         note.textContent = errors.join(" ");
         rescan.disabled = !!busy;
         sync();
-    }
-    // Drop a saved choice whose file is gone.
-    function forgetMissing() {
-        const local = readRewrite("model"), encoder = readRewrite("comfyModel");
-        if (native.models && local?.provider === "native" && !native.models.includes(local.model)) saveRewrite("model", null);
-        if (comfy.models && encoder?.model && !comfy.models.includes(encoder.model)) saveRewrite("comfyModel", {...encoder, model:""});
     }
     function toggle(open = box.hidden) {
         box.hidden = !open;
@@ -558,7 +463,7 @@ export function modelPicker(api, changed, closed) {
             const place = current.provider === "comfy" ? "ComfyUI" : current.provider !== "native" ?
                 providers.find(([, id]) => id === current.provider)?.[0] :
                 current.layers === -1 ? "GPU" : current.layers > 0 ? current.layers + " GPU layers" : "CPU";
-            return [name.replace(/\.(?:gguf|safetensors|sft)$/i, ""), place, this.vision() === "ready" ? "sees images" : ""]
+            return [shortName(name), place, this.vision() === "ready" ? "sees images" : ""]
                 .filter(Boolean).join(" · ");
         },
     };

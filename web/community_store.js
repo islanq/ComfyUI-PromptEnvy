@@ -69,3 +69,11 @@ export async function saveSetting(settings, id, value) {
     if (settings.setSettingValueAsync) await settings.setSettingValueAsync(id, value);
     else await settings.setSettingValue(id, value);
 }
+
+// Browsers ignore the download attribute on another site's address, so fetch the image before saving it.
+export async function downloadImage(url) {
+    const response = await fetch(url, {referrerPolicy:"no-referrer"});
+    const blob = await response.blob();
+    if (!response.ok || !blob.type.startsWith("image/")) throw Error("Civitai sent no image (" + response.status + ")");
+    return blob;
+}

@@ -4,7 +4,7 @@ import { autocomplete } from "./autocomplete.js";
 import { button, element, field, setOptions } from "./components.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 import { wildcardMatches } from "./wildcard_search.js";
-import { wildcardNames, wildcardStore } from "./wildcard_store.js";
+import { wildcardChanges, wildcardNames, wildcardStore } from "./wildcard_store.js";
 import { enableDragging } from "./windows.js";
 
 export const watchId = "PromptEnvy.Wildcards.Watch";
@@ -18,11 +18,7 @@ export function watchWildcards(editor, status) {
             if (document.hidden || !editor.open) return;
             const panel = editor.querySelector(".pe-wildcards[open]");
             const name = panel?.querySelector("select").value || "";
-            const query = new URLSearchParams({version, name});
-            const response = await api.fetchApi("/promptenvy/wildcards/watch?" + query,
-                {cache: "no-store", signal: controller.signal});
-            if (!response.ok) throw Error();
-            const state = await response.json();
+            const state = await wildcardChanges(api, {version, name}, controller.signal);
             if (!editor.open || !state.version) return;
             if (state.names) {
                 if (version) status.textContent = "Wildcard files changed. Resolve again or queue to use the latest lists.";

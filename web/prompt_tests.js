@@ -1,13 +1,9 @@
 import { button, element, field, setOptions } from "./components.js";
+import { shortName as short, testJobs, testScores, testTemperatures } from "./model_store.js";
 import { readRewrite, saveRewrite } from "./rewrite_store.js";
 
-const short = name => name.replace(/\.(?:gguf|safetensors|sft)$/i, "");
 const fields = [["name", "Name", "input"], ["system_prompt", "System prompt (optional)", "textarea"], ["instructions", "Instructions", "textarea"],
     ["prompt", "Prompt", "textarea"], ["expected", "Expected result", "textarea"]];
-// Similarity hardly drops when a good reply is wrapped in chat, so flag that separately.
-export const chatty = text => /^\W*(?:here(?:['’]s| is| are)|sure\b|certainly|of course|okay|absolutely|(?:this is )?an? (?:descriptive|detailed) (?:scene|description|prompt)\b)/i.test(text) ||
-    /(?:let me know|hope this helps|feel free|would you like)[^\n]*$/i.test(text.trim());
-
 // Saved prompts with expected results, run on the models the dashboard is showing.
 export function promptTests({ask, pick, run}) {
     let rows = [], current, tests = [], results = [], editing, busy;
@@ -69,16 +65,7 @@ export function promptTests({ask, pick, run}) {
     }
 
     const chosen = () => tests.filter(test => !skipped.has(test.id));
-    // Model folders run on CPU only, which can take minutes for each reply.
-    const usable = () => rows.filter(row => ["native", "comfy"].includes(row.provider) && row.writes !== false && row.backend !== "transformers");
-    function jobs() {
-        const values = [...new Set(temperatures.value.split(",").map(text => text.trim()).filter(Boolean).map(Number))];
-        if (!values.length || values.some(value => !(value >= 0 && value <= 2))) return [];
-        return usable().flatMap(row => {
-            const modes = row.thinking === "switch" ? {off:[false], on:[true], both:[false, true]}[thinking.value] : [false];
-            return modes.flatMap(mode => values.flatMap(temperature => chosen().map(test => ({row, name:test.name, body:{test:test.id, temperature, thinking:mode}}))));
-        });
-    }
+    const jobs = () => testJobs(rows, chosen(), testTemperatures(temperatures.value), thinking.value);
     const pathOf = key => rows.embedders?.find(row => row.model === key)?.path;
     const unscored = () => results.filter(result => result.embedder !== pathOf(embedder.value));
     function label() {
@@ -102,12 +89,7 @@ export function promptTests({ask, pick, run}) {
         }));
         if (!tests.length) list.append(element("p", {textContent:"Add a prompt and the result you expect, load a file, or start with the examples."}));
         label();
-        const path = pathOf(embedder.value), names = new Map(chosen().map(test => [test.id, test]));
-        const found = rows.flatMap(row => results.filter(result => result.file === row.path && names.has(result.test) && result.embedder === path && result.score != null)
-            .map(result => ({...result, row, setup:Object.entries(result.settings).map(([key, value]) => key + " " + value).join(" · "), extra:chatty(result.reply)})));
-        const groups = [...Map.groupBy(found, result => result.row.id + result.setup).values()].map(group => ({
-            ...group[0], group, mean:group.reduce((sum, result) => sum + result.score, 0) / group.length, extras:group.filter(result => result.extra).length,
-        })).sort((a, b) => b.mean - a.mean);
+        const {names, found, groups} = testScores(rows, results, chosen(), pathOf(embedder.value));
         charts.hidden = !groups.length;
         bars.replaceChildren(...groups.map(({row, setup, group, mean, extras}) => {
             const track = element("span", {className:"pe-analytics-track"}, element("i"));

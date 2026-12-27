@@ -4,6 +4,7 @@ import { queuedDirector } from "./director_snapshot.js";
 import { Predictions } from "./predictions.js";
 import { rankContext } from "./recommendations.js";
 import { savedAt } from "./save_notice.js";
+import { countTokens } from "./token_store.js";
 
 export const recordId = "PromptEnvy.History.Record";
 export const weightId = "PromptEnvy.History.Learning";
@@ -293,11 +294,7 @@ export async function wordingCounts(api, app, text, options) {
     const filename = app.ui.settings.getSettingValue("PromptEnvy.Tokens.SentencePieceFile") || "";
     let counts;
     try {
-        const response = await api.fetchApi("/promptenvy/tokens", {
-            method:"POST", headers:{"Content-Type":"application/json"}, signal:AbortSignal.timeout(15000),
-            body:JSON.stringify({texts:[text, ...options.map(o => o.text)], family, filename}),
-        });
-        if (response.ok) counts = await response.json();
+        counts = await countTokens(api, {texts:[text, ...options.map(o => o.text)], family, filename}, AbortSignal.timeout(15000));
     } catch { /* Alternatives still work without the configured tokenizer. */ }
     return {family, counts};
 }

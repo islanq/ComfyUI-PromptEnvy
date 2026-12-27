@@ -1,4 +1,5 @@
 import { button, element, field, setOptions } from "./components.js";
+import { lastResponse } from "./script_search.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 
 function describe(result) {
@@ -39,9 +40,7 @@ export async function openApiDebug(api, enableDragging) {
         result = null;
         render();
         try {
-            const response = await api.fetchApi("/promptenvy/api-debug", {method:"POST", cache:"no-store"});
-            if (!response.ok) throw Error("Cannot read response. Check the ComfyUI server version.");
-            result = await response.json();
+            result = await lastResponse(api);
             status.textContent = describe(result);
             render();
         } catch (error) { status.textContent = error.message; }

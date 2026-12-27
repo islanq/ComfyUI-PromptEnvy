@@ -1,4 +1,28 @@
-// Local AI settings and prompt protection. Keep DOM code in rewrite.js, zen_controls.js and local_ai.js.
+// Local AI settings and prompt protection. Keep DOM code in rewrite.js, zen_controls.js, vision.js and local_ai.js.
+import { savedAt } from "./save_notice.js";
+
+export const visionTemplates = {
+    "Describe image": "Describe the reference as a precise visual prompt including subject, setting, framing and lighting.",
+    "Extract style": "Describe only the visual style, palette, lighting, lens and composition of the reference.",
+    "Extract subject": "Describe the main subject, appearance, pose and expression without the background.",
+    "Merge references": "Combine the subject of image 1 with the visual style and surroundings of the other references in one coherent prompt.",
+    "Reverse prompt": "Infer a concise image generation prompt that could reproduce the reference. Avoid guessing model names or settings.",
+    "Compare prompt": "Revise the supplied prompt to match the visible reference. Correct discrepancies and return only the improved prompt.",
+};
+
+// What each choice in Zen's template list asks for.
+export const rewriteTemplates = {
+    Rewrite:"Improve clarity while preserving meaning.",
+    Expand:"Add concrete visual details.",
+    Condense:"Use fewer words while preserving key details.",
+    Alternatives:"Generate at least three independently seeded alternatives.",
+    Cinematic:"Describe the framing, lighting and atmosphere in cinematic language. Keep the subject and action.",
+    "Prompt tags":"Convert the selection to concise comma-separated visual tags.",
+    "Natural language":"Turn the selection into a fluent visual description without adding new subjects.",
+    ...visionTemplates,
+    Custom:"",
+};
+
 const rewriteMemory = {};
 export function saveRewrite(key, value) {
     rewriteMemory[key] = value;
@@ -85,4 +109,117 @@ export function surroundingText(before, after, left, right) {
     if (suffix.length < after.length && /\S/u.test(after[suffix.length]) && /\S$/u.test(suffix))
         suffix = suffix.replace(/\S+$/u, "");
     return {prefix:(before.length > prefix.length ? "…" : "") + prefix, suffix:suffix + (after.length > suffix.length ? "…" : "")};
+}
+
+// List, save, update, delete or migrate instruction presets. Returns the presets that remain.
+export async function presetRequest(api, action, payload = {}) {
+    const response = await api.fetchApi("/promptenvy/ai-presets", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action, ...payload}),
+    });
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || "Preset request failed.");
+    if (action === "save" || action === "update") savedAt(response);
+    return data.presets;
+}
+
+export async function systemPromptRequest(api, body) {
+    const response = await api.fetchApi("/promptenvy/system-prompt", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(body), signal:AbortSignal.timeout(15000),
+    });
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || "Could not access the system prompt file.");
+    return {response, prompt:data.prompt};
+}
+
+export async function downloadReference(api, url) {
+    const response = await api.fetchApi("/promptenvy/reference-image", {method:"POST",
+        headers:{"Content-Type":"application/json"}, body:JSON.stringify({url})});
+    if (!response.ok) throw Error((await response.json()).error || "Download failed.");
+    return response.blob();
+}
+
+export function checkReference(blob, count) {
+    if (count >= 4) throw Error("Remove a reference before adding more.");
+    if (blob.size > 32*1024*1024 || !/^image\/(png|jpeg|webp|gif)$/.test(blob.type))
+        throw Error("Use PNG, JPEG, WebP or GIF up to 32 MiB.");
+}
+
+// The part of a request that carries reference images. options holds the image settings for GGUF models.
+export function referenceInputs(provider, images, image_edge, options) {
+    if (!["native", "comfy"].includes(provider))
+        throw Error("Images need a model on this computer. Choose one marked “sees images”, or remove the images.");
+    return {images:images.map(src => src.split(",")[1]), image_edge, ...(provider === "native" ? options : {})};
+}
+
+// Settings that make a model the default for local script calls, or nothing if scripts can't use it.
+export function scriptDefaults(config) {
+    if (config?.provider === "comfy") return {TextModel:config.model, EncoderType:config.encoder_type};
+    if (config?.provider === "native" && /\.gguf\b/i.test(config.label))
+        return {GGUFModel:config.model, GGUFLayers:config.layers ?? 0};
+}
+
+// The selection split from its surroundings, with prompt syntax protected. text replaces the selection when edited.
+export function rewriteDraft({original, start, end, text = original.slice(start, end)}) {
+    const before = original.slice(0, start), after = original.slice(end), edited = before + text + after;
+    return {original, before, text, after, edited, mask:protectRewrite(edited, start, start + text.length)};
+}
+
+export function rewriteRequest(draft, config, {mode, side, instructions, systemPrompt, template, references = {}, params, context}) {
+    const {provider, model, layers} = config;
+    const {runs = 1, thinking = false, effort, ...sampling} = params || {};
+    const independent = !!params && mode === "Alternatives";
+    return {runs:independent ? Math.max(3, runs) : runs, sampling, body:{
+        ...references, provider, model,
+        context:references.images ? Math.max(config.context || 0, 4096 * references.images.length) : config.context,
+        layers, encoder_type:config.encoder_type, use_default_template:config.use_default_template, mtp:config.mtp,
+        thinking, effort, independent, sampling:params ? sampling : undefined, action:"rewrite", mode, side,
+        instructions:mode === "Custom" ? instructions : "",
+        system_prompt:systemPrompt, template, prompt:draft.mask.prompt,
+        ...(context ? {include_context:true, before:draft.before.slice(-240), after:draft.after.slice(0,240)} : {}),
+    }};
+}
+
+// Finished choices from a reply. Throws when the model broke prompt syntax or repeated the whole prompt.
+export function rewriteChoices(draft, {mode, independent}, text) {
+    const lines = mode === "Alternatives" && !independent ? text.split(/\r?\n/).filter(s => s.trim()).slice(0,3) : [text];
+    const choices = lines.map(line => draft.mask.restore(line.trim()));
+    if ((draft.before.trim() || draft.after.trim()) &&
+        choices.some(value => [draft.original.trim(), draft.edited.trim()].includes(value.trim())))
+        throw Error("The model repeated the full prompt. Try again with surrounding text off.");
+    return choices;
+}
+
+// Ask for one or more replies. Models on this computer answer several runs in one request.
+// Returns what failed, or nothing when aborted. Failed replies don't stop the others.
+export async function runRewrites(api, body, runs, {signal, read, starting, writing, use, record}) {
+    const failures = [];
+    const batch = runs > 1 && ["native", "comfy"].includes(body.provider);
+    for (let i = 0; i < (batch ? 1 : runs); i++) {
+        const payload = body.sampling ? {...body, sampling:{...body.sampling,
+            seed:(body.sampling.seed + i) % 2147483648}} : body;
+        starting(payload, i, batch);
+        const response = await generateLocalAI(api, {...payload, runs:batch ? runs : 1, debug:true}, writing,
+            {cache:"no-store", signal});
+        const data = await read(response);
+        if (signal.aborted) return;
+        if (!response.ok && !data.retryable) {
+            const error = data.error || "Local request failed.";
+            record({...data, error}, payload, response.status);
+            failures.push("Run " + (i + 1) + " · " + error);
+            continue;
+        }
+        for (const [index, row] of (batch && data.results || [data]).entries()) {
+            try {
+                if (row.error) throw Error(row.error);
+                use({settings:data.settings, ...row}, row.seed ?? payload.sampling?.seed);
+                record(row, payload);
+            } catch (error) {
+                record({...row, error:error.message}, payload, response.ok ? undefined : response.status);
+                failures.push("Run " + (i + index + 1) + " · " + error.message);
+            }
+        }
+    }
+    return failures;
 }

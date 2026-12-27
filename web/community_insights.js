@@ -1,42 +1,8 @@
 // Plain-language analytics for a trained collection, and a box to try the balance on any text.
 import { element, field } from "./components.js";
+import { compareBalance, compareWording, offered } from "./embedding.js";
 
-const offered = 6, compared = 8;
 const percent = value => value > 0 && value < .01 ? "<1%" : Math.round(value * 100) + "%";
-
-// How a prompt's suggestions change from only the history to the current balance.
-export function compareBalance(personal, embedding, text, balance) {
-    const before = personal.goesWith(text, offered).map(row => row.text.toLowerCase());
-    const rows = personal.goesWith(text, offered, {embedding, balance});
-    const names = rows.map(row => row.text.toLowerCase());
-    const most = Math.max(...rows.map(row => row.score));
-    return {
-        rows:rows.map((row, i) => {
-            const community = (row.community ?? 0) / most, was = before.indexOf(names[i]);
-            return {text:row.text, partner:row.partner, community, yours:row.score / most - community,
-                move:was < 0 ? "New" : was === i ? "" : "was #" + (was + 1)};
-        }),
-        dropped:before.filter(name => !names.includes(name)),
-    };
-}
-
-// Where the community's wording and yours differ most, as shares of each one's prompts.
-export function compareWording(personal, embedding) {
-    const total = personal.texts.length;
-    const rows = embedding.names.slice(0, 1000).map((name, i) => ({name, words:embedding.words[i], community:embedding.share[i],
-        yours:total ? personal.owning(embedding.words[i]).size / total : 0}));
-    const top = side => {
-        const used = new Set(), chosen = [], gap = row => (side === "community" ? 1 : -1) * (row.community - row.yours) * Math.sqrt(row.words.length);
-        for (const row of rows.filter(row => gap(row) > .005).sort((a, b) => gap(b) - gap(a))) {
-            if (row.words.some(word => used.has(word))) continue;
-            for (const word of row.words) used.add(word);
-            if (chosen.push(row) === compared) break;
-        }
-        return chosen;
-    };
-    const common = rows.slice(0, 200);
-    return {community:top("community"), yours:top("yours"), unused:common.filter(row => !row.yours).length / common.length};
-}
 
 const legend = () => element("p", {className:"pe-insight-legend"}, element("i", {className:"pe-yours"}), "Your history", element("i", {className:"pe-theirs"}), "Community");
 const bar = (kind, width) => {

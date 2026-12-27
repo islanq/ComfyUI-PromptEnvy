@@ -130,3 +130,10 @@ export function scriptCatalog(api) {
     }
     return pendingCatalog;
 }
+
+// The last Civitai response a script received, for the debug window.
+export async function lastResponse(api) {
+    const response = await api.fetchApi("/promptenvy/api-debug", {method:"POST", cache:"no-store"});
+    if (!response.ok) throw Error("Cannot read response. Check the ComfyUI server version.");
+    return response.json();
+}
