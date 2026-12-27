@@ -1,6 +1,7 @@
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, setOptions, toolbar } from "./components.js";
 import { dryRunRecipe, flattenRecipe, operations, readRecipes, recipeEntries, recipeLabel, recipeProblem, renameRecipe, storageKey, writeRecipes } from "./recipe_store.js";
 import { downloadJSON } from "./save_notice.js";
+import { changes, countChanges, credits } from "./text_diff.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 
 const storageError = "Browser storage unavailable. Export JSON to keep your recipe.";
@@ -9,6 +10,8 @@ const regexHelp = String.raw`Remove line breaks with pattern \r?\n and an empty 
 export async function openRecipes(api, enableDragging, sample, connected = false, {prePreview = false} = {}) {
     await loadUIStyles();
     let catalog = new Map(), draft = {steps:[]}, timer, version = 0, drag;
+    // view is the step on show, such as "2" or "2.1" inside a bundle. Otherwise "before" or "result".
+    let view = "result", values, parts = [];
 
     const saved = field("select", "Saved recipes", {onchange:() => {
         if (saved.value) load(catalog.get(saved.value), saved.value);
@@ -39,7 +42,9 @@ export async function openRecipes(api, enableDragging, sample, connected = false
         render();
     });
     const steps = element("div", {className:"steps"});
-    const trace = element("div", {className:"trace"});
+    const views = element("div");
+    const caption = element("div", {className:"pe-recipe-caption", ariaLive:"polite"});
+    const text = element("pre", {className:"pe-recipe-text"});
     const status = element("div", {role:"status"});
     const side = field("select", "Dry run sample", {onchange:preview});
     setOptions(side, [["Test positive", "positive"], ["Test negative", "negative"]]);
@@ -51,13 +56,21 @@ export async function openRecipes(api, enableDragging, sample, connected = false
             button("Import JSON", () => file.click()), file, download),
         element("main", {},
             element("section", {}, mode, element("div", {className:"row"}, operation, add), steps),
-            element("section", {}, element("b", {textContent:"Dry run"}), " · ", element("small", {textContent:
-                connected ? "Template sample only · upstream inputs are unavailable until execution" :
-                prePreview ? "Template before resolution and each change" : "Resolved prompt and each change"}), trace)),
+            element("section", {}, element("div", {className:"row"}, element("b", {textContent:"Preview"}), side), views, caption, text,
+                element("small", {textContent:"Point at a step to see what it changes. " + (
+                    connected ? "Uses your template, because connected inputs are only known when the workflow runs." :
+                    prePreview ? "Uses your template before it is resolved." : "Uses your resolved prompt.") + " Your prompt is not edited."}))),
         status,
         element("footer", {}, button("New recipe", create), button("New bundle", () => load('{"parts":[]}')),
-            element("small", {textContent:"Chain saved items in each prompt header."}), side),
+            element("small", {textContent:"Chain saved items in each prompt header."})),
     );
+    const main = dialog.querySelector("main");
+    const viewOf = target => target?.closest?.("[data-view]")?.dataset.view;
+    for (const type of ["pointerover", "focusin", "input"]) main.addEventListener(type, event => {
+        const next = viewOf(event.target);
+        if (next && next !== view) show(next);
+    });
+    main.addEventListener("pointerleave", () => show(viewOf(main.querySelector(":focus")) ?? "result"));
 
     function catalogView() {
         setOptions(saved, [["Load recipe or bundle…", ""],
@@ -81,33 +94,102 @@ export async function openRecipes(api, enableDragging, sample, connected = false
         const pipeline = flattenRecipe(draft);
         const problem = recipeProblem(draft);
         save.disabled = duplicate.disabled = download.disabled = !pipeline.length || !!problem;
-        trace.textContent = problem || (prePreview ? "Cleaning template…" : "Resolving…");
-        if (problem) return;
+        text.ariaBusy = "true";
+        if (problem) return fail(problem);
         timer = setTimeout(async () => {
             try {
                 const result = await dryRunRecipe(api, sample, side.value, pipeline, prePreview);
-                if (ticket === version) showTrace(pipeline, result);
+                if (ticket === version) showTrace(result.trace[side.value]);
             } catch (error) {
-                if (ticket === version) trace.textContent = error.message;
+                // The server counts every step in a bundle. Use the numbers on the cards.
+                if (ticket === version) fail(error.message.replace(/^Step (\d+)/, (all, step) =>
+                    "Step " + (outline().flatMap(part => part.steps ?? [part]).find(part => part.end === Number(step))?.key ?? step)));
             }
         }, 220);
     }
 
-    function showTrace(pipeline, result) {
-        const values = result.trace[side.value];
-        trace.replaceChildren(...values.map((value, i) => {
-            const step = pipeline[i - 1];
-            return element("article", {},
-                element("b", {textContent:i ? i + ". " + operations[step.type][0] : "Before cleanup"}),
-                element("pre", {textContent:step?.enabled === false ? "Disabled" :
-                    value === values[i - 1] ? "Unchanged" : value || "(empty)"}));
-        }), element("pre", {textContent:"Final · " + (result[side.value] || "(empty)")}));
+    function fail(message) {
+        values = null;
+        text.ariaBusy = "false";
+        views.replaceChildren();
+        caption.textContent = "";
+        text.textContent = message;
+    }
+
+    // Each card, and each step inside a bundle, with its first and last text in values.
+    function outline() {
+        let end = 0;
+        const part = (key, title, on, start, card) => ({key, title, on, start, end, card});
+        return (draft.parts || draft.steps).map((item, card) => {
+            const key = String(card + 1), on = item.enabled !== false, start = end;
+            if (!draft.parts) {
+                end++;
+                return part(key, operations[item.type][0], on, start, card);
+            }
+            const steps = on ? item.steps.map((step, i) => {
+                end++;
+                return part(key + "." + (i + 1), operations[step.type][0], step.enabled !== false, end - 1, card);
+            }) : [];
+            return {...part(key, item.name, on, start, card), steps};
+        });
+    }
+
+    function showTrace(trace) {
+        values = trace;
+        parts = outline().flatMap(part => [part, ...part.steps ?? []]);
+        for (const part of parts) {
+            part.runs = changes(values[part.start], values[part.end]);
+            const count = countChanges(part.runs);
+            part.note = !part.on ? "Off" : !count ? "No change" : count + (count === 1 ? " change" : " changes");
+            const note = steps.querySelector('[data-note="' + part.key + '"]');
+            if (note) note.textContent = part.note;
+        }
+        const cards = parts.filter(part => !part.key.includes("."));
+        views.replaceChildren(toolbar("Preview text", {Views:[
+            viewButton("before", "Before"),
+            ...cards.map(part => colored(viewButton(part.key, part.key, {ariaLabel:"Step " + part.key + ", " + part.title + ", " + part.note}), part.card)),
+            viewButton("result", "Result"),
+        ]}));
+        text.ariaBusy = "false";
+        show(view);
+    }
+
+    function viewButton(key, label, props) {
+        const el = button(label, () => show(key), props);
+        el.dataset.view = key;
+        return el;
+    }
+
+    function colored(el, card) {
+        el.style.setProperty("--step", "var(--pe-step-" + (card % 8 + 1) + ")");
+        return el;
+    }
+
+    function show(next) {
+        view = next;
+        if (!values) return;
+        const part = parts.find(part => part.key === view);
+        const shown = part || view === "before" ? view : "result";
+        for (const el of main.querySelectorAll("[data-view]")) {
+            if (el.type === "button") el.ariaPressed = String(el.dataset.view === shown);
+            else el.toggleAttribute("data-current", el.dataset.view === shown.split(".")[0]);
+        }
+        caption.textContent = part ? "After step " + part.key + " · " + part.title + " · " + part.note :
+            shown === "before" ? "Before any steps" : "Result after every step";
+        if (part) text.replaceChildren(...part.runs.map(([kind, run]) => kind === "same" ? run :
+            colored(element(kind === "cut" ? "del" : "ins", {textContent:kind === "cut" ? run.replace(/\r?\n/g, "↵") : run.replace(/\r?\n/g, "↵\n")}), part.card)));
+        else if (shown === "before") text.textContent = values[0];
+        else text.replaceChildren(...credits(values).map(([step, run]) => {
+            const from = step && parts.find(part => !part.steps && part.end === step);
+            return from ? colored(element("ins", {textContent:run, title:"Step " + from.key + " · " + from.title}), from.card) : run;
+        }));
+        if (!text.textContent) text.textContent = "(empty)";
     }
 
     function render() {
         const items = draft.parts || draft.steps;
         name.placeholder = name.ariaLabel = draft.parts ? "Bundle name" : "Recipe name";
-        mode.textContent = draft.parts ? "Bundle · runs top to bottom" : "Recipe steps";
+        mode.textContent = (draft.parts ? "Bundle" : "Recipe steps") + " · runs top to bottom";
         const previous = operation.value;
         const choices = draft.parts ? [...catalog].filter(([, raw]) => !JSON.parse(raw).parts).map(([title]) => [title, title]) :
             Object.entries(operations).map(([type, [title]]) => [title, type]);
@@ -128,29 +210,40 @@ export async function openRecipes(api, enableDragging, sample, connected = false
         function move(from, to) {
             if (!Number.isInteger(from) || from === to) return;
             items.splice(to, 0, items.splice(from, 1)[0]);
+            view = String(to + 1);
             render();
         }
         const enabled = element("input", {type:"checkbox", checked:item.enabled !== false, onchange:() => {
             item.enabled = enabled.checked;
             preview();
         }});
-        return element("article", {
+        const number = String(index + 1);
+        const note = key => {
+            const el = element("small");
+            el.dataset.note = key;
+            return el;
+        };
+        const card = element("article", {
             draggable:true, title:item.type === "regex" ? regexHelp : "",
             ondragstart:event => { drag = index; event.dataTransfer.setData("text/plain", title); },
             ondragend:() => { drag = undefined; },
             ondragover:event => event.preventDefault(),
             ondrop:event => { event.preventDefault(); move(drag, index); drag = undefined; },
-        }, element("div", {className:"row"}, element("label", {}, enabled, " " + title),
+        }, element("div", {className:"row"}, element("span", {className:"pe-step-number", textContent:number}),
+            element("label", {}, enabled, " " + title), note(number),
             button("↑", () => move(index, index - 1), {title:"Move up", ariaLabel:"Move up", disabled:!index}),
             button("↓", () => move(index, index + 1), {title:"Move down", ariaLabel:"Move down", disabled:index === items.length - 1}),
-            button("Remove", () => { items.splice(index, 1); render(); })),
-        ...draft.parts ? [element("small", {textContent:item.steps.map(step => operations[step.type][0]).join(" → ")})] : [],
+            button("Remove", () => { items.splice(index, 1); view = "result"; render(); })),
+        ...draft.parts ? [element("div", {className:"row"}, ...item.steps.map((step, i) =>
+            viewButton(number + "." + (i + 1), number + "." + (i + 1) + " " + operations[step.type][0], {className:"pe-check"})))] : [],
         ...labels.map((label, i) => ruleField(item, label, i ? "b" : "a")));
+        card.dataset.view = number;
+        return colored(card, index);
     }
 
     function ruleField(item, label, key) {
         const input = field(item.type === "order" ? "textarea" : "input", label, {
-            placeholder:label, value:item[key] ?? "", oninput:() => { item[key] = input.value; preview(); },
+            value:item[key] ?? "", oninput:() => { item[key] = input.value; preview(); },
         });
         if (item.type !== "order") input.type = "text";
         if (item.type === "regex") {
@@ -158,8 +251,8 @@ export async function openRecipes(api, enableDragging, sample, connected = false
             input.title = regexHelp;
         }
         if (item.type === "weights") input.inputMode = "decimal";
-        if (item.type !== "weights" && item.type !== "ban") return input;
-        input.placeholder = item.type === "weights" ? "1.2" : key === "b" ? "mist" : "mist, blur";
+        if (item.type === "weights") input.placeholder = "1.2";
+        if (item.type === "ban") input.placeholder = key === "b" ? "mist" : "mist, blur";
         return element("label", {className:"caption"}, label, input);
     }
 

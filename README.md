@@ -348,7 +348,19 @@ A small set of English phrase pairs flags possible contradictions, mixed styles 
 
 ### Cleanup recipes
 
-Use **Resolve & Preview → Manage recipes** to create, test, save and rename recipes and bundles. The test selector at the bottom right defaults to the positive prompt and runs the entire recipe or bundle without changing your prompts. Assign rules separately in **Resolve & Preview**.
+Use **Resolve & Preview → Manage recipes** to create, test, save and rename recipes and bundles. Assign them to a prompt separately in **Resolve & Preview**.
+
+Every step has a number and a color. **Preview** runs the whole recipe or bundle on your prompt without changing it:
+
+- Point at a step, or edit its rules, to see the text after that step. Added words are filled with the step's color and removed words are struck through. **↵** marks a changed line break.
+- **Result** shows the final text, with each change in the color of the step that made it. **Before** shows the starting text. The numbered buttons above the text show each step too, including from the keyboard.
+- Each step says how many changes it made, **No change** or **Off**.
+- In a bundle, steps inside a recipe are numbered under it, such as **2.1**.
+- Use the menu beside **Preview** to test the negative prompt.
+
+![Pointing at step 1 marks the words it replaced](docs/recipe-step.png)
+
+![The result, with each change in its step's color](docs/recipe-result.png)
 
 Use **Pre-preview cleanup** to clean the editable templates as the preview opens. Assign a recipe or bundle to either prompt, or click **Run now** to apply the selected cleanup immediately. The negative selector appears when the node uses a negative prompt. This runs before wildcard and script resolution. Choose **Save templates** to keep the cleaned draft on the node.
 
