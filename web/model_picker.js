@@ -1,4 +1,5 @@
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, setLabel, setOptions } from "./components.js";
+import { icon as drawIcon } from "./icons.js";
 import { providers } from "./local_ai.js";
 import { modelAnalytics } from "./model_analytics.js";
 import { gpuPicker } from "./model_controls.js";
@@ -31,7 +32,7 @@ export function modelPicker(api, changed, closed) {
     const rescan = button("Rescan", () => load(true), {title:"Look for new models"});
     const lookupAll = button("Look up all", lookupMissing,
         {title:"Match every model on Hugging Face. Sends searches based on file names, never your files."});
-    const charts = button("📊 Analytics", () => { charting = !charting; render(); }, {title:"Compare measured speeds"});
+    const charts = button("Analytics", () => { charting = !charting; render(); }, {icon:"chart-bar", kind:"refine", title:"Compare measured speeds"});
     const analytics = modelAnalytics({choose, test:testMissing, open:openDetails, forget, ask, runPrompts, size});
     const sort = field("select", "Sort models", {value:"name", onchange:() => { saveRewrite("modelSort", sort.value); render(); }});
     setOptions(sort, [["Name", "name"], ["Fastest here", "speed"], ["Smallest", "size"]]);
@@ -120,7 +121,7 @@ export function modelPicker(api, changed, closed) {
     }
     function badges(row) {
         return element("span", {className:"pe-model-badges"},
-            ...(row.locked ? [element("span", {className:"pe-model-badge", textContent:"🔒", role:"img", ariaLabel:"Locked", title:"Locked. It can’t be deleted here."})] : []),
+            ...(row.locked ? [element("span", {className:"pe-model-badge", role:"img", ariaLabel:"Locked", title:"Locked. It can’t be deleted here."}, drawIcon("lock-simple", "refine"))] : []),
             ...(row.quant ? [element("span", {className:"pe-model-badge", textContent:row.quant, title:"Quantization. Lower numbers are smaller and less precise."})] : []),
             ...(row.mtp ? [element("span", {className:"pe-model-badge", textContent:"MTP", title:"Includes multi-token prediction layers, which speed up apps that support them."})] : []),
             ...abilitiesOf(row).map(ability => abilityBadge(ability)));
@@ -201,7 +202,7 @@ export function modelPicker(api, changed, closed) {
         const local = ["native", "comfy"].includes(row?.provider);
         test.disabled = lock.disabled = !!busy;
         lock.hidden = remove.hidden = !local;
-        lock.textContent = row?.locked ? "🔒 Locked" : "🔓 Unlocked";
+        setLabel(lock, row?.locked ? "lock-simple" : "lock-simple-open", row?.locked ? "Locked" : "Unlocked");
         lock.setAttribute("aria-pressed", String(!!row?.locked));
         remove.disabled = !!busy || !!row?.locked;
         remove.title = row?.locked ? "Unlock this model to delete it" : "";
@@ -250,7 +251,7 @@ export function modelPicker(api, changed, closed) {
     }
     function complianceText(row) {
         const {total, missed} = compliance(row);
-        return total ? missed + " of " + total + (total === 1 ? " reply" : " replies") + " marked 🔔 for not following instructions" : "";
+        return total ? missed + " of " + total + (total === 1 ? " reply" : " replies") + " marked for not following instructions" : "";
     }
     function speedTable({speeds = []}) {
         if (!speeds.length) return element("p", {textContent:"Not measured yet. Times are averaged as you use it, or click Test speed."});

@@ -139,7 +139,7 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
         setOptions(compare, ["Model", ...settings].map(name => [name, name]));
         compare.value = settings.includes(split) ? split : "Model";
         const items = errorEntries(rows, compare.value);
-        note.textContent = items.length ? "" : "Nothing counted yet. Zen counts each reply from now on. Click 🔔 under a reply that didn’t follow your instructions to record it here.";
+        note.textContent = items.length ? "" : "Nothing counted yet. Zen counts each reply from now on. Click “Didn’t follow instructions” under a reply to record it here.";
         errors.hidden = compareLabel.hidden = !items.length;
         errorBars.replaceChildren(...items.map(({row, value, total, missed, rate}) => {
             const name = short(row.name) + (value && " · " + value), score = Math.round(rate * 100) + "%";

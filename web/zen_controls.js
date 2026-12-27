@@ -1,17 +1,19 @@
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, setLabel, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { readRewrite, saveRewrite, surroundingText, systemPromptRequest } from "./rewrite_store.js";
 import { savedAt, saveLocation } from "./save_notice.js";
 import { movableGrip } from "./ui.js";
 
 export function zenControls(panel, zen) {
-    const grip = element("div", {className:"pe-zen-grip", textContent:"🧘 Zen"});
+    const grip = element("div", {className:"pe-zen-grip"}, icon("flower-lotus", "direct"), element("strong", {textContent:"Zen"}));
     panel.prepend(grip);
     zen.keepVisible = movableGrip(panel, grip);
     const basic = element("div", {className:"pe-zen-row"});
     const advanced = element("div", {className:"pe-zen-fields"});
     const quick = element("div", {className:"pe-zen-quick"});
     const lengths = element("small");
-    const sampling = element("details", {}, element("summary", {textContent:"Generation settings"}), basic, advanced, lengths);
+    const sampling = element("details", {}, element("summary", {}, icon("sliders-horizontal", "refine"),
+        element("span", {textContent:"Generation settings"}), icon("caret-right")), basic, advanced, lengths);
     zen.querySelector(".pe-zen-input").append(element("div", {className:"pe-zen-options-panel"}, sampling));
     zen.querySelector("[data-generate]").after(quick);
     const isComfy = () => zen.models.usesComfy();
@@ -43,7 +45,7 @@ export function zenControls(panel, zen) {
     add("thinking", "Thinking", false, null, null, 1, quick);
     add("variation", "Seeded wording variation", true, null, null, 1, basic);
     inputs.variation.title = "Use the AI seed to vary phrasing guidance in addition to token sampling";
-    const levels = [["light", "Light", 512], ["medium", "Medium", 1536], ["heavy", "Heavy", 4096], ["cram", "Cram session 🎓", 12288]];
+    const levels = [["light", "Light", 512], ["medium", "Medium", 1536], ["heavy", "Heavy", 4096], ["cram", "Cram session", 12288]];
     const levelName = element("output");
     const level = element("input", {type:"range", min:0, max:levels.length - 1, step:1, ariaLabel:"Thinking level", oninput:showLevel});
     level.value = Math.max(0, levels.findIndex(([key]) => key === (readRewrite("thinkingEffort") ?? "medium")));
@@ -238,7 +240,7 @@ export function dingControls(models, status) {
     function show(next) {
         entry = next;
         ding.parentElement.hidden = !entry;
-        ding.textContent = entry?.id ? "🔔 Recorded" : "🔔 Didn’t follow instructions";
+        setLabel(ding, "bell", entry?.id ? "Recorded" : "Didn’t follow instructions");
         ding.setAttribute("aria-pressed", String(!!entry?.id));
         reason.hidden = !entry?.id;
         reason.value = entry?.reason ?? "Ignored instructions";
@@ -252,7 +254,7 @@ export function contextPreview(output, viewKey, surrounding, changed) {
     const length = (label, value) => field("input", label, {type:"number", min:0, max:8192, step:25, value, oninput:change});
     const before = length("Characters before", saved.before ?? 240);
     const after = length("Characters after", saved.after ?? 240);
-    const lengths = [element("label", {}, "Before: ", before), element("label", {}, "After: ", after)];
+    const lengths = [element("label", {}, "Before ", before), element("label", {}, "After ", after)];
     const row = element("div", {className:"pe-zen-context"},
         element("label", {}, enabled, " Show surrounding text"), ...lengths);
     const view = field("div", "Contextual finalized result", {role:"region", className:"pe-zen-context-result"});
