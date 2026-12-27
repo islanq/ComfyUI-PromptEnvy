@@ -1013,8 +1013,7 @@ dialog.pe-dictionary[open] {
 .pe-pre-preview label[hidden] {display:none!important}
 
 /* Keep client actions in the label row, out of the textarea's growing grid row. */
-.pe-editor .pe-client-caption {display:flex;align-items:center;gap:5px;min-height:18px}
-.pe-editor .pe-client-caption .pe-lora-add {flex:none;align-self:center;width:auto;height:auto;min-height:0}
+.pe-editor .pe-client-caption {display:flex;align-items:center;gap:5px;min-height:28px}
 
 /* Adjustable columns */
 .pe-editor section.pe-split,.pe-library main.pe-split {

@@ -226,7 +226,7 @@ export function attachDirector(dialog, node, button, getSeed, getPositive, split
             panel.innerHTML = `<summary><b></b><small></small></summary>
                 <div class="pe-vars"><div>Target family <input list="pe-family-options" placeholder="Use default"></div></div>
                 <section><label><span class="pe-client-caption">Template </span><textarea></textarea></label>
-                <label>Resolved preview<textarea readonly></textarea></label></section>`;
+                <label><span class="pe-client-caption">Resolved preview</span><textarea readonly></textarea></label></section>`;
             const name = value(client, "name");
             panel.querySelector("b").textContent = name || "Unnamed client";
             const [input, output] = panel.querySelectorAll("textarea");

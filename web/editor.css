@@ -361,6 +361,8 @@ dialog.pe-editor.expanded {
 }
 
 .pe-editor .pe-client textarea {
+    border-radius: 10px;
+    background: var(--pe-field);
     height: 100%;
     min-height: 80px;
     resize: none;
