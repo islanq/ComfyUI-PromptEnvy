@@ -1,13 +1,14 @@
 // The images and prompts in a collection, with buttons to vote on them and save them to a vault.
 import { count, ratingId } from "./community_store.js";
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, iconButton, iconSelect, searchBox, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { hoverZoom } from "./image_zoom.js";
 
 const sizeKey = "PromptEnvy.Community.ThumbnailSize";
 const voteChoices = [
-    ["▲", 1, "Promote: counts three times in training"],
-    ["▼", -1, "Use less: counts a quarter in training"],
-    ["✕", -2, "Leave out of training"],
+    ["arrow-fat-up", "write", 1, "Promote: counts three times in training"],
+    ["arrow-fat-down", "refine", -1, "Use less: counts a quarter in training"],
+    ["prohibit", "remove", -2, "Leave out of training"],
 ];
 
 // Calls refresh when a vote or removal changes the collection's totals.
@@ -19,7 +20,7 @@ export function mountGallery(community, set, view, refresh) {
     const search = field("input", "Search prompts", {type:"search", placeholder:"Search prompts", onchange:restart});
     const grid = element("div", {className:"pe-community-grid"});
     const total = element("small", {role:"status"});
-    const next = button("Show more", load, {hidden:true});
+    const next = button("Show more", load, {icon:"caret-down", hidden:true});
     const thumbnails = thumbnailSize(grid);
     const target = vaultMenu(community, set, restart);
 
@@ -49,7 +50,7 @@ export function mountGallery(community, set, view, refresh) {
         offset = grid.childElementCount;
         next.hidden = offset >= found;
         total.textContent = found ? "Showing " + offset.toLocaleString() + " of " + found.toLocaleString() :
-            inVault && !set.prompts ? "Empty. Open a collection’s Gallery and click ☆ on prompts you like." : "Nothing here.";
+            inVault && !set.prompts ? "Empty. Open a collection’s Gallery and click the star on prompts you like." : "Nothing here.";
     }
 
     // What the cards need from the gallery.
@@ -66,7 +67,8 @@ export function mountGallery(community, set, view, refresh) {
     nameFilters();
     target.list();
     thumbnails.resize();
-    view.append(element("div", {className:"pe-community-filter"}, filter, search, inVault ? "" : target.menu, element("label", {}, "Size ", thumbnails.slider), total), grid, next);
+    view.append(element("div", {className:"pe-community-filter"}, iconSelect("funnel", filter), searchBox(search),
+        inVault ? "" : iconSelect("star", target.menu), element("label", {title:"Image size"}, icon("image"), thumbnails.slider), total), grid, next);
     load();
 }
 
@@ -83,7 +85,7 @@ function thumbnailSize(grid) {
     return {images, slider, source, resize};
 }
 
-// Chooses the vault that ☆ saves to.
+// Chooses the vault that the star saves to.
 function vaultMenu(community, set, changed) {
     const menu = field("select", "Save favorites to", {onchange:() => {
         if (menu.value === "new") return community.showNewVault(set);
@@ -93,7 +95,7 @@ function vaultMenu(community, set, changed) {
     function list() {
         const vaults = community.vaults();
         if (!vaults.some(vault => vault.id === community.vaultId)) community.vaultId = vaults[0]?.id;
-        setOptions(menu, [...vaults.length ? vaults.map(vault => ["★ " + vault.name, vault.id]) : [["★ Favorites", ""]], ["New vault…", "new"]]);
+        setOptions(menu, [...vaults.length ? vaults.map(vault => [vault.name, vault.id]) : [["Favorites", ""]], ["New vault…", "new"]]);
         menu.value = community.vaultId ?? "";
     }
     return {menu, list};
@@ -104,9 +106,10 @@ function galleryCard(community, gallery, item) {
     const image = element("img", {loading:"lazy", alt:"Image " + item.image, referrerPolicy:"no-referrer",
         onerror:() => { thumbnails.images.delete(image); image.replaceWith("Image unavailable"); }, src:thumbnails.source(item)});
     if (item.url) thumbnails.images.set(image, item);
-    const votes = voteChoices.map(([label, vote, hint]) =>
-        button(label, () => castVote(community, gallery, item, vote, mark), {title:hint, ariaLabel:hint.split(":")[0]}));
-    const keep = button("", () => inVault ? takeOut() : toggleSaved(community, gallery, item, mark));
+    const votes = voteChoices.map(([name, kind, vote, hint]) =>
+        iconButton(name, hint.split(":")[0], () => castVote(community, gallery, item, vote, mark), {kind, title:hint}));
+    const keep = inVault ? iconButton("trash", "Remove from vault", takeOut, {kind:"remove", title:"Take this prompt out of the vault"}) :
+        iconButton("star", "Save to vault", () => toggleSaved(community, gallery, item, mark), {className:"pe-toggle"});
     const link = imageLink(community, gallery.set, item, image, id => {
         if (inVault || id !== community.vaultId) return;
         item.saved = true;
@@ -114,7 +117,7 @@ function galleryCard(community, gallery, item) {
     });
     const card = element("article", {}, link,
         element("div", {className:"pe-community-votes"}, ...votes, keep,
-            element("small", {textContent:"♥ " + item.likes.toLocaleString() + (item.author ? " · " + item.author : "")})),
+            element("small", {}, icon("heart", "remove"), item.likes.toLocaleString() + (item.author ? " · " + item.author : ""))),
         element("details", {}, element("summary", {textContent:item.positive}), element("p", {textContent:item.positive})));
 
     async function takeOut() {
@@ -129,11 +132,11 @@ function galleryCard(community, gallery, item) {
     // Show the image's vote and whether it is saved.
     function mark() {
         card.dataset.vote = item.vote;
-        keep.textContent = inVault ? "Remove" : item.saved ? "★" : "☆";
-        keep.title = inVault ? "Take this prompt out of the vault" : item.saved ? "Saved. Click to remove it from the vault" : "Save to the chosen training vault";
-        keep.ariaLabel = inVault ? "Remove from vault" : "Save to vault";
-        if (!inVault) keep.ariaPressed = String(Boolean(item.saved));
-        votes.forEach((control, i) => { control.ariaPressed = String(item.vote === voteChoices[i][1]); });
+        if (!inVault) {
+            keep.title = item.saved ? "Saved. Click to remove it from the vault" : "Save to the chosen training vault";
+            keep.ariaPressed = String(Boolean(item.saved));
+        }
+        votes.forEach((control, i) => { control.ariaPressed = String(item.vote === voteChoices[i][2]); });
     }
     mark();
     return card;

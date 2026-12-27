@@ -888,7 +888,7 @@ with sync_playwright() as pw:
     assert page.evaluate("communityRequests.at(-1)") == dict(action="save", id=7, image=2, vault=8, saved=True)
     card.locator("a").drag_to(sidebar.get_by_role("button", name="Krea2 · portrait"))
     assert page.evaluate("communityRequests.at(-1).image") == 2, "Only vaults accept images"
-    card.locator("a").drag_to(sidebar.get_by_role("button", name="+ New vault"))
+    card.locator("a").drag_to(sidebar.get_by_role("button", name="New vault"))
     community.get_by_label("Vault name").fill("Dropped")
     community.get_by_role("button", name="Create vault").click()
     community.get_by_text("Saved to Dropped.").wait_for()

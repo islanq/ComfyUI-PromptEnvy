@@ -1,6 +1,7 @@
 // The Community window's forms: a new collection and its progress, a new vault, and merging.
 import { civitaiKeyId, collectionName, count, minimum, ratingId, ratings, saveSetting } from "./community_store.js";
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, iconSelect, panelSection, searchBox, setLabel, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { scriptCatalog } from "./script_search.js";
 
 // Civitai sends up to this many images per request.
@@ -26,12 +27,13 @@ export function showNewCollection(community, api) {
     const tags = tagPicker(api, status);
     const row = (label, control, note) => element("label", {}, element("b", {textContent:label}), control, note ? element("small", {textContent:note}) : "");
     main.replaceChildren(
+        element("h3", {textContent:"New collection"}),
         element("p", {textContent:"Collect the best-loved prompts for a model family, train an embedding on them, and let it suggest wording as you type."}),
         element("div", {className:"pe-community-form"},
-            row("Model family", family),
-            row("Images to search", amount),
-            row("Maximum rating", rating, "Includes lower ratings."),
-            row("Order", sort),
+            row("Model family", iconSelect("cube", family)),
+            row("Images to search", iconSelect("images", amount)),
+            row("Maximum rating", iconSelect("eye", rating), "Includes lower ratings."),
+            row("Order", iconSelect("sort-descending", sort)),
             element("div", {className:"pe-community-tags"}, element("b", {textContent:"Tags"}), tags.view,
                 element("small", {textContent:"Optional, up to 8. Results must have every tag, so use one or two for a large collection."}))),
         element("details", {}, element("summary", {textContent:"Civitai account"}), key,
@@ -39,7 +41,7 @@ export function showNewCollection(community, api) {
         button("Collect prompts", () => {
             const search = {family:family.value, tags:tags.names(), rating:rating.value, sort:sort.value};
             collect(community, search, Number(amount.value), key.value.trim());
-        }, {className:"pe-button-primary"}),
+        }, {icon:"download-simple", className:"pe-button-accept"}),
         element("p", {}, element("small", {textContent:"Sends the family, tag numbers and rating to Civitai when you click. Your prompts, files and history are never sent."})));
 }
 
@@ -61,18 +63,22 @@ function tagPicker(api, status) {
         search.focus();
     }
     function draw() {
-        chips.replaceChildren(...[...chosen].map(name => button(name + " ✕", () => remove(name), {ariaLabel:"Remove " + name, className:"pe-chosen"})));
+        chips.replaceChildren(...[...chosen].map(name => {
+            const chip = button(name, () => remove(name), {ariaLabel:"Remove " + name, className:"pe-chosen"});
+            chip.append(icon("x"));
+            return chip;
+        }));
         const words = search.value.toLowerCase().replaceAll("_", " ").split(/\s+/).filter(Boolean);
         const found = words.length ? Object.keys(tags).filter(name => !chosen.has(name) && words.every(word => name.includes(word)))
             .sort((a, b) => a.length - b.length).slice(0, 10) : [];
-        matches.replaceChildren(...found.length || !words.length ? found.map(name => button("+ " + name, () => pick(name))) : ["No Civitai tag matches. Try another word."]);
+        matches.replaceChildren(...found.length || !words.length ? found.map(name => button(name, () => pick(name), {icon:"plus-circle", kind:"write"})) : ["No Civitai tag matches. Try another word."]);
     }
     const search = field("input", "Tags", {type:"search", placeholder:"Such as portrait or outdoors", oninput:draw, onkeydown:event => {
         if (event.key !== "Enter") return;
         event.preventDefault();
         matches.querySelector("button")?.click();
     }});
-    return {view:element("div", {}, chips, search, matches), names:() => [...chosen]};
+    return {view:element("div", {}, chips, searchBox(search), matches), names:() => [...chosen]};
 }
 
 // Search Civitai one batch at a time, until enough images are found, none are left or Stop is clicked.
@@ -83,10 +89,10 @@ export async function collect(community, request, amount, token) {
     // Opening another page would hide the progress and the Stop button.
     community.working = list.inert = true;
     let stopping = false, set;
-    const stop = button("Stop", () => { stopping = true; stop.disabled = true; });
+    const stop = button("Stop", () => { stopping = true; stop.disabled = true; }, {icon:"stop", kind:"remove"});
     const bar = element("progress", {max:amount, value:0, ariaLabel:"Images searched"});
     const message = element("p", {role:"status", textContent:"Asking Civitai…"});
-    main.replaceChildren(element("b", {textContent:"Collecting prompts"}), bar, message, stop);
+    main.replaceChildren(panelSection("Collecting prompts", "download-simple", "write", bar, message, stop));
     status.textContent = "";
     const next = async data => { set = community.store(await community.request({action:"collect", token:token || undefined, ...data})); };
     try {
@@ -124,7 +130,7 @@ export function showNewVault(community, from, item) {
         element("h3", {textContent:"New training vault"}),
         element("p", {textContent:"Save favorite prompts here from any collection. Add a vault to other trainings, or train it on its own once it has " + minimum + " prompts."}),
         element("form", {className:"pe-community-actions", onsubmit:event => { event.preventDefault(); create(); }},
-            name, element("button", {type:"submit", className:"pe-button-primary", textContent:"Create vault"})));
+            name, button("Create vault", null, {type:"submit", icon:"star", className:"pe-button-accept"})));
     name.focus();
 }
 
@@ -138,10 +144,10 @@ export function showMerge(community) {
         const merged = await community.request({action:"merge", ids:[...chosen.keys()], name:name.value.trim() || joined().slice(0, 80)});
         community.showSet(community.store(merged));
         status.textContent = "Merged. The originals are unchanged.";
-    }), {className:"pe-button-primary"});
+    }), {className:"pe-button-accept"});
     function update() {
         merge.disabled = chosen.size < 2;
-        merge.textContent = chosen.size < 2 ? "Choose at least two" : "Merge " + chosen.size;
+        setLabel(merge, "arrows-merge", chosen.size < 2 ? "Choose at least two" : "Merge " + chosen.size);
         name.placeholder = joined() || "Named after what you choose";
     }
     update();
