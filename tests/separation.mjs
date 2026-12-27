@@ -9,7 +9,8 @@ const source = Object.fromEntries(files.map(name => [name, readFileSync(new URL(
 
 // Logic files without a _store name.
 const logic = new Set([...files.filter(name => name.endsWith("_store.js")), "console.js", "critique_rules.js", "dictionary.js",
-    "director_snapshot.js", "embedding.js", "image_metadata.js", "lora_cache.js", "predictions.js", "prompt_node.js",
+    "director_snapshot.js", "embedding.js", "image_metadata.js",
+    "inspector_nodes.js", "inspector_recorder.js", "inspector_statistics.js", "lora_cache.js", "predictions.js", "prompt_node.js",
     "recommendations.js", "requests.js", "script_search.js",
     "seed_preview.js", "seed_queue.js", "seed_repeater.js", "seeds.js", "suggestions.js", "text_diff.js", "wildcard_search.js"]);
 // Draws preview images on ComfyUI's canvas nodes, so it needs both.

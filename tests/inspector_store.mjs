@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { cacheStatistics, dashboardPeriod, inspectRun, inspectorRows, nodeDuration, runsInPeriod } from "../web/inspector_store.js";
+import { inspectRun, inspectorRows, nodeDuration } from "../web/inspector_nodes.js";
+import { cacheStatistics, dashboardPeriod, runsInPeriod } from "../web/inspector_statistics.js";
 
 const day = 86_400_000, today = Math.floor(Date.now() / day) * day;
 const node = (id, value, parents = []) => [id, {id, label:"Node " + id, type:"Test", seed:id === "2" ? "42" : "",

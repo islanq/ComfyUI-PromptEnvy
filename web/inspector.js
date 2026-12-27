@@ -1,7 +1,8 @@
 import { addElement, button, iconButton, iconSelect, panelSection, setLabel, statTiles } from "./components.js";
 import { icon } from "./icons.js";
-import { cacheStatistics, clearRuns, dashboardPeriod, hasRuns, inspectRun, inspectorRows, isRecording, nodeDuration,
-    nodeLabel, runsInPeriod, savedRuns, toggleRecording, watchRuns, workflowIdentity, workflowRuns } from "./inspector_store.js";
+import { inspectRun, inspectorRows, nodeDuration, nodeLabel, workflowIdentity } from "./inspector_nodes.js";
+import { cacheStatistics, dashboardPeriod, runsInPeriod } from "./inspector_statistics.js";
+import { clearRuns, hasRuns, isRecording, savedRuns, toggleRecording, watchRuns, workflowRuns } from "./inspector_store.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 
 function dashboardSeconds(value) {
