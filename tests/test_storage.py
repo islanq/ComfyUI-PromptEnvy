@@ -47,6 +47,68 @@ class StorageTests(TestCase):
         history(copy, "POST", dict(action="import", filename="h.json", content=json.dumps(exported)))
         self.assertEqual(history(copy, "GET", {})["entries"][0]["context"]["images"], [image])
 
+    def test_remove_image(self):
+        path = self.root / "history"
+        run = "a" * 32
+        def post(action, **data):
+            return history(path, "POST", dict(action=action, run=run, **data))["updated"]
+        images = [dict(filename="a.png", subfolder=""), dict(filename="b.png", subfolder="day")]
+        context = dict(models=[], loras=[], images=images)
+        history(path, "POST", dict(positive="fog", negative="", seed=1, run=run, locked=False, cleanup=False,
+                                   templates=dict(positive="fog", negative="")))
+        self.assertTrue(post("context", context=context))
+        self.assertTrue(post("remove_image", image=dict(images[0], archive="c" * 64)))
+        # The job can report its images again after one was removed.
+        self.assertTrue(post("context", context=context))
+        self.assertEqual(history(path, "GET", {})["entries"][0]["context"]["images"], images[1:])
+        run = "b" * 32
+        self.assertFalse(post("remove_image", image=images[1]))
+
+    def test_removed_image_stays_removed_after_client_changes(self):
+        path = self.root / "history"
+        run = "a" * 32
+        image = dict(filename="a.png", subfolder="")
+        history(path, "POST", dict(positive="fog", negative="", seed=1, run=run, locked=False, cleanup=False,
+                                   templates=dict(positive="fog", negative="")))
+        def report(director):
+            history(path, "POST", dict(action="context", run=run, context=dict(
+                models=[], loras=[], images=[image], snapshot=dict(version=1, director=director))))
+        report("Main")
+        # A cached output keeps its run ID, so changed settings are saved as a second run.
+        report("Other")
+        second = history(path, "GET", {})["entries"][0]
+        self.assertNotEqual(second["run"], run)
+        history(path, "POST", dict(action="remove_image", run=second["run"], image=image))
+        report("Other")
+        second, first = history(path, "GET", {})["entries"]
+        self.assertEqual(second["context"]["images"], [])
+        self.assertEqual(first["context"]["images"], [image])
+
+    def test_annotations(self):
+        path = self.root / "history"
+        history(path, "POST", dict(action="import", filename="h.txt", content="fog"))
+        saved = history(path, "GET", {})["entries"][0]
+        change = dict(id=saved["id"], run=saved["run"], favorite=True, rating=5, tags=" sky ")
+        history(path, "PATCH", change)
+        updated = history(path, "GET", {"favorites": "1"})["entries"][0]
+        self.assertEqual((updated["favorite"], updated["rating"], updated["tags"]), (1, 5, "sky"))
+        for invalid in (dict(rating=6), dict(rating=True), dict(tags="x" * 513), dict(favorite=1), dict(run="x"), dict(id=0)):
+            with self.assertRaises(ValueError):
+                history(path, "PATCH", dict(change, **invalid))
+        with self.assertRaises(ValueError):
+            history(path, "DELETE", dict(id=99))
+
+    def test_pages_and_unknown_actions(self):
+        path = self.root / "history"
+        history(path, "POST", dict(action="import", filename="h.txt", content="\n".join(f"Été {n}" for n in range(21))))
+        first = history(path, "GET", {"q": "éTÉ"})
+        self.assertEqual((len(first["entries"]), first["more"]), (20, True))
+        last = history(path, "GET", {"q": "éTÉ", "offset": "20"})
+        self.assertEqual(([row["positive"] for row in last["entries"]], last["more"]), (["Été 0"], False))
+        for action in ("unknown", ["import"], None):
+            with self.assertRaises(ValueError):
+                history(path, "POST", dict(action=action))
+
     def test_snippet_formats(self):
         path = self.root / "snippets"
         for suffix, content in (("csv", 'name,text,category,favorite\nlight,"red, blue",style,true'),
