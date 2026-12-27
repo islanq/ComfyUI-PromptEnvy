@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { seedSelector, layoutSeeds, queuePreview, broadcastValue, needsSeedJob, feedsText } from "../web/seeds.js";
+import { feedsText, queuePreview } from "../web/seed_preview.js";
+import { seedSelector, layoutSeeds, broadcastValue, needsSeedJob } from "../web/seeds.js";
 
 let advances = 0;
 const source = {widgets:[{afterQueued() { advances++; }}]};
@@ -174,7 +175,7 @@ for (const [mode, expected] of [[-1,101],[-1,102],[-1,103],[-2,104],[-3,103],[19
     assert.equal(rg.widgets[0].value,mode);
 }
 
-const {repeaterSelector, setupRepeater} = await import("../web/seeds.js");
+const {repeaterSelector, setupRepeater} = await import("../web/seed_repeater.js");
 const repeater = {comfyClass:"EnvySeedRepeater",properties:{},widgets:[],addWidget:receiver.addWidget};
 const base = repeater.addWidget("number","seed",21);
 const select = repeaterSelector(repeater,"source").widget;
@@ -222,7 +223,7 @@ assert.equal(base.disabled,false);
 assert.equal(base.label,"Seed");
 
 // A wireless broadcast must not depend on execution or history callbacks.
-const {watchSeeds} = await import("../web/seeds.js");
+const {watchSeeds} = await import("../web/seed_queue.js");
 const events = new EventTarget();
 const originalInterval = globalThis.setInterval;
 globalThis.setInterval = () => {};
@@ -304,3 +305,18 @@ assert.equal(queuedJobs.at(-1).output[9].inputs.seed,0);
 // A preview resolves text, so it must not load models or reference images.
 assert.deepEqual(["caption", "inputs", "adapter", "image", "image_2"].filter(name => feedsText({name, link:1})), ["caption", "inputs"]);
 assert.ok(!feedsText({name:"caption", link:null}));
+
+// A stepping repeater stays put when its offset comes from a wire, because only the server knows that value.
+select.callback("Local");
+base.value = 40;
+select.callback(select.options.values[1]);
+operation.value = "Increment";
+operation.callback();
+repeater.id = 10;
+shared.graph._nodes.push(repeater);
+const stepJob = offset => ({workflow:{},output:{10:{class_type:"EnvySeedRepeater",inputs:{source:"9",seed:base.value,mode:"Increment",offset}}}});
+const first = base.value;
+assert.equal((await queueApi.queuePrompt(0,stepJob(3))).prompt_id,String(queuedJobs.length));
+assert.equal(base.value,first + 3);
+assert.equal((await queueApi.queuePrompt(0,stepJob(["4",0]))).prompt_id,String(queuedJobs.length));
+assert.equal(base.value,first + 3);

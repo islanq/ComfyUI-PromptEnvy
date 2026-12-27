@@ -19,7 +19,9 @@ import { modelPathModes, modelPathSetting, setModelPathMode } from "./model_path
 import { apply, names, widget } from "./prompt_node.js";
 import { mainMenu } from "./main_menu.js";
 import { openPromptInput, trackCanvasPromptSelection } from "./quick_prompt.js";
-import { layoutSeeds, repeaterSelector, seedSelector, setupRepeater, setupSeedNode, watchSeeds } from "./seeds.js";
+import { watchSeeds } from "./seed_queue.js";
+import { repeaterSelector, setupRepeater } from "./seed_repeater.js";
+import { layoutSeeds, seedSelector, setupSeedNode } from "./seeds.js";
 import { announceSetting, toggleChanged, trackSetting } from "./settings_store.js";
 import { stashConfirmSetting } from "./stash_store.js";
 import { addNodeIcon, setupNodeIcons } from "./node_icons.js";
