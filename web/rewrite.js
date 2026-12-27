@@ -29,7 +29,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         zen?.syncProvider();
         zen?.syncReferences?.();
         refreshMonitor();
-    });
+    }, () => { showModels(false); setup.focus(); });
     const modelBar = element("div", {className:"pe-model-bar"}, setup, panel.querySelector(".pe-monitor"));
     setup.title = "Choose a model";
     setup.setAttribute("aria-expanded", "false");
@@ -39,8 +39,7 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         position();
     }
     setup.onclick = () => showModels();
-    models.box.addEventListener("dismiss", () => { showModels(false); setup.focus(); });
-    models.options.append(button("Use for scripts", useForScripts,
+    models.actions.append(button("Use for scripts", useForScripts,
         {title:"Save this model as the default for local script calls"}));
     custom.before(modelBar, models.box);
     async function useForScripts({target}) {

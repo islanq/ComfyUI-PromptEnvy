@@ -1,12 +1,24 @@
 import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Thread
+import unittest
 from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
 from promptenvy import local_ai
+
+
+def setUpModule():
+    from promptenvy import model_info
+    folder = TemporaryDirectory()
+    unittest.addModuleCleanup(folder.cleanup)
+    database = patch.object(model_info, "DATABASE", Path(folder.name, "models.sqlite3"))
+    database.start()
+    unittest.addModuleCleanup(database.stop)
 
 
 class LocalAITests(TestCase):

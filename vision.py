@@ -34,8 +34,8 @@ def normalize(raw, edge):
         raise ValueError("Use a valid PNG, JPEG, GIF or WebP reference.") from exc
 
 
-def gguf_info(path):
-    """Read (model architecture, width) or (projector type, output width) from a GGUF header."""
+def gguf_fields(path):
+    """Yield each key and value in a GGUF header. Stops quietly where a file is damaged or not GGUF."""
     formats = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
 
     def read(fmt):
@@ -49,25 +49,29 @@ def gguf_info(path):
             return [value(item) for _ in range(count)]
         return read(formats[kind])[0]
 
-    kind = width = deepstack = None
     try:
         with path.open("rb") as stream:
             if stream.read(4) != b"GGUF":
-                return None, None
+                return
             _, _, count = read("IQQ")
             for _ in range(count):
-                key = value(8)
-                item = value(read("I")[0])
-                if key == "general.architecture" and item != "clip" or key.endswith("projector_type"):
-                    kind = item
-                elif key == "clip.vision.projection_dim" or key == f"{kind}.embedding_length":
-                    width = item
-                elif key.endswith("is_deepstack_layers"):
-                    deepstack = any(item)
-                if kind and width and not kind.endswith("_merger"):
-                    break
+                yield value(8), value(read("I")[0])
     except (OSError, struct.error, KeyError):
-        return None, None
+        return
+
+
+def gguf_info(path):
+    """Read (model architecture, width) or (projector type, output width) from a GGUF header."""
+    kind = width = deepstack = None
+    for key, item in gguf_fields(path):
+        if key == "general.architecture" and item != "clip" or key.endswith("projector_type"):
+            kind = item
+        elif key == "clip.vision.projection_dim" or key == f"{kind}.embedding_length":
+            width = item
+        elif key.endswith("is_deepstack_layers"):
+            deepstack = any(item)
+        if kind and width and not kind.endswith("_merger"):
+            break
     if kind == "qwen3vl_merger" and deepstack is False:
         # Qwen3.5 projectors declare the Qwen3-VL type, but have no deepstack layers.
         kind = "qwen35_merger"
@@ -112,14 +116,15 @@ def encoder_abilities(path):
     try:
         return _encoder_abilities(path, path.stat().st_mtime_ns)
     except (OSError, ValueError):
-        return dict(writes=True, vision="")
+        return dict(writes=True, vision="", mtp=False)
 
 
 @lru_cache(maxsize=256)
 def _encoder_abilities(path, modified):
     names = _tensor_names(path)
     writes = any(re.search(r"(?:^|\.)(?:model|language_model)\.layers\.\d+\.", name) for name in names)
-    return dict(writes=writes, vision="ready" if writes and any(map(VISUAL.search, names)) else "")
+    return dict(writes=writes, vision="ready" if writes and any(map(VISUAL.search, names)) else "",
+                mtp=any(name.startswith("mtp.") for name in names))
 
 
 def _shared_name(model, projector):

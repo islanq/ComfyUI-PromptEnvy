@@ -1,45 +1,69 @@
 import { button, element, field, setOptions } from "./components.js";
 import { providers } from "./local_ai.js";
-import { gpuPicker, modelSearch } from "./model_controls.js";
-import { pathOption } from "./model_paths.js";
-import { readRewrite, requestLocalAI, saveRewrite } from "./rewrite_store.js";
+import { gpuPicker } from "./model_controls.js";
+import { pathMode } from "./model_paths.js";
+import { generateLocalAI, readRewrite, requestLocalAI, saveRewrite } from "./rewrite_store.js";
 
-const visionNotes = {ready:"sees images", projector:"needs a projector to see images"};
+// [key, label, tooltip, icon]. Template-based badges say what the model was trained for, not what Zen uses.
+const abilityBadges = [
+    ["vision", "Sees images", "Reads reference images", '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'],
+    ["projector", "Needs a projector to see images", "Add the mmproj file published with this model", '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/>'],
+    ["thinking", "Thinking", "Can think before answering. Turn it on or off with Thinking in Zen",
+        '<path d="M12 5.5a2.8 2.8 0 0 0-5.3-1 3.2 3.2 0 0 0-3 4.7 3.4 3.4 0 0 0 0 5.6 3.2 3.2 0 0 0 3 4.7 2.8 2.8 0 0 0 5.3-1zM12 5.5a2.8 2.8 0 0 1 5.3-1 3.2 3.2 0 0 1 3 4.7 3.4 3.4 0 0 1 0 5.6 3.2 3.2 0 0 1-3 4.7 2.8 2.8 0 0 1-5.3-1zM8.5 9.5q0 2.5-2 2.5M15.5 9.5q0 2.5 2 2.5"/>'],
+    ["reasoning", "Always reasons", "Reasons before every answer and can’t be switched off. Allow a larger Max length",
+        '<path d="M9 18h6M10 21h4M9 18c0-2-.3-3-1.5-4a6 6 0 1 1 9 0c-1.2 1-1.5 2-1.5 4"/>'],
+    ["tools", "Tool calling", "Trained to call tools in apps that offer them. Zen doesn’t use tools", '<path d="M10 3 21 14l-3.5 3.5-11-11zM11.5 11.5 3.5 20.5"/>'],
+];
+const all = "All", unusable = "Can’t write text";
 const fileName = path => path.split(/[\\/]/).pop();
+const seconds = value => value == null ? "" : (value < 10 ? value.toFixed(1) : Math.round(value)) + " s";
+const size = bytes => bytes ? (bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB" : Math.round(bytes / 1e6) + " MB") : "";
+const count = value => value == null ? "" : Intl.NumberFormat(undefined, {notation:"compact"}).format(value);
 
-// One list of GGUF files, ComfyUI text encoders and inference servers, for the selection menu and Zen.
-export function modelPicker(api, changed) {
+// A dashboard of GGUF files, ComfyUI text encoders and inference servers, for the selection menu and Zen.
+export function modelPicker(api, changed, closed) {
     const source = field("select", "Model source", {onchange:() => load()});
     setOptions(source, [["This computer", "host"], ...providers.filter(([, id]) => id !== "native")]);
     const rescan = button("Rescan", () => load(true), {title:"Look for new models"});
-    const list = field("select", "Model", {onchange:choose});
+    const lookupAll = button("Look up all", lookupMissing,
+        {title:"Match every model on Hugging Face. Sends searches based on file names, never your files."});
+    const sort = field("select", "Sort models", {value:"name", onchange:() => { saveRewrite("modelSort", sort.value); render(); }});
+    setOptions(sort, [["Name", "name"], ["Fastest here", "speed"], ["Smallest", "size"]]);
+    sort.value = readRewrite("modelSort") ?? "name";
+    const search = field("input", "Search models", {type:"search", placeholder:"Search all families", oninput:render});
+    const families = element("div", {className:"pe-model-families", role:"group", ariaLabel:"Model family"});
+    const list = element("div", {className:"pe-model-list", role:"group", ariaLabel:"Models"});
     const layers = element("input", {type:"number", max:256, onchange:saveDevice});
     const gpu = element("label", {}, "Run on ", layers);
     const encoderType = field("select", "Encoder type", {onchange:saveEncoder,
         title:"How ComfyUI loads this encoder. Keep krea2 for Qwen3-VL."});
     const encoder = element("label", {}, "Encoder type ", encoderType);
+    const test = button("Test speed", testSpeed, {title:"Expand a short sample prompt with this model and record the time"});
+    const actions = element("div", {className:"pe-model-options"}, gpu, encoder, test);
+    const about = element("div", {className:"pe-model-about"});
     const note = element("small", {role:"status"});
-    const options = element("div", {className:"pe-model-options"}, gpu, encoder);
     const box = element("div", {className:"pe-model-picker", hidden:true, role:"group", ariaLabel:"Choose a model"},
-        element("div", {className:"pe-model-source"}, element("label", {}, "Models from ", source), rescan, note),
-        list, options);
+        element("div", {className:"pe-model-source"}, element("label", {}, "Models from ", source), search,
+            element("label", {}, "Sort ", sort), rescan, lookupAll, button("Done", closed, {className:"pe-button-primary"})),
+        families, element("div", {className:"pe-model-main"}, list,
+            element("div", {className:"pe-model-details", role:"region", ariaLabel:"Model details"}, about, actions)), note);
     const device = gpuPicker(layers, readRewrite("model")?.layers ?? 0);
-    const resetSearch = modelSearch(list, 8);
     const usesComfy = () => readRewrite("engine") === "comfy";
-    let native = {}, comfy = {}, scan = 0, listed;
+    let native = {}, comfy = {}, rows = [], chosenFamily, scan = 0, listed, busy;
 
     function config() {
         const saved = readRewrite(usesComfy() ? "comfyModel" : "model");
         return saved?.model ? saved : null;
     }
     const abilities = current => (current?.provider === "comfy" ? comfy.details : native.entries)?.[current?.model] ?? current;
+    const selected = () => { const current = config(); return rows.find(row => row.id === current?.provider + ":" + current?.model); };
 
     function sync() {
         const current = config();
-        list.value = current ? current.provider + ":" + current.model : "";
         gpu.hidden = current?.provider !== "native";
         encoder.hidden = current?.provider !== "comfy";
         device.reset(readRewrite("model")?.layers ?? 0);
+        render();
         changed();
     }
     function save(key, value) {
@@ -54,39 +78,194 @@ export function modelPicker(api, changed) {
     function saveEncoder() {
         save("comfyModel", {...config(), encoder_type:encoderType.value});
     }
-    function choose() {
-        const [, provider, model] = list.value.match(/^(\w+):(.+)$/s) ?? [];
-        if (!provider) return;
-        const vision = (provider === "comfy" ? comfy.details : native.entries)?.[model]?.vision;
+    function choose({provider, model, vision}) {
         if (provider === "comfy") return save("comfyModel", {provider, model, encoder_type:encoderType.value, vision});
         save("model", {provider, model, vision, label:native.entries?.[model]?.label ?? model,
             layers:readRewrite("model")?.layers ?? 0, context:readRewrite("model")?.context});
     }
 
+    // Prefer the speed on the chosen device, then whichever has the most runs.
+    function textSpeed(row) {
+        const speeds = (row.speeds ?? []).filter(speed => speed.kind === "Text");
+        const value = readRewrite("model")?.layers ?? 0;
+        const place = value === -1 ? "GPU" : value ? value + " GPU layers" : "CPU";
+        return speeds.find(speed => speed.device === place) ?? speeds[0];
+    }
+    const familyOf = row => row.writes === false ? unusable : row.family || "Other";
+    const orders = {
+        name:(a, b) => a.name.localeCompare(b.name),
+        speed:(a, b) => (textSpeed(a)?.seconds ?? Infinity) - (textSpeed(b)?.seconds ?? Infinity) || orders.name(a, b),
+        size:(a, b) => (a.bytes ?? Infinity) - (b.bytes ?? Infinity) || orders.name(a, b),
+    };
+    function abilitiesOf(row) {
+        const has = {vision:row.vision === "ready", projector:row.vision === "projector", thinking:row.thinking === "switch",
+            reasoning:row.thinking === "always", tools:row.tools};
+        return row.writes === false ? [] : abilityBadges.filter(([key]) => has[key]);
+    }
+    function abilityBadge([key, label, title, icon], text) {
+        const badge = element("span", {className:"pe-model-badge pe-badge-" + key, title:text ? title : label + ". " + title + "."});
+        badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + icon + "</svg>";
+        if (text) badge.append(label);
+        else { badge.role = "img"; badge.ariaLabel = label; }
+        return badge;
+    }
+    function badges(row) {
+        return element("span", {className:"pe-model-badges"},
+            ...(row.quant ? [element("span", {className:"pe-model-badge", textContent:row.quant, title:"Quantization. Lower numbers are smaller and less precise."})] : []),
+            ...(row.mtp ? [element("span", {className:"pe-model-badge", textContent:"MTP", title:"Includes multi-token prediction layers, which speed up apps that support them."})] : []),
+            ...abilitiesOf(row).map(ability => abilityBadge(ability)));
+    }
+    function rowButton(row, current) {
+        const speed = textSpeed(row);
+        const facts = [row.provider === "comfy" ? "ComfyUI" : row.provider !== "native" ? "" : row.backend === "transformers" ? "Folder · CPU only" : "GGUF",
+            row.parameters, size(row.bytes)].filter(Boolean).join(" · ");
+        const item = button("", () => choose(row), {className:"pe-model-row", title:pathMode() === "On Hover" ? row.path ?? "" : ""});
+        item.append(element("strong", {textContent:row.name.replace(/\.(?:gguf|safetensors|sft)$/i, "")}),
+            element("span", {textContent:speed ? seconds(speed.seconds) : "", title:speed ? "Average text time here · " + speed.device : ""}),
+            element("span", {className:"pe-model-foot"}, element("small", {textContent:facts}), badges(row)));
+        item.dataset.model = row.id;
+        item.setAttribute("aria-pressed", String(row === current));
+        return item;
+    }
+    function render() {
+        const current = selected(), focused = document.activeElement?.dataset?.model;
+        const groups = Map.groupBy(rows, familyOf);
+        const names = [...groups.keys()].sort((a, b) =>
+            (a === unusable) - (b === unusable) || (a === "Other") - (b === "Other") || a.localeCompare(b, undefined, {numeric:true}));
+        if (chosenFamily !== all && !groups.has(chosenFamily)) chosenFamily = current ? familyOf(current) : all;
+        const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const usable = rows.filter(row => row.writes !== false).length;
+        families.replaceChildren(...[all, ...names].map(name => {
+            const tab = button(name + " " + (name === all ? usable : groups.get(name).length), () => {
+                chosenFamily = name;
+                search.value = "";
+                render();
+                families.querySelector("[aria-pressed=true]").focus();
+            });
+            tab.setAttribute("aria-pressed", String(!terms.length && name === chosenFamily));
+            return tab;
+        }));
+        const shown = terms.length ? names : chosenFamily === all ? names.filter(name => name !== unusable) : [chosenFamily];
+        // Speed and size rank every family together.
+        const ranked = sort.value !== "name";
+        const sections = ranked ? [["", shown.flatMap(name => groups.get(name) ?? [])]] : shown.map(name => [name, groups.get(name) ?? []]);
+        list.replaceChildren(...sections.flatMap(([name, members]) => {
+            const matches = members.filter(row => {
+                const key = [row.name, row.path, row.family, ...(row.strengths ?? []), ...abilitiesOf(row).map(([, label]) => label), row.mtp ? "MTP" : ""].join(" ").toLowerCase();
+                return terms.every(term => key.includes(term));
+            }).sort(orders[sort.value]);
+            const heading = sections.length > 1 && matches.length ? [element("strong", {className:"pe-model-family", textContent:name})] : [];
+            return [...heading, ...matches.map(row => rowButton(row, current))];
+        }));
+        if (!list.children.length) list.append(element("p", {textContent:rows.length ? "No models match." : "No models found."}));
+        if (focused) [...list.querySelectorAll("button")].find(item => item.dataset.model === focused)?.focus();
+        describe(current);
+    }
+
+    function describe(row) {
+        actions.hidden = !config();
+        test.hidden = !row || row.writes === false;
+        test.disabled = !!busy;
+        if (!row) return about.replaceChildren(element("p", {textContent:config() ? config().model : "Choose a model to see what it’s good at."}));
+        const local = ["native", "comfy"].includes(row.provider), card = row.card;
+        const parts = [element("strong", {textContent:row.name})];
+        if (row.path && pathMode() === "Always") parts.push(element("small", {textContent:row.path}));
+        if (row.note) parts.push(element("p", {textContent:row.note}));
+        const chips = [...abilitiesOf(row).map(ability => abilityBadge(ability, true)),
+            ...(row.strengths ?? []).map(text => element("span", {textContent:text}))];
+        if (chips.length) parts.push(element("div", {className:"pe-model-chips"}, ...chips));
+        const facts = [row.parameters && row.parameters + " parameters", row.quant, size(row.bytes),
+            row.context && count(row.context) + " token context"].filter(Boolean);
+        if (facts.length) parts.push(element("small", {textContent:facts.join(" · ")}));
+        if (local) parts.push(element("strong", {textContent:"Speed on this computer"}), speedTable(row));
+        if (local) parts.push(element("strong", {textContent:"Hugging Face"}), ...cardParts(row, card));
+        about.replaceChildren(...parts);
+    }
+    function speedTable({speeds = []}) {
+        if (!speeds.length) return element("p", {textContent:"Not measured yet. Times are averaged as you use it, or click Test speed."});
+        const cell = (tag, textContent) => element(tag, {textContent});
+        return element("table", {}, element("tr", {}, ...["Task", "Runs on", "Average", "Tokens/s", "Loads in", "Runs"].map(text => cell("th", text))),
+            ...speeds.map(speed => element("tr", {}, cell("td", speed.kind), cell("td", speed.device), cell("td", seconds(speed.seconds)),
+                cell("td", speed.rate ?? "–"), cell("td", seconds(speed.load) || "–"), cell("td", speed.runs))));
+    }
+    function cardParts(row, card) {
+        const again = button(card ? "Check again" : "Look up", () => lookup(row), {disabled:!!busy,
+            title:"Searches huggingface.co by file name, then accepts only a repository that lists this file’s exact SHA-256."});
+        if (!card) return [element("p", {textContent:"See its published description, licence and popularity."}), again];
+        if (card.missing) return [element("p", {textContent:"No repository found with this exact file. Checked " + card.checked + "."}), again];
+        const facts = [card.license && "Licence " + card.license, card.downloads != null && count(card.downloads) + " downloads a month",
+            card.likes != null && count(card.likes) + " likes", card.updated && "Updated " + card.updated].filter(Boolean);
+        const link = repo => element("a", {href:"https://huggingface.co/" + repo, target:"_blank", rel:"noopener noreferrer", textContent:repo});
+        return [element("p", {}, link(card.repo), " · exact match"), ...(card.base ? [element("p", {}, "Based on ", link(card.base))] : []),
+            element("small", {textContent:facts.join(" · ")}),
+            ...(card.text ? [element("blockquote", {textContent:card.text, title:"From the model card, written by its publisher"})] : []),
+            element("small", {className:"pe-model-hash", textContent:"SHA-256 " + card.digest}), again];
+    }
+
     async function request(provider, refresh) {
-        const response = await requestLocalAI(api, {provider, action:"models", refresh}, {cache:"no-store"});
+        return ask({provider, action:"models", refresh});
+    }
+    async function ask(body) {
+        const response = await requestLocalAI(api, body, {cache:"no-store"});
         const data = await response.json();
-        if (!response.ok) throw Error(data.error || "Could not list models (HTTP " + response.status + ").");
+        if (!response.ok) throw Error(data.error || "Request failed (HTTP " + response.status + ").");
         return data;
     }
-    function group(label, rows) {
-        rows.sort((a, b) => (b.vision === "ready") - (a.vision === "ready") || a.name.localeCompare(b.name));
-        return rows.length ? [element("optgroup", {label}, ...rows.map(row => {
-            const text = [row.name, visionNotes[row.vision], row.note].filter(Boolean).join(" · ");
-            return pathOption(text, row.id, row.path);
-        }))] : [];
+    // Run one lookup or test at a time, then show its outcome.
+    async function work(message, task) {
+        if (busy) return;
+        busy = true;
+        rescan.disabled = lookupAll.disabled = true;
+        note.textContent = message;
+        render();
+        try { note.textContent = await task() ?? ""; }
+        catch (error) { note.textContent = error.message; }
+        busy = false;
+        rescan.disabled = lookupAll.disabled = false;
+        render();
     }
-    function hostGroups() {
-        const files = (native.models ?? []).map(id => {
-            const entry = native.entries?.[id] ?? {};
-            return {...entry, id:"native:" + id, name:entry.path ? fileName(entry.path) : entry.label ?? id,
-                writes:entry.writes !== false && entry.role !== "Embedding", note:entry.backend === "transformers" ? "CPU only" : ""};
+    async function identify(row) {
+        Object.assign(row, await ask({provider:row.provider, model:row.model, action:"lookup"}));
+        return row.card.missing ? "No exact match found for " + row.name + "." : "Matched " + row.card.repo + ".";
+    }
+    const lookup = row => work("Checking the file and searching Hugging Face…", () => identify(row));
+    function lookupMissing() {
+        const missing = rows.filter(row => !row.card && ["native", "comfy"].includes(row.provider));
+        work("Looking up models…", async () => {
+            const failures = [];
+            for (const [index, row] of missing.entries()) {
+                if (box.hidden) return "Lookup paused. " + index + " of " + missing.length + " checked.";
+                note.textContent = "Looking up " + (index + 1) + " of " + missing.length + " · " + row.name;
+                try { await identify(row); }
+                catch (error) { failures.push(row.name + " · " + error.message); }
+                render();
+            }
+            const matched = rows.filter(row => row.card?.repo).length;
+            return matched + " of " + rows.length + " models matched." + (failures.length ? " Not checked: " + failures.join("; ") : "");
         });
-        const encoders = (comfy.models ?? []).map(name => ({...comfy.details?.[name], id:"comfy:" + name,
-            name:fileName(name), path:comfy.paths?.[name], writes:comfy.details?.[name]?.writes !== false}));
-        return [...group("GGUF and model folders", files.filter(row => row.writes)),
-            ...group("ComfyUI text encoders", encoders.filter(row => row.writes)),
-            ...group("Probably can’t write text", [...files, ...encoders].filter(row => !row.writes))];
+    }
+    function testSpeed() {
+        const current = config(), row = selected();
+        work("Testing " + row.name + "…", async () => {
+            const response = await generateLocalAI(api, {provider:current.provider, model:current.model, layers:current.layers,
+                encoder_type:current.encoder_type, action:"rewrite", mode:"Expand", side:"positive",
+                prompt:"a cabin in snow at dawn, soft light"}, () => {}, {cache:"no-store", signal:AbortSignal.timeout(300000)});
+            const data = await response.json();
+            // An unusable reply still took a measurable time.
+            const fresh = await request(row.provider);
+            Object.assign(row, (row.provider === "comfy" ? fresh.details : fresh.entries)[row.model]);
+            const speed = textSpeed(row);
+            return data.error ? row.name + " · " + data.error : "Average for " + row.name + " · " + seconds(speed?.seconds);
+        });
+    }
+
+    function hostRows() {
+        return [...(native.models ?? []).map(model => {
+            const entry = native.entries?.[model] ?? {};
+            return {...entry, provider:"native", model, name:entry.path ? fileName(entry.path) : entry.label ?? model,
+                writes:entry.writes !== false && entry.role !== "Embedding"};
+        }), ...(comfy.models ?? []).map(model => ({...comfy.details?.[model], provider:"comfy", model,
+            name:fileName(model), path:comfy.paths?.[model]}))];
     }
     async function load(refresh = false) {
         const revision = ++scan, server = source.value;
@@ -97,26 +276,26 @@ export function modelPicker(api, changed) {
             try { return await request(provider, refresh); }
             catch (error) { errors.push(error.message); return {}; }
         };
-        let groups;
+        let found;
         if (server === "host") {
-            const found = await Promise.all([attempt("native"), attempt("comfy")]);
+            const catalogs = await Promise.all([attempt("native"), attempt("comfy")]);
             if (revision !== scan) return;
-            [native, comfy] = found;
-            groups = hostGroups();
+            [native, comfy] = catalogs;
+            found = hostRows();
             const type = readRewrite("comfyModel")?.encoder_type, types = comfy.encoder_types ?? [];
             setOptions(encoderType, types.map(name => [name, name]));
             encoderType.value = types.includes(type) ? type : types.includes("krea2") ? "krea2" : types[0] ?? "";
             forgetMissing();
         } else {
-            const {models = []} = await attempt(server);
+            const {models = [], details = {}} = await attempt(server);
             if (revision !== scan) return;
-            groups = group(source.selectedOptions[0].text, models.map(name => ({name, id:server + ":" + name})));
+            found = models.map(model => ({...details[model], provider:server, model, name:model}));
         }
+        rows = found.map(row => ({...row, id:row.provider + ":" + row.model}));
+        lookupAll.hidden = server !== "host";
         listed = server;
-        resetSearch();
-        list.replaceChildren(...groups);
-        note.textContent = errors.join(" ") || (list.options.length ? list.options.length + " models" : "No models found.");
-        rescan.disabled = false;
+        note.textContent = errors.join(" ");
+        rescan.disabled = !!busy;
         sync();
     }
     // Drop a saved choice whose file is gone.
@@ -130,17 +309,27 @@ export function modelPicker(api, changed) {
         if (!open) return;
         const provider = readRewrite("model")?.provider;
         source.value = !usesComfy() && provider && provider !== "native" ? provider : "host";
-        if (listed !== source.value) load();
-        box.querySelector("input[type=search]").focus();
+        chosenFamily = undefined;
+        search.value = "";
+        // Reload to pick up times recorded since the list was last shown.
+        if (listed !== source.value) rows = [];
+        render();
+        if (!busy) load();
+        search.focus();
     }
+    search.addEventListener("keydown", event => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        if (search.value.trim()) list.querySelector("button")?.click();
+    });
     box.addEventListener("keydown", event => {
         if (event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
-        box.dispatchEvent(new Event("dismiss"));
+        closed();
     });
     return {
-        box, config, load, options, sync, toggle, usesComfy,
+        box, config, load, actions, sync, toggle, usesComfy,
         catalog:() => comfy,
         projectors:() => native.projectors ?? {},
         // "ready", "projector", "" for text only, or undefined when unknown.

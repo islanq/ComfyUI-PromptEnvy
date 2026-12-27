@@ -166,6 +166,16 @@ def _validate_reply(data, text):
             raise IncompleteReply("The model repeated the original text without meaningful changes.")
 
 
+def _details(data, paths, abilities):
+    from . import model_info
+    if data["action"] == "lookup":
+        path = paths.get(data.get("model"))
+        if path is None:
+            raise ValueError("Model unavailable. Rescan models.")
+        return model_info.lookup(path, abilities(path))
+    return model_info.describe(paths, {key: abilities(path) for key, path in paths.items()})
+
+
 def run(data, *, debug=None):
     if not isinstance(data, dict) or data.get("provider") not in (*PORTS, "native", "comfy"):
         raise ValueError("Select a local provider.")
@@ -188,17 +198,18 @@ def run(data, *, debug=None):
     if provider == "native" and action in ("status", "eject"):
         from .native_ai import status, eject
         return status() if action == "status" else eject(data.get("job"))
-    if action not in ("models", "rank", "expand", "rewrite"):
+    if action not in ("models", "lookup", "rank", "expand", "rewrite"):
         raise ValueError("Unknown local AI action.")
     try:
         if provider == "comfy":
             from . import comfy_ai
             catalog = comfy_ai.discover(refresh=action == "models" and data.get("refresh") is True)
-            if action == "models":
+            if action in ("models", "lookup"):
                 from pathlib import Path
                 from .vision import encoder_abilities
-                return dict(catalog, details={name: encoder_abilities(Path(path))
-                                              for name, path in catalog.get("paths", {}).items() if path})
+                paths = {name: Path(path) for name, path in catalog.get("paths", {}).items() if path}
+                details = _details(data, paths, encoder_abilities)
+                return details if action == "lookup" else dict(catalog, details=details)
             if action == "rank":
                 raise ValueError("ComfyUI text generation does not support ranking.")
             models = catalog["models"]
@@ -207,17 +218,24 @@ def run(data, *, debug=None):
             from .native_ai import discover, infer
             projectors = {}
             catalog, paths = discover(folder_paths, projectors)
-            if action == "models":
+            if action in ("models", "lookup"):
                 from .vision import abilities
+                details = _details(data, paths, lambda path: abilities(path, projectors))
+                if action == "lookup":
+                    return details
                 for key, entry in catalog["entries"].items():
-                    entry.update(abilities(paths[key], projectors))
+                    entry.update(details[key])
                 return catalog
             models = catalog["models"]
         else:
             models = sorted({m["id"] for m in _request(provider, "models")["data"]
                              if isinstance(m["id"], str) and 0 < len(m["id"]) <= 512})
             if action == "models":
-                return dict(models=models)
+                from .model_info import FAMILIES, family
+                return dict(models=models, details={name: dict(family=(label := family(name)), note=FAMILIES.get(label, ("", ""))[1])
+                                                    for name in models})
+            if action == "lookup":
+                raise ValueError("Only files on this computer can be matched on Hugging Face.")
 
         def complete(endpoint, body):
             if debug is not None:

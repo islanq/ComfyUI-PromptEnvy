@@ -4,11 +4,21 @@ from pathlib import Path
 import struct
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+import unittest
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from test_node import package
 from promptenvy import local_ai, native_ai, vision
+
+
+def setUpModule():
+    from promptenvy import model_info
+    folder = TemporaryDirectory()
+    unittest.addModuleCleanup(folder.cleanup)
+    database = patch.object(model_info, "DATABASE", Path(folder.name, "models.sqlite3"))
+    database.start()
+    unittest.addModuleCleanup(database.stop)
 
 
 class VisionTests(TestCase):
@@ -205,7 +215,7 @@ class VisionTests(TestCase):
             file.write_bytes(len(header).to_bytes(8, "little") + header + b"unused")
             (file.parent / "tokenizer.json").touch()
             self.assertEqual(vision.inspect_weights(file), (1, ["config.json", "preprocessor_config.json"]))
-            self.assertEqual(vision.encoder_abilities(file), dict(writes=True, vision="ready"))
+            self.assertEqual(vision.encoder_abilities(file), dict(writes=True, vision="ready", mtp=False))
             file.write_bytes((2**40).to_bytes(8, "little"))
             with self.assertRaises(ValueError):
                 vision.inspect_weights(file)
@@ -251,7 +261,7 @@ def load_clip(ckpt_paths, clip_type, embedding_directory, disable_dynamic=False)
             data = dict(provider="comfy", model=model.name, encoder_type="krea2", prompt="",
                         action="rewrite", mode="Custom", instructions="Describe", side="positive")
             self.addCleanup(native_ai.release)
-            with patch.dict("sys.modules", folder_paths=folders, server=server), \
+            with patch.object(native_ai, "record"), patch.dict("sys.modules", folder_paths=folders, server=server), \
                  patch.object(comfy_ai, "discover", return_value=catalog), \
                  patch.object(comfy_ai, "_generate", side_effect=AssertionError("in-process call")):
                 for n in (1, 2):

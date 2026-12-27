@@ -26,8 +26,9 @@ class SampleRedirect(HTTPRedirectHandler):
     max_redirections = 3
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        # Keep hash and repository requests on their original host.
-        if _image_url(req.full_url) and _image_url(newurl):
+        # Keep hash and repository requests on their original host. Renamed repositories redirect within it.
+        hub = all(url.startswith("https://huggingface.co/") for url in (req.full_url, newurl))
+        if hub or _image_url(req.full_url) and _image_url(newurl):
             return super().redirect_request(req, fp, code, msg, headers, newurl)
         return None
 

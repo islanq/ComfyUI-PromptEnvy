@@ -19,6 +19,7 @@ import threading
 
 if __package__:
     from .user_files import config_path, write_config
+    from .model_info import record
     from .vision import gguf_info
 else:
     # Windows embedded Python can omit the script directory from sys.path.
@@ -568,6 +569,18 @@ def _load_key(path, body, context, layers):
             vision and (vision["projector"], vision["handler"], vision["backend"], body.get("enable_thinking")))
 
 
+def _record_speed(path, body, layers, result, start, load):
+    seconds = time.monotonic() - start
+    results = result.get("results") or [result]
+    kind = "Images" if body.get("vision") or body.get("images") else "Text"
+    if body.get("enable_thinking") or body.get("thinking"):
+        kind += " with Thinking"
+    device = ("ComfyUI" if "comfy_root" in body else "CPU" if path.is_dir() or not layers else
+              "GPU" if layers == -1 else f"{layers} GPU layers")
+    record(path, kind, device, len(results), seconds,
+           sum((r.get("usage") or {}).get("completion_tokens") or 0 for r in results), load)
+
+
 def _launch(path, body, context, layers):
     global _active, _kept
     from .script_settings import keep_loaded
@@ -588,19 +601,22 @@ def _launch(path, body, context, layers):
             _kept = None
         elif _kept:
             _drop_kept()
-        if worker is None:
+        fresh = worker is None
+        if fresh:
             _free_vram_before_load()
             worker = _Worker(key)
         _active = job = dict(job=uuid.uuid4().hex, model=path.name, phase="Loading",
             device="Isolated TextGen" if "comfy_root" in body else "CPU" if path.is_dir() or not layers else f"GPU layers {layers}",
             start=time.monotonic(), worker=worker, keep=keep_loaded(), request=request)
-    result = error = stopped = None
+    result = error = stopped = generating = None
     try:
         for message in worker.ask([str(path), body, context, layers]):
             result, error, stopped = message.get("result"), message.get("error"), message.get("stopped")
             with _lock:
                 if "phase" in message and job["phase"] not in ("Stopping", "Ejecting"):
                     job["phase"] = message["phase"]
+            if message.get("phase") == "Generating":
+                generating = generating or time.monotonic()
             if "text" in message:
                 send(message["text"])
         if job["phase"] == "Ejecting":
@@ -614,6 +630,8 @@ def _launch(path, body, context, layers):
             if path.suffix.lower() == ".gguf" and _illegal_instruction(code):
                 raise ValueError(_backend_error(job["phase"], path))
             raise ValueError(f"Native worker exited ({code}). Check memory and the ComfyUI console.")
+        if generating:
+            _record_speed(path, body, layers, result, generating, generating - job["start"] if fresh else None)
         return result
     finally:
         with _lock:

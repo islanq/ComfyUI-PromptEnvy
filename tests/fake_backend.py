@@ -19,7 +19,7 @@ def fake_llama(source):
         (package / "__init__.py").write_text(source)
         (root / "user").mkdir()
         (root / "user" / "gguf_backend.txt").write_text(str(root / "backend"))
-        with patch.object(native_ai, "__file__", str(root / "native_ai.py")):
+        with patch.object(native_ai, "__file__", str(root / "native_ai.py")), patch.object(native_ai, "record"):
             try:
                 yield root
             finally:

@@ -58,7 +58,11 @@ with sync_playwright() as pw:
             }
             (window.localCalls ??= []).push(data);
             if (data.action === "models" && data.provider === "comfy")
-                return {ok:true,json:()=>({models:[data.refresh ? "new.safetensors" : "old.safetensors"],encoder_types:["krea2"]})};
+                return {ok:true,json:()=>({models:[data.refresh ? "new.safetensors" : "old.safetensors"],encoder_types:["krea2"],
+                    details:{"old.safetensors":{family:"Qwen3-VL",note:"Built to read images.",writes:true,vision:"ready",strengths:["Long text"],quant:"Q4_K_M",mtp:true,thinking:"switch",tools:true,
+                        speeds:[{kind:"Text",device:"ComfyUI",runs:3,seconds:1.24,rate:50,load:2}],card:null}}})};
+            if (data.action === "lookup") return {ok:true,json:()=>({family:"Qwen3-VL",writes:true,vision:"ready",strengths:[],speeds:[],
+                card:{repo:"maker/model",digest:"abc",text:"<b>Vivid</b> captions.",base:"",license:"mit",downloads:1200,likes:3}})};
             if (data.independent) {
                 const i = data.sampling.seed - 321;
                 if (i === 1) return {ok:false, json:()=>({retryable:true,error:"Incomplete response"})};
@@ -891,9 +895,9 @@ with sync_playwright() as pw:
     popup.get_by_role("button", name="Update preset").click()
     page.wait_for_function("window.updatedPreset?.name === 'Lighting'")
     choose_model = toolbar.locator(".pe-model-bar > button")
-    models = toolbar.get_by_label("Model", exact=True)
+    def model(key): return toolbar.locator(f'.pe-model-row[data-model="{key}"]')
     source = toolbar.get_by_label("Model source", exact=True)
-    search = toolbar.get_by_label("Search model", exact=True)
+    search = toolbar.get_by_label("Search models", exact=True)
     def rescan():
         toolbar.get_by_role("button", name="Rescan", exact=True).click()
         page.wait_for_function("![...document.querySelectorAll('.pe-model-source button')].some(b => b.disabled)")
@@ -902,13 +906,23 @@ with sync_playwright() as pw:
     rescan()
     assert page.evaluate("localCalls.at(-1).refresh")
     source.select_option("host")
-    models.select_option("comfy:old.safetensors")
+    model("comfy:old.safetensors").click()
     assert "old · ComfyUI" in choose_model.inner_text()
+    assert model("comfy:old.safetensors").get_attribute("aria-pressed") == "true" and zen.is_hidden()
+    details = toolbar.get_by_role("region", name="Model details")
+    assert "1.2 s" in model("comfy:old.safetensors").inner_text() and "Built to read images." in details.inner_text()
+    badges = model("comfy:old.safetensors").locator(".pe-model-badge")
+    assert [badge.get_attribute("aria-label") or badge.inner_text() for badge in badges.all()] == ["Q4_K_M", "MTP", "Sees images", "Thinking", "Tool calling"]
+    toolbar.get_by_role("group", name="Model family").get_by_role("button", name="Qwen3-VL 1", exact=True).click()
+    assert toolbar.locator(".pe-model-row").count() == 1
+    details.get_by_role("button", name="Look up", exact=True).click()
+    details.get_by_text("<b>Vivid</b> captions.").wait_for(timeout=3000)
+    assert details.get_by_role("link", name="maker/model").get_attribute("href") == "https://huggingface.co/maker/model"
     rescan()
-    models.locator("option[value='comfy:new.safetensors']").wait_for(state="attached", timeout=3000)
-    assert "old.safetensors" not in models.inner_text() and "Choose a model" in choose_model.inner_text()
+    model("comfy:new.safetensors").wait_for(timeout=3000)
+    assert model("comfy:old.safetensors").count() == 0 and "Choose a model" in choose_model.inner_text()
     source.select_option("ollama")
-    models.locator("option[value='ollama:one']").wait_for(state="attached", timeout=3000)
+    model("ollama:one").wait_for(timeout=3000)
     search.fill("ne o")
     search.press("Enter")
     assert "one · Ollama" in choose_model.inner_text()
@@ -993,8 +1007,8 @@ with sync_playwright() as pw:
     template.fill("")
     template.locator("xpath=ancestor::label[1]").get_by_text("Vision", exact=True).click()
     choose_model.click()
-    models.select_option("comfy:old.safetensors")
-    choose_model.click()
+    model("comfy:old.safetensors").click()
+    toolbar.get_by_role("button", name="Done", exact=True).click()
     assert zen.get_by_label("Vision projector").is_hidden()
     assert zen.get_by_label("Vision backend").is_hidden()
     zen.locator("input[type=file]").set_input_files(dict(name="test.png", mimeType="image/png", buffer=base64.b64decode(png)))

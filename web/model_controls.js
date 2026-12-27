@@ -163,18 +163,15 @@ export function thinkingBox(text) {
         element("summary", {textContent:"Model thinking"}), element("div", {textContent:text}));
 }
 
-// Keep `rows` choices in view, or open a list only while searching.
-export function modelSearch(select, rows = 0) {
+export function modelSearch(select) {
     const name = "Search " + select.getAttribute("aria-label").toLowerCase();
     const input = field("input", name, {type:"search", className:"pe-model-search", placeholder:name});
     select.before(input);
     function reset() {
         input.value = "";
-        if (rows) select.size = rows;
-        else select.removeAttribute("size");
-        for (const option of select.querySelectorAll("option, optgroup")) option.hidden = false;
+        select.removeAttribute("size");
+        for (const option of select.options) option.hidden = false;
     }
-    reset();
     input.oninput = () => {
         if (select.disabled) return;
         const terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -185,8 +182,7 @@ export function modelSearch(select, rows = 0) {
             option.hidden = !option.value || !terms.every(term => key.includes(term));
             if (!option.hidden) count++;
         }
-        for (const group of select.querySelectorAll("optgroup")) group.hidden = [...group.children].every(option => option.hidden);
-        if (!rows) select.size = Math.max(2, Math.min(6, count));
+        select.size = Math.max(2, Math.min(6, count));
         select.scrollTop = 0;
     };
     input.onkeydown = e => {
