@@ -10,6 +10,8 @@ import threading
 from .user_files import replace_file, write_config
 
 PORTS = {"ollama": 11434, "lmstudio": 1234, "llamacpp": 8080}
+# These run model files on this computer. The others are servers on it.
+FILE_PROVIDERS = ("native", "comfy")
 LIMIT = 16 * 1024 * 1024
 
 MAX_PROMPT_LENGTH = 8192
@@ -213,226 +215,298 @@ def _counted(path, data, result, count=1):
     return result
 
 
-def run(data, *, debug=None):
-    if not isinstance(data, dict) or data.get("provider") not in (*PORTS, "native", "comfy"):
-        raise ValueError("Select a local provider.")
-    provider = data["provider"]
-    action = data.get("action")
-    vision = None
-    if "images" in data and (provider not in ("native", "comfy") or action != "rewrite"):
-        raise ValueError("Reference images require a local GGUF or ComfyUI vision encoder.")
-    if provider in ("comfy", "native") and action == "cancel":
-        from . import native_ai
+def _control_worker(data):
+    """Cancel a request, or read or stop the worker that runs models from files on this computer."""
+    from . import native_ai
+    action, comfy = data["action"], data["provider"] == "comfy"
+    if action == "cancel":
         if not isinstance(data.get("request"), str):
             raise ValueError("Choose a request to cancel.")
         return native_ai.cancel(data["request"])
-    if provider == "comfy" and action in ("status", "eject"):
-        from . import native_ai
-        if action == "eject":
-            return native_ai.eject(data.get("job"), comfy=True)
-        worker = native_ai.status()
-        return worker if worker.get("device") == "Isolated TextGen" else dict(phase="Idle")
-    if provider == "native" and action in ("status", "eject"):
-        from .native_ai import status, eject
-        return status() if action == "status" else eject(data.get("job"))
-    if action == "tests":
-        from .prompt_tests import manage
-        return manage(data)
-    test = None
-    if action == "evaluate":
-        if provider not in ("native", "comfy"):
-            raise ValueError("Prompt tests work only with files on this computer.")
-        from .prompt_tests import request, save
-        test, data = data, request(data)
-        action = "rewrite"
-    if action == "speed":
-        if provider not in ("native", "comfy"):
-            raise ValueError("Speed tests work only with files on this computer.")
-        data = dict({k: data[k] for k in ("provider", "model", "layers", "encoder_type", "request") if k in data}, **SPEED_TEST)
-        action = "rewrite"
-    if action not in (*DETAILS, "rank", "score", "expand", "rewrite"):
-        raise ValueError("Unknown local AI action.")
-    try:
-        if provider == "comfy":
-            from . import comfy_ai
-            catalog = comfy_ai.discover(refresh=action == "models" and data.get("refresh") is True)
-            if action in DETAILS:
-                import folder_paths
-                from pathlib import Path
-                from .vision import encoder_abilities
-                paths = {name: Path(path) for name, path in catalog.get("paths", {}).items() if path}
-                details = _details(data, paths, encoder_abilities, folder_paths)
-                return dict(catalog, details=details) if action == "models" else details
-            if action in ("rank", "score"):
-                raise ValueError("ComfyUI text generation does not support ranking.")
-            models = catalog["models"]
-        elif provider == "native":
+    if action == "eject":
+        return native_ai.eject(data.get("job"), comfy=True) if comfy else native_ai.eject(data.get("job"))
+    worker = native_ai.status()
+    # Both providers share the worker, so ComfyUI encoders only report their own work.
+    return dict(phase="Idle") if comfy and worker.get("device") != "Isolated TextGen" else worker
+
+
+class _Job:
+    """One request to a model, with what its steps share: the model's file, its settings and the debug record."""
+
+    def __init__(self, data, debug, test):
+        self.data = data
+        self.debug = debug
+        self.test = test
+        self.provider = data["provider"]
+        self.vision = None
+        self.start = time.monotonic()
+
+    @property
+    def model(self):
+        return self.data.get("model")
+
+    @property
+    def thinking(self):
+        return self.data.get("thinking") is True
+
+    def find_models(self):
+        """List the provider's models. Servers list only names, so their models have no paths."""
+        self.paths = {}
+        if self.provider == "comfy":
+            from .comfy_ai import discover
+            self.catalog = discover(refresh=self.data["action"] == "models" and self.data.get("refresh") is True)
+            self.paths = self.catalog.get("paths", {})
+        elif self.provider == "native":
             import folder_paths
-            from .native_ai import discover, infer
-            projectors = {}
-            catalog, paths = discover(folder_paths, projectors)
-            if action in DETAILS:
-                from .vision import abilities
-                details = _details(data, paths, lambda path: abilities(path, projectors), folder_paths, projectors.values())
-                if action != "models":
-                    return details
-                for key, entry in catalog["entries"].items():
-                    entry.update(details[key])
-                return catalog
-            models = catalog["models"]
+            from .native_ai import discover
+            self.projectors = {}
+            self.catalog, self.paths = discover(folder_paths, self.projectors)
         else:
-            models = sorted({m["id"] for m in _request(provider, "models")["data"]
-                             if isinstance(m["id"], str) and 0 < len(m["id"]) <= 512})
-            if action == "models":
-                from .model_info import FAMILIES, family
-                return dict(models=models, details={name: dict(family=(label := family(name)), note=FAMILIES.get(label, ("", ""))[1])
-                                                    for name in models})
-            if action in DETAILS:
+            self.catalog = dict(models=sorted({m["id"] for m in _request(self.provider, "models")["data"]
+                                               if isinstance(m["id"], str) and 0 < len(m["id"]) <= 512}))
+
+    def details(self):
+        """Describe every model, or act on one of them."""
+        everything = self.data["action"] == "models"
+        if self.provider not in FILE_PROVIDERS:
+            if not everything:
                 raise ValueError("This works only with files on this computer.")
+            from .model_info import FAMILIES, family
+            return dict(models=self.catalog["models"], details={
+                name: dict(family=(label := family(name)), note=FAMILIES.get(label, ("", ""))[1])
+                for name in self.catalog["models"]})
+        import folder_paths
+        if self.provider == "comfy":
+            from pathlib import Path
+            from .vision import encoder_abilities
+            paths = {name: Path(path) for name, path in self.paths.items() if path}
+            details = _details(self.data, paths, encoder_abilities, folder_paths)
+            return dict(self.catalog, details=details) if everything else details
+        from .vision import abilities
+        details = _details(self.data, self.paths, lambda path: abilities(path, self.projectors), folder_paths,
+                           self.projectors.values())
+        if not everything:
+            return details
+        for key, entry in self.catalog["entries"].items():
+            entry.update(details[key])
+        return self.catalog
 
-        def complete(endpoint, body):
-            if debug is not None:
-                debug.update(provider=provider, model=body["model"], seed=body.get("seed"),
-                             messages=body.get("messages"), inputs=body.get("input"))
-            if provider == "native":
-                if "messages" in body:
-                    body["enable_thinking"] = data.get("thinking") is True
-                    body.update(thinking_budget=data.get("thinking_budget"), thinking_level=data.get("thinking_level"))
-                if vision:
-                    body["vision"] = vision
-                    if debug is not None:
-                        debug.update(images=vision["sizes"], handler=vision["handler"],
-                                     projector=vision["projector"])
-                return infer(paths[body["model"]], body, data)
-            return _request(provider, endpoint, body)
+    def complete(self, endpoint, body):
+        """Send a request to a local server, or run it with a GGUF file."""
+        if self.debug is not None:
+            self.debug.update(provider=self.provider, model=body["model"], seed=body.get("seed"),
+                              messages=body.get("messages"), inputs=body.get("input"))
+        if self.provider != "native":
+            return _request(self.provider, endpoint, body)
+        if "messages" in body:
+            body.update(enable_thinking=self.thinking, thinking_budget=self.data.get("thinking_budget"),
+                        thinking_level=self.data.get("thinking_level"))
+        if self.vision:
+            body["vision"] = self.vision
+            if self.debug is not None:
+                self.debug.update(images=self.vision["sizes"], handler=self.vision["handler"],
+                                  projector=self.vision["projector"])
+        from .native_ai import infer
+        return infer(self.paths[body["model"]], body, self.data)
 
-        model, prompt = data.get("model"), data.get("prompt")
-        tags = data.get("tags", [])
-        if model not in models:
-            raise ValueError("Model unavailable. Discover models again.")
-        if action == "score":
-            if provider != "native":
-                raise ValueError("Prompt tests work only with files on this computer.")
-            from .prompt_tests import score
-            return score(data.get("ids"), paths[model], lambda texts: [_unit(r["embedding"]) for r in complete("embeddings", dict(model=model, input=texts))["data"]])
-        override = isinstance(data.get("system_prompt"), str) and bool(data["system_prompt"].strip())
+    def score(self):
+        """Score saved prompt test replies with an embedding model."""
+        if self.provider != "native":
+            raise ValueError("Prompt tests work only with files on this computer.")
+        from .prompt_tests import score
+
+        def embed(texts):
+            return [_unit(r["embedding"]) for r in self.complete("embeddings", dict(model=self.model, input=texts))["data"]]
+        return score(self.data.get("ids"), self.paths[self.model], embed)
+
+    def prepare(self):
+        """Check the images, prompt and tags, and set how long the model may think."""
+        data = self.data
+        prompt, tags = data.get("prompt"), data.get("tags", [])
+        own_system_prompt = isinstance(data.get("system_prompt"), str) and bool(data["system_prompt"].strip())
         if "images" in data:
-            if provider == "native":
+            if self.provider == "native":
                 from .vision import prepare
-                vision = prepare(data, paths[model], projectors)
-            if prompt == "" and not override:
+                self.vision = prepare(data, self.paths[self.model], self.projectors)
+            if prompt == "" and not own_system_prompt:
                 prompt = "Create an image prompt from the attached reference images."
-                data = dict(data, prompt=prompt)
-        allow_empty = override and "images" in data and action == "rewrite"
+        # Images with the user's own system prompt are enough to work from.
+        allow_empty = own_system_prompt and "images" in data and data["action"] == "rewrite"
         if not isinstance(prompt, str) or len(prompt) > MAX_PROMPT_LENGTH or (not prompt.strip() and not allow_empty):
             raise ValueError("Enter a prompt of up to 8192 characters.")
         if not isinstance(tags, list) or len(tags) > 32 or any(
                 not isinstance(t, str) or not 0 < len(t) <= 128 for t in tags):
             raise ValueError("Invalid suggestion list.")
-        start = time.monotonic()
+        # Preparing images is not part of the time a reply takes.
+        self.start = time.monotonic()
         if data.get("effort", "medium") not in THINKING_EFFORTS:
             raise ValueError("Choose a thinking level.")
-        level, budget = THINKING_EFFORTS[data.get("effort", "medium")] if data.get("thinking") is True else ("", 0)
-        data = dict(data, thinking_level=level, thinking_budget=budget)
-        if action == "rank":
-            if not tags:
-                raise ValueError("Add candidate tags before ranking.")
-            rows = complete("embeddings", dict(model=model, input=[prompt, *tags],
-                                                          encoding_format="float"))["data"]
-            rows = sorted(rows, key=lambda r: r["index"])
-            if [r["index"] for r in rows] != list(range(len(tags) + 1)):
-                raise ValueError("Missing embedding results.")
-            query, *vectors = [_unit(r["embedding"]) for r in rows]
-            if any(len(v) != len(query) for v in vectors):
-                raise ValueError("Embedding sizes differ.")
-            scores = [round(sum(a*b for a, b in zip(query, v)), 4) for v in vectors]
-            return dict(scores=scores, dimensions=len(query))
-        side = data.get("side")
-        if side not in ("positive", "negative"):
+        level, budget = THINKING_EFFORTS[data.get("effort", "medium")] if self.thinking else ("", 0)
+        self.data = dict(data, prompt=prompt, thinking_level=level, thinking_budget=budget)
+
+    def rank(self):
+        """Compare each tag with the prompt by the angle between their embeddings."""
+        tags = self.data.get("tags", [])
+        if not tags:
+            raise ValueError("Add candidate tags before ranking.")
+        rows = self.complete("embeddings", dict(model=self.model, input=[self.data["prompt"], *tags],
+                                                encoding_format="float"))["data"]
+        rows = sorted(rows, key=lambda r: r["index"])
+        if [r["index"] for r in rows] != list(range(len(tags) + 1)):
+            raise ValueError("Missing embedding results.")
+        query, *vectors = [_unit(r["embedding"]) for r in rows]
+        if any(len(v) != len(query) for v in vectors):
+            raise ValueError("Embedding sizes differ.")
+        scores = [round(sum(a*b for a, b in zip(query, v)), 4) for v in vectors]
+        return dict(scores=scores, dimensions=len(query))
+
+    def write(self):
+        """Expand or rewrite the prompt."""
+        if self.data.get("side") not in ("positive", "negative"):
             raise ValueError("Choose a prompt side.")
-        count = data.get("runs", 1)
+        count = self.data.get("runs", 1)
         if type(count) is not int or not 1 <= count <= 8:
             raise ValueError("Choose 1–8 runs.")
+        return self.write_with_encoder(count) if self.provider == "comfy" else self.write_with_chat(count)
 
-        def batch(params):
-            runs = []
-            for i in range(count):
-                seed = (params.get("seed", 0) + i) % 2147483648
-                messages = _build_messages(data, dict(params, seed=seed))
-                runs.append(dict(seed=seed, messages=messages))
-            return runs
+    def write_with_encoder(self, count):
+        """Write with a text encoder through ComfyUI's own text generation."""
+        from . import comfy_ai
+        data, debug = self.data, self.debug
+        options = comfy_ai.sampling(data)
+        if data["thinking_budget"]:
+            options["max_length"] += data["thinking_budget"] + THINKING_CLOSE
+        # Without sampling the temperature has no effect, so the messages treat it as zero.
+        wording = dict(options, temperature=options["temperature"] if options["do_sample"] else 0)
+        messages = _build_messages(data, wording)
+        if debug is not None:
+            debug.update(provider=self.provider, model=self.model, seed=options.get("seed"),
+                         messages=messages, template=data.get("use_default_template", True) is True)
+        if data.get("encoder_type") not in self.catalog["encoder_types"]:
+            raise ValueError("Choose an installed encoder type.")
+        if count > 1:
+            runs = self.batch(wording, count)
+            results = comfy_ai.infer(data, messages, options, debug=debug, runs=runs)
+            return self.replies(runs, results, lambda result: (result["text"], result["reasoning"]))
+        text, reasoning = comfy_ai.infer(data, messages, options, debug=debug)
+        if "speed_test" in data:
+            return self.speeds()
+        return self.finish(text, reasoning)
 
-        def replies(path, runs, results):
-            rows = []
-            for item, result in zip(runs, results):
-                row = {"seed": item["seed"]}
-                if debug is not None:
-                    row["debug"] = dict(debug, **item)
-                try:
-                    if provider == "comfy":
-                        text, reasoning = result["text"], result["reasoning"]
-                    else:
-                        text, reasoning = _split_reply(result["choices"][0], thinking=thinking)
-                    _validate_reply(data, text)
-                    row.update(text=text, reasoning=reasoning)
-                except (ValueError, IncompleteReply) as error:
-                    row.update(error=str(error))
-                rows.append(row)
-            return _counted(path, data, dict(results=rows), sum("text" in row for row in rows))
-
-        if provider == "comfy":
-            options = comfy_ai.sampling(data)
-            if budget:
-                options["max_length"] += budget + THINKING_CLOSE
-            messages = _build_messages(data, {**options, "temperature": options["temperature"] if options["do_sample"] else 0})
-            if debug is not None:
-                debug.update(provider=provider, model=model, seed=options.get("seed"),
-                             messages=messages, template=data.get("use_default_template", True) is True)
-            if data.get("encoder_type") not in catalog["encoder_types"]:
-                raise ValueError("Choose an installed encoder type.")
-            if count > 1:
-                runs = batch(dict(options, temperature=options["temperature"] if options["do_sample"] else 0))
-                return replies(catalog.get("paths", {}).get(model), runs, comfy_ai.infer(data, messages, options, debug=debug, runs=runs))
-            text, reasoning = comfy_ai.infer(data, messages, options, debug=debug)
-            if "speed_test" in data:
-                from .model_info import speeds
-                return dict(speeds=speeds(catalog["paths"][model]))
-            _validate_reply(data, text)
-            reply = dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2), tokens=None)
-            return save(catalog["paths"][model], test, data, reply) if test else _counted(catalog.get("paths", {}).get(model), data, reply)
-        sampling = _sampling(data, provider)
-        messages = _build_messages(data, sampling)
-        thinking = data.get("thinking") is True
-        if thinking:
-            sampling["max_tokens"] += budget + THINKING_CLOSE
-            if provider == "native":
-                context = data.get("context", 2048)
+    def write_with_chat(self, count):
+        """Write with a GGUF file or a local server, which share one chat format."""
+        sampling = _sampling(self.data, self.provider)
+        messages = _build_messages(self.data, sampling)
+        if self.thinking:
+            sampling["max_tokens"] += self.data["thinking_budget"] + THINKING_CLOSE
+            if self.provider == "native":
+                context = self.data.get("context", 2048)
                 if type(context) is not int or not 512 <= context <= 32768:
                     raise ValueError("Invalid native context.")
-                data = dict(data, context=max(context, sampling["max_tokens"] + 2048))
-        body = dict(model=model, stream=False, **sampling, messages=messages)
-        if count > 1 and provider == "native":
-            body["runs"] = batch(sampling)
-            return replies(paths[model], body["runs"], complete("chat/completions", body)["results"])
-        if "speed_test" in data:
-            from .model_info import speeds
-            complete("chat/completions", dict(body, speed_test=True))
-            return dict(speeds=speeds(paths[model]))
-        result = complete("chat/completions", body)
-        if debug is not None and vision and result.get("vision_info"):
-            debug.update(result["vision_info"])
-        text, reasoning = _split_reply(result["choices"][0], thinking=thinking)
-        _validate_reply(data, text)
-        reply = dict(text=text, reasoning=reasoning, seconds=round(time.monotonic() - start, 2),
-                     tokens=(result.get("usage") or {}).get("completion_tokens"))
-        if test:
-            return save(paths[model], test, data, reply)
-        return _counted(paths[model], data, reply) if provider == "native" else reply
+                # Leave room for the prompt beside the thinking and the answer.
+                self.data = dict(self.data, context=max(context, sampling["max_tokens"] + 2048))
+        body = dict(model=self.model, stream=False, **sampling, messages=messages)
+
+        def split(result):
+            return _split_reply(result["choices"][0], thinking=self.thinking)
+        # Servers get one request per run from the browser instead.
+        if count > 1 and self.provider == "native":
+            body["runs"] = self.batch(sampling, count)
+            return self.replies(body["runs"], self.complete("chat/completions", body)["results"], split)
+        if "speed_test" in self.data:
+            self.complete("chat/completions", dict(body, speed_test=True))
+            return self.speeds()
+        result = self.complete("chat/completions", body)
+        if self.debug is not None and self.vision and result.get("vision_info"):
+            self.debug.update(result["vision_info"])
+        text, reasoning = split(result)
+        return self.finish(text, reasoning, (result.get("usage") or {}).get("completion_tokens"))
+
+    def batch(self, sampling, count):
+        """Seeds and messages for several runs. The seed also varies the wording of the instructions."""
+        seeds = [(sampling.get("seed", 0) + i) % 2147483648 for i in range(count)]
+        return [dict(seed=seed, messages=_build_messages(self.data, dict(sampling, seed=seed))) for seed in seeds]
+
+    def replies(self, runs, results, split):
+        """Check each reply of a batch. One that can't be used carries its error, so the others still count."""
+        rows = []
+        for item, result in zip(runs, results):
+            row = {"seed": item["seed"]}
+            if self.debug is not None:
+                row["debug"] = dict(self.debug, **item)
+            try:
+                text, reasoning = split(result)
+                _validate_reply(self.data, text)
+                row.update(text=text, reasoning=reasoning)
+            except ValueError as error:
+                row.update(error=str(error))
+            rows.append(row)
+        return _counted(self.paths.get(self.model), self.data, dict(results=rows), sum("text" in row for row in rows))
+
+    def speeds(self):
+        from .model_info import speeds
+        return dict(speeds=speeds(self.paths[self.model]))
+
+    def seconds(self):
+        return round(time.monotonic() - self.start, 2)
+
+    def finish(self, text, reasoning, tokens=None):
+        """Check a single reply and record it for its prompt test or the model's statistics."""
+        _validate_reply(self.data, text)
+        reply = dict(text=text, reasoning=reasoning, seconds=self.seconds(), tokens=tokens)
+        if self.test:
+            return self.save(reply)
+        return _counted(self.paths.get(self.model), self.data, reply) if self.provider in FILE_PROVIDERS else reply
+
+    def save(self, reply):
+        from .prompt_tests import save
+        return save(self.paths[self.model], self.test, self.data, reply)
+
+
+def run(data, *, debug=None):
+    """Answer one Local AI request. A debug dictionary is filled with what the model received."""
+    if not isinstance(data, dict) or data.get("provider") not in (*PORTS, *FILE_PROVIDERS):
+        raise ValueError("Select a local provider.")
+    provider, action = data["provider"], data.get("action")
+    if "images" in data and (provider not in FILE_PROVIDERS or action != "rewrite"):
+        raise ValueError("Reference images require a local GGUF or ComfyUI vision encoder.")
+    if provider in FILE_PROVIDERS and action in ("cancel", "status", "eject"):
+        return _control_worker(data)
+    if action == "tests":
+        from .prompt_tests import manage
+        return manage(data)
+    # Prompt tests and speed tests are rewrites with settings of their own.
+    test = None
+    if action == "evaluate":
+        if provider not in FILE_PROVIDERS:
+            raise ValueError("Prompt tests work only with files on this computer.")
+        from .prompt_tests import request
+        test, data = data, request(data)
+    elif action == "speed":
+        if provider not in FILE_PROVIDERS:
+            raise ValueError("Speed tests work only with files on this computer.")
+        data = dict({k: data[k] for k in ("provider", "model", "layers", "encoder_type", "request") if k in data}, **SPEED_TEST)
+    elif action not in (*DETAILS, "rank", "score", "expand", "rewrite"):
+        raise ValueError("Unknown local AI action.")
+    action = data["action"]
+    job = _Job(data, debug, test)
+    try:
+        job.find_models()
+        if action in DETAILS:
+            return job.details()
+        if provider == "comfy" and action in ("rank", "score"):
+            raise ValueError("ComfyUI text generation does not support ranking.")
+        if job.model not in job.catalog["models"]:
+            raise ValueError("Model unavailable. Discover models again.")
+        if action == "score":
+            return job.score()
+        job.prepare()
+        return job.rank() if action == "rank" else job.write()
     except IncompleteReply:
         if not test:
             raise
         # An unfinished reply is a result too. Leaving it out would raise the model's average.
-        return save((catalog["paths"] if provider == "comfy" else paths)[model], test, data, dict(text="", seconds=round(time.monotonic() - start, 2)))
+        return job.save(dict(text="", seconds=job.seconds()))
     except (TypeError, KeyError, AttributeError, IndexError) as exc:
         raise ValueError("Unexpected local model response. Check the model type.") from exc
 
