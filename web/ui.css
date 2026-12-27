@@ -213,11 +213,11 @@ dialog.pe-modal.pe-panel {
     background: var(--pe-brand);
 }
 
-.pe-panel .pe-modal-header:has(> .pe-icon) strong {
+.pe-modal .pe-modal-header:has(> .pe-icon) strong {
     font: 700 21px/1.2 var(--pe-font-title);
 }
 
-.pe-panel .pe-modal-header > .pe-icon {
+.pe-modal .pe-modal-header > .pe-icon {
     font-size: 22px;
 }
 
@@ -381,73 +381,6 @@ dialog.pe-modal.pe-panel-small {
 .pe-panel-scroll {
     min-height: 0;
     overflow: auto;
-}
-
-dialog.pe-modal.pe-pre-preview {
-    width: min(560px, 94vw);
-    max-height: 90dvh;
-    overflow: auto;
-}
-.pe-pre-preview > label {
-    display: grid;
-    gap: 5px;
-    margin: 12px 0;
-}
-.pe-pre-preview select {
-    min-width: 0;
-    max-width: 100%;
-    color: inherit;
-    background: var(--pe-control);
-    border: 1px solid var(--pe-border);
-    border-radius: 6px;
-    padding: 7px;
-}
-.pe-pre-preview footer {
-    display: flex;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-.pe-pre-preview [role=status]:empty { display: none; }
-
-dialog.pe-modal.pe-quick-prompt {
-    width: min(760px, 94vw);
-    height: min(480px, 86dvh);
-    resize: both;
-}
-.pe-quick-prompt[open], .pe-quick-prompt form, .pe-quick-fields, .pe-quick-field {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-.pe-quick-prompt form, .pe-quick-fields, .pe-quick-field {
-    min-width: 0;
-    min-height: 0;
-    flex: 1;
-}
-.pe-quick-fields { overflow: auto; padding: 4px; }
-.pe-quick-fields textarea {
-    flex: 1;
-    min-height: 76px;
-    width: 100%;
-    padding: 10px;
-    resize: none;
-    font: 14px/1.5 var(--pe-font-code);
-}
-.pe-quick-prompt footer {
-    display: flex;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-.pe-quick-prompt [role=status] { margin: 0; }
-.pe-quick-prompt [role=status]:empty { display: none; }
-
-.pe-critique .pe-panel-scroll button {
-    max-width: 100%;
-    margin: 4px 5px 12px 0;
-    white-space: normal;
-    overflow-wrap: anywhere;
 }
 
 /* Community collections */
@@ -1191,9 +1124,6 @@ dialog.pe-dictionary[open] {
 .pe-dictionary footer { justify-content: flex-end; }
 
 
-.pe-quick-field-heading { display:flex;align-items:center;justify-content:space-between;gap:8px }
-.pe-quick-field-heading button { padding:4px 8px; }
-.pe-pre-preview label[hidden] {display:none!important}
 
 /* Keep client actions in the label row, out of the textarea's growing grid row. */
 .pe-editor .pe-client-caption {display:flex;align-items:center;gap:5px;min-height:28px}

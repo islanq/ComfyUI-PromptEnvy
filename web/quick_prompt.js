@@ -3,12 +3,14 @@ import { app } from "../../scripts/app.js";
 import { autocomplete } from "./autocomplete.js";
 import { button, element } from "./components.js";
 import { openEditor } from "./editor.js";
+import { icon } from "./icons.js";
 import { wordingCounts } from "./history_store.js";
 import { attachRewrite } from "./rewrite.js";
 import { names, widget } from "./prompt_node.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 import { editorLayout, enableDragging } from "./windows.js";
 
+const sideIcons = {positive:["plus-circle", "write"], negative:["minus-circle", "remove"]};
 const canvasPromptSelections = new WeakMap();
 
 export function trackCanvasPromptSelection(node, name, field) {
@@ -59,7 +61,8 @@ export async function openPromptInput(node) {
     const panel = createModal("Edit prompt", "pe-quick-prompt");
     const fields = element("div", {className:"pe-quick-fields"});
     const status = element("p", {role:"status"});
-    const save = element("button", {type:"submit", className:"pe-button-primary", textContent:"Save prompt"});
+    const save = button("Save prompt", null, {type:"submit", icon:"floppy-disk", className:"pe-button-accept"});
+    panel.querySelector("header").prepend(icon("pencil-simple", "write"));
     panel.append(element("form", {onsubmit:event => {
         event.preventDefault();
         if (saveChanges()) panel.close();
@@ -67,7 +70,7 @@ export async function openPromptInput(node) {
         if (!saveChanges()) return;
         panel.close();
         openEditor(node);
-    }), save)));
+    }, {icon:"eye", kind:"keep"}), save)));
     const hasLink = name => node.inputs?.some(input => input.name === name && input.link != null);
     const drafts = [];
     if (selection && (widget(node, selection.name)?.value !== selection.original || hasLink(selection.name))) selection = null;
@@ -78,9 +81,9 @@ export async function openPromptInput(node) {
         const text = element("textarea", {id:"pe-quick-" + name, spellcheck:false, readOnly:!!hasLink(name),
             value:selection ? original.slice(selection.start, selection.end) : original});
         fields.append(element("div", {className:"pe-quick-field"},
-            element("div", {className:"pe-quick-field-heading"}, element("label", {htmlFor:text.id,
-                textContent:(name === "positive" ? "Positive prompt" : "Negative prompt") +
-                    (selection ? " · Selected text" : "") + (text.readOnly ? " · Connected input" : "")})), text));
+            element("div", {className:"pe-quick-field-heading"}, element("label", {htmlFor:text.id},
+                icon(...sideIcons[name]), (name === "positive" ? "Positive prompt" : "Negative prompt") +
+                    (selection ? " · Selected text" : "") + (text.readOnly ? " · Connected input" : ""))), text));
         if (!text.readOnly) autocomplete(text, node, name);
         drafts.push({name, current, text, original, initial:text.value});
     }

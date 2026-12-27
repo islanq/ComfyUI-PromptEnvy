@@ -49,7 +49,7 @@ With linked inputs, you can edit templates and insert snippets. Click **Resolve*
 
 In **Resolve & Preview**, the **Check prompts** count updates as you type. Open it to review findings, then click either phrase to select it in the editor. The checker reads the editable previews when current and switches to the templates after a template edit or when preview is unavailable. Resolve again to check the actual wildcard picks. Connected text that arrives only during workflow execution cannot be checked here.
 
-![Findings for repeated weights, opposing tags, and a tag used in both prompts](check-prompts.png)
+![Findings for different weights, a repeated tag, opposing tags, and a tag used in both prompts, each on its own card](check-prompts.png)
 
 The browser compares comma-separated and newline-separated tags, ignoring differences in case, underscores and spacing. It flags repeated tags, repeated English words, different weights such as `fog, (fog:1.3)`, and tags used in both positive and negative prompts. Active LoRA paths are compared across both sides, including separate model and CLIP strengths. Disabled and all-zero LoRAs are skipped.
 
