@@ -1,11 +1,12 @@
 // Opens and closes Zen, the roomy version of the selection menu, and connects its three parts:
-// the text and instructions (zen_input.js), the result (zen_result.js) and the settings (zen_controls.js).
+// the text and instructions (zen_input.js), the result (zen_result.js) and the settings (zen_sampling.js, zen_controls.js).
 import { element, setIcon, setLabel } from "./components.js";
 import { generate, stopGenerating } from "./rewrite_generate.js";
 import { styleClose } from "./ui.js";
-import { systemPromptControls, zenControls } from "./zen_controls.js";
+import { systemPromptControls } from "./zen_controls.js";
 import { instructionEditor, sourceEditor } from "./zen_input.js";
 import { resultView } from "./zen_result.js";
+import { zenControls } from "./zen_sampling.js";
 
 const markup = `
     <div class="pe-zen-columns">
