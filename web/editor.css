@@ -1,5 +1,5 @@
 /* Resolve & Preview. Shared window rules come from ui.css. */
-.pe-editor header:active {
+.pe-editor > header:active {
     cursor: grabbing;
 }
 
@@ -133,23 +133,23 @@ dialog.pe-editor.expanded {
     resize: none;
 }
 
-.pe-editor.expanded header {
+.pe-editor.expanded > header {
     cursor: default;
 }
 
-.pe-editor .pe-modal-header {
+.pe-editor > .pe-modal-header {
     justify-content: normal;
 }
 
-.pe-editor .pe-modal-header strong {
+.pe-editor > .pe-modal-header strong {
     margin-right: 0;
 }
 
-.pe-editor .pe-modal-header span {
+.pe-editor > .pe-modal-header span {
     margin-right: auto;
 }
 
-.pe-editor .pe-modal-header select {
+.pe-editor > .pe-modal-header select {
     padding: 7px;
     border: 1px solid var(--pe-control-border);
     border-radius: var(--pe-radius);
@@ -157,7 +157,7 @@ dialog.pe-editor.expanded {
     color: inherit;
 }
 
-.pe-editor .pe-modal-header .pe-button-close {
+.pe-editor > .pe-modal-header .pe-button-close {
     margin-left: 0;
 }
 
@@ -325,7 +325,7 @@ dialog.pe-editor.expanded {
     color: #85bdfa;
 }
 
-.pe-editor header span {
+.pe-editor > header span {
     font: 12px monospace;
     opacity: .8;
 }

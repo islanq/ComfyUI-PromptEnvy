@@ -10,6 +10,12 @@ import sys
 def dismiss_panel(panel):
     panel.locator("header .pe-button-close").click()
 
+def close_is_at_right(panel):
+    """The editor's own header rules must not move the close button of windows opened inside it."""
+    header = panel.locator("header").bounding_box()
+    close = panel.locator("header .pe-button-close").bounding_box()
+    assert abs(header["x"] + header["width"] - close["x"] - close["width"]) < 2, "close button left the top right"
+
 
 with sync_playwright() as pw:
     browser=launch(pw)
@@ -427,7 +433,14 @@ with sync_playwright() as pw:
     click("expand")
     assert editor.bounding_box()["width"] > 1100
     click("expand")
+    click("stash")
+    stash = page.locator(".pe-stash")
+    stash.wait_for()
+    close_is_at_right(stash)
+    dismiss_panel(stash)
+    stash.wait_for(state="detached")
     click("lists")
+    close_is_at_right(page.locator(".pe-wildcards"))
     page.get_by_role("button", name="Test draft").click()
     page.get_by_text("Seed 4 · moonlight").wait_for()
     page.locator(".pe-panel-small header .pe-button-close").click()
@@ -2270,6 +2283,7 @@ with sync_playwright() as pw:
     stream = BytesIO()
     image.save(stream, "PNG", pnginfo=png)
     click("import-image")
+    close_is_at_right(panel)
     with page.expect_file_chooser() as chooser:
         panel.get_by_text("Choose image").click()
     chooser.value.set_files({"name":"test.png","mimeType":"image/png","buffer":stream.getvalue()})
