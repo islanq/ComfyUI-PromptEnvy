@@ -372,7 +372,7 @@ dialog.pe-modal.pe-library {
     gap: 12px;
 }
 
-:is(.pe-memory, .pe-ai, .pe-transfer) section {
+:is(.pe-memory, .pe-ai, .pe-transfer, .pe-image-import .pe-panel-cards) section {
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -713,6 +713,185 @@ dialog.pe-modal.pe-transfer {
     }
 }
 
+/* Stash */
+dialog.pe-modal.pe-stash {
+    width: min(620px, 92vw);
+    height: min(680px, 86dvh);
+}
+
+.pe-stash article {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--pe-card);
+}
+
+:is(.pe-stash, .pe-image-import) textarea {
+    width: 100%;
+    min-height: 90px;
+    margin: 0;
+    border: 1px solid var(--pe-field-border);
+    border-radius: 10px;
+    color: inherit;
+    background: var(--pe-field);
+}
+
+.pe-stash textarea {
+    height: 90px;
+}
+
+.pe-stash nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.pe-stash nav button.pe-icon-button {
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
+}
+
+/* Image import */
+dialog.pe-modal.pe-image-import {
+    width: min(820px, 94vw);
+    height: min(720px, 92dvh);
+}
+
+.pe-image-import [hidden] {
+    display: none !important;
+}
+
+.pe-panel.pe-image-import .pe-modal-header .pe-button-close {
+    margin-left: 0;
+}
+
+.pe-panel.pe-image-import main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.pe-image-import main > * {
+    flex: none;
+}
+
+.pe-image-import main > .pe-panel-cards {
+    flex: 1 0 auto;
+}
+
+.pe-image-import .pe-select select {
+    width: 100%;
+}
+
+.pe-image-import .drop {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 16px;
+    border: 2px dashed var(--pe-control-border);
+    border-radius: 12px;
+}
+
+.pe-image-import .drop img {
+    max-width: 100%;
+    max-height: 180px;
+    border-radius: 8px;
+}
+
+.pe-image-import section label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font: 600 14px var(--pe-font);
+}
+
+.pe-image-import details[open] {
+    flex: none;
+    min-height: 0;
+}
+
+.pe-image-import details[open] > button {
+    margin: 8px 0;
+}
+
+:is(.pe-ai, .pe-image-import) summary .pe-icon {
+    display: inline;
+    margin: 0 6px;
+    vertical-align: -.25em;
+}
+
+.pe-panel :is([data-workflow], .pe-image-json) textarea {
+    font: 13px/1.5 var(--pe-font-code);
+    white-space: pre;
+}
+
+.pe-image-import [data-workflow] textarea {
+    height: 260px;
+}
+
+:is(.pe-image-import, .pe-image-json) nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+}
+
+dialog.pe-modal.pe-image-json {
+    width: min(620px, 92vw);
+    height: min(680px, 86dvh);
+}
+
+.pe-image-json > textarea {
+    flex: 1;
+    min-height: 120px;
+    resize: none;
+}
+
+/* Imported images */
+.pe-import-gallery form {
+    display: flex;
+    gap: 8px;
+}
+
+.pe-panel.pe-import-gallery .pe-import-gallery-grid {
+    display: grid;
+    flex: 1;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    align-content: start;
+    gap: 12px;
+}
+
+.pe-import-gallery-grid a {
+    display: grid;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    color: inherit;
+    background: var(--pe-card);
+    font-size: 13px;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.pe-import-gallery-grid a:hover {
+    border-color: var(--pe-accent);
+}
+
+.pe-import-gallery-grid img {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 8px;
+    object-fit: cover;
+}
+
 /* Local AI */
 dialog.pe-modal.pe-ai {
     width: min(860px, 94vw);
@@ -796,12 +975,6 @@ dialog.pe-modal.pe-ai {
 
 .pe-ai-native[hidden] {
     display: none;
-}
-
-.pe-ai summary .pe-icon {
-    display: inline;
-    margin: 0 6px;
-    vertical-align: -.25em;
 }
 
 .pe-ai :is(.pe-monitor, .pe-ai-results) strong {

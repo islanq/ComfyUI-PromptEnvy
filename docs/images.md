@@ -86,7 +86,7 @@ The image fitting, placement and fidelity follow [comfyui-krea2edit](https://git
 
 ## Import prompts from an image
 
-Drop a PNG, WebP, JPG or JPEG file onto the open PromptEnvy editor, or click **Import image** to open the local image reader, then **Choose image**. Choose a source, review the two text fields and check the templates you want to replace. **Apply to templates** edits the draft. Use **Resolve** to preview or **Save templates** to commit. Empty fields start unchecked, and **Cancel** leaves your draft alone.
+Drop a PNG, WebP, JPG or JPEG file onto the open PromptEnvy editor, or click **Import image** to open the local image reader, then **Choose image**. Choose a source, review the two text fields and check the templates you want to replace. **Apply to templates** edits the draft. Use **Resolve** to preview or **Save templates** to commit. Empty fields start unchecked, and closing the window leaves your draft alone.
 
 ![The image reader showing the prompts found in a saved image](import-image.png)
 
@@ -96,7 +96,9 @@ Expand **Embedded workflow · JSON** to inspect the formatted workflow or API pr
 - ComfyUI prompt graphs can supply PromptEnvy node text or positive and negative text from standard sampler connections to CLIP Text Encode. For workflow-only files, individual supported text nodes appear as fallback choices. Custom conditioning chains may be unreadable.
 - A1111 generation parameters can come from PNG text, EXIF UserComment or JPEG comments. The settings line is excluded.
 
-The browser reads metadata from files up to 64 MiB. In ComfyUI, the importer also sends the image and extracted metadata to the server to store a reduced WebP preview and metadata in the active profile’s `PromptEnvy/imports.sqlite3`. Imports with identical original bytes share one record. Open **Gallery** to search by filename, hash, or metadata.
+The browser reads metadata from files up to 64 MiB. In ComfyUI, the importer also sends the image and extracted metadata to the server to store a reduced WebP preview and metadata in the active profile’s `PromptEnvy/imports.sqlite3`. Imports with identical original bytes share one record. Open **Gallery** to search by filename, hash, or metadata. Click an image to open its preview.
+
+![Imported images in a grid under the search box](import-gallery.png)
 
 Imported text follows normal template syntax when resolved. If an image was re-encoded or shared without its metadata, try the original.
 
