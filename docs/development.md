@@ -44,6 +44,8 @@ for test in tests/*.mjs; do node "$test"; done
 
 The `tests/*_browser.py` scripts are optional and need Playwright for Python with Chromium. Run each one directly, for example `python tests/preview_browser.py`.
 
+GitHub runs all of these on every pull request and shows the results at the bottom of its page. The steps are in `.github/workflows/tests.yml`. If a test needs another Python package, add it there too.
+
 ## Extending the function registry
 
 Trusted server code can register a callable during module initialization. The first argument receives the seeded random generator. For example, add the following inside a PromptEnvy module and use `{text.upper("blue sky")}` to produce `BLUE SKY`.
