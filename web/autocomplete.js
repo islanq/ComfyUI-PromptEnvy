@@ -87,9 +87,9 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     menu.role = "listbox";
     menu.ariaLabel = "Suggestions";
     field.setAttribute("aria-autocomplete", "list");
-    menu.style.cssText = "position:fixed;z-index:2147483647;background:var(--comfy-menu-bg,#222);" +
-        "color:var(--input-text,#eee);padding:6px;border:1px solid #888;border-radius:8px;" +
-        "max-width:90vw;max-height:35vh;overflow:auto;font:13px monospace";
+    menu.style.cssText = "position:fixed;z-index:2147483647;background:var(--pe-surface);" +
+        "color:var(--pe-text);padding:6px;border:1px solid var(--pe-border);border-radius:8px;" +
+        "max-width:90vw;max-height:35vh;overflow:auto;font:13px var(--pe-font-code)";
     let index = 0, choices, loading, ordinary, accepting = false;
     function close() {
         scriptRequest++;
@@ -107,8 +107,8 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         const options = menu.children;
         index = (i + options.length) % options.length;
         Array.from(options).forEach((button, n) => {
-            button.style.background = n === index ? "#28744e" : "transparent";
-            button.style.color = n === index ? "white" : "inherit";
+            button.style.background = n === index ? "var(--pe-primary)" : "transparent";
+            button.style.color = n === index ? "var(--pe-primary-text)" : "inherit";
         });
         markChoice(field, options, index);
         options[index].scrollIntoView({block: "nearest"});

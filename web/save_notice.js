@@ -8,9 +8,10 @@ export function savedAt(destination) {
     if (typeof document === "undefined") return;
     if (!notice) {
         notice = document.createElement("div");
+        notice.className = "pe-save-notice";
         notice.popover = "manual";
         notice.setAttribute("role", "status");
-        notice.style.cssText = "position:fixed;inset:auto 16px 16px auto;margin:0;max-width:min(560px,85vw);padding:12px 16px;background:#15251e;color:#e1f9ee;border:1px solid #508766;border-radius:8px;overflow-wrap:anywhere;white-space:pre-line;pointer-events:none;font:14px/1.5 system-ui;z-index:2147483647";
+        notice.style.cssText = "position:fixed;inset:auto 16px 16px auto;margin:0;max-width:min(560px,85vw);padding:12px 16px;background:var(--pe-primary);color:var(--pe-primary-text);border:1px solid var(--pe-primary-border);border-radius:8px;overflow-wrap:anywhere;white-space:pre-line;pointer-events:none;font:14px/1.5 var(--pe-font);z-index:2147483647";
     }
     document.body.append(notice);
     notice.showPopover?.();

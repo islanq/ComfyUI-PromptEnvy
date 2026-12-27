@@ -5,10 +5,35 @@ import { styleClose } from "./ui.js";
 
 const textSizeKey = "PromptEnvy.editor.textSize";
 
+// The icon of each action, and the kind of tool that colors it.
+const actionIcons = {
+    library: {icon:"books", kind:"write"},
+    pairs: {icon:"cards", kind:"write"},
+    lists: {icon:"asterisk", kind:"write"},
+    dictionary: {icon:"book-open-text", kind:"write"},
+    "import-image": {icon:"image", kind:"write"},
+    history: {icon:"clock-counter-clockwise", kind:"keep"},
+    memory: {icon:"brain", kind:"keep"},
+    stash: {icon:"archive", kind:"keep"},
+    transfer: {icon:"swap", kind:"keep"},
+    recipe: {icon:"cooking-pot", kind:"refine"},
+    "pre-preview": {icon:"broom", kind:"refine"},
+    "api-debug": {icon:"bug", kind:"refine"},
+    critique: {icon:"list-checks", kind:"refine"},
+    broadcast: {icon:"broadcast", kind:"direct"},
+    undo: {icon:"arrow-u-up-left"},
+    redo: {icon:"arrow-u-up-right"},
+    restore: {icon:"arrow-counter-clockwise"},
+    save: {icon:"floppy-disk"},
+    resolve: {icon:"play"},
+    reroll: {icon:"dice-three"},
+    lock: {icon:"lock-simple"},
+};
+
 export function editorFrame() {
     const actions = {};
     function action(name, label, title = "", props = {}) {
-        const control = button(label, null, {title, ...props});
+        const control = button(label, null, {title, ...actionIcons[name], ...props});
         control.dataset.action = name;
         return actions[name] = control;
     }

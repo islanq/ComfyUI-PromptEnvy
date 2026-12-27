@@ -1,9 +1,9 @@
 /* Selection menu and Zen, used in the main editor and the quick prompt window. */
 .pe-quick-prompt .pe-rewrite textarea {
     display:block;width:100%;margin-top:7px;padding:10px;resize:vertical;
-    font:14px/1.5 monospace;
+    font:14px/1.5 var(--pe-font-code);
 }
-.pe-quick-prompt .pe-rewrite details {border:1px solid #8885;border-radius:8px;padding:8px}
+.pe-quick-prompt .pe-rewrite details {border:1px solid var(--pe-divider);border-radius:8px;padding:8px}
 .pe-quick-prompt .pe-rewrite summary {font-weight:600;cursor:pointer}
 .pe-quick-prompt .pe-rewrite :is(select,input:not([type=checkbox])) {
     background:var(--pe-control);color:inherit;border:1px solid var(--pe-border);border-radius:6px;
@@ -12,15 +12,15 @@
 
 :is(.pe-editor,.pe-quick-prompt) .pe-rewrite button {padding:5px 8px;margin:2px}
 :is(.pe-editor,.pe-quick-prompt) .pe-rewrite p {white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
-:is(.pe-editor,.pe-quick-prompt) .pe-zen::backdrop {background:#05080988}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen::backdrop {background:var(--pe-shadow)}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen [hidden], :is(.pe-editor,.pe-quick-prompt) .pe-zen [data-rewrites] {display:none!important}
 :is(.pe-editor,.pe-quick-prompt) details.pe-thinking[open] {min-height:0;flex:none}
 :is(.pe-editor,.pe-quick-prompt) details.pe-thinking[hidden] {display:none}
 :is(.pe-editor,.pe-quick-prompt) .pe-thinking summary {cursor:pointer;font-weight:600}
 :is(.pe-editor,.pe-quick-prompt) .pe-thinking div {white-space:pre-wrap;overflow-wrap:anywhere;max-height:22dvh;overflow:auto;opacity:.85;padding:8px}
 :is(.pe-editor,.pe-quick-prompt) .pe-rewrite, .pe-editor .pe-wording-review {position:fixed;inset:auto;margin:0;width:min(360px,94vw);box-sizing:border-box;
-    padding:12px;background:var(--comfy-menu-bg,#222);color:var(--input-text,#eee);border:1px solid #8887;
-    border-radius:12px;overflow:auto;box-shadow:0 10px 32px #0005;font:14px/1.5 system-ui}
+    padding:12px;background:var(--pe-surface);color:var(--pe-text);border:1px solid var(--pe-control-border);
+    border-radius:12px;overflow:auto;box-shadow:0 10px 32px var(--pe-shadow);font:14px/1.5 var(--pe-font)}
 
 :is(.pe-editor,.pe-quick-prompt) .pe-rewrite button.pe-button-close {
     margin: 0 0 0 auto;
@@ -29,11 +29,11 @@
     display: grid;
     place-items: center;
     padding: 0;
-    color: #f87171;
+    color: var(--pe-remove);
     border-color: transparent;
     background: transparent;
 }
-:is(dialog,.pe-rewrite) button.pe-button-close:hover { background: #e34d4d22; }
+:is(dialog,.pe-rewrite) button.pe-button-close:hover { background: var(--pe-close-hover); }
 .pe-rewrite .pe-mini {
     display: grid;
     grid-template-columns: minmax(0,1fr) repeat(3,clamp(34px,10vw,52px)) 32px;
@@ -57,7 +57,7 @@
 .pe-zen-context-result {min-height:5em;max-height:18em;padding:10px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;
     color:var(--pe-text);font:inherit;line-height:1.65;background:var(--pe-control);border:1px solid var(--pe-border);
     border-radius:6px;user-select:text}
-.pe-zen-context-result span {padding:1px 2px;color:#143b22;background:#c5f5ce;border-radius:3px;box-shadow:0 0 9px 2px #72e99b88;
+.pe-zen-context-result span {padding:1px 2px;color:var(--pe-mark-text);background:var(--pe-mark);border-radius:3px;box-shadow:0 0 9px 2px color-mix(in srgb, var(--pe-mark) 45%, transparent);
     -webkit-box-decoration-break:clone;box-decoration-break:clone}
 
 /* Model bar and list, shared by the selection menu and Zen */
@@ -72,7 +72,7 @@
 :is(.pe-editor,.pe-quick-prompt) .pe-model-picker label {display:inline-flex;flex-direction:row;align-items:center;gap:6px;font-size:13px}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-picker button {margin:0}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-families button {padding:3px 10px;border-radius:99px}
-:is(.pe-editor,.pe-quick-prompt) .pe-model-families button[aria-pressed=true] {color:#fff;background:var(--pe-primary);border-color:var(--pe-primary-border)}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-families button[aria-pressed=true] {color:var(--pe-primary-text);background:var(--pe-primary);border-color:var(--pe-primary-border)}
 .pe-model-main {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-height:0}
 .pe-model-list {display:flex;flex-direction:column;gap:4px;max-height:230px;overflow:auto;padding:2px}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-family {flex:none;margin-top:6px;font-size:13px;opacity:.8}
@@ -81,11 +81,11 @@
 :is(.pe-editor,.pe-quick-prompt) .pe-model-row small {opacity:.75}
 .pe-model-foot {grid-column:1/-1;display:flex;align-items:end;justify-content:space-between;gap:8px}
 .pe-model-text {display:inline-flex;gap:4px}
-.pe-model-confirm {max-width:min(460px,90vw);padding:18px;color:inherit;background:var(--pe-surface,#202428);border:1px solid var(--pe-danger-border);border-radius:var(--pe-radius);overflow-wrap:anywhere}
+.pe-model-confirm {max-width:min(460px,90vw);padding:18px;color:inherit;background:var(--pe-surface);border:1px solid var(--pe-danger-border);border-radius:var(--pe-radius);overflow-wrap:anywhere}
 .pe-model-confirm::backdrop {background:rgb(0 0 0 / 55%)}
 .pe-model-confirm > small {display:block;margin-top:6px;opacity:.75}
 .pe-model-confirm > div {display:flex;justify-content:flex-end;gap:8px}
-:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-model-confirm .pe-button-danger {color:#fff;background:var(--pe-danger);border-color:var(--pe-danger-border)}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-model-confirm .pe-button-danger {color:var(--pe-danger-text);background:var(--pe-danger);border-color:var(--pe-danger-border)}
 .pe-model-badges {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
 .pe-model-badge {display:inline-flex;align-items:center;gap:5px}
 .pe-model-badges .pe-model-badge {box-sizing:border-box;height:20px;padding:0 6px;border:1px solid var(--pe-divider);border-radius:6px;font-size:10.5px;font-weight:600;text-transform:uppercase}
@@ -114,7 +114,7 @@
     .pe-model-list {max-height:none}
 }
 .pe-model-main[hidden],.pe-analytics[hidden],.pe-analytics-charts[hidden],.pe-analytics-tiles[hidden],.pe-analytics-controls button[hidden],.pe-model-filters[hidden],.pe-zen-ding[hidden],.pe-tests [hidden],.pe-zen-quick label.pe-thinking-level[hidden],.pe-analytics label[hidden],.pe-model-source label[hidden] {display:none!important}
-:is(.pe-editor,.pe-quick-prompt) .pe-model-source button[aria-pressed=true],:is(.pe-editor,.pe-quick-prompt) .pe-analytics-controls button[aria-pressed=true] {color:#fff;background:var(--pe-primary);border-color:var(--pe-primary-border)}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-source button[aria-pressed=true],:is(.pe-editor,.pe-quick-prompt) .pe-analytics-controls button[aria-pressed=true] {color:var(--pe-primary-text);background:var(--pe-primary);border-color:var(--pe-primary-border)}
 .pe-analytics {--gpu:#338ced;--comfyui:#e76624;--cpu:#00a888;position:relative;flex:1 1 auto;min-height:0;overflow:auto;padding:2px}
 .pe-analytics-controls,.pe-analytics-tiles,.pe-analytics-key {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .pe-analytics-controls > div {display:flex;gap:4px}
@@ -139,7 +139,7 @@
 :is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-bars button:is(.pe-linked,:hover) {background:var(--pe-control)}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-bars button[aria-pressed=true] {border-color:var(--pe-accent)}
 .pe-analytics svg {display:block;width:100%;height:auto;overflow:visible}
-.pe-analytics svg text {fill:var(--pe-text);font:11px system-ui}
+.pe-analytics svg text {fill:var(--pe-text);font:11px var(--pe-font)}
 .pe-analytics svg .pe-axis {opacity:.7}
 .pe-analytics svg line {stroke:var(--pe-divider)}
 .pe-analytics svg g {cursor:pointer}
@@ -154,7 +154,7 @@
 .pe-analytics-records summary {cursor:pointer;overflow-wrap:anywhere}
 .pe-analytics-records summary small {margin-left:8px}
 .pe-analytics-records details > strong {display:block;margin-top:8px;font-size:12px}
-.pe-analytics-records pre {max-height:180px;margin:2px 0;padding:6px 8px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.45 system-ui;background:var(--pe-control);border-radius:4px}
+.pe-analytics-records pre {max-height:180px;margin:2px 0;padding:6px 8px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.45 var(--pe-font);background:var(--pe-control);border-radius:4px}
 .pe-analytics-records details > small {display:block;margin:6px 0}
 .pe-tests {display:grid;gap:10px;margin-top:10px}
 :is(.pe-editor,.pe-quick-prompt) .pe-tests .pe-analytics-controls > * {margin-left:0;width:auto}
@@ -179,7 +179,7 @@
 .pe-zen-quick label:has(input:disabled) {opacity:.55}
 .pe-zen-ding {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-ding select {width:auto}
-.pe-analytics-tip {position:absolute;z-index:1;display:grid;gap:2px;max-width:270px;padding:8px 10px;pointer-events:none;color:var(--pe-text);background:var(--pe-surface);border:1px solid var(--pe-border);border-radius:var(--pe-radius);box-shadow:0 4px 14px #0008;font-size:12px;overflow-wrap:anywhere}
+.pe-analytics-tip {position:absolute;z-index:1;display:grid;gap:2px;max-width:270px;padding:8px 10px;pointer-events:none;color:var(--pe-text);background:var(--pe-surface);border:1px solid var(--pe-border);border-radius:var(--pe-radius);box-shadow:0 4px 14px var(--pe-shadow);font-size:12px;overflow-wrap:anywhere}
 .pe-analytics-tip[hidden] {display:none}
 .pe-analytics-tip strong {font-size:15px}
 @container (min-width:760px) {
@@ -215,13 +215,13 @@
 :is(.pe-editor,.pe-quick-prompt) .pe-zen :is(select,input:not([type=checkbox])) {padding:5px 7px}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen input[type=checkbox] {flex:none;width:auto;margin:0}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen :is(textarea,select,input,button,summary):focus-visible {outline:2px solid var(--pe-focus);outline-offset:1px}
-:is(.pe-editor,.pe-quick-prompt) .pe-zen textarea {display:block;width:100%;margin:0;padding:10px;height:96px;resize:vertical;font:14px/1.5 system-ui}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen textarea {display:block;width:100%;margin:0;padding:10px;height:96px;resize:vertical;font:14px/1.5 var(--pe-font)}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-zen-output > textarea,:is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-zen-context-result {height:210px;min-height:96px;max-height:none;resize:vertical}
 .pe-zen-context-result:empty::before {content:attr(data-placeholder);opacity:.6}
 :is(.pe-editor,.pe-quick-prompt) .pe-rewrite button {font:inherit;font-size:13px;color:var(--pe-text);background:var(--pe-control);border:1px solid var(--pe-control-border);border-radius:6px}
 :is(.pe-editor,.pe-quick-prompt) .pe-rewrite button:hover:not(:disabled) {border-color:var(--pe-accent)}
 :is(.pe-editor,.pe-quick-prompt) .pe-rewrite button:disabled {opacity:.45}
-:is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-button-primary {background:var(--pe-primary);border-color:var(--pe-primary-border);color:#fff}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-button-primary {background:var(--pe-primary);border-color:var(--pe-primary-border);color:var(--pe-primary-text)}
 :is(.pe-editor,.pe-quick-prompt) .pe-rewrite .pe-button-close {background:transparent;border-color:transparent;color:var(--pe-close)}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-caption {display:flex;align-items:center;justify-content:flex-start;gap:8px;flex-wrap:wrap;min-height:32px}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-caption strong {font-size:15px}
@@ -243,7 +243,7 @@
 :is(.pe-editor,.pe-quick-prompt) .pe-zen details details > summary {font-weight:400;opacity:.85}
 .pe-zen-presets {display:flex;flex-wrap:wrap;gap:4px}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-presets button {margin:0;font-size:12px}
-:is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-button-danger {color:#ff9d9d;border-color:var(--pe-danger-border)}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-button-danger {color:var(--pe-remove);border-color:var(--pe-danger-border)}
 .pe-zen-references [data-strip] {display:flex;flex-wrap:wrap;gap:6px}
 .pe-zen-references [data-strip] img {display:block;width:100px;height:78px;object-fit:contain}
 .pe-zen-references [role=status] {font-size:12px;opacity:.85}
@@ -252,11 +252,11 @@
 .pe-zen-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:6px;margin-top:5px}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-options button {margin:0;padding:8px;font-weight:400;white-space:pre-wrap;text-align:left;max-height:130px;overflow:auto;overflow-wrap:anywhere}
 .pe-zen-options button::before {content:attr(data-choice);display:block;font-size:11px;opacity:.8;margin-bottom:5px}
-:is(.pe-editor,.pe-quick-prompt) .pe-zen-options button[data-preview=true] {outline:1px solid #76bfff}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-options button[data-preview=true] {outline:1px solid var(--pe-keep)}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-options button[aria-pressed=true] {border-color:var(--pe-accent);box-shadow:inset 4px 0 var(--pe-accent)}
 .pe-zen-actions {flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--pe-divider)}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-zen-actions > button {margin:0;padding:8px 16px;font-weight:600}
-:is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-zen-actions button[data-generate] {color:#fff;background:var(--pe-primary);border-color:var(--pe-primary-border)}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-zen-actions button[data-generate] {color:var(--pe-primary-text);background:var(--pe-primary);border-color:var(--pe-primary-border)}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-zen-actions button:last-child {color:var(--pe-accept-text);background:var(--pe-accept)}
 
 .pe-zen-actions small:not(:empty) {flex:1 1 120px;text-align:right}
@@ -271,12 +271,12 @@
 
 /* Model controls shared with the Local AI window */
 .pe-monitor {padding:4px 0;font-size:12px;overflow-wrap:anywhere}
-.pe-monitor strong {color:#68b9fa}
+.pe-monitor strong {color:var(--pe-keep)}
 :is(.pe-editor,.pe-quick-prompt) .pe-monitor strong {font-size:inherit}
-.pe-monitor strong:is([data-phase=""],[data-phase=Idle]) {color:#a2abb5}
-.pe-monitor strong:is([data-phase=Generating],[data-phase=Embedding]) {color:#55cc91}
-.pe-monitor strong[data-phase=Ejecting] {color:#ff807a}
-.pe-monitor strong[data-phase=Unloading] {color:#e7b65f}
+.pe-monitor strong:is([data-phase=""],[data-phase=Idle]) {color:var(--pe-quiet)}
+.pe-monitor strong:is([data-phase=Generating],[data-phase=Embedding]) {color:var(--pe-write)}
+.pe-monitor strong[data-phase=Ejecting] {color:var(--pe-remove)}
+.pe-monitor strong[data-phase=Unloading] {color:var(--pe-refine)}
 .pe-model-search {width:100%;min-width:0;margin:4px 0;padding:6px}
 input[aria-label="Partial GPU layers"] {width:5em}
 

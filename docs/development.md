@@ -23,6 +23,16 @@ Shared helpers keep features consistent, so use them before writing a new versio
 
 `standalone/PromptEnvy.html` embeds a copy of the shared image parser. Run `python standalone/sync_reader.py` after editing the parser.
 
+## Colors, fonts and icons
+
+`web/tokens.css` holds the shared colors, fonts and sizes. Use its variables in the other stylesheets. Window backgrounds and text follow ComfyUI's theme, and each `light-dark()` color has a light and a dark version.
+
+Icon colors show the kind of tool: `write` puts words in the prompt, `keep` finds and restores work, `refine` cleans and checks, `direct` covers models, LoRAs and other nodes, and `remove` deletes or closes.
+
+`web/icons.js` holds the icons. To show one on a window's button, name it: `button("Library", open, {icon:"books", kind:"write"})`. Use `setLabel()` to change the text later without losing the icon. For a button on a node, call `addNodeIcon()` from `web/node_icons.js`. It covers ComfyUI's classic and Nodes 2.0 views.
+
+The icons are from Phosphor 2.1.1. The fonts are Gabarito and JetBrains Mono, and their licenses are in `web/assets/`.
+
 ## Tests
 
 Run these from the repository root. A few Python tests need PyTorch and aiohttp, so use ComfyUI's Python environment.

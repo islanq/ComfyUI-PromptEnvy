@@ -1,25 +1,79 @@
-/* Colors and sizes shared by PromptEnvy windows. ComfyUI's theme comes first, then our fallback. */
-/* The LoRA list also opens from prompt boxes on the node, outside any window. */
+/* Colors, fonts and sizes shared by PromptEnvy windows and node buttons. */
+@font-face {
+    font-family: "PromptEnvy Gabarito";
+    src: url("./assets/fonts/gabarito.woff2") format("woff2");
+    font-weight: 400 900;
+    font-display: swap;
+}
+
+/* The bundled files cover Latin text. Other scripts use the next font in the list. */
+@font-face {
+    font-family: "PromptEnvy JetBrains Mono";
+    src: url("./assets/fonts/jetbrains-mono.woff2") format("woff2");
+    font-weight: 100 800;
+    font-display: swap;
+}
+
+:root {
+    /* ComfyUI already loads Inter. */
+    --pe-font: Inter, system-ui, sans-serif;
+    --pe-font-title: "PromptEnvy Gabarito", Inter, system-ui, sans-serif;
+    --pe-font-code: "PromptEnvy JetBrains Mono", monospace;
+
+    /* One color for each kind of tool. ComfyUI's theme sets light or dark. */
+    --pe-write: light-dark(#0f6740, #6ee7a8);
+    --pe-keep: light-dark(#234f9e, #8fbcff);
+    --pe-refine: light-dark(#704800, #f5c264);
+    --pe-direct: light-dark(#6a34ad, #d3a4ff);
+    --pe-remove: light-dark(#a12b2b, #ff8f8f);
+
+    /* The one main button of a window or node */
+    --pe-accept: #8ceab5;
+    --pe-accept-text: #0c2b1c;
+}
+
+/* Older ComfyUI versions don't say whether their theme is dark. Assume it is, as it is by default. */
+.pe-assume-dark :is(dialog:is([class^="pe-"], [class*=" pe-"]), .pe-lora-search, .pe-suggestions, .pe-save-notice, .pe-node-icon) {
+    color-scheme: dark;
+}
+
+/* ComfyUI's theme comes first, then our fallback. */
+/* These lists and notices also open outside any window. */
 dialog:is([class^="pe-"], [class*=" pe-"]),
-.pe-lora-search {
-    --pe-surface: var(--comfy-menu-bg, #17191b);
-    --pe-control: var(--comfy-input-bg, #202326);
-    --pe-text: var(--input-text, #eee);
-    --pe-border: var(--border-color, #555);
+.pe-lora-search,
+.pe-suggestions,
+.pe-save-notice {
+    --pe-surface: var(--comfy-menu-bg, #171a19);
+    --pe-control: var(--comfy-input-bg, #262b2a);
+    --pe-text: var(--input-text, #e6ebe8);
+    --pe-border: var(--border-color, #39413e);
     --pe-control-border: #8887;
     --pe-field-border: #8886;
     --pe-divider: #8884;
-    --pe-accent: #52bc90;
-    --pe-brand: #45c78c;
-    --pe-focus: #75e2ab;
-    --pe-close: #f87171;
+    --pe-tint: #8881;
+    --pe-hover: #8883;
+    --pe-accent: var(--pe-write);
+    --pe-brand: var(--pe-write);
+    --pe-focus: light-dark(#0f6740, #75e2ab);
+    --pe-close: var(--pe-remove);
     --pe-close-hover: #e34d4d22;
-    --pe-primary: #206447;
-    --pe-primary-border: #398864;
-    --pe-accept: #96e5b9;
-    --pe-accept-text: #103c2b;
+    --pe-primary: #1d3a2c;
+    --pe-primary-border: #2f6a4c;
+    --pe-primary-text: #c9f7dd;
+    --pe-mark: #c5f5ce;
+    --pe-mark-text: #143b22;
+    --pe-quiet: light-dark(#5c6662, #aab5b0);
+    --pe-switch-off: #686868;
     --pe-danger: #9b363b;
     --pe-danger-border: #be5257;
+    --pe-danger-text: #fff;
+    --pe-shadow: #0008;
     --pe-radius: 7px;
     --pe-gap: 8px;
 }
+
+.pe-kind-write { color: var(--pe-write); }
+.pe-kind-keep { color: var(--pe-keep); }
+.pe-kind-refine { color: var(--pe-refine); }
+.pe-kind-direct { color: var(--pe-direct); }
+.pe-kind-remove { color: var(--pe-remove); }

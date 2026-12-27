@@ -24,11 +24,11 @@ with sync_playwright() as pw:
     rows = menu.get_by_role("option")
     expect(rows).to_have_count(2)
     # ComfyUI's theme is missing here, so these are the fallback colors.
-    expect(menu).to_have_css("background-color", "rgb(23, 25, 27)")
-    expect(menu).to_have_css("color", "rgb(238, 238, 238)")
-    expect(rows.first).to_have_css("background-color", "rgb(40, 116, 78)")
+    expect(menu).to_have_css("background-color", "rgb(23, 26, 25)")
+    expect(menu).to_have_css("color", "rgb(230, 235, 232)")
+    expect(rows.first).to_have_css("background-color", "rgb(29, 58, 44)")
     page.keyboard.press("ArrowDown")
-    expect(rows.last).to_have_css("background-color", "rgb(40, 116, 78)")
+    expect(rows.last).to_have_css("background-color", "rgb(29, 58, 44)")
     # The list follows ComfyUI's theme like the windows do.
     page.evaluate("document.documentElement.style.setProperty('--comfy-menu-bg', '#ffffff')")
     expect(menu).to_have_css("background-color", "rgb(255, 255, 255)")
