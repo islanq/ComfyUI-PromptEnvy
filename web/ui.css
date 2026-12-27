@@ -136,7 +136,7 @@ dialog.pe-modal {
     font-size: 11px;
 }
 
-.pe-select select {
+.pe-modal .pe-select select {
     appearance: none;
     height: 34px;
     padding: 0 30px 0 34px;
@@ -557,6 +557,19 @@ dialog.pe-modal.pe-community {
 .pe-community main > :is(.pe-toolbar, .pe-community-view, .pe-community-form, .pe-community-choices, section, details) {
     width: 100%;
     box-sizing: border-box;
+}
+
+/* Sits above the edge until main scrolls up. */
+.pe-community main > .pe-toolbar {
+    position: sticky;
+    top: -60px;
+    z-index: 2;
+    background: var(--pe-surface);
+    transition: top .15s;
+}
+
+.pe-community main:is(.pe-scrolled-up, :has(> .pe-toolbar :focus-visible)) > .pe-toolbar {
+    top: 0;
 }
 
 .pe-community-choices {
@@ -1222,12 +1235,6 @@ dialog.pe-modal.pe-prompt-dialog {
     overflow: auto;
 }
 
-.pe-wildcards input {
-    padding: 8px;
-    color: inherit;
-    background: var(--pe-control);
-}
-
 dialog.pe-dictionary[open] {
     align-items: stretch;
     text-align: left;
@@ -1325,6 +1332,7 @@ dialog.pe-dictionary[open] {
 
 @media (prefers-reduced-motion: reduce) {
     .pe-magnifier { animation: none; }
+    .pe-community main > .pe-toolbar { transition: none; }
 }
 
 /* Page tabs, such as Browse, Stacks and Manage */

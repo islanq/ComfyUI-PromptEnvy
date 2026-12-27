@@ -1,4 +1,5 @@
-import { button, element, field as labeled, setOptions } from "./components.js";
+import { button, element, field as labeled, iconSelect, panelSection, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { gpuPicker, modelDebug, modelSearch, nativeMonitor, thinkingBox } from "./model_controls.js";
 import { modelOption } from "./model_paths.js";
 import { generateLocalAI, readRewrite, saveRewrite } from "./rewrite_store.js";
@@ -17,13 +18,16 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
         if (!native.hidden) discover.click();
     }});
     setOptions(provider, providers);
-    const discover = button("Discover models", () => run(findModels));
+    const discover = button("Discover models", () => run(findModels), {icon:"magnifying-glass", kind:"write"});
     const context = element("input", {type:"number", min:512, max:32768, value:2048, onchange:chooseModel});
     const layers = element("input", {type:"number", min:-1, max:256, value:0, onchange:chooseModel});
     const roots = element("div", {className:"pe-ai-roots"});
-    const native = element("div", {}, element("label", {}, "Context ", context), element("label", {}, "GGUF ", layers),
-        element("small", {textContent:"The model stays loaded between requests. Change this in Settings → PromptEnvy."}),
-        element("details", {}, element("summary", {textContent:"Model folders and backends"}),
+    const row = (...controls) => element("div", {className:"pe-panel-row"}, ...controls);
+    const hint = textContent => element("small", {textContent});
+    const native = element("div", {className:"pe-ai-native"},
+        row(element("label", {}, "Context ", context), element("label", {}, "GGUF ", layers),
+            hint("The model stays loaded between requests. Change this in Settings → PromptEnvy.")),
+        element("details", {}, element("summary", {}, icon("folder", "refine"), "Model folders and backends"),
             element("p", {textContent:"For extra folders add one absolute path per line to PromptEnvy’s user/ai_paths.txt, then discover again. Hugging Face runs on CPU."}), roots));
     const device = gpuPicker(layers, readRewrite("model")?.layers ?? 0);
 
@@ -31,28 +35,35 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
     const candidates = labeled("textarea", "Candidate tags", {
         value:results.slice(0, 32).map(result => result.tag).join(", "), oninput:clearResults});
     const embed = labeled("select", "Embedding model", {onchange:ready});
-    const rank = button("Rank tags", () => run(rankTags));
+    const rank = button("Rank tags", () => run(rankTags), {icon:"sort-descending", kind:"refine"});
     const evidence = element("small");
     const chat = labeled("select", "Chat model", {onchange:chooseModel});
     const compare = labeled("select", "Compare model");
     const thinking = element("input", {type:"checkbox"});
-    const expand = button("Expand prompt", () => run(expandPrompt));
+    const expand = button("Expand prompt", () => run(expandPrompt), {icon:"sparkle", className:"pe-button-accept"});
     const status = element("p", {role:"status"});
-    const live = element("p", {hidden:true});
-    const cancel = button("Cancel", () => controller.abort(), {hidden:true});
-    const outputs = element("section", {className:"pe-ai-results"});
+    const live = element("p", {className:"pe-ai-live", hidden:true});
+    const cancel = button("Cancel", () => controller.abort(), {icon:"stop", kind:"remove", hidden:true});
+    const outputs = element("div", {className:"pe-ai-results"});
 
     const panel = createModal("Local AI · " + side, "pe-panel pe-panel-small pe-ai", "Close Local AI");
     panel.dataset.layout = "PromptEnvy.pe-editor.pe-lists.pe-ai.layout.v1";
+    panel.querySelector("header").prepend(icon("robot", "direct"));
     const debug = modelDebug(panel.querySelector(".pe-button-close"), editorLayout);
     panel.append(
         element("p", {textContent:"Runs on the ComfyUI host. Use trusted files and check server forwarding before sending private text."}),
-        element("div", {}, provider, " ", discover), native,
-        element("label", {}, "Prompt", prompt),
-        element("label", {}, "Candidate tags · rank up to 32, expand with the first 8", candidates),
-        element("div", {}, embed, " ", rank), evidence,
-        element("div", {}, chat, " ", compare, element("label", {}, thinking, " Thinking"), expand),
-        status, cancel, live, outputs,
+        row(iconSelect("cpu", provider), discover),
+        element("main", {className:"pe-panel-scroll"},
+            native,
+            element("div", {className:"pe-panel-cards"},
+                panelSection("Prompt", "text-align-left", "write", prompt),
+                panelSection("Candidate tags", "tag", "refine", candidates),
+                panelSection("New wording", "sparkle", "direct", chat, compare,
+                    row(element("label", {}, thinking, " Thinking"), expand)),
+                panelSection("Tag order", "sort-descending", "refine", embed,
+                    row(rank, hint("Ranks up to 32 tags. New wording uses the first 8.")), evidence)),
+            live, outputs),
+        status, cancel,
     );
     const searches = [embed, chat, compare].map(modelSearch);
 
@@ -163,7 +174,7 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
             }
             panel.close();
             apply(text.value);
-        }), ...result.reasoning ? [thinkingBox(result.reasoning)] : []);
+        }, {icon:"check-circle", kind:"write"}), ...result.reasoning ? [thinkingBox(result.reasoning)] : []);
     }
     reset();
     openModal(panel, drag);

@@ -1,7 +1,8 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 import { autocomplete } from "./autocomplete.js";
-import { button, element, field, setOptions } from "./components.js";
+import { button, element, field, searchBox, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { confirmClose, createModal, loadUIStyles, openModal } from "./ui.js";
 import { wildcardMatches } from "./wildcard_search.js";
 import { wildcardChanges, wildcardNames, wildcardStore } from "./wildcard_store.js";
@@ -46,25 +47,26 @@ export async function browseLists(editor, seed) {
     await loadUIStyles();
     if (!editor.open) return;
     const store = wildcardStore(api, seed);
-    const search = field("input", "Search wildcards", {type:"search", placeholder:"Search wildcards · at d brigh",
+    const search = field("input", "Search wildcards", {type:"search", placeholder:"Search · at d brigh",
         oninput:filterLists, onkeydown:searchKeys});
-    const select = field("select", "Wildcard list", {onchange:() => {
+    const select = field("select", "Wildcard list", {size:4, onchange:() => {
         if (discard()) open(select.value);
         else select.value = store.name;
     }});
-    const results = field("select", "Wildcard matches", {size:3, hidden:true, onchange:() => openMatch(results.value)});
+    const results = field("select", "Wildcard matches", {size:4, hidden:true, onchange:() => openMatch(results.value)});
     const text = field("textarea", "List contents", {spellcheck:false, placeholder:"One option per line",
         oninput:() => { store.dirty = true; }});
     const status = element("p", {role:"status"});
-    const test = button("Test draft", () => run("test"));
+    const test = button("Test draft", () => run("test"), {icon:"dice-three", kind:"direct"});
     const save = button("Save shared list", () => {
         if (confirm("Replace " + store.name + store.suffix + " for all users of this ComfyUI server?")) run("save");
-    });
-    const reload = button("Reload from disk", () => { if (discard()) open(select.value); }, {hidden:true});
+    }, {icon:"floppy-disk", className:"pe-button-accept"});
+    const reload = button("Reload from disk", () => { if (discard()) open(select.value); }, {icon:"arrows-clockwise", kind:"refine", hidden:true});
 
     const panel = createModal("Wildcard lists", "pe-panel pe-panel-small pe-wildcards", "Close Wildcard lists");
     panel.dataset.layout = "PromptEnvy.pe-editor.pe-lists.pe-wildcards.layout.v1";
-    panel.append(search, select, results, text, status, element("footer", {}, test, save, reload));
+    panel.querySelector("header").prepend(icon("asterisk", "refine"));
+    panel.append(element("main", {}, element("nav", {}, searchBox(search), select, results), text), status, element("footer", {}, test, save, reload));
     const discard = () => !store.dirty || confirm("Discard unsaved list edits?");
     confirmClose(panel, discard);
     panel.oninput = event => event.stopPropagation();
@@ -75,7 +77,7 @@ export async function browseLists(editor, seed) {
         select.hidden = !!query;
         if (!query) return;
         const matches = wildcardMatches(Array.from(select.options, item => item.value), query);
-        setOptions(results, [[matches.length ? matches.length + " matches · Enter opens first" : "No matching wildcards", ""],
+        setOptions(results, [[matches.length ? matches.length + (matches.length === 1 ? " match" : " matches") + " · Enter opens first" : "No matching wildcards", ""],
             ...matches.map(match => [match, match])]);
         results.disabled = !matches.length || store.pending;
     }
@@ -129,7 +131,8 @@ export async function browseLists(editor, seed) {
         const change = store.sync(files, diskRevision);
         if (change.options.length !== select.length || change.options.some((item,i) => item !== select.options[i].value)) {
             setOptions(select, change.options.map(item => [item, item]));
-            if (change.options.includes(current)) select.value = current;
+            // A list box starts with nothing selected.
+            select.selectedIndex = Math.max(0, change.options.indexOf(current));
             filterLists();
         }
         if (change.message) {
@@ -146,6 +149,7 @@ export async function browseLists(editor, seed) {
     try {
         const names = await wildcardNames(api);
         setOptions(select, names.map(name => [name, name]));
+        select.selectedIndex = 0;
         if (names.length) open(select.value);
         else { busy(false); status.textContent = "No lists found in the wildcards folder."; }
     } catch { busy(false); status.textContent = "Could not load wildcard lists."; }

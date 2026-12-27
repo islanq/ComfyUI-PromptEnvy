@@ -49,17 +49,17 @@ Use lowercase extensions. If several files share the same relative name, the fir
 
 ## Wildcard lists
 
-![The wildcard editor with the bundled lighting list open](wildcard-editor.png)
+![Wildcard lists down the left, with the contents of the lighting list beside them](wildcard-editor.png)
 
 For extra wildcard folders, copy [wildcard_paths.example.txt](../user/wildcard_paths.example.txt) to `user/wildcard_paths.txt`. Enter one absolute server folder per line. Blank lines and lines starting with `#` are ignored. Use dedicated wildcard folders only, since all ComfyUI users can read supported files in them. The built-in folder wins duplicate names, followed by extra folders in listed order. Reopen the editor to refresh. External lists are read-only and excluded from full library backups. Individual prompt exports include referenced lists.
 
 **Search wildcards** matches every space-separated fragment anywhere in the folder path or list name, in any order. For example, type `at d brigh` in the Wildcards window and press Enter to open the first match. Use **Test draft** to sample it. In a template or list draft, type `__at d brigh__` and accept a suggestion such as `__atmospheric_details_bright__`. Suggestions start after the opening `__`. Accept the full name before resolving.
 
-**Wildcards** opens existing lists in the extension's shared wildcards folder. Edit the original file using its [wildcard format](#wildcard-file-formats). **Test draft** samples without saving and advances the test seed. **Save shared list** replaces that file for all users of this server after confirmation. Reopen the list if another edit changed it. Resolve again to see changes. The editor accepts up to 65,536 characters. Only expose this feature to trusted users with permission to edit these shared files.
+**Wildcards** opens existing lists in the extension's shared wildcards folder. Choose a list on the left to edit it. Edit the original file using its [wildcard format](#wildcard-file-formats). **Test draft** samples without saving and advances the test seed. **Save shared list** replaces that file for all users of this server after confirmation. Reopen the list if another edit changed it. Resolve again to see changes. The editor accepts up to 65,536 characters. Only expose this feature to trusted users with permission to edit these shared files.
 
 **Watch wildcard files** is optional and off by default. Enable it in ComfyUI settings under PromptEnvy, then reopen the editor. Every three seconds while the editor is open and the tab is visible, PromptEnvy checks the server's wildcard folder for changed names, modification times and sizes. The browser receives the list of names only when the catalog changes. The selected file also gets a content hash check, which detects edits even if its size and timestamp stayed the same.
 
-- Add, rename or remove a file to update the list picker and editor autocomplete.
+- Add, rename or remove a file to update the list and editor autocomplete.
 - Edit a file externally to reload its contents in **Wildcards**. An unsaved draft stays in place and saving is blocked on conflict. Copy the draft before choosing **Reload from disk** or leaving a deleted list.
 - The watcher leaves prompt text, previews and seeds alone. Click **Resolve** to refresh a preview or queue the workflow to use updated lists. Locked text remains locked. Closing the editor stops polling.
 
