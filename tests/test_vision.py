@@ -30,7 +30,8 @@ class VisionTests(TestCase):
 
     def test_reference_flow(self):
         with TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            # Windows can give the temporary folder a short name such as RUNNER~1, and the code returns the full one.
+            root = Path(tmp).resolve()
             model = root / "Qwen2.5-VL-3B.gguf"
             projector = root / "mmproj-Qwen2.5-VL.gguf"
             model.touch()
