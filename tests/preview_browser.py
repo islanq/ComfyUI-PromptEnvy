@@ -1903,15 +1903,16 @@ with sync_playwright() as pw:
 
         page.wait_for_function("() => window.contextSaved", timeout=4000)
         page.evaluate("openHistory()")
-        page.get_by_text("Positive · quartzite").wait_for()
+        page.locator("article .pe-history-text", has_text="quartzite").wait_for()
         assert page.locator("article").count() == 1
         card = page.locator("article")
-        assert "base.safetensors" in card.inner_text() and "light.safetensors" in card.inner_text()
-        assert "Krea/skin.safetensors" in card.inner_text()
-        assert "CLIP · " in card.inner_text() and "clip_l.safetensors, t5.safetensors" in card.inner_text()
-        assert "unused.safetensors" not in card.inner_text()
-        assert "Embedded · base.safetensors" in card.inner_text()
-        assert "other.safetensors" not in card.inner_text()
+        chips = card.locator(".pe-history-chip")
+        named = {chip.get_attribute("title"): chip.inner_text() for chip in chips.all()}
+        assert named["Model · base.safetensors"] == "base" and named["LoRA · light.safetensors"] == "light"
+        assert named["LoRA · Krea/skin.safetensors"] == "skin", "Chips leave out folders, tooltips keep them"
+        assert "CLIP · clip_l.safetensors" in named and "CLIP · t5.safetensors" in named
+        assert named["CLIP · Embedded · base.safetensors"] == "Embedded · base"
+        assert not any("unused" in name or "other" in name for name in named)
         assert card.locator("a").count() == 1
         assert "filename=a+%26+b.png" in card.locator("a").get_attribute("href")
         page.get_by_role("button", name="Compare", exact=True).click()
@@ -1923,11 +1924,37 @@ with sync_playwright() as pw:
         assert "2/3" in card.locator("figcaption").inner_text()
         panel.get_by_label("Previous image").click()
         assert "a & b.png" in panel.locator("figcaption").inner_text()
-        card.get_by_role("checkbox", name="Favorite", exact=True).check()
-        page.get_by_label("Rating").select_option("5")
-        page.get_by_label("Tags", exact=True).fill("crystal")
-        page.get_by_role("button", name="Save", exact=True).click()
-        page.get_by_text("Saved", exact=True).wait_for()
+        # Favorite, rating and tags save as they change, in the order they were clicked.
+        card.get_by_role("button", name="Favorite", exact=True).click()
+        card.get_by_role("button", name="4 stars").click()
+        card.get_by_role("button", name="5 stars").click()
+        card.get_by_role("button", name="Add tags").click()
+        card.get_by_label("Tags", exact=True).fill("crystal, blue")
+        page.keyboard.press("Enter")
+        chips.filter(has_text="blue").wait_for()
+        assert card.get_by_role("button", name="Edit tags").evaluate("el => el === document.activeElement")
+        card.get_by_text("Saved", exact=True).wait_for()
+        page.wait_for_timeout(200)
+        entry = history(db, "GET", {})["entries"][0]
+        assert (entry["favorite"], entry["rating"], entry["tags"]) == (1, 5, "crystal, blue")
+        card.get_by_role("button", name="Edit tags").click()
+        card.get_by_label("Tags", exact=True).fill("dropped")
+        page.keyboard.press("Escape")
+        assert page.locator(".pe-history").is_visible() and not chips.filter(has_text="dropped").count()
+        # A failed save puts back what the server kept.
+        page.evaluate("() => { window.keptFetch = api.fetchApi; api.fetchApi = async () => { throw Error('offline'); }; }")
+        card.get_by_role("button", name="5 stars").click()
+        page.wait_for_function("document.querySelector('article [data-on]')")
+        page.evaluate("() => { api.fetchApi = keptFetch; }")
+        assert card.locator("[data-on]").count() == 5
+        # Search runs while typing. Favorites is a toggle.
+        page.get_by_label("Search history").fill("nothing like it")
+        page.get_by_text("No matching prompts.").wait_for()
+        page.get_by_label("Search history").fill("")
+        card.wait_for()
+        page.get_by_role("button", name="Favorites", exact=True).click()
+        page.locator('.pe-history button[aria-pressed="true"]', has_text="Favorites").wait_for()
+        card.wait_for()
         card.locator("summary").click()
         assert "gold hair" in card.inner_text()
         page.evaluate("node.graph={_nodes:[node]}; node.widgets[2].value=999")
@@ -1952,19 +1979,19 @@ with sync_playwright() as pw:
         page.get_by_role("button", name="Reroll").click()
         assert page.evaluate('node.widgets[2].value===73 && !node.widgets[4].value')
         page.evaluate("openHistory()")
-        page.get_by_role("button", name="Delete").click()
+        page.locator("article").get_by_role("button", name="Delete").click()
         page.locator(".pe-prompt-dialog").get_by_role("button", name="Delete").click()
         page.get_by_text("No matching prompts.").wait_for()
         page.locator(".pe-history input[type=file]").set_input_files({
             "name": "test.csv", "mimeType": "text/csv", "buffer": b'positive,seed\nclouds,43'})
-        page.get_by_text("Positive · clouds").wait_for()
+        page.locator("article", has_text="clouds").wait_for()
         import json
         records = [dict(positive=f"test{i}",rating=3+i,seed=17,context={"images":[{"filename":f"{i}.png"}]}) for i in (1,2)]
         page.locator(".pe-history input[type=file]").set_input_files({
             "name":"images.json","mimeType":"application/json","buffer":json.dumps(records).encode()})
-        page.get_by_text("Positive · test2").wait_for()
+        page.locator("article", has_text="test2").wait_for()
         for i in (0,1):
-            page.locator("article").nth(i).get_by_text("Compare", exact=True).click()
+            page.locator("article").nth(i).get_by_role("button", name="Compare").click()
         assert panel.locator("img").count() == 2
         panel.get_by_text("Prefer A", exact=True).click()
         panel.get_by_text("Preferred prompt · A").wait_for()
@@ -1986,7 +2013,7 @@ with sync_playwright() as pw:
         assert panel.locator("img").last.bounding_box()["y"] > panel.locator("img").first.bounding_box()["y"]
         page.set_viewport_size({"width":1280,"height":720})
         panel.get_by_text("Remove from comparison").first.click()
-        page.locator("article").last.get_by_text("Compare", exact=True).click()
+        page.locator("article").last.get_by_role("button", name="Compare").click()
         panel.get_by_text("No saved image").wait_for()
         assert "Different seeds" in panel.inner_text()
         assert not panel.get_by_text("Prefer A", exact=True).count()
@@ -2034,7 +2061,7 @@ with sync_playwright() as pw:
         assert dash.bounding_box()["width"] < bounds["width"] - 50
         width = dash.bounding_box()["width"]
         dismiss_panel(dash)
-        page.locator("article").first.get_by_text("Explore wording").click()
+        page.locator("article").first.get_by_role("button", name="Explore wording").click()
         draft = dash.get_by_label("Wording draft")
         assert draft.input_value() == "test2"
         assert abs(dash.bounding_box()["width"] - width) < 2
@@ -2067,7 +2094,7 @@ with sync_playwright() as pw:
         dismiss_panel(dash)
         page.set_viewport_size({"width":1280,"height":720})
         with page.expect_download() as export:
-            page.get_by_text("Export JSON").click()
+            page.get_by_role("button", name="Export JSON").click()
         assert '"clouds"' in export.value.path().read_text()
         page.locator(".pe-history header button").click()
         page.wait_for_selector("dialog", state="detached")
