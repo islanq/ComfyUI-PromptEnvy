@@ -620,6 +620,16 @@ else:
         result = await asyncio.to_thread(history, path, request.method, data)
         return storage_response(result, path)
 
+    @PromptServer.instance.routes.post("/promptenvy/lora-folder")
+    @json_only
+    @reports_errors("Could not open the folder")
+    async def lora_folder(request):
+        if not reboot.local(request):
+            return error_response("Folders can only be opened from the computer running ComfyUI.", 403)
+        from .lora_files import reveal
+        await asyncio.to_thread(reveal, folder_paths, (await request.json()).get("name"))
+        return web.json_response({"opened": True})
+
     from .counter import counts
 
     @PromptServer.instance.routes.post("/promptenvy/tokens")

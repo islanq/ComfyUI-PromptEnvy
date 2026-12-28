@@ -17,8 +17,8 @@ export function confirmDelete({names, bytes, recycles, note, event}) {
 }
 
 // Review exact copies and delete the extra ones. about() tells how a copy is used, replaced() follows each deletion
-// and finished() runs once after them. signal ends the work with the window.
-export function copiesPanel({request, about, replaced, finished, signal}) {
+// and finished() runs once after them. openFolder() shows a file in its folder. signal ends the work with the window.
+export function copiesPanel({request, openFolder, about, replaced, finished, signal}) {
     const scan = button("Scan for duplicates", startScan, {icon:"magnifying-glass", kind:"keep"});
     const suggest = button("Select extra copies", () => {
         chosen.clear();
@@ -74,7 +74,10 @@ export function copiesPanel({request, about, replaced, finished, signal}) {
             row.toggleAttribute("data-delete", check.checked);
         });
         const row = element("label", {className:"pe-copy"}, check, element("span", {}, copy.name,
-            element("small", {textContent:["File date " + new Date(copy.modified).toLocaleDateString(), ...reasons].join(" · ")})), state);
+            element("small", {className:"pe-copy-folder", textContent:copy.folder}),
+            element("small", {textContent:["File date " + new Date(copy.modified).toLocaleDateString(), ...reasons].join(" · ")}),
+            copy.beside.length ? element("small", {textContent:"Also in this folder: " + copy.beside.join(", ")}) : ""), state,
+        button("Open folder", () => openFolder(copy.name).catch(error => report(error.message)), {icon:"folder-open", ariaLabel:"Open folder of " + copy.name}));
         return row;
     }
     function draw() {
@@ -146,7 +149,8 @@ export function copiesPanel({request, about, replaced, finished, signal}) {
     async function askDelete(event) {
         const files = selected();
         const sure = await confirmDelete({names:files.map(file => file.name), bytes:files.reduce((sum, file) => sum + file.bytes, 0), recycles, event,
-            note:"One copy of each LoRA stays. This prompt and your stacks, favorites and notes switch to it. Other workflows that use a deleted path need changing by hand."});
+            note:"One copy of each LoRA stays. This prompt and your stacks, favorites and notes switch to it. Other workflows that use a deleted path need changing by hand." +
+                (files.some(file => file.beside.length) ? " Pictures, notes and other files beside a deleted LoRA stay in its folder." : "")});
         if (!sure) return;
         await run(async () => {
             const failed = [];

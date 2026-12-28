@@ -2,7 +2,7 @@ import { button, element, field, iconSelect, panelSection, setOptions } from "./
 import { familyCheck } from "./recommendations.js";
 import { confirmDelete } from "./lora_copies.js";
 import { loraStats } from "./lora_stats.js";
-import { readLora } from "./lora_store.js";
+import { openLoraFolder, readLora } from "./lora_store.js";
 import { size } from "./model_badges.js";
 import { styleClose } from "./ui.js";
 
@@ -147,7 +147,10 @@ export function loraDetails({api, item, context, prompt, request, changed, delet
 
     function fileSection() {
         return panelSection("File", "trash", "remove", element("small", {textContent:item.path + (size(data.bytes) && " · " + size(data.bytes))}),
-            element("div", {className:"pe-lora-chips"}, button("Delete file…", async event => {
+            element("div", {className:"pe-lora-chips"}, button("Open folder", () => run("Opening…", async () => {
+                await openLoraFolder(api, item.path);
+                return "";
+            }), {icon:"folder-open"}), button("Delete file…", async event => {
                 if (!await confirmDelete({names:[item.path], bytes:data.bytes, recycles:data.recycles, event,
                     note:(prompt.weight(item.path) === undefined ? "" : "This prompt uses it, and its tag will stay until you remove it. ") +
                         "Workflows that use this LoRA will stop working."})) return;

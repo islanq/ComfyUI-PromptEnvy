@@ -17,7 +17,7 @@ const answer = data => {
     }
     if (data.action.startsWith("lora_duplicates")) { window.scanned ||= data.action === "lora_duplicates"; return {state:"idle"}; }
     if (data.action === "lora_copies") return {recycles:true, total:paths.length, indexed:window.scanned ? paths.length : 0, groups:window.scanned ?
-        same.map(group => group.filter(name => paths.includes(name)).map(name => ({name, bytes:228000000, modified:1750000000000}))).filter(group => group.length > 1) : []};
+        same.map(group => group.filter(name => paths.includes(name)).map(name => ({name, bytes:228000000, modified:1750000000000, folder:"D:/loras/" + name.split("/")[0], beside:name === "backup/fog.safetensors" ? ["fog.json", "fog.png"] : []}))).filter(group => group.length > 1) : []};
     if (data.action === "lora_delete") {
         if (data.name === window.stuck) return {error:"ComfyUI is using it."};
         paths = paths.filter(name => name !== data.name);
@@ -30,6 +30,10 @@ window.api = {apiURL:path => path, fetchApi:async (url, options) => {
     if (url === "/models/loras") return Response.json(paths);
     if (url.endsWith("lora-roots")) return Response.json([]);
     const data = JSON.parse(options.body);
+    if (url.endsWith("lora-folder")) {
+        (window.opened ||= []).push(data.name);
+        return data.name.startsWith("solo") ? Response.json({error:"Could not open the folder."}, {status:400}) : Response.json({opened:true});
+    }
     calls.push(data);
     const result = answer(data);
     return Response.json(result, {status:result.error ? 400 : 200});
@@ -59,6 +63,8 @@ def check(pw, shots=None):
 
     # The details ask first, and the button stays locked for three seconds.
     window.locator("article", has_text="solo").get_by_title("Details", exact=True).click()
+    window.get_by_role("button", name="Open folder").click()
+    window.get_by_text("Could not open the folder.").wait_for()
     window.get_by_role("button", name="Delete file…").click()
     ask = page.get_by_role("dialog", name="Delete LoRA file?")
     expect(ask).to_contain_text("solo.safetensors")
@@ -96,11 +102,17 @@ def check(pw, shots=None):
     remove = copies.locator(".pe-button-danger")
     expect(remove).to_be_disabled()
     expect(copies.locator("input:checked")).to_have_count(0)
-    # The copy in the prompt is suggested, then the favorite.
+    # The copy with files beside it is suggested, then the one in the prompt.
     row = lambda name: copies.locator(".pe-copy", has=page.get_by_label("Delete " + name, exact=True))
     expect(row("old/light.safetensors")).to_contain_text("Suggested to keep")
     expect(row("old/light.safetensors")).to_contain_text("In stack Glow")
-    expect(row("Krea2/fog.safetensors")).to_contain_text("Suggested to keep")
+    expect(row("backup/fog.safetensors")).to_contain_text("Suggested to keep")
+    expect(row("backup/fog.safetensors")).to_contain_text("Also in this folder: fog.json, fog.png")
+    expect(row("old/light.safetensors")).to_contain_text("D:/loras/old")
+    # Opening a folder leaves the selection alone.
+    copies.get_by_role("button", name="Open folder of backup/fog.safetensors").click()
+    page.wait_for_function("opened.includes('backup/fog.safetensors')")
+    expect(copies.locator("input:checked")).to_have_count(0)
     # The last copy can't be selected.
     row("Krea2/fog.safetensors").click()
     expect(copies.get_by_label("Delete backup/fog.safetensors")).to_be_disabled()
@@ -115,10 +127,13 @@ def check(pw, shots=None):
     # Keep a different copy than suggested. The prompt follows it.
     row("Krea2/light.safetensors").click()
     row("old/light.safetensors").click()
+    row("Krea2/fog.safetensors").click()
+    row("backup/fog.safetensors").click()
     page.evaluate("stuck = 'backup/fog.safetensors'")
     remove.click()
     ask = page.get_by_role("dialog", name="Delete 3 LoRA files?")
     expect(ask).to_contain_text("684 MB")
+    expect(ask).to_contain_text("beside a deleted LoRA stay in its folder")
     confirm = ask.locator(".pe-button-danger")
     expect(confirm).to_have_text("Delete", timeout=5000)
     confirm.click()

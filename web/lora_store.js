@@ -19,11 +19,12 @@ export function uniqueStackTags(values, existing = []) {
     });
 }
 
-// Which of several identical files to keep: the one in use, then the shortest path.
+// Which of several identical files to keep: the one with the most files beside it, then the one in use, then the shortest path.
+// Favorites, stacks and notes follow the kept copy, but pictures and metadata beside a file do not.
 export function suggestCopy(copies, about) {
     const rank = copy => {
         const {inPrompt, favorite, stacks, uses, notes} = about(copy.name);
-        return [inPrompt, favorite, stacks, uses, notes, -copy.name.length].map(Number);
+        return [copy.beside.length, inPrompt, favorite, stacks, uses, notes, -copy.name.length].map(Number);
     };
     return copies.reduce((best, copy) => {
         const a = rank(copy), b = rank(best);
@@ -89,6 +90,11 @@ export async function loraRequest(api, data, signal) {
     const result = await readReply(response, "Could not load LoRA data");
     if (data.action === "lora_lookup" || ["save", "rename", "favorite"].includes(data.operation)) savedAt(response);
     return result;
+}
+
+// Show a LoRA in the file manager. This only works on the computer running ComfyUI.
+export async function openLoraFolder(api, name) {
+    await readReply(await postJSON(api, "/promptenvy/lora-folder", {name}), "Could not open the folder");
 }
 
 // Address of a LoRA's chosen sample or the picture beside its file.

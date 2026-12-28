@@ -5,7 +5,7 @@ import { copiesPanel } from "./lora_copies.js";
 import { loraDetails } from "./lora_details.js";
 import { managePanel } from "./lora_manage.js";
 import { stackPanel } from "./lora_stacks.js";
-import { family, freshLoraIndex, loraPicture, loraRequest, pathKey, removeTag, replaceStack, stackKey, stackTags, uniqueStackTags } from "./lora_store.js";
+import { family, freshLoraIndex, loraPicture, loraRequest, openLoraFolder, pathKey, removeTag, replaceStack, stackKey, stackTags, uniqueStackTags } from "./lora_store.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 
 const viewKey = "PromptEnvy.catalog.view.v1";
@@ -63,7 +63,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
     const manage = managePanel({api, refresh:async force => {
         if (await load(force)) status.textContent = "Up to date. " + items.length + " LoRAs found.";
     }});
-    const copies = copiesPanel({request:post, about, signal:abort.signal, replaced:(name, keep) => prompt.swap(name, keep), finished:async kept => {
+    const copies = copiesPanel({request:post, openFolder:name => openLoraFolder(api, name), about, signal:abort.signal, replaced:(name, keep) => prompt.swap(name, keep), finished:async kept => {
         closeDetails();
         // The kept files may have taken over notes and names.
         for (let i = 0; i < kept.length; i += 48)

@@ -86,7 +86,8 @@
     .pe-copy:hover {background:var(--pe-hover)}
     .pe-copy > span:nth-child(2) {flex:1;min-width:0;overflow-wrap:anywhere}
     .pe-copy small {display:block}
-    .pe-copy input {flex:none}
+    .pe-copy :is(input,button) {flex:none}
+    .pe-copy .pe-copy-folder {color:var(--pe-text)}
     .pe-copy-state {flex:none;color:var(--pe-keep);font-size:12px}
     .pe-copy[data-delete] {background:color-mix(in srgb, var(--pe-remove) 12%, transparent)}
     .pe-copy[data-delete] .pe-copy-state {color:var(--pe-remove)}

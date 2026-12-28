@@ -69,12 +69,13 @@ To delete one LoRA, open its details and choose **Delete file…** at the bottom
 The **Duplicates** page lists LoRAs that are exact copies of each other, largest savings first.
 
 1. Choose **Scan for duplicates**. The first scan reads every file, so it can take a while. Results are remembered, so the page opens with them next time. If ComfyUI restarts during a scan, the page waits for up to three minutes and then carries on.
-2. Tick the copies to delete, or choose **Select extra copies** to tick all but the suggested one. Each copy shows whether it is in this prompt, a favorite, in a stack, used in recorded runs or has notes. The suggestion follows that order, then the shortest path. Nothing is ticked for you when the page opens.
-3. Choose **Delete files…** and confirm.
+2. Tick the copies to delete, or choose **Select extra copies** to tick all but the suggested one. Each copy shows its folder, the pictures, notes and metadata beside it, and whether it is in this prompt, a favorite, in a stack, used in recorded runs or has notes. The suggestion is the copy with the most files beside it, then follows that order, then the shortest path. Nothing is ticked for you when the page opens.
+3. Choose **Open folder** to see a copy in your file manager before deciding. LoRA details have the same button. It works only in a browser on the computer running ComfyUI, at a local address such as `127.0.0.1`.
+4. Choose **Delete files…** and confirm.
 
 One copy of each LoRA always stays, and PromptEnvy checks that it is still an identical, separate file before each deletion. Links to the same file are not listed as copies. This prompt, your stacks, favorite, triggers, notes and online details switch to the copy that stays, which keeps its own where it has them. Other workflows that use a deleted path need changing by hand.
 
-On Windows, files move to the Recycle Bin. Windows asks first, on the computer running ComfyUI, if a file can't go there. On other systems they are deleted permanently. Pictures and `.civitai.info` files beside a LoRA stay. If a LoRA can't be deleted, ComfyUI may still have it open. Free VRAM and try again.
+On Windows, files move to the Recycle Bin. Windows asks first, on the computer running ComfyUI, if a file can't go there. On other systems they are deleted permanently. Pictures, notes and metadata files beside a deleted LoRA stay in its folder. If a LoRA can't be deleted, ComfyUI may still have it open. Free VRAM and try again.
 
 ## LoRA triggers and recommendations
 

@@ -490,12 +490,25 @@ class LoRACatalogTests(TestCase):
                     path.unlink()
 
             old, keep = "a/light.safetensors", "b/light.safetensors"
+            for name in ("light.json", "light.preview.png", "light.safetensors.txt", "light.v2.safetensors", "light.v2.json", "lighter.json"):
+                (root / "b" / name).write_bytes(name.encode())
             self.assertEqual(request("lora_copies")["groups"], [])
             lora_catalog.fingerprints(folders, scan=True)
             # The linked name is the same file, so it isn't offered as a copy.
             found = request("lora_copies")
             self.assertEqual([[copy["name"] for copy in group] for group in found["groups"]], [[old, keep]])
-            self.assertEqual((found["indexed"], found["total"]), (4, 4))
+            self.assertEqual([copy["folder"] for copy in found["groups"][0]], [str(root / "a"), str(root / "b")])
+            self.assertEqual([copy["beside"] for copy in found["groups"][0]], [[], ["light.json", "light.preview.png", "light.safetensors.txt"]])
+            with patch.object(lora_files.subprocess, "Popen") as opened:
+                for bad in ("light", "../db", None):
+                    with self.assertRaises(ValueError):
+                        lora_files.reveal(folders, bad)
+                opened.assert_not_called()
+                lora_files.reveal(folders, keep)
+                opened.assert_called_once()
+                if os.name == "nt":
+                    self.assertEqual(opened.call_args[0][0], f'explorer /select,"{root / keep}"')
+            self.assertEqual((found["indexed"], found["total"]), (5, 5))
             request("lora_info", name=old, words=["glow"])
             request("lora_lookup", name=old, provider="edit", alias="Lamp", original_url="", personal_notes="Use 0.6")
             request("lora_collection", operation="favorite", name=old, enabled=True)

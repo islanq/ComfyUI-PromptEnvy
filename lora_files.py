@@ -2,9 +2,11 @@
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 
 from .lora_browser import _revision, collection, ensure_matches
-from .lora_catalog import fingerprints, stem
+from .lora_catalog import EXTENSIONS, fingerprints, stem
 from .loras import TAG
 from .user_files import recycle
 
@@ -23,9 +25,38 @@ def _identity(path):
     return (stat.st_dev, stat.st_ino) if stat.st_ino else path.resolve()
 
 
+def _beside(path, listings):
+    """Names of the pictures, notes and metadata that belong to a LoRA file. listings keeps folders already read."""
+    if path.parent not in listings:
+        listings[path.parent] = sorted(entry.name for entry in os.scandir(path.parent) if entry.is_file())
+    names = listings[path.parent]
+    models = [stem(name).casefold() + "." for name in names if Path(name).suffix.casefold() in EXTENSIONS]
+    own = stem(path.name).casefold() + "."
+
+    def owner(name):
+        # light.v2.json belongs to light.v2, not to light.
+        return max((model for model in models if name.casefold().startswith(model)), key=len, default=None)
+
+    return [name for name in names if Path(name).suffix.casefold() not in EXTENSIONS and owner(name) == own]
+
+
+def reveal(folders, name):
+    """Show a LoRA in the file manager of the computer running ComfyUI."""
+    path = _file(folders, name)
+    if os.name == "nt":
+        # Explorer needs the quotes after the comma, which a list of arguments would not give.
+        command = f'explorer /select,"{path}"'
+    else:
+        command = ["open", "-R", str(path)] if sys.platform == "darwin" else ["xdg-open", str(path.parent)]
+    try:
+        subprocess.Popen(command)
+    except OSError as error:
+        raise ValueError("Could not open the folder.") from error
+
+
 def copies(folders):
     """Group separate files with the same content, using the fingerprints of earlier scans."""
-    groups, indexed = [], 0
+    groups, indexed, listings = [], 0, {}
     for names in fingerprints(folders).values():
         indexed += len(names)
         files = {}
@@ -33,7 +64,8 @@ def copies(folders):
             try:
                 path = _file(folders, name)
                 stat = path.stat()
-                files.setdefault(_identity(path), dict(name=name, bytes=stat.st_size, modified=stat.st_mtime_ns // 1000000))
+                files.setdefault(_identity(path), dict(name=name, bytes=stat.st_size, modified=stat.st_mtime_ns // 1000000,
+                                                       folder=str(path.parent), beside=_beside(path, listings)))
             except (OSError, ValueError):
                 continue
         if len(files) > 1:
