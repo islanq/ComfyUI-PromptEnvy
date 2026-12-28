@@ -1,6 +1,8 @@
 // The preview in Resolve & Preview: resolving templates, showing results, and undo and redo.
 import { api } from "../../../scripts/api.js";
 import { app } from "../../../scripts/app.js";
+import { element } from "../shared/components.js";
+import { icon } from "../shared/icons.js";
 import { nodeHistory, resolveDraft, waitForPreview, withMacros } from "./editor_store.js";
 import { rememberPicks } from "../library/memory_store.js";
 import { names, widget } from "../nodes/prompt_node.js";
@@ -36,6 +38,10 @@ export function editorPreview(editor) {
         editor.valid = false;
         if (message) status.textContent = message;
     }
+    // Problems stand out from ordinary status text. The next status replaces them.
+    function fail(message) {
+        status.replaceChildren(element("span", {className:"pe-failed"}, icon("warning-circle"), message));
+    }
     // Make an undo step of an edit to a template or preview.
     function recordEdit({target, inputType = "", data}) {
         if (restoring) return;
@@ -48,6 +54,7 @@ export function editorPreview(editor) {
     const keepFocus = focusKeeper(dialog);
     function refresh() {
         const busy = Boolean(editor.resolution), {valid} = editor;
+        dialog.toggleAttribute("data-outdated", everResolved && !valid);
         before = current();
         if (busy) keepFocus(true);
         actions["stop-waiting"].hidden = !busy;
@@ -152,9 +159,12 @@ export function editorPreview(editor) {
             const kept = apiSources.filter(found => found.side in keep);
             const found = (result.api_sources ?? []).filter(found => !(found.side in keep));
             show({...result, ...keep, api_sources:[...found, ...kept]});
+            // A choice with a missing brace resolves to its own text.
+            if (names.some(key => /\{[^{}]*\||\|[^{}]*\}/.test(fields[key].value)))
+                fail("A { or } has no match, so its choices stayed as text. Fix the template, or lock to use the text as it is.");
         } catch (error) {
             if (dialog.open && !editor.signal.aborted)
-                status.textContent = error.name === "TimeoutError" ? "Resolve timed out. Check the ComfyUI queue or console and try again." : error.message;
+                fail(error.name === "TimeoutError" ? "Resolve timed out. Check the ComfyUI queue or console and try again." : error.message);
         } finally {
             editor.resolution = undefined;
             if (dialog.open) refresh();
@@ -231,16 +241,18 @@ export function editorPreview(editor) {
     actions.redo.onclick = () => restoreStep(history.redo(current()));
     dialog.addEventListener("keydown", event => {
         const key = event.key.toLowerCase();
-        if (!(event.ctrlKey || event.metaKey) || event.altKey || !["z", "y"].includes(key)) return;
+        if (!(event.ctrlKey || event.metaKey) || event.altKey || !["z", "y", "enter"].includes(key)) return;
         if (![...Object.values(templates), ...Object.values(fields)].includes(event.target)) return;
         event.preventDefault();
+        event.stopPropagation();
+        if (key === "enter") return actions[event.shiftKey ? "reroll" : "resolve"].click();
         actions[key === "y" || event.shiftKey ? "redo" : "undo"].click();
     });
     actions.resolve.onclick = () => requestSeed(false);
     actions.reroll.onclick = () => requestSeed(true);
 
     Object.assign(editor, {
-        valid:false, edited:false, resolution:undefined, readSeed, outdate, recordEdit, refresh, snapshot,
+        valid:false, edited:false, resolution:undefined, readSeed, outdate, fail, recordEdit, refresh, snapshot,
         checkpoint:history.endTyping,
         keepDiscarded() { if (editor.edited) history.discard(current()); },
         recipeChanged, variablesChanged, restoreDraft, start,

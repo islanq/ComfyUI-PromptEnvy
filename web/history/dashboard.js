@@ -218,18 +218,18 @@ export async function openDashboard(api, enableDragging, app, entry) {
                 results.textContent = "No repeats or related phrases found. Try All time or a phrase from a saved prompt.";
                 return;
             }
-            const {family, counts} = await wordingCounts(api, app, text, options);
+            const {note, unit, counts} = await wordingCounts(api, app, text, options);
             if (ticket !== analysis) return;
             results.replaceChildren();
-            add(results, "small", family + (counts ? " · Full prompt token counts" : " · Token counts unavailable"));
-            options.map((o, i) => ({...o, tokens:counts?.[i+1]?.tokens}))
-                .sort((a,b) => Number(b.kind === "prefer") - Number(a.kind === "prefer") || a.tokens - b.tokens).forEach(option => {
+            add(results, "small", note);
+            options.map((o, i) => ({...o, count:counts?.[i+1]}))
+                .sort((a,b) => Number(b.kind === "prefer") - Number(a.kind === "prefer") || a.count - b.count).forEach(option => {
                     const row = add(results, "section");
                     add(row, "b", option.label);
                     if (counts) {
-                        const diff = counts[0].tokens - option.tokens;
-                        add(row, "span", " · " + counts[0].tokens + " → " + option.tokens +
-                            (diff > 0 ? " · Save " + diff + (diff === 1 ? " token" : " tokens") : diff < 0 ? " · Costs " + -diff + " more" : " · Same count"));
+                        const diff = counts[0] - option.count;
+                        add(row, "span", " · " + counts[0] + " → " + option.count +
+                            (diff > 0 ? " · Save " + diff + (diff === 1 ? " " + unit.slice(0, -1) : " " + unit) : diff < 0 ? " · Costs " + -diff + " more" : " · Same count"));
                     }
                     add(row, "p", option.text);
                     add(row, "small", option.evidence);

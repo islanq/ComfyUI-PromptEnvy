@@ -134,15 +134,15 @@ function addReply(tools, {draft, mode, config, body, sampling}, data, signal, se
     review.reasoning.push(...choices.map(() => data.reasoning));
     results.append(review.retry);
     tools.zen?.render();
-    countTokens(tools, draft, choices, notes, signal, seed);
+    showCounts(tools, draft, choices, notes, signal, seed);
 }
 
-// Show how each choice changes the prompt's token count.
-function countTokens(tools, {before, after, edited}, choices, notes, signal, seed) {
-    tools.count(edited, choices.map(value => ({text:before + value + after}))).then(({counts, family}) => {
+// Show how each choice changes the prompt's word or token count.
+function showCounts(tools, {before, after, edited}, choices, notes, signal, seed) {
+    tools.count(edited, choices.map(value => ({text:before + value + after}))).then(({counts, unit}) => {
         if (signal.aborted || !counts) return;
         notes.forEach((note, i) => {
-            note.textContent = (seed == null ? "" : "Seed " + seed + " · ") + family + " tokens · " + counts[0].tokens + " → " + counts[i+1].tokens;
+            note.textContent = (seed == null ? "" : "Seed " + seed + " · ") + counts[0] + " → " + counts[i+1] + " " + unit;
         });
         tools.zen?.refreshTokens?.();
         tools.position();

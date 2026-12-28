@@ -128,7 +128,7 @@ with open_editor() as (page, click):
     page.keyboard.press("ArrowRight")
     assert page.evaluate(focused) == "pairs"
     page.keyboard.press("End")
-    assert page.evaluate(focused) == "broadcast"
+    assert page.evaluate(focused) == "more"
     page.keyboard.press("ArrowRight")
     assert page.evaluate(focused) == "library"
     assert page.locator(".pe-toolbar button[tabindex='0']").count() == 1

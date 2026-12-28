@@ -10,7 +10,7 @@ In **Resolve & Preview**, highlight words in a positive or negative template or 
 
 Choose **Rewrite**, **Expand**, **Condense**, **Alternatives** or **Custom**. Custom instructions can be saved in your ComfyUI user profile. Ctrl+Shift+R requests Rewrite while text is selected if the browser passes the shortcut through. Use the toolbar if your browser reserves it for reload.
 
-Review the original and suggested text with full-prompt replacement token estimates. **Replace** changes the selection, **Append** inserts a comma and the suggestion immediately after it, and **Regenerate** retries. Cancel leaves the prompt alone. Use Ctrl+Z for native text undo in Chromium. Preview changes also support the editor’s Undo button.
+Review the original and suggested text with the full prompt's word or token count before and after. **Replace** changes the selection, **Append** inserts a comma and the suggestion immediately after it, and **Regenerate** retries. Cancel leaves the prompt alone. Use Ctrl+Z for native text undo in Chromium. Preview changes also support the editor’s Undo button.
 
 Selecting text alone sends nothing to the model. Rewrites send only the selected prompt text by default. Enable **Let the model read the text around it** in Zen to send up to 240 characters on either side for context. The option resets when you leave Zen. Check server forwarding before using private text. Include entire LoRA tags, wildcards, variables and weighted groups when highlighting. PromptEnvy masks these expressions in the selection and rejects missing or reordered placeholders. Append is hidden for protected selections to avoid duplicating them.
 

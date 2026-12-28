@@ -38,7 +38,7 @@ export function addTriggerControls(editor, {triggers, triggerId, moveToTrigger})
             });
             status.textContent = result === false ? "Could not queue " + id : "Queued trigger " + id;
         } catch (error) {
-            status.textContent = error.message || String(error);
+            editor.fail(error.message || String(error));
         } finally {
             editor.submitting = false;
             execute.disabled = Boolean(editor.resolution);

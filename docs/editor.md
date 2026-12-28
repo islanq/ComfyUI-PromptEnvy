@@ -12,21 +12,23 @@ Hover over a control for a usage tip. **Seed source** selects Local or a shared 
 
 Press **Ctrl+Alt+P** to open **Resolve & Preview**. If the workflow has several PromptEnvy nodes, select one first. The optional **metadata** output is a JSON string with both templates, the results, the seed and the settings.
 
-Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Seed & Cache Inspector** to compare queued jobs. Open **Resolve & Preview → Manage recipes** to edit recipes and bundles. For shared variables, turn on **Director broadcast** inside **Resolve & Preview** and expand **Variables**.
+Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Seed & Cache Inspector** to compare queued jobs. Open **Resolve & Preview → More → Manage recipes** to edit recipes and bundles. For shared variables, turn on **Director broadcast** inside **Resolve & Preview** and expand **Variables**.
 
 ## Preview controls
 
 ![Resolve & Preview with templates on the left and results on the right](editor.png)
 
-The icons beside **Template** open **Suggestions**, **Add LoRA**, **Vision** and **Wording**. Hover any icon to see its name. The small bar shows how much of the text encoder's limit the prompt uses. It turns amber near the limit and red over it.
+**Suggest**, **LoRA**, **Vision** and **Wording** sit beside each **Template**. Narrow windows show only their icons, so hover one to see its name. The count beside them shows words, then characters and sentences where they fit. Hover it to see all three.
 
 Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. The Library has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
 
 The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus**, the corners icon in the title bar, temporarily expands the window.
 
-The tools sit in four groups, and each group's icons share a color: green to insert, blue for saved work, amber for cleanup and checks, and violet for Director. The node's buttons use the same colors. Tab enters the row once, then the arrow keys, Home and End move between buttons. Actions on the current preview stay at the bottom.
+The tools sit in four groups, and each group's icons share a color: green to insert, blue for saved work, amber for cleanup and checks, and violet for Director. The node's buttons use the same colors. **More** holds the tools you set up once or need less often: **Dictionary**, **Manage recipes**, **Transfer** and **API debug**. Tab enters the row once, then the arrow keys, Home and End move between buttons. Actions on the current preview stay at the bottom.
 
-With local inputs, opening the editor resolves the current templates on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed.
+With local inputs, opening the editor resolves the current templates on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed. In a prompt box, press Ctrl+Enter (⌘ on Mac) to resolve or Ctrl+Shift+Enter to reroll.
+
+After you change a template, its old preview fades and shows **Outdated** until you resolve again. Problems appear in red above the buttons. For example, a choice with a missing `{` or `}` stays in the preview as plain text, so the editor tells you.
 
 **Undo** and **Redo**, or Ctrl+Z and Ctrl+Shift+Z (⌘ on Mac) in a prompt box, step through the last 100 changes to templates, previews and resolved results. Typing without a pause counts as one step. If you change recipes or variables, earlier steps keep their templates but need **Resolve** again.
 
@@ -59,13 +61,17 @@ The browser compares comma-separated and newline-separated tags, ignoring differ
 
 A small set of English phrase pairs flags possible contradictions, mixed styles and similar wording. For example, `day, night` is flagged in a positive prompt. Excluding both in a negative prompt is allowed. Unresolved choices, macros and wildcard expressions are skipped. These are local rules and can miss prose or intentional emphasis. Findings never change text or block generation.
 
-## Token counter
+## Prompt counter
 
-Select **Settings → PromptEnvy → Tokens → Text encoder family**. This changes the four editor counters only. Your workflow still chooses the actual encoder. Select by family regardless of parameter count, precision or quantization.
+The editor counts words, characters and sentences in your browser as you type. Weights and LoRA tags are not counted as words.
+
+CLIP models such as SDXL read 75 tokens at a time, so a token count is more useful there. Choose a text encoder in **Settings → PromptEnvy → Tokens → Prompt counter**. A small bar then shows how much of the encoder's limit the prompt uses. It turns amber near the limit and red over it. **Wording** uses the same setting to compare its suggestions.
+
+This setting changes the counters only. Your workflow still chooses the actual encoder. Select by family regardless of parameter count, precision or quantization.
 
 | Setting | Typical encoder | Text budget |
 | --- | --- | --- |
-| CLIP-L (default) | Standard CLIP | 75 per 77-position chunk |
+| CLIP-L | Standard CLIP | 75 per 77-position chunk |
 | LongCLIP | Extended CLIP with 248 positions | 246 per chunk |
 | Qwen 2.5 / 3 / VL / Krea 2 | Qwen 2.5-VL, Qwen 3, Qwen 3-VL, Krea 2 | User-defined |
 | Qwen 3.5 | Qwen 3.5 including 9B variants | User-defined |
@@ -77,7 +83,7 @@ Select **Settings → PromptEnvy → Tokens → Text encoder family**. This chan
 
 For Gemma 2 and UMT5, PromptEnvy looks for a matching local safetensors filename beginning with `gemma2` or `umt5` (ignoring underscores and hyphens) and reads only its embedded `spiece_model`. To override discovery, set **SentencePiece encoder filename** to the exact filename relative to the ComfyUI text encoder directory. Clear it when switching families. Other profiles use ComfyUI's bundled tokenizer files. If a tokenizer is missing, the counter displays **unavailable**.
 
-Counting sends the four fields to your ComfyUI server after a typing pause. Counts exclude special tokens, padding, chat templates, image inputs and custom embedding expansion. Custom vocabularies and workflow-specific processing can change the final encoder length.
+Token counting sends the four fields to your ComfyUI server after a typing pause. Counts exclude special tokens, padding, chat templates, image inputs and custom embedding expansion. Custom vocabularies and workflow-specific processing can change the final encoder length.
 
 ## Prompt pairs
 

@@ -4,7 +4,7 @@
 
 Ordered cleanup steps for finished prompts.
 
-Use **Resolve & Preview → Manage recipes** to create, test, save and rename recipes and bundles. Assign them to a prompt separately in **Resolve & Preview**.
+Use **Resolve & Preview → More → Manage recipes** to create, test, save and rename recipes and bundles. Assign them to a prompt separately in **Resolve & Preview**.
 
 Every step has a number and a color. **Preview** runs the whole recipe or bundle on your prompt without changing it:
 

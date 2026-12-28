@@ -1,6 +1,15 @@
 import { api } from "../../../scripts/api.js";
 import { app } from "../../../scripts/app.js";
-import { budgetId, countTokens, encoderId, filenameId, tokenLimits, tokenUse } from "./token_store.js";
+import { element } from "../shared/components.js";
+import { budgetId, countTokens, countWords, encoderId, filenameId, tokenLimits, tokenUse, wordCounter } from "./token_store.js";
+
+function showWords(badge, text) {
+    const parts = Object.entries(countWords(text)).map(([unit, count]) =>
+        count.toLocaleString() + " " + (count === 1 ? unit.slice(0, -1) : unit));
+    badge.title = parts.join(" · ");
+    // Narrow columns leave out the later parts.
+    badge.replaceChildren(...parts.map((part, i) => element("span", {textContent:(i ? " · " : "") + part})));
+}
 
 export function liveCounts(dialog) {
     const fields = Array.from(dialog.querySelectorAll("textarea"));
@@ -11,7 +20,16 @@ export function liveCounts(dialog) {
         controller?.abort();
         const signal = (controller = new AbortController()).signal;
         const setting = id => app.ui.settings.getSettingValue(id);
-        const family = setting(encoderId) || "CLIP-L";
+        const family = setting(encoderId) || wordCounter;
+        if (family === wordCounter) {
+            badges.forEach((badge, i) => {
+                badge.removeAttribute("data-limited");
+                badge.dataset.level = "";
+                if (fields[i].disabled) badge.textContent = "—";
+                else showWords(badge, fields[i].value);
+            });
+            return;
+        }
         const filename = (setting(filenameId) || "").trim();
         const limits = tokenLimits(family, setting(budgetId)), {label} = limits;
         const texts = fields.map(field => field.disabled ? "" : field.value);

@@ -45,7 +45,8 @@ dialog:is([class^="pe-"], [class*=" pe-"]),
 .pe-client-card,
 .pe-save-notice {
     --pe-surface: var(--comfy-menu-bg, #171a19);
-    --pe-control: var(--comfy-input-bg, #262b2a);
+    /* ComfyUI's light input color is a mid gray that makes buttons look disabled. */
+    --pe-control: light-dark(color-mix(in srgb, var(--pe-text) 7%, var(--pe-surface)), var(--comfy-input-bg, #262b2a));
     --pe-text: var(--input-text, #e6ebe8);
     --pe-border: var(--border-color, #39413e);
     --pe-control-border: #8887;

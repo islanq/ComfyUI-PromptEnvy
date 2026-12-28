@@ -183,7 +183,7 @@ function addPromptPanels(editor) {
         template.addEventListener("input", event => {
             editor.recordEdit(event);
             source[key] = template.value;
-            editor.outdate("Template changed. Resolve again or save templates to the node.");
+            editor.outdate("Template changed. Press Ctrl/⌘+Enter to resolve again, or save templates to the node.");
             if (key === "positive") editor.director.preview(250);
             editor.refresh();
         });

@@ -6,7 +6,12 @@ const { imageDocuments } = await import("../web/images/image_archive_store.js");
 const { loraPathsFile } = await import("../web/lora/lora_store.js");
 const { rebootServer } = await import("../web/reboot_store.js");
 const { thiefReadout } = await import("../web/thief/thief_store.js");
-const { tokenLimits, tokenUse } = await import("../web/editor/token_store.js");
+const { countWords, tokenLimits, tokenUse } = await import("../web/editor/token_store.js");
+
+assert.deepEqual(countWords("a well-lit fox, (rim light:1.2) <lora:style/x:0.8>. It's 85mm!"), {words:7, characters:62, sentences:2},
+    "weights and LoRA tags are not words");
+assert.equal(countWords("{2::film grain|1::fog}").words, 3, "choice weights are not words");
+assert.deepEqual(countWords(""), {words:0, characters:0, sentences:0});
 
 const level = (family, budget, tokens, chunks = 1) => Object.values(tokenUse({tokens, chunks}, tokenLimits(family, budget)));
 assert.deepEqual(level("CLIP-L", 10, 60), ["CLIP-L 60 / 75", "ok"], "CLIP ignores the budget setting");

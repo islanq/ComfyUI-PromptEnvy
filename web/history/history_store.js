@@ -5,7 +5,7 @@ import { Predictions } from "./predictions.js";
 import { rankContext } from "./recommendations.js";
 import { postJSON, queuedJob, readReply } from "../shared/requests.js";
 import { savedAt } from "../shared/save_notice.js";
-import { countTokens } from "../editor/token_store.js";
+import { countTokens, countWords, wordCounter } from "../editor/token_store.js";
 
 export const recordId = "PromptEnvy.History.Record";
 export const weightId = "PromptEnvy.History.Learning";
@@ -286,11 +286,14 @@ export async function wordingOptions(api, text, side, days = "all") {
 }
 
 export async function wordingCounts(api, app, text, options) {
-    const family = app.ui.settings.getSettingValue("PromptEnvy.Tokens.Encoder") || "CLIP-L";
+    const texts = [text, ...options.map(o => o.text)];
+    const family = app.ui.settings.getSettingValue("PromptEnvy.Tokens.Encoder") || wordCounter;
+    if (family === wordCounter) return {unit:"words", note:"Full prompt words", counts:texts.map(item => countWords(item).words)};
     const filename = app.ui.settings.getSettingValue("PromptEnvy.Tokens.SentencePieceFile") || "";
     let counts;
     try {
-        counts = await countTokens(api, {texts:[text, ...options.map(o => o.text)], family, filename}, AbortSignal.timeout(15000));
+        counts = await countTokens(api, {texts, family, filename}, AbortSignal.timeout(15000));
     } catch { /* Alternatives still work without the configured tokenizer. */ }
-    return {family, counts};
+    return {unit:"tokens", note:family + (counts ? " · Full prompt tokens" : " · Token counts unavailable"),
+        counts:counts?.map(item => item.tokens)};
 }
