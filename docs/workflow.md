@@ -74,7 +74,7 @@ In this picture, three loaded images stand in for the sampler’s results.
 | A/B | Use `{{variant}}` and exactly two nonempty lines. Set the entire positive template to `{{variant}}` to compare complete prompts. Ignores **count**. |
 | variations | Generates **count** rows by incrementing **prompt_seed** while keeping **sampler_seed** fixed. Random picks may repeat. |
 
-Sweeps support up to 32 rows. Start small because decoded images stay in memory. Grid also accepts an ordinary IMAGE batch of up to 64 frames without labels. Selection does not record a history vote. Existing history votes compare PromptEnvy seeds and cannot verify sampler wiring.
+Sweeps support up to 32 rows. Start small because decoded images stay in memory. Grid also accepts an ordinary IMAGE batch of up to 64 frames without labels. To compare edits of one photo, see [Compare several edits in one run](images.md#compare-several-edits-in-one-run). Selection does not record a history vote. Existing history votes compare PromptEnvy seeds and cannot verify sampler wiring.
 
 ## Conditional workflow controls
 

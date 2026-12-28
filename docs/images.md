@@ -40,7 +40,7 @@ Use a reference image to steer a prompt by style, theme, number of people and mo
 
 ## Krea 2 reference images
 
-Krea 2’s text encoder can see, so it can read a reference image directly instead of a description. Use the adapter route above and connect one or two images to **image** and **image_2** on PromptEnvy.
+Krea 2’s text encoder can see, so it can read a reference image directly instead of a description. Set up the [adapter route](workflow.md#optional-model-and-conditioning-adapters) and connect one or two images to **image** and **image_2** on PromptEnvy.
 
 ![A reference image connected to PromptEnvy through the adapter route](reference-images.png)
 
@@ -52,7 +52,8 @@ Krea 2’s text encoder can see, so it can read a reference image directly inste
 - Connect **model** and **condition** from **EnvyAdaptation - Loader** to the sampler.
 - Refer to the images as `Picture 1` and `Picture 2`, for example `two friends in a night market, in the style of Picture 1`. An image used alone is always `Picture 1`.
 - Load the encoder with type **krea2**. The file must include its vision weights.
-- The style LoRA was trained for Krea 2 Turbo with one or two images. This method needs ComfyUI 0.29.0 or later. Leave **vae** empty when you aren’t using a reference LoRA.
+- The style LoRA was trained for Krea 2 Turbo with one or two images. This method needs ComfyUI 0.29.0 or later. Leave **vae** empty when you aren’t using a reference LoRA. If the style LoRA runs without a VAE, PromptEnvy shows a warning, because the style comes out weaker.
+- For a fixed prompt, set PromptEnvy’s **Seed Control** to **fixed**. A new prompt seed makes ComfyUI repeat the encoding and sampling even when the text stays the same.
 - References apply only to the positive prompt. Broadcast clients don’t receive them.
 - PromptEnvy’s text outputs can’t carry images, so connecting an image without an adapter stops the run with an explanation.
 - Image masks are not supported.
@@ -63,7 +64,7 @@ Change a photo while keeping the person recognizable, or place a person into a s
 
 ![Envy Identity Edit between PromptEnvy and EnvyAdaptation - Loader](identity-edit.png)
 
-1. Set up the adapter route and connect your photo to PromptEnvy’s **image**. For two images, connect the scene to **image** and the person to **image_2**.
+1. Set up the [adapter route](workflow.md#optional-model-and-conditioning-adapters) and connect your photo to PromptEnvy’s **image**. For two images, connect the scene to **image** and the person to **image_2**.
 2. Connect PromptEnvy’s **adapter** output to **Envy Identity Edit**, and its output to **EnvyAdaptation - Loader**.
 3. Connect the VAE, and the same empty latent as the sampler. The photo is fitted to that size without stretching. Stay at or below 2 megapixels.
 4. Write the change as the prompt and add one LoRA, such as `Dress her in a red raincoat. <lora:krea2_identity_edit_v2:1>`.
@@ -81,6 +82,17 @@ Change a photo while keeping the person recognizable, or place a person into a s
 - Use one LoRA at a time. Both at full strength produce noise.
 - **Envy Identity Edit** has its own VAE input, and ignores the one on EnvyLoad Adapter. Without a connected image it does nothing.
 - The V2 LoRAs are free for personal, non-commercial use. Commercial use needs a license from their author.
+
+### Compare several edits in one run
+
+![One photo edited with a red raincoat, a denim jacket and a green wool coat](identity-edit-sweep.png)
+
+1. Add **PromptEnvy Sweep**. Set **mode** to **values**, enter `{{variant}}` as its **positive** and one phrase per line under **values**, such as `a red raincoat`.
+2. Connect Sweep’s **positive** to PromptEnvy’s **input_1**, and use it in the prompt: `Dress her in {{input_1}}. <lora:krea2_identity_edit_v2:1>`.
+3. Set **Seed Control** to **fixed** on PromptEnvy and KSampler.
+4. Connect the decoded images and Sweep’s **labels** to **PromptEnvy Comparison Grid**, then its **grid** to Preview Image.
+
+Each phrase takes as long as a separate edit. See [Comparison grids](workflow.md#comparison-grids) for the other modes.
 
 The image fitting, placement and fidelity follow [comfyui-krea2edit](https://github.com/lbouaraba/comfyui-krea2edit) (Apache-2.0).
 
