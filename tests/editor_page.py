@@ -155,7 +155,7 @@ def set_up(page, folder):
                 data.sampling ? {text:"scene " + data.sampling.seed, debug:data.debug && {
                     provider:data.provider, model:data.model, seed:data.sampling.seed,
                     messages:[{role:"system",content:"Example system"},{role:"user",content:data.prompt}]}} :
-                {text:data.model+" portrait",seconds:1.2,tokens:2}};
+                {text:window.expanded ?? data.model+" portrait",seconds:1.2,tokens:2}};
         }
         if(url.endsWith("/promptenvy/community")) {
             const body = JSON.parse(opts.body);

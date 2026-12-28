@@ -33,7 +33,7 @@ AI_INDEPENDENT_ALTERNATIVE = "Give exactly one distinct rephrasing with the same
 AI_CONSTRAINTS = {
     "selection": "Edit only the supplied selection.",
     "syntax": "Preserve existing prompt syntax. Do not introduce new prompt syntax.",
-    "placeholders": "Copy every @@PE0@@ style placeholder exactly once in order per replacement.",
+    "placeholders": "These markers stand for fixed parts of the prompt: {}. Copy every marker into each replacement exactly once, in this order.",
     "context": "Use surrounding text for context only. Never copy it into the answer.",
     "output": "Return only replacement text, without commentary.",
     "no_echo": "Do not simply repeat the original or change only punctuation or capitalization.",
@@ -143,8 +143,6 @@ def _build_messages(data, sampling):
     else:
         parts.extend([AI_INSTRUCTIONS["Expand"], AI_CONSTRAINTS["tags"]])
     parts.extend([AI_CONSTRAINTS["meaning"], AI_CONSTRAINTS["syntax"]])
-    if re.search(r"@@PE\d+@@", prompt):
-        parts.append(AI_CONSTRAINTS["placeholders"])
     if (action == "rewrite" and data.get("sampling", {}).get("variation") is True
             and "seed" in sampling and sampling["temperature"] > 0):
         style = AI_WORDING_VARIATIONS[sampling["seed"] % len(AI_WORDING_VARIATIONS)]
@@ -153,10 +151,16 @@ def _build_messages(data, sampling):
     thinking = data.get("thinking") is True
     if thinking or action == "rewrite":
         parts.append(AI_THINKING_DIRECTIVES[thinking])
+    markers = " ".join(re.findall(r"@@PE\d+@@", prompt))
+    if markers:
+        parts.append(AI_CONSTRAINTS["placeholders"].format(markers))
     if prompt or not role:
         sections.append(prompt if role else f"Text to edit:\n{prompt}")
     if action == "expand" and data.get("tags"):
         sections.append("Optional tags:\n" + ", ".join(data["tags"]))
+    # Models often drop markers when adding detail unless they read this last.
+    if markers:
+        sections.append(f"Keep these markers in your answer: {markers}")
     system = role or "\n".join([AI_ROLE, *parts])
     return [dict(role="system", content=system),
             dict(role="user", content="\n\n".join(sections))]

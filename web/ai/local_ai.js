@@ -2,7 +2,7 @@ import { button, element, field as labeled, iconSelect, panelSection, setOptions
 import { icon } from "../shared/icons.js";
 import { gpuPicker, modelDebug, modelSearch, nativeMonitor, thinkingBox } from "./model_controls.js";
 import { modelOption } from "./model_paths.js";
-import { generateLocalAI, readRewrite, saveRewrite } from "./rewrite_store.js";
+import { generateLocalAI, protectRewrite, readRewrite, saveRewrite } from "./rewrite_store.js";
 import { createModal, loadUIStyles, openModal } from "../shared/ui.js";
 
 export const providers = [["ComfyUI folders", "native"], ["Ollama", "ollama"], ["LM Studio", "lmstudio"], ["llama.cpp", "llamacpp"]];
@@ -92,10 +92,10 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
         if (chat.value) saveRewrite("model", {provider:provider.value, model:chat.value,
             label:chat.selectedOptions[0].text, context:Number(context.value), layers:device.value()});
     }
-    async function call(action, payload = {}) {
+    async function call(action, payload = {}, preview = text => text) {
         const response = await generateLocalAI(api, {provider:provider.value, action, debug:true, ...payload,
             ...(native.hidden ? {} : {context:Number(context.value), layers:device.value()})},
-            ({thought, answer}) => { live.hidden = false; live.textContent = answer || "Thinking…\n\n" + thought; }, {signal:controller.signal});
+            ({thought, answer}) => { live.hidden = false; live.textContent = preview(answer) || "Thinking…\n\n" + thought; }, {signal:controller.signal});
         const result = await debug.response(response);
         if (!response.ok) {
             const error = Error(result.error || "Local request failed.");
@@ -155,28 +155,37 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
     }
     async function expandPrompt() {
         outputs.replaceChildren();
-        const input = {thinking:thinking.checked, prompt:prompt.value, tags:tags().slice(0,8), side};
+        const mask = protectRewrite(prompt.value, 0, prompt.value.length);
+        const input = {thinking:thinking.checked, prompt:mask.prompt, tags:tags().slice(0,8), side};
         for (const model of new Set([chat.value, compare.value].filter(Boolean))) {
             if (!panel.open) return;
             status.textContent = "Running " + name(model) + "…";
             live.hidden = true;
-            outputs.append(resultCard(model, await call("expand", {...input, model})));
+            outputs.append(resultCard(model, await call("expand", {...input, model}, mask.preview), mask));
         }
         status.textContent = "Review wording, wildcards and LoRA syntax before replacing the template.";
         outputs.scrollIntoView({block:"nearest"});
     }
-    function resultCard(model, result) {
-        const text = labeled("textarea", "Expanded prompt", {value:result.text});
-        return element("div", {}, element("strong", {textContent:name(model) + " · " + result.seconds + " s" +
-            (result.tokens == null ? "" : " · " + result.tokens + " output tokens")}), text,
-        button("Replace template", () => {
+    function resultCard(model, result, mask) {
+        const heading = element("strong", {textContent:name(model) + " · " + result.seconds + " s" +
+            (result.tokens == null ? "" : " · " + result.tokens + " output tokens")});
+        const thoughts = result.reasoning ? [thinkingBox(result.reasoning)] : [];
+        const text = labeled("textarea", "Expanded prompt");
+        try { text.value = mask.restore(result.text, true); }
+        catch {
+            text.value = mask.preview(result.text);
+            text.readOnly = true;
+            return element("div", {}, heading, text,
+                element("p", {textContent:"This reply lost a wildcard, LoRA tag or other prompt syntax, so it can’t replace the template. Expand again or choose another model."}), ...thoughts);
+        }
+        return element("div", {}, heading, text, button("Replace template", () => {
             if (field.value !== original || field.disabled || field.readOnly || !text.value.trim()) {
                 status.textContent = "Check the template and preview before replacing.";
                 return;
             }
             panel.close();
             apply(text.value);
-        }, {icon:"check-circle", kind:"write"}), ...result.reasoning ? [thinkingBox(result.reasoning)] : []);
+        }, {icon:"check-circle", kind:"write"}), ...thoughts);
     }
     reset();
     openModal(panel, drag);

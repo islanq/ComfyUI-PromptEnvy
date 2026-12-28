@@ -53,4 +53,17 @@ with open_editor() as (page, _):
     assert page.evaluate("localCalls.slice(-2).every(c=>c.tags.join() === 'fog,rain')")
     ai.get_by_text("Replace template").nth(1).click()
     assert template.input_value() == "two portrait"
+    # The model gets markers instead of a wildcard. A reply that loses one can't replace the template.
+    template.fill("fog, __sky__")
+    page.get_by_label("Suggestions for positive").click()
+    ideas.get_by_text("Local AI", exact=True).click()
+    ai.get_by_label("Chat model", exact=True).select_option("a")
+    ai.get_by_text("Expand prompt").click()
+    ai.get_by_text("This reply lost a wildcard").wait_for()
+    assert page.evaluate("localCalls.at(-1).prompt") == "fog, @@PE0@@"
+    assert ai.get_by_text("Replace template").count() == 0
+    page.evaluate("window.expanded = 'thick fog, @@PE0@@'")
+    ai.get_by_text("Expand prompt").click()
+    ai.get_by_text("Replace template").click()
+    assert template.input_value() == "thick fog, __sky__"
     print("Local AI checks passed")

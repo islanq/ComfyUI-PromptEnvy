@@ -25,7 +25,8 @@ VISION_HANDLERS = {
 def backend_root(gpu=False):
     config = config_path("gguf_backend.txt", ROOT)
     gpu_config = config_path("gguf_gpu_backend.txt", ROOT)
-    if gpu and gpu_config.is_file():
+    # A GPU build also runs on the CPU, so use it when there is no CPU build.
+    if gpu_config.is_file() and (gpu or not config.is_file() and importlib.util.find_spec("llama_cpp") is None):
         config = gpu_config
     if not config.is_file():
         return None
@@ -38,13 +39,16 @@ def backend_root(gpu=False):
 def load_llama(gpu=False, candidate=None):
     # Only the diagnostic or dedicated GGUF worker may import this local override.
     root = candidate or backend_root(gpu)
+    if not gpu:
+        # A GPU build would otherwise still use some VRAM.
+        os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
     if root:
         # The backend folder may bundle these compiled for another Python version.
         for name in ("numpy", "PIL.Image"):
             with suppress(ImportError):
                 importlib.import_module(name)
         sys.path.insert(0, str(root))
-    if gpu and os.name == "nt" and root:
+    if os.name == "nt" and root:
         # Windows wheels use LoadLibrary with PATH for transitive dependencies.
         folders = [root / "llama_cpp" / "lib", *root.glob("nvidia/*/bin")]
         torch = importlib.util.find_spec("torch")
@@ -164,7 +168,8 @@ def _setup_cuda():
     wheel = ("https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.22-cu124/"
              "llama_cpp_python-0.3.22-py3-none-win_amd64.whl"
              "#sha256=26def557296606b7866c53b2b2189b68cbd2317dcc638ab0fd9cc2cc10ba2070")
-    packages = [wheel]
+    # llama-cpp-python needs diskcache, which ComfyUI does not include.
+    packages = [wheel, "diskcache==5.6.4"]
     torch = importlib.util.find_spec("torch")
     lib = Path(torch.origin).parent / "lib" if torch and torch.origin else None
     if not lib or not all((lib / dll).is_file() for dll in

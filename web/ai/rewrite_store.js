@@ -56,14 +56,15 @@ export function protectRewrite(text, start, end) {
     }
     if (stack.length) invalid();
     prompt += text.slice(cursor, end);
-    function restore(value) {
+    // Text the user edits before applying can keep syntax the model added.
+    function restore(value, editable = false) {
         let index = 0;
         const plain = value.replace(/@@PE\d+@@/g, "");
         const result = value.replace(/@@PE\d+@@/g, marker => {
             if (marker !== "@@PE" + index + "@@") invalid();
             return parts[index++];
         });
-        if (index !== parts.length || /@@|__|[\\()[\]{}<>]/.test(plain) || !result.trim())
+        if (index !== parts.length || (editable ? /@@/ : /@@|__|[\\()[\]{}<>]/).test(plain) || !result.trim())
             throw Error("The model changed prompt syntax. Try regenerating.");
         return result;
     }
