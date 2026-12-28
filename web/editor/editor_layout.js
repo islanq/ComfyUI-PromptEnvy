@@ -1,7 +1,9 @@
 // The frame of Resolve & Preview: title bar, tools, prompt panels, status line and preview actions.
 import { iconSize, iconSizes, setIconSize } from "../shared/button_style.js";
-import { button, element, field, iconButton, iconSelect, menuButton, toolbar } from "../shared/components.js";
+import { button, element, field, iconButton, iconSelect } from "../shared/components.js";
 import { icon } from "../shared/icons.js";
+import { editorTools } from "./editor_tools.js";
+import { slideSections } from "../shared/slide.js";
 import { names } from "../nodes/prompt_node.js";
 import { styleClose } from "../shared/ui.js";
 
@@ -56,30 +58,20 @@ export function editorFrame() {
         seedLabel, iconSelect("text-t", textSizeSelect(dialog)), iconSelect("squares-four", iconSizeSelect()), action("expand", "Focus"), close);
     const critique = action("critique", "Check prompts");
     critique.append(element("span", {className:"pe-count"}));
-    const tools = toolbar("Prompt tools", {
-        "Insert":[
-            action("library", "Snippets", "Save and insert snippets or reusable macros."),
-            action("pairs", "Pairs", "Save and load positive and negative prompts together."),
-            action("lists", "Wildcards", "Browse, test and edit wildcard lists."),
-            action("import-image", "Import image", "Read prompts from an image."),
-        ],
-        "Saved work":[
-            action("history", "History", "Prompt history"),
-            action("memory", "Memory", "Save and restore snippets, variables and previews."),
-            action("stash", "Stash", "Reuse text you set aside."),
-        ],
-        "Cleanup and checks":[
-            action("pre-preview", "Pre-preview cleanup", "Choose cleanup to apply before the next preview opens"),
-            critique,
-        ],
-        "Director":[broadcast],
-        "Setup":[action("more", "More", "Dictionary, recipes, transfer and API debug")],
-    });
-    const more = menuButton(actions.more,
-        action("dictionary", "Dictionary", "Edit your personal tag suggestions."),
-        action("recipe", "Manage recipes", "Create and test recipes or bundles. Add them to each prompt using its cleanup menu."),
-        action("transfer", "Transfer", "Export or import prompts and profile backups."),
-        action("api-debug", "API debug", "Inspect saved Civitai responses."));
+    action("library", "Snippets", "Save and insert snippets or reusable macros.");
+    action("pairs", "Pairs", "Save and load positive and negative prompts together.");
+    action("lists", "Wildcards", "Browse, test and edit wildcard lists.");
+    action("import-image", "Import image", "Read prompts from an image.");
+    action("history", "History", "Prompt history");
+    action("memory", "Memory", "Save and restore snippets, variables and previews.");
+    action("stash", "Stash", "Reuse text you set aside.");
+    action("pre-preview", "Pre-preview cleanup", "Choose cleanup to apply before the next preview opens");
+    action("dictionary", "Dictionary", "Edit your personal tag suggestions.");
+    action("recipe", "Manage recipes", "Create and test recipes or bundles. Add them to each prompt using its cleanup menu.");
+    action("transfer", "Transfer", "Export or import prompts and profile backups.");
+    action("api-debug", "API debug", "Inspect saved Civitai responses.");
+    action("more", "More", "More tools, and how this row looks");
+    const {tools, more} = editorTools(actions);
 
     const status = element("p");
     status.setAttribute("role", "status");
@@ -100,7 +92,9 @@ export function editorFrame() {
         element("label", {}, moveToTrigger, "Move to its trigger"));
     triggers.dataset.triggers = "";
 
-    dialog.append(header, tools, more, element("main"),
+    const main = element("main");
+    slideSections(main);
+    dialog.append(header, tools, more, main,
         element("div", {className:"pe-client-bar", hidden:true}, clientStatus, action("fetch", "Fetch clients")),
         element("div", {className:"pe-editor-status"}, status,
             action("stop-waiting", "Stop waiting", "Return to editing. Submitted ComfyUI jobs may continue.", {hidden:true})),

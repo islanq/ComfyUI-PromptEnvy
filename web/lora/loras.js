@@ -1,6 +1,7 @@
 import { button, element, field as labeled, iconButton, menuButton, setIcon } from "../shared/components.js";
 import { browseLoras } from "./lora_browser.js";
 import { loraCard } from "./lora_cache.js";
+import { slidePanel } from "../shared/slide.js";
 import { loraIndex, loraPicture, pathKey, removeTag } from "./lora_store.js";
 
 const pattern = /<lora(-off)?:([^:<>\r\n]+):([+-]?(?:\d+(?:\.\d*)?|\.\d+))(?::([+-]?(?:\d+(?:\.\d*)?|\.\d+)))?>/gi;
@@ -73,14 +74,26 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
 
     function header(list, handle) {
         const active = tags.filter(tag => !tag[1]).length;
-        const toggle = iconButton("caret-down", "", () => { collapsed = !collapsed; show(); }, {className:"pe-lora-toggle"});
+        const toggle = iconButton("caret-down", "", toggleList, {className:"pe-lora-toggle"});
         function show() {
             panel.toggleAttribute("data-collapsed", collapsed);
             // On a node the list slides, so the style hides it.
             list.hidden = collapsed && !onNode;
             handle.hidden = collapsed;
-            setIcon(toggle, onNode ? "caret-up" : collapsed ? "caret-right" : "caret-down", collapsed ? "Show the LoRA list" : "Hide the LoRA list");
+            setIcon(toggle, onNode ? "caret-up" : "caret-down", collapsed ? "Show the LoRA list" : "Hide the LoRA list");
             toggle.setAttribute("aria-expanded", String(!collapsed));
+        }
+        function toggleList() {
+            collapsed = !collapsed;
+            if (onNode) return show();
+            const top = list.scrollTop;
+            slidePanel(panel, () => {
+                show();
+                panel.closest("details")?.style.setProperty("--lora-height", panel.offsetHeight + "px");
+            }, collapsed && (() => {
+                list.hidden = handle.hidden = false;
+                list.scrollTop = top;
+            }));
         }
         const add = onNode ? [button("Add LoRA", () => browseLoras(field, api, () => loraIndex(api), enableDragging, {context:getContext()}),
             {icon:"stack-plus", kind:"direct", title:"Search your LoRAs and add them to this text"})] : [];

@@ -91,6 +91,23 @@ with open_editor() as (page, _):
     question.wait_for(state="detached")
     assert update.is_visible()
     choose_model = toolbar.locator(".pe-model-bar > button")
+    # What the model is doing sits beside the title. Neither its text nor the chosen model's name moves the star.
+    place = """name => {
+        document.querySelector(".pe-model-bar > button > span:not(.pe-icon)").textContent = name;
+        const {x, width} = document.querySelector(".pe-zen-grip strong").getBoundingClientRect();
+        const star = document.querySelector(".pe-model-bar .pe-star").getBoundingClientRect();
+        const middle = star.x + star.width / 2;
+        return [middle - x - width, star.y + star.height / 2, document.querySelector(".pe-zen-grip").offsetHeight];
+    }"""
+    chosen = choose_model.inner_text()
+    idle = page.evaluate(place, "A")
+    assert 0 < idle[0] < 40
+    page.evaluate("window.nativeJob = {job:'id',model:'a-model-with-quite-a-long-name.gguf',phase:'Generating',device:'Partial GPU',seconds:128}")
+    toolbar.get_by_text("Generating · a-model-with-quite-a-long-name.gguf · Partial GPU · 128s").wait_for()
+    assert all(abs(a - b) < 1 for a, b in zip(idle, page.evaluate(place, "Another model with quite a long name")))
+    page.evaluate(place, chosen)
+    page.evaluate("window.nativeJob = undefined")
+    toolbar.locator(".pe-monitor[data-state=idle]").wait_for()
     def model(key): return toolbar.locator(f'.pe-model-row[data-model="{key}"]')
     zen.locator("[data-context]").check()
     zen.get_by_text("Generation settings", exact=True).click()

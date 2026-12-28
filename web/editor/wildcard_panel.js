@@ -47,7 +47,8 @@ export async function browseLists(editor, seed) {
     await loadUIStyles();
     if (!editor.open) return;
     const store = wildcardStore(api, seed);
-    const search = field("input", "Search wildcards", {type:"search", placeholder:"Search · at d brigh",
+    const search = field("input", "Search wildcards", {type:"search", placeholder:"Search lists",
+        title:"The start of each word is enough, such as at d brigh",
         oninput:filterLists, onkeydown:searchKeys});
     const select = field("select", "Wildcard list", {size:4, onchange:() => {
         if (discard()) open(select.value);

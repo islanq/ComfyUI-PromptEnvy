@@ -117,9 +117,8 @@ export function nativeMonitor(panel, api, anchor, reposition) {
             bar.dataset.state = monitorStates[data.phase || "Idle"] ?? "loading";
             // The selection menu names its model beside this status, so only name a different one.
             const chosen = (comfy ? readRewrite("comfyModel")?.model : config?.label ?? config?.model) ?? "";
-            const title = !reposition ? "Native AI: " + name + " · " :
-                data.model && !chosen.includes(data.model) ? data.model + " · " : "";
-            label.replaceChildren(title, phase,
+            const other = data.model && !chosen.includes(data.model) ? " · " + data.model : "";
+            label.replaceChildren(...reposition ? [phase, other] : ["Native AI: " + name + " · ", phase],
                 comfy ? (data.seconds != null ? " · " + data.seconds + "s" : "") :
                 data.seconds != null ? " · " + data.device + " · " + data.seconds + "s " : "");
             const loaded = data.phase === "Loaded";
@@ -136,6 +135,8 @@ export function nativeMonitor(panel, api, anchor, reposition) {
             bar.dataset.state = "idle";
             eject.hidden = true;
         }
+        // The menu and Zen keep this on one line, so hovering shows what was cut off.
+        label.title = reposition ? label.textContent : "";
         reposition?.();
         timer = setTimeout(() => refresh(), 1000);
     }

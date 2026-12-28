@@ -21,7 +21,7 @@ export function modelPicker(api, settings, changed, closed) {
     const picker = {
         api, box, note, choose, load, render, save, selected,
         ask:body => askModel(api, body),
-        native:{}, comfy:{}, rows:[], busy:false, testing:null,
+        native:{}, comfy:{}, rows:[], busy:false, loading:false, testing:null,
         // The script calls that use this model by default.
         defaultFor:row => defaults.filter(item => item.row === row).map(({call}) => call),
     };
@@ -88,7 +88,7 @@ export function modelPicker(api, settings, changed, closed) {
         lookupAll.hidden = charting || listed !== "host";
         charts.setAttribute("aria-pressed", String(charting));
         const found = list.draw(current), [name, ...others] = list.narrowed();
-        list.families.hidden = charting && !filtering;
+        list.families.hidden = !picker.rows.length || charting && !filtering;
         list.filters.hidden ||= charting && !filtering;
         setLabel(filter, "funnel", "Filter" + (others.length ? " · " + (others.length + 1) : name ? " · " + name : ""), "refine");
         filter.setAttribute("aria-expanded", String(filtering));
@@ -117,7 +117,7 @@ export function modelPicker(api, settings, changed, closed) {
     // List the models of the chosen source. A newer call replaces one that is still waiting.
     async function load(refresh = false) {
         const revision = ++scan, server = source.value;
-        rescan.disabled = true;
+        rescan.disabled = picker.loading = true;
         note.textContent = "Looking for models…";
         const errors = [];
         const attempt = async provider => {
@@ -126,6 +126,7 @@ export function modelPicker(api, settings, changed, closed) {
         };
         const replies = await Promise.all((server === "host" ? ["native", "comfy"] : [server]).map(attempt));
         if (revision !== scan) return;
+        picker.loading = false;
         let found;
         if (server === "host") {
             const [native, comfy] = replies;
@@ -152,8 +153,8 @@ export function modelPicker(api, settings, changed, closed) {
         list.reset();
         // Reload to pick up times recorded since the list was last shown.
         if (listed !== source.value) picker.rows = [];
-        render();
         if (!picker.busy) load();
+        render();
         list.search.focus();
     }
     // The chosen model's name, where it runs and whether it sees images.

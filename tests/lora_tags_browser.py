@@ -88,8 +88,9 @@ with open_editor() as (page, click):
     fold = page.locator(".pe-lora-toolbar").get_by_title("Hide the LoRA list")
     assert fold.get_attribute("title") == "Hide the LoRA list"
     fold.click()
-    assert page.locator(".pe-lora-row").first.is_hidden()
+    page.locator(".pe-lora-row").first.wait_for(state="hidden")
     page.locator(".pe-lora-toolbar").get_by_title("Show the LoRA list").click()
+    page.wait_for_function("!document.getAnimations().some(item => item.effect.target.matches('.pe-lora-panel') && item.playState === 'running')")
     slider = page.get_by_label("Weight slider " + path)
     slider.press("ArrowRight")
     page.keyboard.press("ArrowRight")

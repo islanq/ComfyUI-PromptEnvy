@@ -91,12 +91,14 @@ with open_editor() as (page, click):
     director.locator(".pe-vars").get_by_text("Lock", exact=True).click()
     assert director.locator(".pe-vars").get_by_text("Reroll").is_disabled()
     mem = page.locator(".pe-memory")
+    page.locator('[data-action=more]').click()
     page.locator('[data-action=memory]').click()
     mem.get_by_label("Memory name").fill("Light set")
     mem.get_by_text("Save variables", exact=True).click()
     mem.get_by_text("Restore variables", exact=True).wait_for()
     dismiss_panel(mem)
     director.locator(".pe-vars").get_by_text("Unlock", exact=True).click()
+    page.locator('[data-action=more]').click()
     page.locator('[data-action=memory]').click()
     page.once("dialog", lambda confirm: confirm.accept())
     mem.get_by_text("Restore variables", exact=True).click()
@@ -126,7 +128,7 @@ with open_editor() as (page, click):
     focused = "document.activeElement.dataset.action"
     page.locator("[data-action=library]").focus()
     page.keyboard.press("ArrowRight")
-    assert page.evaluate(focused) == "pairs"
+    assert page.evaluate(focused) == "lists"
     page.keyboard.press("End")
     assert page.evaluate(focused) == "more"
     page.keyboard.press("ArrowRight")

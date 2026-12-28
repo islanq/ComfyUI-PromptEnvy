@@ -97,7 +97,7 @@ function addModelBar(tools, setup, scriptSettings) {
         tools.zen?.syncReferences?.();
         tools.refreshMonitor();
     }, () => { tools.showModels(false); setup.focus(); });
-    tools.modelBar = element("div", {className:"pe-model-bar"}, setup, panel.querySelector(".pe-monitor"));
+    tools.modelBar = element("div", {className:"pe-model-bar"}, panel.querySelector(".pe-monitor"), setup);
     tools.showModels = open => {
         models.toggle(open);
         setup.setAttribute("aria-expanded", String(!models.box.hidden));

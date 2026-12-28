@@ -97,7 +97,7 @@ The image fitting, placement and fidelity follow [comfyui-krea2edit](https://git
 
 ## Import prompts from an image
 
-Drop a PNG, WebP, JPG or JPEG file onto the open PromptEnvy editor, or click **Import image** to open the local image reader, then **Choose image**. Choose a source, review the two text fields and check the templates you want to replace. **Apply to templates** edits the draft. Use **Resolve** to preview or **Save templates** to commit. Empty fields start unchecked, and closing the window leaves your draft alone.
+Drop a PNG, WebP, JPG or JPEG file onto the open PromptEnvy editor, or click **More → Import image** to open the local image reader, then **Choose image**. Choose a source, review the two text fields and check the templates you want to replace. **Apply to templates** edits the draft. Use **Resolve** to preview or **Save templates** to commit. Empty fields start unchecked, and closing the window leaves your draft alone.
 
 ![The image reader showing the prompts found in a saved image](import-image.png)
 

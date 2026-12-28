@@ -23,7 +23,9 @@ export function editorLayout(dialog, key = "PromptEnvy.editor.layout.v1", rememb
         prefs = {
             width: rememberSize ? dialog.style.width : undefined, height: rememberSize ? dialog.style.height : undefined,
             boxes: rememberSize ? boxes.map(box => box.style.height) : undefined,
-            inset: rememberPlacement ? inset : undefined, view, open: panels.map(panel => panel.open),
+            inset: rememberPlacement ? inset : undefined, view,
+            // A section still sliding shut counts as closed.
+            open: panels.map(panel => panel.open && !("closing" in panel.dataset)),
         };
         try { localStorage.setItem(key, JSON.stringify(prefs)); } catch {}
     }

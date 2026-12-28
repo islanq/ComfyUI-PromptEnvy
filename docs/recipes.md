@@ -20,7 +20,7 @@ The icons beside **Save** rename, duplicate, delete, import and export. Rest the
 
 ![The result, with each change in its step's color](recipe-result.png)
 
-Use **Pre-preview cleanup** to clean the editable templates as the preview opens. Assign a recipe or bundle to either prompt, or click **Run now** to apply the selected cleanup immediately. The negative selector appears when the node uses a negative prompt. This runs before wildcard and script resolution. Choose **Save templates** to keep the cleaned draft on the node.
+Use **More → Pre-preview cleanup** to clean the editable templates as the preview opens. Assign a recipe or bundle to either prompt, or click **Run now** to apply the selected cleanup immediately. The negative selector appears when the node uses a negative prompt. This runs before wildcard and script resolution. Choose **Save templates** to keep the cleaned draft on the node.
 
 ![Pre-preview cleanup with a recipe chosen for the positive template](pre-preview.png)
 

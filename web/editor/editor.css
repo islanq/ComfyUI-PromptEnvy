@@ -79,8 +79,16 @@ dialog.pe-modal.pe-editor {
     opacity: .6;
 }
 
-.pe-editor .pe-prompt:not([open]) .pe-prompt-title + .pe-icon {
+.pe-editor .pe-prompt:is(:not([open]), [data-closing]) .pe-prompt-title + .pe-icon,
+.pe-editor .pe-lora-toggle[aria-expanded=false] > .pe-icon {
     rotate: -90deg;
+}
+
+/* Turns while slide.js moves the section. */
+@media (prefers-reduced-motion: no-preference) {
+    .pe-editor :is(.pe-prompt-title + .pe-icon, .pe-lora-toggle > .pe-icon) {
+        transition: rotate .26s cubic-bezier(.4, 0, .2, 1);
+    }
 }
 
 .pe-editor .pe-prompt .pe-select {
@@ -378,6 +386,7 @@ dialog.pe-editor.expanded {
 }
 
 .pe-editor .pe-toolbar {
+    container-type: inline-size;
     display: flex;
     flex-wrap: wrap;
     gap: 7px;
@@ -400,12 +409,39 @@ dialog.pe-editor.expanded {
     font-size: 13px;
 }
 
+@container (max-width:745px) {
+    .pe-editor .pe-toolbar:not([data-icons-only]) button {
+        padding: 0 4px;
+    }
+}
+
 .pe-editor .pe-toolbar button:hover:enabled {
     background: var(--pe-hover);
 }
 
 .pe-editor .pe-toolbar .pe-icon {
     font-size: 14.5px;
+}
+
+.pe-editor .pe-toolbar > div:empty {
+    display: none;
+}
+
+/* All tools as icons. Press and hold one to lift it, then drag. */
+.pe-editor .pe-toolbar[data-icons-only] .pe-icon {
+    font-size: 18px;
+}
+
+.pe-editor .pe-toolbar[data-icons-only] > div:first-child button {
+    touch-action: none;
+}
+
+.pe-editor .pe-toolbar button[data-lifted] {
+    z-index: 1;
+    scale: 1.15;
+    cursor: grabbing;
+    background: var(--pe-surface);
+    box-shadow: 0 4px 14px var(--pe-shadow);
 }
 
 .pe-editor .pe-count {
@@ -666,7 +702,7 @@ dialog.pe-editor.expanded {
 }
 
 :is(.pe-editor, .pe-node-loras) .pe-lora-panel[data-collapsed] {
-    padding-top: 6px;
+    padding-top: 10px;
 }
 
 :is(.pe-editor, .pe-node-loras) .pe-lora-toolbar small {

@@ -22,9 +22,15 @@ Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Se
 
 Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. **Snippets** has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
 
-The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. Delete questions open beside the button you clicked, or in the middle when there is no room, and you can drag them the same way. **Focus**, the corners icon in the title bar, temporarily expands the window.
+The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to slide that section closed and give the other one its room. This browser remembers the layout. Delete questions open beside the button you clicked, or in the middle when there is no room, and you can drag them the same way. **Focus**, the corners icon in the title bar, temporarily expands the window.
 
-The tools sit in four groups, and each group's icons share a color: green to insert, blue for saved work, amber for cleanup and checks, and violet for Director. The node's buttons use the same colors. **More** holds the tools you set up once or need less often: **Dictionary**, **Manage recipes**, **Transfer** and **API debug**. Tab enters the row once, then the arrow keys, Home and End move between buttons. Actions on the current preview stay at the bottom.
+The row at the top holds the tools you reach for most: **Snippets**, **Wildcards**, **History**, **Check prompts** and the **Director broadcast** switch. The rest are under **More**. Icon colors show the kind of tool: green to insert, blue for saved work, amber for cleanup and checks, and violet for Director. The node's buttons use the same colors. Tab enters the row once, then the arrow keys, Home and End move between buttons.
+
+Once you know the icons, choose **More → Show all tools as icons** to put every everyday tool in the row. Hover an icon to see its name. Press and hold an icon, then drag it where you want it, or focus it and press Shift with the left or right arrow key. **Reset icon order** and **Show tool names** are under **More**. This browser remembers your choice and the order.
+
+![Every tool as an icon in the editor's top row, with More open](editor-tools.png)
+
+Actions on the current preview stay at the bottom.
 
 With local inputs, opening the editor resolves the current templates on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed. In a prompt box, press Ctrl+Enter (⌘ on Mac) to resolve or Ctrl+Shift+Enter to reroll.
 

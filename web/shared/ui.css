@@ -64,7 +64,7 @@ dialog.pe-modal {
 }
 
 /* The button style setting. Hidden names stay readable to screen readers. */
-[data-pe-buttons="Icons only"] button > .pe-icon ~ .pe-label {
+:is([data-pe-buttons="Icons only"], :root:not([data-pe-buttons="Text only"]) [data-icons-only]) button > .pe-icon ~ .pe-label {
     position: absolute;
     width: 1px;
     height: 1px;
