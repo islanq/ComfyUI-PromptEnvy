@@ -49,12 +49,12 @@ def text_gen(rng, instructions, text, model="", seed=-1, max_length=512, tempera
 
 def gguf_gen(rng, instructions, text, model="", seed=-1, max_length=512, temperature=0.7,
              top_k=40, top_p=0.95, layers=None, context=2048):
-    from . import native_ai, local_ai
+    from . import local_ai, native_ai, native_models
     values, messages = _request(rng, instructions, text, seed, max_length, temperature, top_k, top_p)
     options = local_ai._sampling({"sampling": values}, "native")
     _, _, default, offload = script_settings.models()
     import folder_paths
-    catalog, paths = native_ai.discover(folder_paths)
+    catalog, paths = native_models.discover(folder_paths)
     available = {k: str(paths[k]) for k, entry in catalog["entries"].items()
                  if entry["backend"] == "llama_cpp" and entry["role"] != "Embedding"}
     model = _model(model or default, available, "GGUF model")

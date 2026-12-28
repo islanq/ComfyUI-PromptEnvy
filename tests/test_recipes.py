@@ -1,6 +1,7 @@
 import json
 from unittest import TestCase
 from test_node import package
+from promptenvy import previews
 from promptenvy.recipes import parse, run
 
 
@@ -10,7 +11,7 @@ class RecipeTests(TestCase):
                     negative=[dict(type="ban", a="blur")])
         data = dict(positive="{blue_sky|blue_sky}, blue sky, <lora:my_style:1>",
                     negative="blur, glow", cleanup=True, seed=2, recipe=json.dumps(plan))
-        result = package.preview(dict(data, dryRun=True))
+        result = previews.preview(dict(data, dryRun=True))
         self.assertEqual(result["trace"]["positive"], [
             "blue_sky, blue sky, <lora:my_style:1>", "blue sky, blue sky, <lora:my_style:1>",
             "blue sky, <lora:my_style:1>"])

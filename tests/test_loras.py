@@ -10,7 +10,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from test_node import package
-from promptenvy import loras
+from promptenvy import director, loras
 
 
 class LoRATests(TestCase):
@@ -34,12 +34,12 @@ class LoRATests(TestCase):
         for kind in ("PromptEnvyApplyLoRAs", "EnvyAdaptationLoader"):
             fields = {}
             data = {"prompt":{"1":{"class_type":kind, "inputs":fields}}}
-            package.prepare(dict(data, client_id="other"))
+            director.prepare(dict(data, client_id="other"))
             self.assertNotIn("display_loras", fields)
-            package.prepare(dict(data, client_id="viewer"))
+            director.prepare(dict(data, client_id="viewer"))
             self.assertIs(fields["display_loras"], True)
             fields["display_loras"] = False
-            package.prepare(dict(data, client_id="viewer"))
+            director.prepare(dict(data, client_id="viewer"))
             self.assertIs(fields["display_loras"], False)
         loras.set_display("viewer", False)
 

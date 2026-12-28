@@ -2,6 +2,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from editor_page import open_editor, package
+from promptenvy import wildcard_editor
 from promptenvy.wildcard_editor import edit_list
 
 with open_editor() as (page, click):
@@ -13,7 +14,7 @@ with open_editor() as (page, click):
         root = Path(folder)
         light = root / "lighting.txt"
         light.write_text("day")
-        page.expose_function("diskWatch", lambda version, name: package.watch_wildcards(version, name, root))
+        page.expose_function("diskWatch", lambda version, name: wildcard_editor.watch_wildcards(version, name, root))
         page.expose_function("diskEdit", lambda data: edit_list(data, root))
         page.evaluate("""() => {
             window.oldApi = api.fetchApi;

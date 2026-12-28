@@ -1,9 +1,10 @@
-"""Edit existing wildcard lists with optimistic concurrency checks."""
+"""List and watch the wildcard files, and edit them without overwriting newer changes."""
 import hashlib
+from pathlib import Path
 from threading import Lock
 
 from .user_files import replace_file
-from .wildcard_readers import parse_options, locate_list
+from .wildcard_readers import locate_list, parse_options, wildcard_files, wildcard_roots, wildcard_signature
 from .engine import LIMIT, TOKEN, WILDCARDS, resolve
 
 _lock = Lock()
@@ -47,3 +48,30 @@ def edit_list(data, root=WILDCARDS):
         encoded = text.encode("utf-8")
         replace_file(path, encoded, keep_mode=True)
         return {"location": str(path), "revision": hashlib.sha256(path.suffix.encode() + encoded).hexdigest()}
+
+
+def _list_names(paths):
+    names = set()
+    for root, path in paths:
+        name = path.relative_to(root).with_suffix("").as_posix()
+        if TOKEN.fullmatch(f"__{name}__") and "__" not in name:
+            names.add(name)
+    return sorted(names)
+
+
+def wildcard_names(root=WILDCARDS):
+    return _list_names((folder, path) for folder in wildcard_roots(root) for path in wildcard_files(folder))
+
+
+def watch_wildcards(version, name, root=WILDCARDS):
+    signature = wildcard_signature(root)
+    current = hashlib.sha256(repr(signature).encode("utf-8")).hexdigest()
+    result = {"version": current}
+    if version != current:
+        result["names"] = _list_names((Path(row[0]), Path(row[1])) for row in signature)
+    if name:
+        try:
+            result["revision"] = edit_list({"action": "revision", "name": name}, root)
+        except (ValueError, OSError):
+            result["revision"] = None
+    return result

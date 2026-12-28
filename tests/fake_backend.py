@@ -12,7 +12,7 @@ def fake_llama(source):
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         folder = Path(native_ai.__file__).parent
-        for name in ("native_ai.py", "user_files.py"):
+        for name in ("native_worker.py", "native_backend.py", "user_files.py"):
             (root / name).write_bytes((folder / name).read_bytes())
         package = root / "backend" / "llama_cpp"
         package.mkdir(parents=True)

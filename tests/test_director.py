@@ -2,6 +2,7 @@ from copy import deepcopy
 from unittest import TestCase
 
 from test_node import package
+from promptenvy import previews
 from promptenvy.director import prepare, preview_clients, MAX
 
 
@@ -104,7 +105,7 @@ class DirectorTests(TestCase):
         self.assertEqual(main[0], emit(graph["2"])[0])
         self.assertEqual(main[0], main[1] + " eyes")
         self.assertIn(main[0], emit(graph["3"])[0])
-        self.assertEqual(main[0], package.preview(dict(positive="{{Face}}", negative="", seed=MAX,
+        self.assertEqual(main[0], previews.preview(dict(positive="{{Face}}", negative="", seed=MAX,
                                                        cleanup=False, variables=definitions))["positive"])
 
     def test_broadcaster_prompt_uses_the_generated_output(self):
@@ -251,7 +252,7 @@ class DirectorTests(TestCase):
         result = package.PromptEnvy().generate("{{LoRA.Character}}", "", cleanup=False, locked=False,
                                                **graph["1"]["inputs"])
         self.assertEqual(result[3], emit(graph["2"])[2])
-        preview = package.preview(dict(positive="{{LoRA.Character}}", negative="", cleanup=False,
+        preview = previews.preview(dict(positive="{{LoRA.Character}}", negative="", cleanup=False,
                                        seed=42, variables=settings))
         self.assertEqual(preview["positive"], result[0])
 

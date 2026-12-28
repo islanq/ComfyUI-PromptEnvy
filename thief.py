@@ -122,6 +122,25 @@ def empty(name, kind, exc, node_id):
     return value
 
 
+class EnvyThief:
+    CATEGORY = "PromptEnvy"
+    DESCRIPTION = "Pass a connected value through when a downstream node runs."
+    RETURN_TYPES = ("*",)
+    RETURN_NAMES = ("value",)
+    FUNCTION = "transmit"
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"optional": {"source": ("*", {"forceInput": True})}}
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, input_types):
+        return True
+
+    def transmit(self, source=None):
+        return (source,)
+
+
 class ThiefWidget:
     DEPRECATED = True
     CATEGORY = "PromptEnvy"

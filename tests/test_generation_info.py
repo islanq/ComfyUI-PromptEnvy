@@ -3,6 +3,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
+from promptenvy import director
 from promptenvy.seeds import MAX
 
 
@@ -23,7 +24,7 @@ class GenerationInfoTests(TestCase):
             "g": node("EnvySeedRepeater", seed=["b",0], source="a", mode="Fixed", offset=1),
         }
         with patch("promptenvy.seeds.secrets.randbits", return_value=MAX) as draw:
-            package.prepare({"prompt":graph})
+            director.prepare({"prompt":graph})
             draw.assert_called_once()
         for key, value in zip("cdefg", [MAX,0,MAX,90,0]):
             self.assertEqual(repeat(**graph[key]["inputs"])["result"], (value,))
@@ -45,7 +46,7 @@ class GenerationInfoTests(TestCase):
         }
         info = package.PromptEnvy().generate("sky, <lora:sun:0.5>", "fog", 9, False, False)[7]
         reader = package.NODE_CLASS_MAPPINGS["EnvyInfo"]()
-        package.prepare({"prompt":graph})
+        director.prepare({"prompt":graph})
         def read():
             result = reader.read(info, graph["i"]["inputs"]["passes"])
             return dict(zip(reader.RETURN_NAMES,result,strict=True))
@@ -59,7 +60,7 @@ class GenerationInfoTests(TestCase):
         self.assertEqual(data["steps"],30)
         self.assertEqual([r["id"] for r in json.loads(data["all_info"])["passes"]],["base","detail"])
         graph["base"]["inputs"]["steps"] = 40
-        package.prepare({"prompt":graph})
+        director.prepare({"prompt":graph})
         self.assertEqual(read()["steps"],40)
         self.assertEqual(reader.read(info)[6],-1)
 
@@ -75,7 +76,7 @@ class GenerationInfoTests(TestCase):
                  "i":node("EnvyInfo", info=["p",7]),
                  "loader":node("EnvyAdaptationLoader", adapter=["p",6]),
                  "s":node("KSampler", model=["loader",0], steps=20)}
-        package.prepare({"prompt":graph})
+        director.prepare({"prompt":graph})
         result = package.EnvyInfo().read(info, graph["i"]["inputs"]["passes"])
         self.assertEqual(result[14],"base.safetensors")
         self.assertEqual(result[17],[("portrait",0.5,0.5),("light",1,0.2)])
@@ -89,7 +90,7 @@ class GenerationInfoTests(TestCase):
                  "g":node("CFGGuider",positive=["p",0],cfg=0.0),
                  "s":node("SamplerCustomAdvanced",noise=["noise",0],sampler=["select",0],
                           guider=["g",0],sigmas=["sched",0],latent_image=["unknown",0])}
-        package.prepare({"prompt":graph})
+        director.prepare({"prompt":graph})
         record, = json.loads(graph["i"]["inputs"]["passes"])
         self.assertEqual((record["sampler_seed"],record["cfg"],record["sampler"],record["steps"]),
                          (77,0,"euler",25))

@@ -9,7 +9,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from test_node import package
-from promptenvy import script_settings as prefs, script_civitai as provider
+from promptenvy import previews, prompt_queue, script_civitai as provider, script_settings as prefs
 
 
 class ScriptSettings(IsolatedAsyncioTestCase):
@@ -29,13 +29,13 @@ class ScriptSettings(IsolatedAsyncioTestCase):
         fields = dict(positive="{api.civitai.getRandomPrompt(krea2)}", negative="", seed=7, cleanup=False)
 
         async def preview(request):
-            return web.json_response(await asyncio.to_thread(package.preview, fields))
+            return web.json_response(await asyncio.to_thread(previews.preview, fields))
 
         async def queue(request):
             data = {"prompt": {"1": {"class_type": "PromptEnvy", "inputs": dict(fields, locked=False,
                                                                                  script_scope="forged")}}}
             data["prompt"]["2"] = {"class_type": "PromptEnvySeedPreview", "inputs": dict(fields, locked=False)}
-            package.prepare_queue(data, lambda *a: None)
+            prompt_queue.prepare_queue(data, lambda *a: None)
             return web.json_response(data)
 
         app.router.add_post("/api/promptenvy/resolve", preview)

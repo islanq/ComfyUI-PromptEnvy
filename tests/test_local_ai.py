@@ -130,7 +130,7 @@ class LocalAITests(TestCase):
         from pathlib import Path
         from tempfile import TemporaryDirectory
         from types import SimpleNamespace
-        from promptenvy import native_ai
+        from promptenvy import native_ai, native_models
 
         with TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -151,7 +151,7 @@ class LocalAITests(TestCase):
             config.write_text(f"# extra\n{extra}\n{root}\n", encoding="utf8")
             folders = SimpleNamespace(models_dir=root, folder_names_and_paths={"llm":None},
                                       get_folder_paths=lambda key: [sub, hf])
-            with patch.object(native_ai, "EXTRA", config), patch.dict("sys.modules", folder_paths=folders):
+            with patch.object(native_models, "EXTRA", config), patch.dict("sys.modules", folder_paths=folders):
                 catalog = local_ai.run(dict(provider="native", action="models"))
                 self.assertEqual(len(catalog["models"]), 3)
                 entries = catalog["entries"]
@@ -279,15 +279,15 @@ class Llama:
 
     def test_windows_illegal_instruction(self):
         from pathlib import Path
-        from promptenvy import native_ai
+        from promptenvy import native_backend
         for code in (-1073741795, 0xc000001d):
-            self.assertTrue(native_ai._illegal_instruction(code))
+            self.assertTrue(native_backend.illegal_instruction(code))
             error = OSError("Windows Error")
             error.winerror = code
-            message = native_ai._failure("Loading GGUF", Path("Qwen.gguf"), error)
+            message = native_backend.failure("Loading GGUF", Path("Qwen.gguf"), error)
             self.assertIn("Illegal CPU instruction", message)
             self.assertIn("LM Studio", message)
-        self.assertFalse(native_ai._illegal_instruction(0xc0000005))
+        self.assertFalse(native_backend.illegal_instruction(0xc0000005))
 
     def test_isolated_backend(self):
         import subprocess
@@ -299,8 +299,8 @@ class Llama:
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             script = root / "native_ai.py"
-            script.write_bytes(Path(native_ai.__file__).read_bytes())
-            (root / "user_files.py").write_bytes(Path(native_ai.__file__).with_name("user_files.py").read_bytes())
+            for name in ("native_ai.py", "native_backend.py", "user_files.py"):
+                (root / name).write_bytes(Path(native_ai.__file__).with_name(name).read_bytes())
             backend = root / "trusted backend"
             package_dir = backend / "llama_cpp"
             package_dir.mkdir(parents=True)
@@ -329,27 +329,27 @@ def llama_supports_gpu_offload(): return False
             self.assertIn("absolute folder", result.stderr)
 
     def test_gpu_backend_selection_and_probe_failure(self):
-        from promptenvy import native_ai
+        from promptenvy import native_backend
         from tempfile import TemporaryDirectory
         from pathlib import Path
         from types import SimpleNamespace
         import sys
 
-        with TemporaryDirectory() as tmp, patch.object(native_ai, "__file__", str(Path(tmp)/"native_ai.py")):
+        with TemporaryDirectory() as tmp, patch.object(native_backend, "__file__", str(Path(tmp)/"native_backend.py")):
             root = Path(tmp)
             for config, folder in [("gguf_backend", "cpu"), ("gguf_gpu_backend", "gpu")]:
                 package = root / folder / "llama_cpp"
                 package.mkdir(parents=True)
                 (package / "__init__.py").touch()
                 (root / (config + ".txt")).write_text(str(package.parent), encoding="utf-8")
-            self.assertEqual(native_ai._backend_root(), root / "cpu")
-            self.assertEqual(native_ai._backend_root(True), root / "gpu")
+            self.assertEqual(native_backend.backend_root(), root / "cpu")
+            self.assertEqual(native_backend.backend_root(True), root / "gpu")
             with patch.object(sys, "platform", "win32"), patch("tempfile.mkdtemp", return_value=tmp), \
                     patch("subprocess.run", return_value=SimpleNamespace(returncode=1)):
                 with self.assertRaisesRegex(SystemExit, "probe failed"):
-                    native_ai._setup_cuda()
-            self.assertEqual(native_ai._backend_root(True), root / "gpu")
-            self.assertEqual(native_ai._backend_root(), root / "cpu")
+                    native_backend._setup_cuda()
+            self.assertEqual(native_backend.backend_root(True), root / "gpu")
+            self.assertEqual(native_backend.backend_root(), root / "cpu")
 
     def test_zen_sampling(self):
         settings = dict(seed=0, do_sample=False, min_length=1, max_length=96, top_k=24,

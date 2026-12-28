@@ -7,6 +7,7 @@ from playwright.sync_api import sync_playwright
 
 from browser import extension, launch, serve_extension, web
 from test_node import package
+from promptenvy import director, previews
 from promptenvy.history import history
 from promptenvy.memory import memory
 from promptenvy.transfer import export_data, restore
@@ -69,9 +70,9 @@ def open_editor():
 
 def set_up(page, folder):
     serve_extension(page)
-    page.expose_function('preview',package.preview)
-    page.expose_function('testCondition', package.test_condition)
-    page.expose_function('previewClients',package.preview_clients)
+    page.expose_function('preview',previews.preview)
+    page.expose_function('testCondition', previews.test_condition)
+    page.expose_function('previewClients',director.preview_clients)
     page.route("http://local.test/", lambda route: route.fulfill(body="<body></body>", content_type="text/html"))
     page.goto("http://local.test/")
     def transfer_api(data):
