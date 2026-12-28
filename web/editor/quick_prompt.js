@@ -12,6 +12,8 @@ import { editorLayout, enableDragging } from "../shared/windows.js";
 
 const sideIcons = {positive:["plus-circle", "write"], negative:["minus-circle", "remove"]};
 const canvasPromptSelections = new WeakMap();
+// Text each node's editor was closed on without saving.
+const discarded = new WeakMap();
 
 export function trackCanvasPromptSelection(node, name, field) {
     if (!(field instanceof HTMLTextAreaElement)) return;
@@ -61,12 +63,21 @@ export async function openPromptInput(node) {
     const panel = createModal("Edit prompt", "pe-quick-prompt");
     const fields = element("div", {className:"pe-quick-fields"});
     const status = element("p", {role:"status"});
+    const bringBack = button("Bring back unsaved text", () => {
+        for (const {name, value} of discarded.get(node)) {
+            const {text} = drafts.find(draft => draft.name === name);
+            text.value = value;
+            text.dispatchEvent(new Event("input", {bubbles:true}));
+        }
+        bringBack.hidden = true;
+        editable[0].text.focus();
+    }, {icon:"arrow-u-up-left"});
     const save = button("Save prompt", null, {type:"submit", icon:"floppy-disk", className:"pe-button-accept"});
     panel.querySelector("header").prepend(icon("pencil-simple", "write"));
     panel.append(element("form", {onsubmit:event => {
         event.preventDefault();
         if (saveChanges()) panel.close();
-    }}, fields, status, element("footer", {}, button("Save & open preview", () => {
+    }}, fields, status, element("footer", {}, bringBack, button("Save & open preview", () => {
         if (!saveChanges()) return;
         panel.close();
         openEditor(node);
@@ -90,6 +101,8 @@ export async function openPromptInput(node) {
     if (!drafts.length) return;
     const editable = drafts.filter(({text}) => !text.readOnly);
     save.disabled = !editable.length;
+    bringBack.hidden = !discarded.get(node)?.every(({name, initial}) =>
+        editable.some(draft => draft.name === name && draft.initial === initial));
     if (editable.length) {
         const templates = Object.fromEntries(editable.map(({name, text}) => [name, text]));
         attachRewrite(panel, templates, {}, api, undefined,
@@ -102,8 +115,16 @@ export async function openPromptInput(node) {
     else if (save.disabled)
         status.textContent = "Edit the connected prompt at its source.";
 
+    const changed = () => editable.filter(({text, initial}) => text.value !== initial);
+    let saved = false;
+    panel.addEventListener("close", () => {
+        const edits = changed();
+        if (saved) discarded.delete(node);
+        else if (edits.length) discarded.set(node, edits.map(({name, initial, text}) => ({name, initial, value:text.value})));
+    });
+
     function saveChanges() {
-        const edits = drafts.filter(({text, initial}) => !text.readOnly && text.value !== initial);
+        const edits = changed();
         if (!node.graph) {
             status.textContent = "This node is no longer in the workflow.";
             return false;
@@ -130,7 +151,7 @@ export async function openPromptInput(node) {
             }
             node.setDirtyCanvas?.(true, true);
         }
-        return true;
+        return saved = true;
     }
 
     openModal(panel, enableDragging);

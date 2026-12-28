@@ -60,20 +60,45 @@ export async function resolveDraft(api, draft, variables, signal) {
         "Resolution failed.");
 }
 
-// Undo and redo for resolved previews.
-export function previewHistory(limit = 30) {
+// Undo and redo for template edits, preview edits and resolved previews.
+export function editHistory(limit = 100) {
     const past = [], future = [];
-    return {
+    // Typing in one field without a pause is one step.
+    let typing;
+    const steps = {
+        // The newest step was closed without saving.
+        discarded:false,
         get canUndo() { return past.length > 0; },
         get canRedo() { return future.length > 0; },
         add(state) {
             past.push(state);
             if (past.length > limit) past.shift();
             future.length = 0;
+            typing = undefined;
+            steps.discarded = false;
+        },
+        // state is from before the edit. field is the one being typed in, or nothing for other edits.
+        record(state, field, now = Date.now()) {
+            if (!field || typing?.field !== field || now - typing.at > 1000) steps.add(state);
+            typing = field && {field, at:now};
+        },
+        endTyping() { typing = undefined; },
+        discard(state) {
+            steps.add(state);
+            steps.discarded = true;
         },
         clearRedo() { future.length = 0; },
-        clear() { past.length = future.length = 0; },
-        undo(current) { future.push(current); return past.pop(); },
-        redo(current) { past.push(current); return future.pop(); },
+        // Recipes or variables changed, so earlier previews no longer match their templates.
+        outdate() { for (const state of [...past, ...future]) state.valid = false; },
+        undo(current) { future.push(current); typing = undefined; steps.discarded = false; return past.pop(); },
+        redo(current) { past.push(current); typing = undefined; return future.pop(); },
     };
+    return steps;
+}
+
+// Each node keeps its steps after the editor closes, until the page reloads.
+const histories = new WeakMap();
+export function nodeHistory(node) {
+    if (!histories.has(node)) histories.set(node, editHistory());
+    return histories.get(node);
 }

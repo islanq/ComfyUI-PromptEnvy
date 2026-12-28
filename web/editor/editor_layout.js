@@ -84,6 +84,7 @@ export function editorFrame() {
     clientStatus.setAttribute("aria-live", "polite");
     const cleanupNote = element("small", {hidden:true});
     cleanupNote.dataset.prePreviewNote = "";
+    const discardNote = element("small", {hidden:true, textContent:"You closed this editor with unsaved edits. Undo brings them back."});
     const cleanup = element("input", {type:"checkbox"});
     cleanup.dataset.action = "cleanup";
     actions.cleanup = cleanup;
@@ -100,7 +101,7 @@ export function editorFrame() {
         element("div", {className:"pe-client-bar", hidden:true}, clientStatus, action("fetch", "Fetch clients")),
         element("div", {className:"pe-editor-status"}, status,
             action("stop-waiting", "Stop waiting", "Return to editing. Submitted ComfyUI jobs may continue.", {hidden:true})),
-        cleanupNote,
+        cleanupNote, discardNote,
         element("footer", {},
             action("undo", "Undo"), action("redo", "Redo"),
             element("label", {hidden:true, title:"Apply both cleanup chains. Turn off to bypass them without deleting any steps."}, cleanup, " Apply cleanup"),
@@ -109,7 +110,7 @@ export function editorFrame() {
                 action("restore", "Restore templates"), action("save", "Save templates"),
                 action("resolve", "Resolve"), action("reroll", "Reroll"),
                 action("lock", "Lock preview", "", {className:"pe-button-accept"}))));
-    return {dialog, tools, actions, status, cleanupNote, seedLabel, triggers, triggerId, moveToTrigger};
+    return {dialog, tools, actions, status, cleanupNote, discardNote, seedLabel, triggers, triggerId, moveToTrigger};
 }
 
 function textSizeSelect(dialog) {

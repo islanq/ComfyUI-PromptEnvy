@@ -49,7 +49,10 @@ export function createModal(title, className, closeLabel = "Close") {
 export function openModal(dialog, enableDragging = () => {}, owner = document.body) {
     dialog.addEventListener("close", () => dialog.remove(), {once:true});
     owner.append(dialog);
+    dialog.tabIndex = -1;
     dialog.showModal();
+    // Start in the search or name box. Without one, focus the window so Enter doesn't press its close button.
+    (dialog.querySelector("input:is([type=search], [type=text], :not([type])):enabled") ?? dialog).focus();
     enableDragging(dialog);
 }
 

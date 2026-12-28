@@ -99,12 +99,16 @@ export async function browseLists(editor, seed) {
             results.focus();
         }
     }
+    // Loading disables the focused control. Give focus back afterwards.
+    let focused = search;
     function busy(value) {
+        if (value && panel.contains(document.activeElement)) focused = document.activeElement;
         store.pending = value;
         search.disabled = select.disabled = reload.disabled = value;
         results.disabled = value || results.length < 2;
         text.disabled = test.disabled = !store.editable;
         save.disabled = !store.savable;
+        if (!value && document.activeElement === document.body) focused.focus();
     }
     async function run(action) {
         busy(true);

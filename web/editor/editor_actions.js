@@ -103,6 +103,7 @@ export function connectFinish(editor) {
         keep(side => source[side]);
         apply(node, {...source, seed:editor.seed, locked:false});
         savedAt("Stored on the node. Save the workflow to keep these templates on disk.");
+        editor.edited = false;
         dialog.close();
     };
     actions.lock.onclick = () => {
@@ -113,6 +114,7 @@ export function connectFinish(editor) {
         if (sources.length) node.properties.promptEnvyApiSources = sources;
         savedAt("Locked on the node. Save the workflow to keep this preview on disk.");
         node.graph?.afterChange?.();
+        editor.edited = false;
         dialog.close();
     };
 }
