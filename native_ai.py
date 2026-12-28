@@ -237,62 +237,82 @@ def _record_speed(path, body, layers, result, start, load):
         record_thinking(path, body["thinking_level"], device, len(thoughts), sum(t["seconds"] for t in thoughts), sum(t.get("stopped", False) for t in thoughts))
 
 
-def _launch(path, body, context, layers):
+def _claim_worker(path, body, context, layers, request):
+    """Make this request the active job, on the kept worker if it has the same model loaded. Call with the lock held.
+    Returns the job and whether its worker is new."""
     global _active, _kept
     from .script_settings import keep_loaded
 
     key = _load_key(path, body, context, layers)
+    if request in _cancelled:
+        raise ValueError("Generation cancelled.")
+    if _active:
+        raise ValueError(f'{_active["model"]} is busy. Wait or use Force eject.')
+    worker = None
+    if _kept and _kept["worker"].key == key and _kept["worker"].process.poll() is None:
+        worker = _kept["worker"]
+        _kept["timer"].cancel()
+        _kept = None
+    elif _kept:
+        _drop_kept()
+    fresh = worker is None
+    if fresh:
+        _free_vram_before_load()
+        worker = _Worker(key)
+    _active = dict(job=uuid.uuid4().hex, model=path.name, phase="Loading",
+        device="Isolated TextGen" if "comfy_root" in body else "CPU" if path.is_dir() or not layers else f"GPU layers {layers}",
+        start=time.monotonic(), worker=worker, keep=keep_loaded(), request=request)
+    return _active, fresh
+
+
+def _follow(job, message, send):
+    """Show the worker's progress and pass on the text so far."""
+    with _lock:
+        if "phase" in message and job["phase"] not in ("Stopping", "Ejecting"):
+            job["phase"] = message["phase"]
+    if "text" in message:
+        send(message["text"])
+
+
+def _check_outcome(job, path, last):
+    """Raise what went wrong, going by the worker's last message."""
+    if job["phase"] == "Ejecting":
+        raise ValueError("Native model ejected. Request cancelled.")
+    if last.get("error"):
+        raise ValueError(last["error"])
+    if last.get("stopped"):
+        raise ValueError("Generation cancelled.")
+    if last.get("result") is None:
+        code = job["worker"].process.wait()
+        if path.suffix.lower() == ".gguf" and illegal_instruction(code):
+            raise ValueError(backend_error(job["phase"], path))
+        raise ValueError(f"Native worker exited ({code}). Check memory and the ComfyUI console.")
+
+
+def _launch(path, body, context, layers):
+    """Run one request in the worker and return its result. The worker then stays loaded or stops."""
+    global _active
     request, send = _watching.get()
     body = dict(body, stream=send is not None)
     with _lock:
         _finished.wait_for(lambda: not _active or _active["phase"] not in ("Stopping", "Ejecting"), timeout=5)
-        if request in _cancelled:
-            raise ValueError("Generation cancelled.")
-        if _active:
-            raise ValueError(f'{_active["model"]} is busy. Wait or use Force eject.')
-        worker = None
-        if _kept and _kept["worker"].key == key and _kept["worker"].process.poll() is None:
-            worker = _kept["worker"]
-            _kept["timer"].cancel()
-            _kept = None
-        elif _kept:
-            _drop_kept()
-        fresh = worker is None
-        if fresh:
-            _free_vram_before_load()
-            worker = _Worker(key)
-        _active = job = dict(job=uuid.uuid4().hex, model=path.name, phase="Loading",
-            device="Isolated TextGen" if "comfy_root" in body else "CPU" if path.is_dir() or not layers else f"GPU layers {layers}",
-            start=time.monotonic(), worker=worker, keep=keep_loaded(), request=request)
-    result = error = stopped = generating = None
+        job, fresh = _claim_worker(path, body, context, layers, request)
+    worker, last, generating = job["worker"], {}, None
     try:
-        for message in worker.ask([str(path), body, context, layers]):
-            result, error, stopped = message.get("result"), message.get("error"), message.get("stopped")
-            with _lock:
-                if "phase" in message and job["phase"] not in ("Stopping", "Ejecting"):
-                    job["phase"] = message["phase"]
-            if message.get("phase") == "Generating":
+        for last in worker.ask([str(path), body, context, layers]):
+            _follow(job, last, send)
+            if last.get("phase") == "Generating":
                 generating = generating or time.monotonic()
-            if "text" in message:
-                send(message["text"])
-        if job["phase"] == "Ejecting":
-            raise ValueError("Native model ejected. Request cancelled.")
-        if error:
-            raise ValueError(error)
-        if stopped:
-            raise ValueError("Generation cancelled.")
-        if result is None:
-            code = worker.process.wait()
-            if path.suffix.lower() == ".gguf" and illegal_instruction(code):
-                raise ValueError(backend_error(job["phase"], path))
-            raise ValueError(f"Native worker exited ({code}). Check memory and the ComfyUI console.")
+        _check_outcome(job, path, last)
+        result = last["result"]
         if generating:
             _record_speed(path, body, layers, result, generating, generating - job["start"] if fresh else None)
         return result
     finally:
         with _lock:
             try:
-                if (stopped or result is not None) and job["phase"] != "Ejecting" and job["keep"] and not _workflow_active():
+                finished = last.get("stopped") or last.get("result") is not None
+                if finished and job["phase"] != "Ejecting" and job["keep"] and not _workflow_active():
                     _keep(job, job["keep"])
                 else:
                     worker.stop()

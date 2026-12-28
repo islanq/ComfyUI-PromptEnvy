@@ -176,6 +176,43 @@ def _at_least(generate, minimum, end):
     return longer
 
 
+def _gguf_embeddings(model, texts):
+    rows = []
+    # BERT-style GGUFs can't decode several texts in one batch.
+    for index, text in enumerate(texts):
+        vector = model.create_embedding(input=text)["data"][0]["embedding"]
+        if vector and isinstance(vector[0], list):
+            # Some GGUF backends expose one vector per token.
+            vector = [sum(col) / len(vector) for col in zip(*vector)]
+        rows.append(dict(index=index, embedding=vector))
+    return {"data": rows}
+
+
+def _with_images(messages, urls):
+    """Put the reference images before the text of the last message."""
+    parts = [{"type":"image_url", "image_url":{"url":url}} for url in urls]
+    parts.append({"type":"text", "text":messages[-1]["content"]})
+    return [*messages[:-1], dict(role="user", content=parts)]
+
+
+def _gguf_options(model, body):
+    """Settings for llama-cpp-python. A minimum length may also wrap the model's generate."""
+    options = {k: body[k] for k in ("messages", "seed", "temperature", "max_tokens",
+                                     "top_k", "top_p", "min_p", "presence_penalty") if k in body}
+    if "repetition_penalty" in body:
+        options["repeat_penalty"] = body["repetition_penalty"]
+    # A kept model may still have the previous request's minimum.
+    vars(model).pop("generate", None)
+    # Newer builds block tokens natively, but loop over the whole vocabulary in Python when given a logits processor.
+    if body.get("min_length") and "logit_bias" in inspect.signature(model.generate).parameters:
+        model.generate = _at_least(model.generate, body["min_length"], model.token_eos())
+    elif body.get("min_length"):
+        from llama_cpp.llama import LogitsProcessorList, MinTokensLogitsProcessor
+        options["logits_processor"] = LogitsProcessorList([
+            MinTokensLogitsProcessor(body["min_length"], model.token_eos())])
+    return options
+
+
 def _gguf(path, body, context, layers):
     """Load a GGUF and return a function that answers requests with it."""
     _stage("Importing llama-cpp-python")
@@ -194,37 +231,10 @@ def _gguf(path, body, context, layers):
     model = llama_cpp.Llama(model_path=str(path), n_ctx=context, n_gpu_layers=layers,
                             embedding=embedding, seed=body.get("seed", 0xffffffff), verbose=False, **extra)
 
-    def embed(body):
-        rows = []
-        # BERT-style GGUFs can't decode several texts in one batch.
-        for index, text in enumerate(body["input"]):
-            vector = model.create_embedding(input=text)["data"][0]["embedding"]
-            if vector and isinstance(vector[0], list):
-                # Some GGUF backends expose one vector per token.
-                vector = [sum(col) / len(vector) for col in zip(*vector)]
-            rows.append(dict(index=index, embedding=vector))
-        return {"data": rows}
-
     def generate(body):
         if vision:
-            messages = list(body["messages"])
-            parts = [{"type":"image_url", "image_url":{"url":url}} for url in body["vision"]["urls"]]
-            parts.append({"type":"text", "text":messages[-1]["content"]})
-            messages[-1] = dict(role="user", content=parts)
-            body = dict(body, messages=messages)
-        options = {k: body[k] for k in ("messages", "seed", "temperature", "max_tokens",
-                                         "top_k", "top_p", "min_p", "presence_penalty") if k in body}
-        if "repetition_penalty" in body:
-            options["repeat_penalty"] = body["repetition_penalty"]
-        # A kept model may still have the previous request's minimum.
-        vars(model).pop("generate", None)
-        # Newer builds block tokens natively, but loop over the whole vocabulary in Python when given a logits processor.
-        if body.get("min_length") and "logit_bias" in inspect.signature(model.generate).parameters:
-            model.generate = _at_least(model.generate, body["min_length"], model.token_eos())
-        elif body.get("min_length"):
-            from llama_cpp.llama import LogitsProcessorList, MinTokensLogitsProcessor
-            options["logits_processor"] = LogitsProcessorList([
-                MinTokensLogitsProcessor(body["min_length"], model.token_eos())])
+            body = dict(body, messages=_with_images(body["messages"], body["vision"]["urls"]))
+        options = _gguf_options(model, body)
         if not vision:
             _set_chat_format(model, path.name, body.get("enable_thinking", False))
         # Reusing the previous prompt's cache can change the result of a fixed seed.
@@ -239,7 +249,7 @@ def _gguf(path, body, context, layers):
                                          version=str(getattr(llama_cpp, "__version__", "unknown")))
         return result
 
-    return embed if embedding else generate
+    return (lambda body: _gguf_embeddings(model, body["input"])) if embedding else generate
 
 
 def _still_thinking(model, count):
@@ -295,16 +305,54 @@ def _collect(model, options, stream, budget):
     return dict(choices=[dict(message=message, finish_reason=finish)], usage=dict(completion_tokens=len(tokens)), thought=thought)
 
 
+def _load_images(urls):
+    """Data URLs as ComfyUI image tensors."""
+    import base64
+    from io import BytesIO
+    import numpy as np
+    from PIL import Image
+    import torch
+
+    images = []
+    for url in urls:
+        with Image.open(BytesIO(base64.b64decode(url.split(",", 1)[1]))) as image:
+            images.append(torch.from_numpy(np.array(image.convert("RGB"))).float().div_(255).unsqueeze(0))
+    return images
+
+
+def _token_watcher(clip, body, limit, thought):
+    """Returns a function for ComfyUI to call with the tokens so far. It reports the text, times the thoughts in `thought`, and
+    stops the model once it has thought for long enough."""
+    from comfy_ai import ThinkingLimit, _token_ids
+    began = end = None
+    if body.get("thinking_budget"):
+        end = _token_ids(clip.tokenize("</think>", min_length=1, skip_template=True))[-1]
+
+    def seen(ids):
+        nonlocal began
+        began = began or time.monotonic()
+        # Speculative decoding can report several tokens at once.
+        if end is not None and "seconds" not in thought and end in ids[-16:]:
+            thought["seconds"] = time.monotonic() - began
+        if limit.written:
+            ids = limit.written + ids
+        if body.get("stream"):
+            _report(lambda: clip.decode(ids))
+        if limit.check and len(ids) >= body["thinking_budget"]:
+            check, limit.check = limit.check, None
+            if check(ids):
+                limit.written = list(ids)
+                thought.update(seconds=time.monotonic() - began, stopped=True)
+                raise ThinkingLimit
+    return seen
+
+
 def _comfy_textgen(path, body):
     """Run only in a fresh interpreter, without starting ComfyUI or importing custom nodes."""
     _stage("Importing ComfyUI")
-    import base64
-    from io import BytesIO
     from types import SimpleNamespace
-    from comfy_ai import ThinkingLimit, _generate, _token_ids
+    from comfy_ai import _generate
     sys.path.insert(0, body["comfy_root"])
-    import numpy as np
-    from PIL import Image
     import torch
     import comfy.sd
 
@@ -317,36 +365,16 @@ def _comfy_textgen(path, body):
         clip = comfy.sd.load_clip(ckpt_paths=[str(path)], clip_type=encoder, embedding_directory=body["embeddings"], **extra)
 
     def generate(body):
-        images = []
-        for url in body["images"]:
-            with Image.open(BytesIO(base64.b64decode(url.split(",", 1)[1]))) as image:
-                images.append(torch.from_numpy(np.array(image.convert("RGB"))).float().div_(255).unsqueeze(0))
+        images = _load_images(body["images"])
         preview = nullcontext()
         limit = SimpleNamespace(written=[], check=None, closing=ENOUGH_THINKING)
-        thought, began, end = {}, None, None
-        if body.get("thinking_budget"):
-            end = _token_ids(clip.tokenize("</think>", min_length=1, skip_template=True))[-1]
-        def seen(ids):
-            nonlocal began
-            began = began or time.monotonic()
-            # Speculative decoding can report several tokens at once.
-            if end is not None and "seconds" not in thought and end in ids[-16:]:
-                thought["seconds"] = time.monotonic() - began
-            if limit.written:
-                ids = limit.written + ids
-            if body.get("stream"):
-                _report(lambda: clip.decode(ids))
-            if limit.check and len(ids) >= body["thinking_budget"]:
-                check, limit.check = limit.check, None
-                if check(ids):
-                    limit.written = list(ids)
-                    thought.update(seconds=time.monotonic() - began, stopped=True)
-                    raise ThinkingLimit
+        thought = {}
+        watch = _token_watcher(clip, body, limit, thought)
         if body.get("stream") or body.get("thinking_budget"):
             # Older ComfyUI versions cannot report tokens while generating.
             with suppress(ImportError):
                 from comfy.text_encoders.token_stream import stream_generated_tokens
-                preview = stream_generated_tokens(seen)
+                preview = stream_generated_tokens(watch)
         usage = {}
         with torch.inference_mode(), preview:
             text, reasoning = _generate(clip, body, body["messages"], body["options"], images=images, usage=usage,
@@ -356,7 +384,50 @@ def _comfy_textgen(path, body):
     return generate
 
 
+def _hf_options(tokenizer, body, length, budget, thought):
+    """Settings for Transformers. The prompt is `length` tokens, and `thought` receives how long the model thought."""
+    import torch
+    options = dict(max_new_tokens=budget, min_new_tokens=body.get("min_length", 0),
+                   do_sample=body["temperature"] > 0,
+                   repetition_penalty=body.get("repetition_penalty", 1.0))
+    if options["do_sample"]:
+        options.update({k: body[k] for k in ("temperature", "top_k", "top_p", "min_p") if k in body})
+    if body.get("presence_penalty"):
+        def penalize(ids, scores):
+            seen = ids[0, length:].unique()
+            scores[0, seen] -= body["presence_penalty"]
+            return scores
+        options["logits_processor"] = [penalize]
+    if body.get("thinking_budget"):
+        forced = _thinking_limit(body["thinking_budget"], tokenizer.decode,
+                                 *(tokenizer(text, add_special_tokens=False).input_ids for text in (ENOUGH_THINKING, "</think>")), thought)
+        def end_thinking(ids, scores):
+            token = forced(ids[0].tolist())
+            if token is not None:
+                scores[:] = -float("inf")
+                scores[:, token] = 0
+            return scores
+        options.setdefault("logits_processor", []).append(end_thinking)
+    if body.get("stream"):
+        # Transformers calls this after every token. It never asks to stop.
+        def report(ids, scores):
+            _report(lambda: tokenizer.decode(ids[0, length:], skip_special_tokens=True))
+            return torch.zeros(len(ids), dtype=torch.bool)
+        options["stopping_criteria"] = [report]
+    return options
+
+
+def _hf_text(tokenizer, generated):
+    """The reply without special tokens. Reasoning delimiters stay even when the tokenizer marks them special."""
+    special = set(tokenizer.all_special_ids)
+    keep = {i for i in special if tokenizer.convert_ids_to_tokens(i) in
+            ("<think>", "</think>", "<thinking>", "</thinking>")}
+    return tokenizer.decode([i for i in generated.tolist() if i not in special or i in keep],
+                            skip_special_tokens=False)
+
+
 def _hf(path, body, context):
+    """Load a Hugging Face model folder and return a function that answers requests with it."""
     _stage("Importing Transformers")
     import torch
     from transformers import AutoModel, AutoModelForCausalLM, AutoTokenizer
@@ -367,6 +438,7 @@ def _hf(path, body, context):
     loader = AutoModel if embedding else AutoModelForCausalLM
     model = loader.from_pretrained(str(path), use_safetensors=True, torch_dtype="auto", **options).eval().cpu()
     limit = min(context, getattr(model.config, "max_position_embeddings", context))
+
     def embed(body):
         rows = []
         for index, text in enumerate(body["input"]):
@@ -387,41 +459,10 @@ def _hf(path, body, context):
             torch.manual_seed(body["seed"])
         if body.get("min_length", 0) >= budget:
             raise ValueError("Increase context or reduce minimum length.")
-        options = dict(max_new_tokens=budget, min_new_tokens=body.get("min_length", 0),
-                       do_sample=body["temperature"] > 0,
-                       repetition_penalty=body.get("repetition_penalty", 1.0))
-        if options["do_sample"]:
-            options.update({k: body[k] for k in ("temperature", "top_k", "top_p", "min_p") if k in body})
         thought = {}
-        if body.get("presence_penalty"):
-            def penalize(ids, scores):
-                seen = ids[0, length:].unique()
-                scores[0, seen] -= body["presence_penalty"]
-                return scores
-            options["logits_processor"] = [penalize]
-        if body.get("thinking_budget"):
-            forced = _thinking_limit(body["thinking_budget"], tokenizer.decode,
-                                     *(tokenizer(text, add_special_tokens=False).input_ids for text in (ENOUGH_THINKING, "</think>")), thought)
-            def end_thinking(ids, scores):
-                token = forced(ids[0].tolist())
-                if token is not None:
-                    scores[:] = -float("inf")
-                    scores[:, token] = 0
-                return scores
-            options.setdefault("logits_processor", []).append(end_thinking)
-        if body.get("stream"):
-            def report(ids, scores):
-                _report(lambda: tokenizer.decode(ids[0, length:], skip_special_tokens=True))
-                return torch.zeros(len(ids), dtype=torch.bool)
-            options["stopping_criteria"] = [report]
+        options = _hf_options(tokenizer, body, length, budget, thought)
         generated = model.generate(**tokens, **options)[0, length:]
-        # Preserve reasoning delimiters even when the tokenizer marks them special.
-        special = set(tokenizer.all_special_ids)
-        keep = {i for i in special if tokenizer.convert_ids_to_tokens(i) in
-                ("<think>", "</think>", "<thinking>", "</thinking>")}
-        content = tokenizer.decode([i for i in generated.tolist() if i not in special or i in keep],
-                                   skip_special_tokens=False)
-        return dict(choices=[dict(message=dict(content=content),
+        return dict(choices=[dict(message=dict(content=_hf_text(tokenizer, generated)),
                                   finish_reason="length" if len(generated) == budget else "stop")],
                     usage=dict(completion_tokens=len(generated)), thought=thought)
 

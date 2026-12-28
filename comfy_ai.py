@@ -98,10 +98,8 @@ def _token_ids(tokens):
     return []
 
 
-def _generate(clip, data, messages, options, *, images=None, usage=None, limit=None):
-    generate = getattr(clip, "generate", None)
-    if not callable(generate):
-        raise ValueError("Select a text encoder that supports generation.")
+def _sampling(generate, data, options):
+    """The settings this ComfyUI version's text generator accepts."""
     parameters = inspect.signature(generate).parameters
     accepts_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parameters.values())
     sampling = {k: v for k, v in options.items() if accepts_kwargs or k in parameters}
@@ -110,27 +108,42 @@ def _generate(clip, data, messages, options, *, images=None, usage=None, limit=N
         if mtp not in MTP:
             raise ValueError("Invalid speculative decoding mode.")
         sampling["mtp"] = {"auto": True, "off": False}.get(mtp, mtp)
+    return sampling
 
-    system, prompt = (message["content"] for message in messages)
-    template = data.get("use_default_template", True) is True
-    if not template:
-        prompt, system = system + "\n\n" + prompt, ""
+
+def _count_images(value):
+    """How many image tokens there are anywhere in a tokenized prompt."""
+    if isinstance(value, dict):
+        if value.get("type") == "image":
+            return 1
+        value = value.values()
+    elif not isinstance(value, (list, tuple)):
+        return 0
+    return sum(_count_images(item) for item in value)
+
+
+def _tokenize(clip, data, system, prompt, images):
     media = {}
     if images:
         media = {"image": images[0]} if len(images) == 1 else {"images": images}
-    tokens = clip.tokenize(prompt, min_length=1, skip_template=not template, **media,
+    tokens = clip.tokenize(prompt, min_length=1, skip_template=data.get("use_default_template", True) is not True, **media,
                            system_prompt=system, thinking=data.get("thinking") is True)
-    if images:
-        def count_images(value):
-            if isinstance(value, dict):
-                if value.get("type") == "image":
-                    return 1
-                value = value.values()
-            elif not isinstance(value, (list, tuple)):
-                return 0
-            return sum(count_images(item) for item in value)
-        if count_images(tokens) < len(images):
-            raise ValueError("Encoder did not tokenize all references. Check the encoder type and ComfyUI vision support.")
+    if images and _count_images(tokens) < len(images):
+        raise ValueError("Encoder did not tokenize all references. Check the encoder type and ComfyUI vision support.")
+    return tokens
+
+
+def _generate(clip, data, messages, options, *, images=None, usage=None, limit=None):
+    """Generate a reply with a text encoder. Returns the answer and its reasoning. limit can cut the reasoning short."""
+    generate = getattr(clip, "generate", None)
+    if not callable(generate):
+        raise ValueError("Select a text encoder that supports generation.")
+    sampling = _sampling(generate, data, options)
+    system, prompt = (message["content"] for message in messages)
+    if data.get("use_default_template", True) is not True:
+        prompt, system = system + "\n\n" + prompt, ""
+    tokens = _tokenize(clip, data, system, prompt, images)
+
     def thinking(decoded):
         # Some chat templates open the reasoning block in the input tokens.
         return "</think>" not in decoded and (decoded.lstrip().startswith("<think>") or prompt.rstrip().endswith("<think>") or
