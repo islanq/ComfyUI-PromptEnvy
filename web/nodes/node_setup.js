@@ -9,7 +9,8 @@ import { setupAttached } from "./attached.js";
 import { testCondition } from "./condition_store.js";
 import { addNodeIcon } from "./node_icons.js";
 import { setupPromptNode } from "./node_prompt.js";
-import { addMenuItem, refreshAfter, textBox } from "./node_widgets.js";
+import { onTextBox } from "./node_text.js";
+import { addMenuItem, refreshAfter } from "./node_widgets.js";
 import { widget } from "./prompt_node.js";
 import { setupRepeater } from "./seed_repeater.js";
 import { layoutSeeds, setupSeedNode } from "./seeds.js";
@@ -53,7 +54,7 @@ export function setupNode(node) {
 
 // Offer suggestions while typing in these text widgets.
 function suggestIn(node, ...keys) {
-    for (const key of keys) autocomplete(textBox(widget(node, key)), node, key, null, true);
+    for (const key of keys) onTextBox(node, key, field => autocomplete(field, node, key, null, true));
 }
 
 const clientLabels = {name:"Name", mode:"Mode", director:"Director", seed_mode:"Seed Mode", seed_value:"Seed Value", family:"LoRA Family"};

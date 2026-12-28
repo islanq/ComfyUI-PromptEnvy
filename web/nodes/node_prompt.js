@@ -9,6 +9,7 @@ import { insertSnippet, openLibrary } from "../library/library.js";
 import { macroData } from "../library/library_store.js";
 import { rememberPicks } from "../library/memory_store.js";
 import { addNodeIcon } from "./node_icons.js";
+import { onTextBox } from "./node_text.js";
 import { addMenuItem, hideEditorValue, refreshAfter, textBox } from "./node_widgets.js";
 import { apply, names, widget } from "./prompt_node.js";
 import { openPromptInput, trackCanvasPromptSelection } from "../editor/quick_prompt.js";
@@ -42,9 +43,10 @@ export function setupPromptNode(node) {
         return removed?.apply(this, args);
     };
     for (const key of names) {
-        const field = textBox(widget(node, key));
-        autocomplete(field, node, key);
-        trackCanvasPromptSelection(node, key, field);
+        onTextBox(node, key, field => {
+            autocomplete(field, node, key);
+            trackCanvasPromptSelection(node, key, field);
+        });
     }
     attachHistory(node, app, api, apply, enableDragging);
     const recorded = node.onExecuted;
