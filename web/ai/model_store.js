@@ -197,6 +197,38 @@ export function keptEntries(rows, by) {
     })).sort((a, b) => (b.kept + 5) / (b.tries + 10) - (a.kept + 5) / (a.tries + 10));
 }
 
+const claims = {
+    rate:["writes fastest", "tokens per second"], seconds:["replies soonest", "seconds on average"], load:["loads quickest", "seconds"],
+    think:["thinks for the shortest time", "seconds"], words:["writes the longest replies", "words on average"],
+};
+export const amount = value => value < 10 ? value.toFixed(1) : String(Math.round(value));
+
+// What a chart shows, in a sentence and a detail. items are its entries, best first, or worst first for errors.
+export function chartAnswer(measure, items) {
+    const several = new Set(items.map(item => item.row.id)).size > 1;
+    const early = (whole, noun) => whole < 10 ? "Fewer than 10 " + noun + " so far, so treat this as a first impression." : "";
+    if (!items.length) return {text:"", detail:""};
+    if (measure === "kept") {
+        const item = items.find(({kept}) => kept);
+        if (!item) return {text:"You haven’t kept a reply from these models yet", detail:""};
+        const name = shortName(item.row.name) + (item.value && " for “" + item.value + "”"), count = item.kept + " of " + item.tries + " generations";
+        return {text:several ? "You keep " + name + " most often: " + count : name + ": you kept " + count, detail:early(item.tries, "generations")};
+    }
+    const [first] = items, name = shortName(first.row.name);
+    if (measure === "errors") {
+        if (!first.missed) return {text:"No reply from these models was marked for ignoring instructions", detail:""};
+        const about = name + (first.value && " with “" + first.value + "”"), count = first.missed + " of " + first.total + " replies";
+        return {text:several ? about + " ignores instructions most often: " + count : about + ": " + count + " ignored instructions", detail:early(first.total, "replies")};
+    }
+    if (measure === "tests") {
+        const score = first.mean.toFixed(2) + " similarity";
+        return {text:several ? name + " comes closest to what you expected: " + score : name + ": " + score + " to what you expected", detail:first.setup};
+    }
+    const [claim, unit] = claims[measure], sees = measure === "rate" && items.find(({row}) => row.vision === "ready");
+    return {text:name + (several ? " " + claim : "") + ": " + amount(first.value) + " " + unit,
+        detail:sees && sees.row !== first.row ? "Fastest that sees images: " + shortName(sees.row.name) + ", " + amount(sees.value) + " " + unit + "." : ""};
+}
+
 // Temperatures separated by commas, or none when any is out of range.
 export function testTemperatures(text) {
     const values = [...new Set(text.split(",").map(part => part.trim()).filter(Boolean).map(Number))];

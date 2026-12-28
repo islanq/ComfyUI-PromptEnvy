@@ -1,7 +1,7 @@
 // The model dashboard: GGUF files, ComfyUI text encoders and inference servers, for the selection menu and Zen.
 // Its parts are the list (model_list.js), the chosen model's details (model_details.js), the charts (model_analytics.js)
 // and the lookups and tests (model_jobs.js). They share one picker object.
-import { button, element, field, iconSelect, searchBox, setOptions } from "../shared/components.js";
+import { button, element, field, iconSelect, searchBox, setLabel, setOptions } from "../shared/components.js";
 import { icon } from "../shared/icons.js";
 import { providers } from "./local_ai.js";
 import { modelAnalytics } from "./model_analytics.js";
@@ -33,14 +33,20 @@ export function modelPicker(api, settings, changed, closed) {
 
     const source = field("select", "Model source", {onchange:() => load()});
     setOptions(source, [["This computer", "host"], ...providers.filter(([, id]) => id !== "native")]);
-    const charts = button("Analytics", () => { charting = !charting; render(); }, {icon:"chart-bar", kind:"refine", title:"Compare measured speeds"});
+    const charts = button("Analytics", () => {
+        charting = !charting;
+        if (charting) list.widen();
+        render();
+    }, {icon:"chart-bar", kind:"refine", title:"Compare speed, kept replies, errors and prompt tests"});
+    // The charts keep the filters behind a button that names them.
+    const filter = button("Filter", () => { filtering = !filtering; render(); }, {title:"Choose which models the charts compare"});
     const rescan = picker.rescan = button("Rescan", () => load(true), {icon:"arrows-clockwise", kind:"keep", title:"Look for new models"});
     const lookupAll = picker.lookupAll = button("Look up all", jobs.lookupMissing,
         {icon:"globe-simple", kind:"keep", title:"Match every model on Hugging Face. Sends searches based on file names, never your files."});
     const defaultLine = element("div", {className:"pe-model-defaults"});
     const main = element("div", {className:"pe-model-main"}, list.view, details.view);
     box.append(
-        element("div", {className:"pe-model-source"}, iconSelect("cpu", source), searchBox(list.search), list.sorting, charts, textSize(picker),
+        element("div", {className:"pe-model-source"}, iconSelect("cpu", source), searchBox(list.search), list.sorting, filter, charts, textSize(picker),
             rescan, lookupAll, button("Done", closed, {icon:"check-circle", className:"pe-button-accept"})),
         defaultLine, list.filters, list.families, main, analytics.view, note);
     box.addEventListener("keydown", event => {
@@ -49,7 +55,7 @@ export function modelPicker(api, settings, changed, closed) {
         event.stopPropagation();
         closed();
     });
-    let charting = false, scan = 0, listed, defaults = [];
+    let charting = false, filtering = false, scan = 0, listed, defaults = [];
 
     function selected() {
         const current = chosenModel();
@@ -77,10 +83,15 @@ export function modelPicker(api, settings, changed, closed) {
     function render() {
         const current = selected();
         drawDefaults();
-        main.hidden = list.sorting.hidden = charting;
-        analytics.view.hidden = !charting;
+        main.hidden = list.sorting.hidden = rescan.hidden = charting;
+        analytics.view.hidden = filter.hidden = !charting;
+        lookupAll.hidden = charting || listed !== "host";
         charts.setAttribute("aria-pressed", String(charting));
-        const found = list.draw(current);
+        const found = list.draw(current), [name, ...others] = list.narrowed();
+        list.families.hidden = charting && !filtering;
+        list.filters.hidden ||= charting && !filtering;
+        setLabel(filter, "funnel", "Filter" + (others.length ? " · " + (others.length + 1) : name ? " · " + name : ""), "refine");
+        filter.setAttribute("aria-expanded", String(filtering));
         if (charting) analytics.draw(found, current, untestedModels(found).length, !!picker.testing, picker.busy,
             picker.rows.filter(row => row.role === "Embedding"));
         details.draw(current);
@@ -89,7 +100,7 @@ export function modelPicker(api, settings, changed, closed) {
     function drawDefaults() {
         const {native, comfy} = picker;
         defaults = listed === "host" ? scriptModels(picker.rows, settings).filter(({call}) => (call === "local.textGen" ? comfy : native).models) : [];
-        defaultLine.hidden = !defaults.length;
+        defaultLine.hidden = charting || !defaults.length;
         defaultLine.replaceChildren(icon("brackets-curly", "direct"), "Script defaults", ...defaults.map(({call, saved, row}) =>
             element("span", {}, call + " · ", element("strong", {textContent:row ? shortName(row.name) : saved ? saved + " (choose again)" : "Not set"}),
                 row && !saved ? " (the only one)" : "")));
@@ -127,7 +138,6 @@ export function modelPicker(api, settings, changed, closed) {
             found = models.map(model => ({...details[model], provider:server, model, name:model}));
         }
         picker.rows = found.map(row => ({...row, id:row.provider + ":" + row.model}));
-        lookupAll.hidden = server !== "host";
         listed = server;
         note.textContent = errors.join(" ");
         rescan.disabled = picker.busy;
@@ -136,6 +146,7 @@ export function modelPicker(api, settings, changed, closed) {
     function toggle(open = box.hidden) {
         box.hidden = !open;
         if (!open) return;
+        filtering = false;
         const provider = readRewrite("model")?.provider;
         source.value = !usesComfy() && provider && provider !== "native" ? provider : "host";
         list.reset();

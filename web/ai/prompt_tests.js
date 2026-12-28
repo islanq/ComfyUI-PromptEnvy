@@ -7,7 +7,7 @@ import { showPrompt } from "../shared/ui.js";
 const fields = [["name", "Name", "input"], ["system_prompt", "System prompt (optional)", "textarea"], ["instructions", "Instructions", "textarea"],
     ["prompt", "Prompt", "textarea"], ["expected", "Expected result", "textarea"]];
 // Saved prompts with expected results, run on the models the dashboard is showing.
-export function promptTests({ask, pick, run}) {
+export function promptTests({ask, pick, run, answer}) {
     let rows = [], current, tests = [], results = [], editing, busy, blocked;
     const skipped = new Set();
     const list = element("div", {className:"pe-tests-list", role:"group", ariaLabel:"Prompt tests"});
@@ -93,6 +93,7 @@ export function promptTests({ask, pick, run}) {
         label();
         const {names, found, groups} = testScores(rows, results, chosen(), pathOf(embedder.value));
         charts.hidden = !groups.length;
+        answer(groups);
         bars.replaceChildren(...groups.map(({row, setup, group, mean, extras}) => {
             const track = element("span", {className:"pe-analytics-track"}, element("i"));
             track.firstChild.style.width = Math.max(0, mean) * 100 + "%";

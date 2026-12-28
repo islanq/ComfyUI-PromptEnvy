@@ -21,7 +21,8 @@ export function modelList(picker) {
     const filters = element("div", {className:"pe-model-filters", role:"group", ariaLabel:"Filter models"});
     const view = element("div", {className:"pe-model-list", role:"group", ariaLabel:"Models"});
     const checked = new Set();
-    let family;
+    // picked is true once a family is chosen here, instead of following the chosen model.
+    let family, picked = false;
     const buttonFor = id => [...view.querySelectorAll("button")].find(item => item.dataset.model === id);
 
     function drawFilters() {
@@ -44,6 +45,7 @@ export function modelList(picker) {
         families.replaceChildren(...[all, ...names].map(name => {
             const tab = button(name + " " + countOf(name), () => {
                 family = name;
+                picked = true;
                 search.value = "";
                 picker.render();
                 families.querySelector("[aria-pressed=true]").focus();
@@ -95,9 +97,16 @@ export function modelList(picker) {
     // Show every family again, starting from the chosen model's.
     function reset() {
         family = undefined;
+        picked = false;
         search.value = "";
     }
-    return {buttonFor, draw, families, filters, reset, search, sorting:iconSelect("sort-descending", sort), view};
+    // The charts compare every model unless a family was chosen.
+    function widen() {
+        if (!picked) family = all;
+    }
+    // What hides some of the models, to name on the charts' Filter button.
+    const narrowed = () => [...(family === all || search.value.trim() ? [] : [family]), ...checked];
+    return {buttonFor, draw, families, filters, narrowed, reset, widen, search, sorting:iconSelect("sort-descending", sort), view};
 }
 
 function matches(row, terms) {

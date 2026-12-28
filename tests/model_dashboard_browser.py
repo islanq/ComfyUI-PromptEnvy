@@ -56,6 +56,21 @@ with open_editor() as (page, _):
     analytics = toolbar.get_by_role("region", name="Analytics")
     bar = analytics.get_by_role("button", name="old, 50 tok/s, ComfyUI, 3 runs")
     assert bar.get_attribute("aria-pressed") == "true" and details.is_hidden() and "different lengths" in analytics.inner_text()
+    # The charts open with their answer and every family, with the filters one click away.
+    headline = analytics.get_by_role("heading", level=3)
+    assert headline.inner_text() == "old: 50 tokens per second"
+    show_filters = toolbar.get_by_role("button", name=re.compile("^Filter"))
+    families = toolbar.get_by_role("group", name="Model family")
+    assert families.is_hidden() and toolbar.get_by_role("button", name="Rescan", exact=True).is_hidden() and show_filters.inner_text() == "Filter"
+    show_filters.click()
+    assert families.get_by_role("button", name=re.compile("^All ")).get_attribute("aria-pressed") == "true"
+    families.get_by_role("button", name="Qwen3-VL 1", exact=True).click()
+    assert show_filters.inner_text() == "Filter · Qwen3-VL" and show_filters.get_attribute("aria-expanded") == "true"
+    # A family you picked stays when the charts are opened again.
+    for _ in range(2):
+        toolbar.get_by_role("button", name="Analytics", exact=True).click()
+    assert show_filters.inner_text() == "Filter · Qwen3-VL"
+    families.get_by_role("button", name=re.compile("^All ")).click()
     bar.focus()
     assert "recent 45 tok/s to 55 tok/s" in analytics.locator(".pe-analytics-tip").inner_text()
     analytics.get_by_role("button", name="Think time", exact=True).click()
@@ -97,6 +112,7 @@ with open_editor() as (page, _):
         ({kind, count, settings:{Instructions:"Cinematic"}})).concat([{kind:"Tries", count:1, settings:{Instructions:"Prompt tags"}}, {kind:"Replies", count:1, settings:{Instructions:"Prompt tags"}}])""")
     source.dispatch_event("change")
     expect(analytics.get_by_role("group", name="Models by replies kept").get_by_role("button")).to_have_count(1)
+    assert headline.inner_text() == "old: you kept 7 of 11 generations"
     assert analytics.get_by_role("group", name="Models by replies kept").get_by_role("button").first.get_attribute("aria-label") == "old, 64%, 7 of 11 generations"
     assert analytics.get_by_role("button", name="old, 23%, 3 of 13 replies, Unchanged 2 · Refused 1").is_visible()
     analytics.get_by_label("Compare by").select_option("Instructions")
@@ -125,6 +141,7 @@ with open_editor() as (page, _):
     expect(ranked).to_have_count(2)
     assert ranked.first.get_attribute("aria-label") == "old, Temperature 0.7 · Thinking Off, similarity 0.90, 1 of 1 tests"
     assert ranked.last.get_attribute("aria-label").endswith("similarity 0.80, 1 of 1 tests, 1 with extra text")
+    assert headline.inner_text() == "old: 0.90 similarity to what you expected"
     analytics.locator(".pe-tests details summary").first.click()
     assert "red fox" in analytics.locator(".pe-tests details pre").first.inner_text()
     filters.get_by_label("Sees images").uncheck()
