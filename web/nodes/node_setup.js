@@ -1,8 +1,10 @@
 // Sets up each PromptEnvy node when it is added to the graph.
 import { api } from "../../../scripts/api.js";
 import { app } from "../../../scripts/app.js";
+import { setupClientCard } from "../director/client_info.js";
 import { openApiDebug } from "../editor/api_debug.js";
 import { autocomplete } from "../editor/autocomplete.js";
+import { setupAttached } from "./attached.js";
 import { testCondition } from "./condition_store.js";
 import { addNodeIcon } from "./node_icons.js";
 import { setupPromptNode } from "./node_prompt.js";
@@ -21,13 +23,14 @@ const setupTrigger = node => triggers(app, api).attach(node);
 
 const setups = {
     PromptEnvy:setupPromptNode,
-    EnvyousClient(node) {
-        suggestIn(node, "template");
-        layoutSeeds(node);
-    },
+    EnvyousClient:setupClient,
     PromptEnvySweep:node => suggestIn(node, "positive", "negative", "values"),
     PromptEnvyCondition:setupCondition,
-    EnvyAdaptationLoader:setupAdapterSide,
+    EnvyLoadAdapter:setupAttached,
+    EnvyAdaptationLoader(node) {
+        setupAdapterSide(node);
+        setupAttached(node);
+    },
     EnvySeed:setupSeedNode,
     EnvySeedRepeater:setupRepeater,
     EnvyTrigger:setupTrigger,
@@ -50,6 +53,15 @@ export function setupNode(node) {
 // Offer suggestions while typing in these text widgets.
 function suggestIn(node, ...keys) {
     for (const key of keys) autocomplete(textBox(widget(node, key)), node, key, null, true);
+}
+
+const clientLabels = {name:"Name", mode:"Mode", director:"Director", seed_mode:"Seed Mode", seed_value:"Seed Value", family:"LoRA Family"};
+
+function setupClient(node) {
+    suggestIn(node, "template");
+    for (const [key, label] of Object.entries(clientLabels)) if (widget(node, key)) widget(node, key).label = label;
+    layoutSeeds(node);
+    setupClientCard(node);
 }
 
 // The Test rule button, which shows the branch the rule would take or last took.

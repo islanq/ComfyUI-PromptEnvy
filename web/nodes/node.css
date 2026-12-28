@@ -12,6 +12,47 @@
     display: none;
 }
 
+/* An adapter attached to the side of another node. --pe-tab is its text. */
+.lg-node[data-pe-attached] {
+    --node-header-height: 24px;
+}
+
+.lg-node[data-pe-attached] [data-part="node-frame"] {
+    margin: 3px 0;
+}
+
+.lg-node[data-pe-attached="left"] [data-part="node-frame"] {
+    border-radius: 8px 0 0 8px;
+    box-shadow: inset -3px 0 var(--pe-direct);
+}
+
+.lg-node[data-pe-attached="right"] [data-part="node-frame"] {
+    border-radius: 0 8px 8px 0;
+    box-shadow: inset 3px 0 var(--pe-direct);
+}
+
+.lg-node[data-pe-attached] :is([data-part="node-title"], .bottom-full),
+.lg-node[data-pe-attached="left"] [data-testid="slot-connection-dot"].right-0,
+.lg-node[data-pe-attached="right"] [data-testid="slot-connection-dot"].left-0 {
+    display: none;
+}
+
+.lg-node[data-pe-attached] [data-part="node-header-lead"]::after {
+    content: var(--pe-tab);
+}
+
+[data-pe-tabs="Vertical"] .lg-node[data-pe-attached] .lg-node-header {
+    width: 24px;
+    height: auto;
+    padding: 4px 0 9px;
+    writing-mode: vertical-rl;
+}
+
+/* Keep the wires at the top, level with the socket. */
+[data-pe-tabs="Vertical"] .lg-node[data-pe-attached] [data-testid="slot-connection-dot"] {
+    top: 0;
+}
+
 button:has(> .pe-node-icon) {
     justify-content: flex-start;
     gap: 8px;
@@ -26,4 +67,64 @@ button:has(> .pe-node-main) {
 button:has(> .pe-node-main):hover {
     color: var(--pe-accept-text);
     background: color-mix(in srgb, var(--pe-accept) 88%, white);
+}
+
+/* The status card on an Envyous Client. */
+.pe-client-card {
+    display: grid;
+    align-content: center;
+    gap: 4px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    padding: 6px 12px;
+    overflow: hidden;
+    border: 1px solid var(--pe-divider);
+    border-radius: 9px;
+    color: var(--pe-text);
+    background: var(--pe-field);
+    font: 12px/1.4 var(--pe-font);
+    cursor: pointer;
+}
+
+.pe-client-card:hover {
+    border-color: var(--pe-control-border);
+}
+
+.pe-client-card > * {
+    display: grid;
+    grid-template-columns: 14px 44px minmax(0, 1fr);
+    align-items: center;
+    gap: 7px;
+}
+
+.pe-client-card > b {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    padding-bottom: 3px;
+    font: 600 13px/1.4 var(--pe-font-title);
+}
+
+.pe-client-card span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.pe-client-card div > span:first-of-type,
+.pe-client-card .quiet {
+    color: var(--pe-quiet);
+}
+
+.pe-client-card > b > .pe-kind-write {
+    color: var(--pe-signal);
+}
+
+.pe-client-card .warn span:last-child {
+    color: var(--pe-remove);
+}
+
+.pe-client-card .pe-icon {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
 }

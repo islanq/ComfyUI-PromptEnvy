@@ -51,6 +51,7 @@ def connect_events(page):
         window.events = new EventTarget();
         api.addEventListener = events.addEventListener.bind(events);
         api.apiURL = path => path;
+        app.canvas ??= {setDirty() {}, ds:{scale:1, offset:[0, 0]}};
         ext.setup();
     }""")
 

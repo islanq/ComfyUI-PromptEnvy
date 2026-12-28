@@ -150,6 +150,7 @@ function setupNegativePrompt(node) {
 
     function refresh() {
         const hidden = !(node.properties?.promptEnvyShowNegative || inUse());
+        placeNegativeOutputs(node, hidden);
         if (!!field.hidden === hidden) return;
         const previousHeight = node.computeSize()[1];
         field.hidden = hidden;
@@ -162,6 +163,7 @@ function setupNegativePrompt(node) {
 
     refreshAfter(node, "configure", refresh);
     refreshAfter(node, "onConnectionsChange", refresh);
+    refreshAfter(node, "onResize", () => placeNegativeOutputs(node, field.hidden));
     const changed = field.callback;
     field.callback = function(...args) {
         const result = changed?.apply(this, args);
@@ -181,9 +183,25 @@ function setupNegativePrompt(node) {
     refresh();
 }
 
-// Don't draw or click the negative outputs while the prompt is hidden, unless they are connected.
+// An output with its own position leaves its row, so the others close up. Put the hidden ones behind the first output.
+function placeNegativeOutputs(node, hidden) {
+    for (const slot of node.outputs ?? []) if (isNegativeOutput(slot)) slot.pos = hidden ? [node.size[0] - 9, 14] : undefined;
+}
+
+// Don't draw or click the negative outputs while the prompt is hidden, and don't leave room for them.
 // They stay on the node, so output numbers in saved workflows and API links don't change.
+// Nodes 2.0 always shows every output.
 function hideNegativeOutputs(node, field) {
+    const computeSize = node.computeSize;
+    node.computeSize = function(...args) {
+        const size = computeSize.apply(this, args);
+        if (!field.hidden || globalThis.LiteGraph?.vueNodesMode) return size;
+        const {inputs = [], outputs = []} = this;
+        const rows = Math.max(inputs.filter(input => !input.widget).length, outputs.filter(output => !isNegativeOutput(output)).length);
+        size[1] -= Math.max(0, outputs.length - rows) * (globalThis.LiteGraph?.NODE_SLOT_HEIGHT ?? 20);
+        return size;
+    };
+
     const hit = node.getSlotInPosition;
     if (hit) node.getSlotInPosition = function(...args) {
         const found = hit.apply(this, args);
@@ -197,7 +215,7 @@ function hideNegativeOutputs(node, field) {
             if (!isNegativeOutput(slot) || wrapped.has(slot) || typeof slot.draw !== "function") continue;
             const draw = slot.draw;
             Object.defineProperty(slot, "draw", {configurable:true, writable:true, value:function(...args) {
-                if (!field.hidden || this.links?.length) return draw.apply(this, args);
+                if (!field.hidden) return draw.apply(this, args);
             }});
             wrapped.add(slot);
         }

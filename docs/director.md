@@ -15,6 +15,21 @@ Give a **PromptEnvy** node a unique `director` name (default `Main`). Set its se
 
 ![A shared variable and the Hair client, each with its resolved result](director-editor.png)
 
+Each client’s card shows whether it follows its Director, and where its seed, model, CLIP and LoRAs come from. Click the card or **Client Info** for the details, such as **Receiving sdxl_base from Main** or **Overriding Main with clip_detail**. The window also lists the variables and clients its text uses and what its outputs feed. **Show node** finds each source on the canvas. If nothing broadcasts under the client’s Director name, choose one of the **Follow** buttons to switch to a Director that does. To use a different model or CLIP, see [adapters](workflow.md#optional-model-and-conditioning-adapters).
+
+![Client Info showing a model received from the Director and a CLIP overridden on the client](client-info.png)
+
+### See who is broadcasting
+
+A broadcasting PromptEnvy node has a softly breathing light, and its clients glimmer in the same color. Each Director name gets its own color, so you can tell groups apart.
+
+![Two PromptEnvy nodes, one green and one blue, sending signals to their clients during a run](broadcast-lights.gif)
+
+- While a workflow you queued runs, rings spread from the broadcaster, signals travel to each client, and the meter on the client’s card moves.
+- Colors stay the same while a group is broadcasting. They are chosen again when you reload the page. With more than eight groups, colors repeat.
+- Only nodes in the running job light up. Standalone, muted and bypassed clients stay dark, and so do two broadcasters that share a name.
+- Choose **Still** under **Settings → PromptEnvy → Broadcast lights** to keep the colors without movement, or **Off** to hide them. If your system asks for reduced motion, the lights stay still.
+
 Turning broadcast off hides the rows and stops directing that group. Switch clients to Standalone if they need to run without a broadcasting director.
 
 Try these four clients with one director.
@@ -31,7 +46,7 @@ Replace the example LoRAs with installed files. Connect Base and Upscale to thei
 - Client references are case-sensitive and work in client templates. Use unique names like `Hair_Color` without spaces. A missing, duplicate or circular reference reports an error. The main positive and negative templates can’t reference clients.
 - Use `{{Main.prompt}}` in an Envyous Client template to insert its Director’s resolved positive prompt. Replace `Main` with the matching Director name. For example, `{{Main.prompt}}, fine detail` appends text for an upscale pass. The client’s [LoRA mapping rules](#model-aware-lora-mappings) can replace or omit any matching LoRA tags in that text.
 - Use `{{Main.text}}` for the positive prompt with LoRA tags removed or `{{Main.loras}}` for just its active LoRA tags. Click **Add LoRA** (the purple stack icon) in a client template inside Resolve & Preview, or type `<lora:` in the client template to search and insert a LoRA.
-- **derived** hashes the master seed and client name. Renaming changes the derived seed. **inherit** copies the master. **offset** adds seed_value modulo 2⁵³. **fixed** uses seed_value independently, though references can still change. Standalone clients use seed_value and their own template without joining a director.
+- **derived** hashes the master seed and client name. Renaming changes the derived seed. **inherit** copies the master. **offset** adds seed_value modulo 2⁵³. **fixed** uses seed_value independently, though references can still change. Standalone clients use seed_value and their own template without joining a director. The node shows **Seed Value** only when the chosen mode uses it.
 - Each ComfyUI prompt submission resolves shared values once. Every image in a single batch shares the snapshot. Queue separate prompts to reroll. The preview uses current widget values, so changing seeds or wildcard files before queueing can change results.
 - Keep client names and Director settings local. Connected seeds resolve when their upstream nodes run. API submissions must include the director and referenced clients in the prompt. Preview supports up to 256 clients. Use the standard ComfyUI prompt server and keep a group in one graph.
 - With local seeds, only a client’s resolved text and seed enter its snapshot. Connected seeds can also add dependencies on referenced clients. Editing Upscale leaves Base's inputs unchanged. ComfyUI decides cache reuse and can still evict results. A fixed seed does not freeze wildcard files or model weights.
@@ -79,7 +94,7 @@ To share an editable part of the prompt, put it in a Director variable named `Sh
 
 ### Model-aware LoRA mappings
 
-Turn on **Director broadcast** and expand **LoRA mappings**. Add a rule with a name, target family, source LoRA, replacement LoRA, and weight. Set the client’s **Target family** to match the rule. **Default family** is used when the client leaves its target blank.
+Turn on **Director broadcast** and expand **LoRA mappings**. Add a rule with a name, target family, source LoRA, replacement LoRA, and weight. Set the client’s **Target family** (**LoRA Family** on the node) to match the rule. **Default family** is used when the client leaves its target blank.
 
 For example, the Director can keep `<lora:krea2_turbo_distill_8Step_r256.safetensors:1>` in its prompt. Add a rule named `Turbo sub` for **Krea2 Turbo**, with `krea2_turbo_distill_8Step_r256` as the source, `krea2_turbo_ultra_4steps.safetensors` as the replacement, and `0.4` as the weight. Set the client's template to `{{Main.prompt}}`. Its preview and queued text will use `<lora:krea2_turbo_ultra_4steps.safetensors:0.4>`.
 

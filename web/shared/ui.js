@@ -19,7 +19,7 @@ export function loadTheme() {
     if (!themeReady) {
         const root = document.documentElement;
         root.classList.toggle("pe-assume-dark", getComputedStyle(root).colorScheme === "normal");
-        themeReady = loadStyles(["shared/tokens.css", "nodes/node.css"]);
+        themeReady = loadStyles(["shared/tokens.css", "nodes/node.css", "director/signals.css"]);
     }
     return themeReady;
 }

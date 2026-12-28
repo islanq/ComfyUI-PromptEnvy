@@ -4,6 +4,10 @@ import { setupCommunity } from "./community/community_store.js";
 import { envyLog, envyWarn } from "./shared/console.js";
 import { configure, setupWords } from "./editor/dictionary.js";
 import { setupHistory } from "./history/history.js";
+import { chooseTabLayout } from "./nodes/attached.js";
+import { tabLayouts } from "./nodes/attached_store.js";
+import { setSignalStyle } from "./director/signals.js";
+import { signalStyles } from "./director/signals_store.js";
 import { monitorSetting, setupInspector } from "./inspector/inspector_recorder.js";
 import { populateLoras } from "./lora/lora_store.js";
 import { magnifierSetting, setupMagnifier } from "./shared/magnifier.js";
@@ -16,6 +20,8 @@ import { watchId } from "./editor/wildcard_panel.js";
 import { placementSetting, sizeSetting } from "./shared/windows.js";
 
 export const logSetting = "PromptEnvy.LoRAs.DisplayLoaded";
+const tabLayoutSetting = "PromptEnvy.Display.AdapterTabs";
+const signalSetting = "PromptEnvy.Display.Signals";
 const forceSetting = "PromptEnvy.LoRAs.ForcePopulate";
 const dictionarySetting = "PromptEnvy.Autocomplete.DictionaryURL";
 // Switches whose changes are reported in the server console.
@@ -64,6 +70,16 @@ function addWindowSettings(settings, app) {
         tooltip:"Icons only shows a button's name when you hover it. Buttons on nodes keep their text, and small icon buttons keep their icon.",
     });
     setupButtonStyle(settings.getSettingValue(buttonStyleSetting));
+    settings.addSetting({
+        id:tabLayoutSetting, name:"Attached adapter tabs", type:"combo", defaultValue:tabLayouts[0], options:tabLayouts, onChange:chooseTabLayout,
+        tooltip:"Vertical tabs hang beside the node and take less room between nodes. Horizontal tabs stay on one row.",
+    });
+    chooseTabLayout(settings.getSettingValue(tabLayoutSetting));
+    settings.addSetting({
+        id:signalSetting, name:"Broadcast lights", type:"combo", defaultValue:signalStyles[0], options:signalStyles, onChange:setSignalStyle,
+        tooltip:"The colored lights around a broadcasting PromptEnvy node and its clients. Still keeps the colors without the movement.",
+    });
+    setSignalStyle(settings.getSettingValue(signalSetting));
     addSwitch(settings, sizeSetting, "Remember window size", true, "Restore the size of PromptEnvy windows when reopened.");
     addSwitch(settings, placementSetting, "Remember window placement", true, "Restore window positions when reopened.");
     addSwitch(settings, magnifierSetting, "Magnify text while selecting", true, "Show an enlarged view of the text above the pointer while you drag to select it.");

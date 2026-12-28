@@ -32,19 +32,22 @@ class EnvyLoadAdapter:
     FUNCTION = "load"
     RETURN_TYPES = (TYPE,)
     RETURN_NAMES = ("adapter",)
-    DESCRIPTION = "Supply a base model and optional CLIP. Chaining keeps earlier LoRAs and inherits CLIP unless replaced."
+    DESCRIPTION = ("Supply a base model and optional CLIP. Chaining keeps earlier LoRAs and inherits anything left empty. "
+                   "On an Envyous Client, a model or CLIP left empty comes from its Director.")
 
     @classmethod
     def INPUT_TYPES(cls):
-        return {"required": {"model": ("MODEL",)},
-                "optional": {"clip": ("CLIP",), "adapter": (TYPE,),
+        return {"optional": {"model": ("MODEL",), "clip": ("CLIP",), "adapter": (TYPE,),
                              "vae": ("VAE", {"tooltip": "Connect only with a Krea 2 reference LoRA, such as the style reference LoRA. "
                                                         "Without one, leave this empty."})}}
 
-    def load(self, model, clip=None, adapter=None, vae=None):
+    def load(self, model=None, clip=None, adapter=None, vae=None):
         if adapter is None:
+            if model is None:
+                raise ValueError("Connect a model to EnvyLoad Adapter, or use it on an Envyous Client whose Director has one.")
             return (Adapter(model, clip, vae=vae),)
-        return (replace(adapter, model=model, clip=clip if clip is not None else adapter.clip,
+        return (replace(adapter, model=model if model is not None else adapter.model,
+                        clip=clip if clip is not None else adapter.clip,
                         vae=vae if vae is not None else adapter.vae),)
 
 

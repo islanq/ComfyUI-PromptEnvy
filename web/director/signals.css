@@ -1,0 +1,177 @@
+/* Lights around broadcasting and receiving nodes. signals.js places them. */
+.pe-signals {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.pe-signals > div {
+    position: absolute;
+    transform-origin: 0 0;
+}
+
+[data-pe-signals="Off"] .pe-signals {
+    display: none;
+}
+
+.pe-signal {
+    position: absolute;
+}
+
+.pe-signal > * {
+    position: absolute;
+    inset: 0;
+    border-radius: 10px;
+    opacity: 0;
+}
+
+.pe-signal > b {
+    box-shadow: 0 0 0 1.5px var(--pe-signal), 0 0 22px 2px var(--pe-signal);
+    animation: pe-breathe 5s ease-in-out infinite alternate;
+}
+
+/* A client only glimmers until a job runs. */
+.pe-signal.receive > b {
+    --low: .08;
+    --high: .26;
+    animation-duration: 7s;
+}
+
+.pe-signal.live > b {
+    --low: .55;
+    --high: 1;
+    animation-duration: .8s;
+}
+
+/* Rings leave a broadcaster and close in on a client. */
+.pe-signal > i {
+    border: 2px solid var(--pe-signal);
+}
+
+.pe-signal.live > i {
+    animation: pe-send 2.4s cubic-bezier(.2, .6, .4, 1) infinite;
+}
+
+.pe-signal.receive.live > i {
+    animation: pe-receive 2.4s cubic-bezier(.5, 0, .7, .6) infinite;
+}
+
+.pe-signal > i:nth-of-type(2) { animation-delay: -.8s; }
+.pe-signal > i:nth-of-type(3) { animation-delay: -1.6s; }
+
+.pe-beam {
+    position: absolute;
+    opacity: 0;
+    transition: opacity .5s;
+}
+
+.pe-beam.live {
+    opacity: 1;
+}
+
+.pe-beam svg {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: visible;
+}
+
+.pe-beam path {
+    fill: none;
+    stroke: var(--pe-signal);
+    stroke-width: 1.5;
+    stroke-dasharray: 2 7;
+    stroke-linecap: round;
+    opacity: .55;
+}
+
+.pe-beam i {
+    position: absolute;
+    width: 34px;
+    height: 5px;
+    border-radius: 5px;
+    background: linear-gradient(90deg, transparent, var(--pe-signal) 70%, #fff);
+    offset-path: var(--beam);
+    offset-anchor: 100% 50%;
+    opacity: 0;
+    will-change: transform;
+}
+
+.pe-beam.live i {
+    animation: pe-travel 1.8s cubic-bezier(.45, .1, .55, .9) infinite;
+}
+
+.pe-beam i:nth-of-type(2) { animation-delay: -.6s; }
+.pe-beam i:nth-of-type(3) { animation-delay: -1.2s; }
+
+/* The meter on a client's card: still until data arrives. */
+.pe-wave {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 14px;
+}
+
+.pe-wave i {
+    width: 3px;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--pe-signal);
+    opacity: .45;
+    transform: scaleY(.2);
+}
+
+.live > b .pe-wave i {
+    opacity: 1;
+    animation: pe-wave .7s ease-in-out infinite alternate;
+}
+
+.pe-wave i:nth-child(2) { animation-delay: -.5s; }
+.pe-wave i:nth-child(3) { animation-delay: -.2s; }
+.pe-wave i:nth-child(4) { animation-delay: -.9s; }
+.pe-wave i:nth-child(5) { animation-delay: -.35s; }
+
+[data-pe-signals="Off"] .pe-wave {
+    display: none;
+}
+
+@keyframes pe-breathe {
+    from { opacity: var(--low, .16); }
+    to { opacity: var(--high, .55); }
+}
+
+@keyframes pe-send {
+    from { scale: 1; opacity: .9; }
+    to { scale: var(--spread); opacity: 0; }
+}
+
+@keyframes pe-receive {
+    from { scale: var(--spread); opacity: 0; }
+    to { scale: 1; opacity: .9; }
+}
+
+@keyframes pe-travel {
+    0% { offset-distance: 0%; opacity: 0; }
+    15%, 85% { opacity: 1; }
+    100% { offset-distance: 100%; opacity: 0; }
+}
+
+@keyframes pe-wave {
+    to { transform: scaleY(1); }
+}
+
+[data-pe-signals="Still"] :is(.pe-signal, .pe-beam, .pe-wave) * {
+    animation: none !important;
+}
+
+[data-pe-signals="Still"] .pe-signal > b { opacity: .4; }
+[data-pe-signals="Still"] .pe-signal.receive > b { opacity: .2; }
+[data-pe-signals="Still"] .pe-signal.live > b { opacity: .9; }
+
+@media (prefers-reduced-motion: reduce) {
+    :is(.pe-signal, .pe-beam, .pe-wave) * { animation: none !important; }
+    .pe-signal > b { opacity: .4; }
+    .pe-signal.receive > b { opacity: .2; }
+    .pe-signal.live > b { opacity: .9; }
+}

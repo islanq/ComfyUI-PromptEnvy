@@ -1,6 +1,7 @@
 // Registers PromptEnvy with ComfyUI. Nodes are set up in node_setup.js and settings in settings.js.
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
+import { setupSignals } from "./director/signals.js";
 import { conditionHistory } from "./nodes/condition_store.js";
 import { showWarning } from "./shared/console.js";
 import { openEditor } from "./editor/editor.js";
@@ -51,7 +52,11 @@ app.registerExtension({
     setup() {
         setupNodeIcons(app);
         window.EnvyTrigger = triggers(app, api);
-        watchSeeds(app, api, watchTextGenOutputs(app, api));
+        const signalQueued = setupSignals(api), textGenQueued = watchTextGenOutputs(app, api);
+        watchSeeds(app, api, (...job) => {
+            signalQueued(...job);
+            textGenQueued?.(...job);
+        });
         const warn = detail => showWarning(app, detail);
         setupSettings(app, api, warn);
         // Problems a node worked around while the workflow kept running.
