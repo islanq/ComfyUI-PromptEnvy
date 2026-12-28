@@ -8,6 +8,10 @@
     mask: var(--pe-node-icon) center / contain no-repeat;
 }
 
+[data-pe-buttons="Text only"] .pe-node-icon {
+    display: none;
+}
+
 button:has(> .pe-node-icon) {
     justify-content: flex-start;
     gap: 8px;

@@ -8,9 +8,11 @@ export function element(tag, props = {}, ...children) {
 }
 
 // Name an icon from icons.js to show it before the label. Kind sets its color.
-export function button(label, onclick, {icon:name, kind, ...props} = {}) {
-    const control = element("button", {type:"button", textContent:label, onclick, ...props});
-    if (name) control.prepend(icon(name, kind));
+// The button style setting can hide the label. Set content when the text is data, such as a folder or tag, to always show it.
+export function button(label, onclick, {icon:name, kind, content = false, ...props} = {}) {
+    const control = element("button", {type:"button", onclick, ...props});
+    if (name && label && !content) setLabel(control, name, label, kind);
+    else control.append(...name ? [icon(name, kind)] : [], label);
     return control;
 }
 
@@ -20,8 +22,8 @@ export function iconButton(name, label, onclick, {className = "", ...props} = {}
 }
 
 // Change a button's icon and text.
-export function setLabel(control, name, label) {
-    control.replaceChildren(icon(name), label);
+export function setLabel(control, name, label, kind) {
+    control.replaceChildren(icon(name, kind), element("span", {className:"pe-label", textContent:label}));
 }
 
 // Change what an icon button shows and does.

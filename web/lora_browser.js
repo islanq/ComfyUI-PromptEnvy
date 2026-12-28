@@ -271,7 +271,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
                     folder = path;
                     drawFolders();
                     render(true);
-                }, {icon:!path ? "stack" : folder.startsWith(path) ? "folder-open" : "folder", kind:path ? "refine" : "direct",
+                }, {icon:!path ? "stack" : folder.startsWith(path) ? "folder-open" : "folder", kind:path ? "refine" : "direct", content:true,
                     ariaCurrent:String(path === folder), title:path || "All LoRAs"});
                 choice.style.paddingInlineStart = 8 + 12 * Math.max(0, path.split("/").length - 2) + "px";
                 choice.append(element("small", {textContent:counts.get(path)}));

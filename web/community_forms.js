@@ -71,7 +71,7 @@ function tagPicker(api, status) {
         const words = search.value.toLowerCase().replaceAll("_", " ").split(/\s+/).filter(Boolean);
         const found = words.length ? Object.keys(tags).filter(name => !chosen.has(name) && words.every(word => name.includes(word)))
             .sort((a, b) => a.length - b.length).slice(0, 10) : [];
-        matches.replaceChildren(...found.length || !words.length ? found.map(name => button(name, () => pick(name), {icon:"plus-circle", kind:"write"})) : ["No Civitai tag matches. Try another word."]);
+        matches.replaceChildren(...found.length || !words.length ? found.map(name => button(name, () => pick(name), {icon:"plus-circle", kind:"write", content:true})) : ["No Civitai tag matches. Try another word."]);
     }
     const search = field("input", "Tags", {type:"search", placeholder:"Such as portrait or outdoors", oninput:draw, onkeydown:event => {
         if (event.key !== "Enter") return;

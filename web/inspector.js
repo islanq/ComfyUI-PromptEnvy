@@ -144,7 +144,7 @@ export async function openInspector(enableDragging, api, app) {
     const clear = button("Clear live", () => { clearRuns(); render(); }, {icon:"broom", title:"Clear live records in this tab"});
     dialog.querySelector("header").prepend(icon("fingerprint", "refine"));
     dialog.querySelector(".pe-button-close").before(toggle, clear);
-    dialog.insertAdjacentHTML("beforeend", `<nav><label>Workflow <select aria-label="Workflow"></select></label><button data-dashboard>Dashboard</button>
+    dialog.insertAdjacentHTML("beforeend", `<nav><label>Workflow <select aria-label="Workflow"></select></label><button data-dashboard></button>
         <small role="status" data-storage></small></nav>
     <nav><label>Run <select aria-label="Inspected run"></select></label>
         <label>Compare with <select aria-label="Baseline run"></select></label></nav>
@@ -156,7 +156,7 @@ export async function openInspector(enableDragging, api, app) {
     <small>Cached means ComfyUI reported a cache hit. Started means execution began. Received means live output arrived. Recovered means output came from job history. Unknown means neither event was observed. Input changes are comparisons, not cache decisions.</small>`);
     const [workflowPicker, selected, baseline, filter] = dialog.querySelectorAll("select");
     const dashboardButton = dialog.querySelector("[data-dashboard]");
-    dashboardButton.prepend(icon("chart-bar", "keep"));
+    setLabel(dashboardButton, "chart-bar", "Dashboard", "keep");
     const storage = dialog.querySelector("[data-storage]");
     const current = workflowIdentity(app?.graph?.serialize?.());
     let archived = [], revision = 0, sortKey = 2, direction = 1;

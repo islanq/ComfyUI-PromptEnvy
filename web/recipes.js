@@ -1,4 +1,4 @@
-import { button, element, field, iconButton, iconSelect, setOptions, toolbar } from "./components.js";
+import { button, element, field, iconButton, iconSelect, setLabel, setOptions, toolbar } from "./components.js";
 import { icon } from "./icons.js";
 import { dryRunRecipe, flattenRecipe, operations, readRecipes, recipeEntries, recipeLabel, recipeProblem, renameRecipe, storageKey, writeRecipes } from "./recipe_store.js";
 import { downloadJSON } from "./save_notice.js";
@@ -200,7 +200,7 @@ export async function openRecipes(api, enableDragging, sample, connected = false
         if (choices.some(([, value]) => value === previous)) operation.value = previous;
         operation.ariaLabel = draft.parts ? "Bundle recipe" : "Cleanup step";
         operation.title = draft.parts ? "Choose a saved recipe" : "Choose a step";
-        add.replaceChildren(icon("plus-circle", "write"), draft.parts ? "Add recipe" : "Add step");
+        setLabel(add, "plus-circle", draft.parts ? "Add recipe" : "Add step", "write");
         add.disabled = items.length >= 24 || !choices.length;
         steps.replaceChildren(...items.map((item, index) => stepCard(items, item, index)));
         if (!items.length) steps.textContent = !draft.parts ? "Add steps to build a reusable recipe." :

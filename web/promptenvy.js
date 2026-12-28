@@ -15,6 +15,7 @@ import { macroData } from "./library_store.js";
 import { loraCopyMenu } from "./lora_copy.js";
 import { populateLoras } from "./lora_store.js";
 import { rememberPicks } from "./memory_store.js";
+import { buttonStyles, buttonStyleSetting, setButtonStyle, setupButtonStyle } from "./button_style.js";
 import { modelPathModes, modelPathSetting, setModelPathMode } from "./model_paths.js";
 import { apply, names, widget } from "./prompt_node.js";
 import { mainMenu } from "./main_menu.js";
@@ -328,6 +329,15 @@ app.registerExtension({
             tooltip:"Control path visibility in PromptEnvy model menus.",
         });
         setModelPathMode(settings.getSettingValue(modelPathSetting));
+        settings.addSetting({
+            id:buttonStyleSetting, name:"Button style", type:"combo", defaultValue:buttonStyles[0], options:buttonStyles,
+            onChange(value) {
+                setButtonStyle(value);
+                app.canvas?.setDirty?.(true, true);
+            },
+            tooltip:"Icons only shows a button's name when you hover it. Buttons on nodes keep their text, and small icon buttons keep their icon.",
+        });
+        setupButtonStyle(settings.getSettingValue(buttonStyleSetting));
         for (const [id, name, defaultValue, tooltip] of [
             [sizeSetting, "Remember window size", true, "Restore the size of PromptEnvy windows when reopened."],
             [placementSetting, "Remember window placement", true, "Restore window positions when reopened."],
