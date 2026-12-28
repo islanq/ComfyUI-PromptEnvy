@@ -9,11 +9,11 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy import local_ai
+from promptenvy.ai import local_ai
 
 
 def setUpModule():
-    from promptenvy import model_info
+    from promptenvy.ai import model_info
     folder = TemporaryDirectory()
     unittest.addModuleCleanup(folder.cleanup)
     database = patch.object(model_info, "DATABASE", Path(folder.name, "models.sqlite3"))
@@ -130,7 +130,7 @@ class LocalAITests(TestCase):
         from pathlib import Path
         from tempfile import TemporaryDirectory
         from types import SimpleNamespace
-        from promptenvy import native_ai, native_models
+        from promptenvy.ai import native_ai, native_models
 
         with TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -219,7 +219,7 @@ class LocalAITests(TestCase):
         from pathlib import Path
         from fake_backend import fake_llama
         import time
-        from promptenvy import native_ai
+        from promptenvy.ai import native_ai
 
         with fake_llama("""
 import time
@@ -261,7 +261,7 @@ class Llama:
         from fake_backend import fake_llama
         from contextlib import redirect_stderr
         from io import StringIO
-        from promptenvy import native_ai
+        from promptenvy.ai import native_ai
 
         with fake_llama("""
 class Llama:
@@ -279,7 +279,7 @@ class Llama:
 
     def test_windows_illegal_instruction(self):
         from pathlib import Path
-        from promptenvy import native_backend
+        from promptenvy.ai import native_backend
         for code in (-1073741795, 0xc000001d):
             self.assertTrue(native_backend.illegal_instruction(code))
             error = OSError("Windows Error")
@@ -294,13 +294,14 @@ class Llama:
         import sys
         from pathlib import Path
         from tempfile import TemporaryDirectory
-        from promptenvy import native_ai
+        from promptenvy.ai import native_ai
 
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             script = root / "native_ai.py"
-            for name in ("native_ai.py", "native_backend.py", "user_files.py"):
-                (root / name).write_bytes(Path(native_ai.__file__).with_name(name).read_bytes())
+            for name in ("native_ai.py", "ai/native_backend.py", "shared/user_files.py"):
+                (root / name).parent.mkdir(exist_ok=True)
+                (root / name).write_bytes((Path(native_ai.__file__).parents[1] / name).read_bytes())
             backend = root / "trusted backend"
             package_dir = backend / "llama_cpp"
             package_dir.mkdir(parents=True)
@@ -329,13 +330,13 @@ def llama_supports_gpu_offload(): return False
             self.assertIn("absolute folder", result.stderr)
 
     def test_gpu_backend_selection_and_probe_failure(self):
-        from promptenvy import native_backend
+        from promptenvy.ai import native_backend
         from tempfile import TemporaryDirectory
         from pathlib import Path
         from types import SimpleNamespace
         import sys
 
-        with TemporaryDirectory() as tmp, patch.object(native_backend, "__file__", str(Path(tmp)/"native_backend.py")):
+        with TemporaryDirectory() as tmp, patch.object(native_backend, "ROOT", Path(tmp)):
             root = Path(tmp)
             for config, folder in [("gguf_backend", "cpu"), ("gguf_gpu_backend", "gpu")]:
                 package = root / folder / "llama_cpp"

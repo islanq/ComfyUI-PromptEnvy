@@ -57,8 +57,8 @@ def check(pw, shots=None):
     field = page.get_by_label("positive template")
     field.fill("sky, <lora:old/light.safetensors:0.6>, <lora:solo:1>")
     page.evaluate("""async url => {
-        const {browseLoras} = await import(url + "lora_browser.js");
-        const {loraIndex} = await import(url + "lora_store.js");
+        const {browseLoras} = await import(url + "lora/lora_browser.js");
+        const {loraIndex} = await import(url + "lora/lora_store.js");
         await browseLoras(document.querySelector("textarea"), api, () => loraIndex(api), () => {});
     }""", extension)
     window = page.get_by_role("dialog", name="LoRA browser")
@@ -219,8 +219,8 @@ def check(pw, shots=None):
     expect(window).to_have_count(0)
     page.evaluate(hold, "lora_catalog")
     page.evaluate("""async url => {
-        const {browseLoras} = await import(url + "lora_browser.js");
-        const {freshLoraIndex} = await import(url + "lora_store.js");
+        const {browseLoras} = await import(url + "lora/lora_browser.js");
+        const {freshLoraIndex} = await import(url + "lora/lora_store.js");
         localStorage.clear();
         paths.push("late.safetensors");
         await browseLoras(document.querySelector("textarea"), api, () => freshLoraIndex(api), () => {});

@@ -3,8 +3,8 @@ from unittest.mock import patch
 import subprocess
 
 from test_node import package
-from promptenvy import native_snippets as native
-from promptenvy.engine import resolve
+from promptenvy.scripting import native_snippets as native
+from promptenvy.prompts.engine import resolve
 
 
 class NativeSnippets(TestCase):

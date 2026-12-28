@@ -5,7 +5,7 @@ from urllib.parse import unquote
 from aiohttp import FormData, web
 from aiohttp.test_utils import TestClient, TestServer
 from test_node import package
-from promptenvy.responses import json_only, read_part, reports_errors, storage_response
+from promptenvy.api.responses import json_only, read_part, reports_errors, storage_response
 
 
 class ResponseTests(IsolatedAsyncioTestCase):

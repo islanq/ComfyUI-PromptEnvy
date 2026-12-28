@@ -5,8 +5,8 @@ from unittest import TestCase, skipUnless
 from unittest.mock import patch as mock
 
 from test_node import package
-from promptenvy import adapters, identity_edit
-from promptenvy.identity_edit import FREE, MATCH, Edit, EnvyIdentityEdit
+from promptenvy.comfy_nodes import adapters, identity_edit
+from promptenvy.comfy_nodes.identity_edit import FREE, MATCH, Edit, EnvyIdentityEdit
 
 try:
     import torch
@@ -36,8 +36,8 @@ class IdentityEdit(TestCase):
         plan = package.PromptEnvy().generate("wave", "", 0, False, False, adapter=base, image="photo")[6]
         plan, = edit(plan, "vae", latent, 4.0)
         self.assertEqual((plan.edit.size, plan.edit.fidelity, plan.edit.placement), ((768, 1024), 4.0, MATCH))
-        with mock("promptenvy.references.encode_edit", side_effect=lambda clip, text, *_: text) as encode, mock(
-                "promptenvy.identity_edit.patch", return_value="patched"):
+        with mock("promptenvy.comfy_nodes.references.encode_edit", side_effect=lambda clip, text, *_: text) as encode, mock(
+                "promptenvy.comfy_nodes.identity_edit.patch", return_value="patched"):
             self.assertEqual(load(plan), ("patched", "clip", "wave"))
             self.assertEqual(load(plan, "negative"), ("patched", "clip", ""))
             encode.assert_called_with("clip", "", ("photo",), plan.edit)

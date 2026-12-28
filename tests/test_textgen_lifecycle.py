@@ -4,7 +4,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from test_node import package
-from promptenvy import comfy_ai
+from promptenvy.ai import comfy_ai
 
 
 class TextGenLifecycle(TestCase):
@@ -26,7 +26,7 @@ class TextGenLifecycle(TestCase):
             comfy_ai._generate(clip, data, messages, options)
 
     def test_worker_failure_does_not_retry_in_server(self):
-        from promptenvy import native_ai
+        from promptenvy.ai import native_ai
         server = Mock()
         server.prompt_queue.get_tasks_remaining.return_value = 0
         folders = SimpleNamespace(__file__="/comfy/folder_paths.py", get_folder_paths=lambda kind: ["/embeddings"],

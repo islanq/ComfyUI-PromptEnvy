@@ -4,10 +4,10 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy import wildcard_editor
-from promptenvy.engine import resolve
-from promptenvy.wildcard_editor import edit_list
-from promptenvy.wildcard_readers import read_list, wildcard_signature
+from promptenvy.prompts import wildcard_editor
+from promptenvy.prompts.engine import resolve
+from promptenvy.prompts.wildcard_editor import edit_list
+from promptenvy.prompts.wildcard_readers import read_list, wildcard_signature
 
 
 class WildcardReaders(TestCase):
@@ -35,7 +35,7 @@ class WildcardReaders(TestCase):
 
     def test_sweep_and_change(self):
         self.write("light.csv", 'text,weight\nday,0\nnight,1\ndawn,2')
-        with patch("promptenvy.comparison.WILDCARDS", self.root):
+        with patch("promptenvy.comfy_nodes.comparison.WILDCARDS", self.root):
             result = package.Sweep().generate("wildcard", "__light__", "", 1, 2, 4, "light", "")
             self.assertEqual(result[3], ["night", "dawn"])
             previous = package.Sweep.IS_CHANGED()
@@ -105,8 +105,8 @@ class WildcardReaders(TestCase):
         self.write("two/style/night.txt", "second")
         one, two = self.root / "one", self.root / "two"
         config = self.write("paths.txt", f"\ufeff# comment\nrelative\n{one}\n{one}\n{two}")
-        with patch("promptenvy.engine.WILDCARDS", local), patch(
-                "promptenvy.wildcard_readers.config_path", return_value=config):
+        with patch("promptenvy.prompts.engine.WILDCARDS", local), patch(
+                "promptenvy.prompts.wildcard_readers.config_path", return_value=config):
             self.assertEqual(wildcard_editor.wildcard_names(local), ["day", "style/night"])
             self.assertEqual(resolve("__day__ __style/night__", 1, {}, root=local), "local first")
             item = edit_list(dict(name="style/night", action="read"), local)

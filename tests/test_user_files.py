@@ -6,7 +6,7 @@ from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy import user_files as files
+from promptenvy.shared import user_files as files
 
 
 class UserFilesTests(IsolatedAsyncioTestCase):

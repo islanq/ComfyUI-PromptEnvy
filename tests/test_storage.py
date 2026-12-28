@@ -5,9 +5,9 @@ from unittest import TestCase
 from unittest.mock import Mock
 
 from test_node import package
-from promptenvy import snippets
-from promptenvy.storage import database
-from promptenvy.history import history
+from promptenvy.prompts import snippets
+from promptenvy.records.storage import database
+from promptenvy.records.history import history
 
 
 class StorageTests(TestCase):
@@ -294,7 +294,7 @@ class StorageTests(TestCase):
 
     def test_corpus(self):
         from importlib import import_module
-        corpus = import_module(package.__name__ + ".corpus")
+        corpus = import_module(package.__name__ + ".records.corpus")
         self.assertEqual(corpus.clauses("Soft_window light, <lora:a_b:0.5> (red fox:1.2). It's f/1.8"),
                          [["soft", "window", "light"], ["red", "fox"], ["it's", "f", "1", "8"]])
         code = "red fox ```python\nimport os\nprint(1)\n``` {python.eval(len('abc'))} {{sky}} __list__\n# note\nblue"

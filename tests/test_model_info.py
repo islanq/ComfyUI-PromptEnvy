@@ -9,7 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy import local_ai, model_info, native_ai, native_models, native_worker
+from promptenvy.ai import local_ai, model_info, native_ai, native_models, native_worker
 
 ABILITIES = dict(writes=True, vision="")
 
@@ -68,7 +68,7 @@ class ModelInfo(TestCase):
         self.assertEqual((test["kind"], test["runs"], test["rate"], len(test["recent"])), ("Speed test", 35, 50, 30))
 
     def test_speed_test_is_the_same_for_every_model(self):
-        from promptenvy import comfy_ai
+        from promptenvy.ai import comfy_ai
         catalog = dict(models=["a"], paths={"a": str(self.path)}, encoder_types=["krea2"])
         with patch.object(comfy_ai, "discover", return_value=catalog), patch.object(comfy_ai, "infer", return_value=("x", "")) as infer:
             result = local_ai.run(dict(provider="comfy", action="speed", model="a", encoder_type="krea2", prompt="mine", thinking=True))
@@ -82,7 +82,7 @@ class ModelInfo(TestCase):
         self.assertEqual((calls, set(result)), ([8, 128], {"seconds"}))
 
     def test_thinking_allowance_for_comfyui(self):
-        from promptenvy import comfy_ai
+        from promptenvy.ai import comfy_ai
         catalog = dict(models=["a"], encoder_types=["krea2"])
         body = dict(provider="comfy", action="rewrite", model="a", encoder_type="krea2", side="positive", mode="Custom", instructions="Edit.", prompt="fox")
         with patch.object(comfy_ai, "discover", return_value=catalog), patch.object(comfy_ai, "infer", return_value=("x", "")) as infer:

@@ -8,7 +8,8 @@ from unittest.mock import Mock, patch
 
 from test_node import package
 from fake_backend import fake_llama
-from promptenvy import native_ai, script_settings
+from promptenvy.ai import native_ai
+from promptenvy.shared import script_settings
 
 BACKEND = """
 import os, time

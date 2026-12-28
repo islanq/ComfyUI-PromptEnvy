@@ -5,7 +5,7 @@ import asyncio
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 from test_node import package
-from promptenvy import reboot
+from promptenvy.api import reboot
 
 
 class RestartTests(IsolatedAsyncioTestCase):

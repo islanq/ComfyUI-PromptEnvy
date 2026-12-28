@@ -6,9 +6,10 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy import comfy_ai, image_traits, vision
-from promptenvy.image_traits import CONNECTED, TRAITS, EnvyImageTraits, parse
-from promptenvy.inputs import Binding
+from promptenvy.ai import comfy_ai, vision
+from promptenvy.comfy_nodes import image_traits
+from promptenvy.comfy_nodes.image_traits import CONNECTED, TRAITS, EnvyImageTraits, parse
+from promptenvy.comfy_nodes.inputs import Binding
 
 
 class ImageTraits(TestCase):

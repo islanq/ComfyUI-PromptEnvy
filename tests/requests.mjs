@@ -1,6 +1,6 @@
 // Shared server requests.
 import assert from "node:assert/strict";
-import { postJSON, queuedJob, readReply } from "../web/requests.js";
+import { postJSON, queuedJob, readReply } from "../web/shared/requests.js";
 
 let sent, reply;
 const api = {fetchApi:async (url, options) => { sent = {url, ...options}; return reply; }};

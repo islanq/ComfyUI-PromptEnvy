@@ -2,8 +2,8 @@ from copy import deepcopy
 from unittest import TestCase
 
 from test_node import package
-from promptenvy import previews
-from promptenvy.director import prepare, preview_clients, MAX
+from promptenvy.api import previews
+from promptenvy.comfy_nodes.director import prepare, preview_clients, MAX
 
 
 def client(name, template, **options):
@@ -182,12 +182,12 @@ class DirectorTests(TestCase):
         self.assertEqual(emit(graph["2"])[0], expected)
         self.assertEqual(emit(graph["2"])[2], [(target, .4, .4), ("other", .8, .8)])
 
-        from promptenvy.history import validate_snapshot
+        from promptenvy.records.history import validate_snapshot
         saved = validate_snapshot(dict(version=1, director="Main", mappings=[rule]))
         self.assertEqual(saved["mappings"][0]["source"], source.casefold())
 
     def test_relative_source_matches_bare_name_and_can_keep_same_lora(self):
-        from promptenvy.director import mapping_table, map_loras
+        from promptenvy.comfy_nodes.director import mapping_table, map_loras
         filename = "tool.safetensors"
         rule = dict(name="Lower weight", family="Turbo", source="tools/" + filename,
                     path="tools/" + filename, weight=.4)
@@ -257,7 +257,7 @@ class DirectorTests(TestCase):
         self.assertEqual(preview["positive"], result[0])
 
     def test_mapping_errors(self):
-        from promptenvy.director import mapping_table, map_loras
+        from promptenvy.comfy_nodes.director import mapping_table, map_loras
         row = dict(name="Light", family="XL", path="one.safetensors")
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             mapping_table(dict(mappings=[row, row]))

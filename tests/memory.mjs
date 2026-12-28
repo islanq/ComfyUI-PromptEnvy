@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { memoryStore, rememberPicks } from "../web/memory_store.js";
+import { memoryStore, rememberPicks } from "../web/library/memory_store.js";
 
 const calls = [], history = [];
 let reply = {items:[]}, ok = true;

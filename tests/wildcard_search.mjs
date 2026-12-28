@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {wildcardAt, wildcardMatches} from "../web/wildcard_search.js";
+import {wildcardAt, wildcardMatches} from "../web/editor/wildcard_search.js";
 
 const name = "atmospheric_details_bright";
 const names = ["atmosphere", name, "details/at_bright"];

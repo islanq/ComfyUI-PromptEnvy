@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Predictions, progress } from "../web/predictions.js";
+import { Predictions, progress } from "../web/history/predictions.js";
 
 const words = result => result?.words.map(word => word.text);
 const learned = new Predictions();

@@ -3,10 +3,10 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy import prompt_queue
+from promptenvy.api import prompt_queue
 from test_director import client, emit
-from promptenvy.director import prepare
-from promptenvy.seeds import EnvySeed, MAX
+from promptenvy.comfy_nodes.director import prepare
+from promptenvy.comfy_nodes.seeds import EnvySeed, MAX
 
 
 class SeedTests(TestCase):
@@ -21,7 +21,7 @@ class SeedTests(TestCase):
             "local": client("Solo", "solo", mode="Standalone", seed_source="local", seed_value=17),
             "wired_main": dict(class_type="PromptEnvy", inputs=dict(seed=["b", 0], broadcast=False)),
         }
-        with patch("promptenvy.seeds.secrets.randbits", return_value=MAX) as draw:
+        with patch("promptenvy.comfy_nodes.seeds.secrets.randbits", return_value=MAX) as draw:
             prepare(dict(prompt=graph))
             draw.assert_called_once_with(53)
         self.assertEqual(graph["main"]["inputs"]["seed"], MAX)
@@ -39,7 +39,7 @@ class SeedTests(TestCase):
             graph = {"8": dict(class_type="EnvySeed", inputs=dict(seed=-1, identity="Main")),
                      "9": dict(class_type="EnvySeed", inputs=dict(seed=123, identity="Fixed")),
                      "1": dict(class_type="PromptEnvy", inputs=dict(seed=2, seed_source="8"))}
-            with patch("promptenvy.seeds.secrets.randbits", return_value=value) as draw:
+            with patch("promptenvy.comfy_nodes.seeds.secrets.randbits", return_value=value) as draw:
                 prompt_queue.prepare_queue(dict(prompt=graph, client_id="browser"), send)
                 draw.assert_called_once()
             self.assertEqual(graph["1"]["inputs"]["seed"], value)

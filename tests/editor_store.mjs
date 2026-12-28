@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import "./comfy_stub.mjs";
 
-const { cleanupSteps, openingTemplates, previewHistory, resolveDraft } = await import("../web/editor_store.js");
+const { cleanupSteps, openingTemplates, previewHistory, resolveDraft } = await import("../web/editor/editor_store.js");
 
 const history = previewHistory(2);
 history.add("a"); history.add("b"); history.add("c");

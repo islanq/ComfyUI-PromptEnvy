@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {populateCatalog, watchCatalog, editCatalog} from "../web/lora_cache.js";
+import {populateCatalog, watchCatalog, editCatalog} from "../web/lora/lora_cache.js";
 
 const paths = Array.from({length:150}, (_,i) => ({path:"test" + i}));
 const index = async () => [...paths];

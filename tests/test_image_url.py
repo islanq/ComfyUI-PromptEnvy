@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from PIL import Image
 from test_node import package
-from promptenvy import image_url
+from promptenvy.comfy_nodes import image_url
 
 
 class ImageURLTests(TestCase):

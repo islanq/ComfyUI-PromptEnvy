@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import {setupThiefReceiver} from "../web/thief.js";
-import {thiefSnapshot} from "../web/thief_store.js";
+import {setupThiefReceiver} from "../web/thief/thief.js";
+import {thiefSnapshot} from "../web/thief/thief_store.js";
 
 const watched = {widgets:[{name:"steps",value:10}, {name:"cfg",value:1}, {name:"api_key",value:"private"}]};
 const thief = {id:2812, comfyClass:"EnvyThief", properties:{"Name or ID":"Pass 1"},

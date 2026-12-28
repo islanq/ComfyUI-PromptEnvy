@@ -7,8 +7,9 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from test_node import package
-from promptenvy import microscript, previews, prompt_queue, script_civitai as api
-from promptenvy.engine import resolve
+from promptenvy.scripting import microscript, script_civitai as api
+from promptenvy.api import previews, prompt_queue
+from promptenvy.prompts.engine import resolve
 
 
 class Scripts(TestCase):
@@ -88,7 +89,7 @@ class Scripts(TestCase):
             request.assert_not_called()
 
     def test_functions_document(self):
-        from promptenvy import user_functions
+        from promptenvy.scripting import user_functions
         with patch.dict(microscript.FUNCTIONS):
             user_functions.load(microscript.FUNCTIONS, user_functions.FILE.with_name("functions.example.txt"))
             self.assertEqual(resolve("{user.strength(2.165,2.165)}", 7, {}), "2.17")
@@ -97,7 +98,7 @@ class Scripts(TestCase):
             self.assertIn(dict(name="user.dice", params=["sides"]), microscript.suggestions()["functions"])
 
     def test_document_validation(self):
-        from promptenvy import user_functions
+        from promptenvy.scripting import user_functions
         with TemporaryDirectory() as tmp, patch.dict(microscript.FUNCTIONS):
             path = Path(tmp) / "functions.txt"
             for body in ("import os", "def bad(): return open('file')", "def bad(x): return x.attr",

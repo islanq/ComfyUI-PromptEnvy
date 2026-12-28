@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { averageLengths, chosenModel, chooseModel, compareFamilies, encoderTypeFor, errorEntries, familyOf, hostRows, modelOrders,
     passesFilters, placeFor, reconcileChoices, runTestJobs, saveEncoderType, scriptModels, speedEntries, speedOf, testJobs, testScores,
-    testTemperatures, untestedModels, unusable } from "../web/model_store.js";
+    testTemperatures, untestedModels, unusable } from "../web/ai/model_store.js";
 
 const native = {models:["m1", "m2"], entries:{m1:{path:"D:\\models\\big.gguf", label:"GGUF · big.gguf"}, m2:{label:"bge", role:"Embedding"}}};
 const comfy = {models:["sub/qwen.safetensors"], encoder_types:["flux", "krea2"]};

@@ -5,10 +5,10 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from test_node import package
-from promptenvy.history import history
-from promptenvy.memory import memory
-from promptenvy.snippets import library
-from promptenvy.transfer import export_data, restore
+from promptenvy.records.history import history
+from promptenvy.records.memory import memory
+from promptenvy.prompts.snippets import library
+from promptenvy.records.transfer import export_data, restore
 
 
 class TransferTests(TestCase):

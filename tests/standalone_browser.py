@@ -10,7 +10,7 @@ from browser import launch
 
 root = Path(__file__).resolve().parents[1]
 page_file = root / "standalone/PromptEnvy.html"
-reader = (root / "web/image_metadata.js").read_text(encoding="utf-8").replace("export ", "") + "\n"
+reader = (root / "web/images/image_metadata.js").read_text(encoding="utf-8").replace("export ", "") + "\n"
 assert reader in page_file.read_text(encoding="utf-8"), "Run standalone/sync_reader.py"
 
 with TemporaryDirectory() as tmp, sync_playwright() as playwright:

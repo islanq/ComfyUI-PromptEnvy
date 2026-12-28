@@ -9,11 +9,11 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from test_node import package
-from promptenvy import local_ai, native_ai, native_backend, native_models, native_worker, vision
+from promptenvy.ai import local_ai, native_ai, native_backend, native_models, native_worker, vision
 
 
 def setUpModule():
-    from promptenvy import model_info
+    from promptenvy.ai import model_info
     folder = TemporaryDirectory()
     unittest.addModuleCleanup(folder.cleanup)
     database = patch.object(model_info, "DATABASE", Path(folder.name, "models.sqlite3"))
@@ -223,7 +223,7 @@ class VisionTests(TestCase):
 
     def test_isolated_comfy_reference_worker(self):
         import os
-        from promptenvy import comfy_ai
+        from promptenvy.ai import comfy_ai
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             model = root / "qwen3vl_4b_bf16.safetensors"
@@ -283,7 +283,8 @@ def load_clip(ckpt_paths, clip_type, embedding_directory, disable_dynamic=False)
                     local_ai.run(dict(data, images=self.images))
                 with self.assertRaisesRegex(ValueError, "queue"):
                     local_ai.run(dict(data, prompt="cloud"))
-                from promptenvy import script_local, script_settings
+                from promptenvy.scripting import script_local
+                from promptenvy.shared import script_settings
                 import random
                 with patch.object(script_settings, "in_worker", return_value=True):
                     result = script_local.text_gen(random.Random(1), "Describe", "sky", model.name, encoder_type="krea2")
@@ -294,7 +295,7 @@ def load_clip(ckpt_paths, clip_type, embedding_directory, disable_dynamic=False)
                     local_ai.run(dict(data, images=self.images, use_default_template=False))
 
     def test_text_only_encoder_cannot_ignore_images(self):
-        from promptenvy import comfy_ai
+        from promptenvy.ai import comfy_ai
         clip = Mock()
         clip.tokenize.return_value = {"text": [[(123, 1)]]}
         with self.assertRaisesRegex(ValueError, "did not tokenize"):

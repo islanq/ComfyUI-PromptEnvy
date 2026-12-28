@@ -12,7 +12,7 @@ with sync_playwright() as pw:
     page.goto("http://local.test/")
     # No PromptEnvy window has opened, so nothing else has loaded the styles.
     page.evaluate("""async url => {
-        const {loraSearch} = await import(url + "lora_search.js");
+        const {loraSearch} = await import(url + "lora/lora_search.js");
         const names = ["Krea2/lighting.safetensors", "Krea2/portrait.safetensors"];
         const api = {fetchApi:async () => Response.json(names), apiURL:path => path};
         const field = document.querySelector("textarea");

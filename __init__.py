@@ -1,18 +1,20 @@
 """Register PromptEnvy's nodes, server routes and queue handlers with ComfyUI."""
-from . import adapters, conditions, loras, script_settings
-from .comparison import ComparisonGrid, Sweep
-from .director import EnvyousClient
-from .generation_info import EnvyInfo
-from .identity_edit import EnvyIdentityEdit
-from .image_traits import EnvyImageTraits
-from .image_url import EnvyLoadImageURL
-from .inputs import PromptEnvyInput
-from .png_metadata import SaveImage
-from .prompt_node import PromptEnvy, SeedPreview
-from .prompt_queue import prepare_queue
-from .seeds import EnvySeed, EnvySeedRepeater
-from .thief import EnvyThief, ThiefKSampler, ThiefReadKSampler, ThiefReadWidget, ThiefReceiver, ThiefWidget
-from .triggers import EnvyGo, EnvyTrigger, EnvyTriggerOutput
+from .comfy_nodes import adapters, conditions
+from .lora import loras
+from .shared import script_settings
+from .comfy_nodes.comparison import ComparisonGrid, Sweep
+from .comfy_nodes.director import EnvyousClient
+from .comfy_nodes.generation_info import EnvyInfo
+from .comfy_nodes.identity_edit import EnvyIdentityEdit
+from .comfy_nodes.image_traits import EnvyImageTraits
+from .comfy_nodes.image_url import EnvyLoadImageURL
+from .comfy_nodes.inputs import PromptEnvyInput
+from .comfy_nodes.png_metadata import SaveImage
+from .comfy_nodes.prompt_node import PromptEnvy, SeedPreview
+from .api.prompt_queue import prepare_queue
+from .comfy_nodes.seeds import EnvySeed, EnvySeedRepeater
+from .comfy_nodes.thief import EnvyThief, ThiefKSampler, ThiefReadKSampler, ThiefReadWidget, ThiefReceiver, ThiefWidget
+from .comfy_nodes.triggers import EnvyGo, EnvyTrigger, EnvyTriggerOutput
 
 NODE_CLASS_MAPPINGS = {"EnvyThief": EnvyThief, "EnvyGo": EnvyGo, "EnvyTrigger": EnvyTrigger, "EnvyTriggerOutput": EnvyTriggerOutput,
                        "EnvyThiefWidget": ThiefWidget, "EnvyThiefKSampler": ThiefKSampler,
@@ -52,8 +54,8 @@ except ModuleNotFoundError as exc:
 else:
     import folder_paths
 
-    from . import reboot, routes
-    from .user_files import migrate, settings_middleware
+    from .api import reboot, routes
+    from .shared.user_files import migrate, settings_middleware
 
     server = PromptServer.instance
     reboot.register(server.routes)
@@ -64,7 +66,7 @@ else:
     server.add_on_prompt_handler(lambda data: prepare_queue(data, server.send_sync))
 
     def free_local_model(data):
-        from .native_ai import release
+        from .ai.native_ai import release
         release()
         return data
 

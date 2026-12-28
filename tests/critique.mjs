@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { critiquePrompts } from "../web/critique_rules.js";
+import { critiquePrompts } from "../web/editor/critique_rules.js";
 
 const titles = (pos, neg = "") => critiquePrompts(pos, neg).map(issue => issue.title);
 assert.deepEqual(titles("day, night"), ["Opposing tags"]);
