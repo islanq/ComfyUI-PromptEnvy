@@ -10,7 +10,17 @@ In **Resolve & Preview**, highlight words in a positive or negative template or 
 
 Choose **Rewrite**, **Expand**, **Condense**, **Alternatives** or **Custom**. Custom instructions can be saved in your ComfyUI user profile. Ctrl+Shift+R requests Rewrite while text is selected if the browser passes the shortcut through. Use the toolbar if your browser reserves it for reload.
 
-The menu opens beside the highlighted words. Close it with **✕**, Escape or a click elsewhere, and your words stay highlighted.
+The menu opens beside the highlighted words. Pick an action or one of your presets on the left, then use a button on the right:
+
+![The selection menu, with its action list beside large Stash, Launch and Zen buttons](selection-menu.png)
+
+- **Stash** moves the words out of the prompt and keeps them in your Stash.
+- **Launch** runs the chosen action at once.
+- **Zen** opens the roomy workspace described below.
+
+The button underneath shows your model and lets you choose another. With **Show all tools as icons** on, the menu shows icons without names too.
+
+Close it with **✕**, Escape or a click elsewhere, and your words stay highlighted.
 
 Review the original and suggested text with the full prompt's word or token count before and after. **Replace** changes the selection, **Append** inserts a comma and the suggestion immediately after it, and **Regenerate** retries. Cancel leaves the prompt alone. Use Ctrl+Z for native text undo in Chromium. Preview changes also support the editor’s Undo button.
 
@@ -66,7 +76,7 @@ Choose a template such as **Cinematic**, **Prompt tags** or **Natural language**
 
 **Save system prompt** writes the custom system prompt to `PromptEnvy/ai_system_prompt.txt` in the active ComfyUI profile by default. Zen shows the full path after saving. The previous saved copy is kept as `ai_system_prompt.txt.bak`. An existing browser-stored prompt appears as a draft until you save it to the profile.
 
-What the model is doing shows beside the title. The model button, Compact and **Debug** (the bug icon) sit at the right of the title bar. Debug shows the latest batch of model inputs, including system instructions, protected placeholders and any surrounding text you enabled. It shows messages before backend chat formatting and tokenization. The debug view stays in memory for this editor session.
+Zen keeps its size while sections such as **Generation settings** slide open, and scrolls to show them. Drag its bottom-right corner to resize it. What the model is doing shows beside the title. The model button, Compact and **Debug** (the bug icon) sit at the right of the title bar. Debug shows the latest batch of model inputs, including system instructions, protected placeholders and any surrounding text you enabled. It shows messages before backend chat formatting and tokenization. The debug view stays in memory for this editor session.
 
 Click **Generate** or press Ctrl+Enter in the instructions box. **Alternatives** requests at least three versions. Hover over a choice to preview it and click to keep it selected. Moving away from the choices restores the selected result.
 

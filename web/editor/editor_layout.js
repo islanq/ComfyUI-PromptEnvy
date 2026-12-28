@@ -92,9 +92,8 @@ export function editorFrame() {
         element("label", {}, moveToTrigger, "Move to its trigger"));
     triggers.dataset.triggers = "";
 
-    const main = element("main");
-    slideSections(main);
-    dialog.append(header, tools, more, main,
+    slideSections(dialog);
+    dialog.append(header, tools, more, element("main"),
         element("div", {className:"pe-client-bar", hidden:true}, clientStatus, action("fetch", "Fetch clients")),
         element("div", {className:"pe-editor-status"}, status,
             action("stop-waiting", "Stop waiting", "Return to editing. Submitted ComfyUI jobs may continue.", {hidden:true})),

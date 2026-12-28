@@ -1,3 +1,5 @@
+import { slideSections } from "./slide.js";
+
 // Each window's rules follow the shared ones, so they win.
 const stylesheets = ["shared/ui.css", "community/community.css", "history/suggestions.css", "shared/panels.css", "library/recipes.css",
     "library/library.css", "images/images.css", "ai/local_ai.css", "ai/rewrite.css", "editor/editor.css"];
@@ -42,6 +44,7 @@ export function createModal(title, className, closeLabel = "Close") {
     close.onclick = () => dialog.close();
     header.append(heading, close);
     dialog.append(header);
+    slideSections(dialog);
     return dialog;
 }
 
