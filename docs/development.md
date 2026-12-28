@@ -42,7 +42,7 @@ python -m unittest discover -s tests
 for test in tests/*.mjs; do node "$test"; done
 ```
 
-The `tests/*_browser.py` scripts are optional and need Playwright for Python with Chromium. Run each one directly, for example `python tests/preview_browser.py`.
+The `tests/*_browser.py` scripts are optional and need Playwright for Python with Chromium. Each file covers one feature and runs on its own, for example `python tests/recipes_browser.py`. Tests of the editor start from `tests/editor_page.py`, which opens Resolve & Preview on an empty workflow and answers its API. Begin each new feature’s checks from that clean page instead of adding to another file.
 
 GitHub runs all of these on every pull request and shows the results at the bottom of its page. The steps are in `.github/workflows/tests.yml`. If a test needs another Python package, add it there too.
 
