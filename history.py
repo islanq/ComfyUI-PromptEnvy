@@ -424,6 +424,10 @@ def history(path, method, data):
         import folder_paths
         from .lora_files import copies
         return copies(folder_paths)
+    if action == "lora_links":
+        import folder_paths
+        from .lora_files import links
+        return links(folder_paths, data.get("name"))
     with closing(sqlite3.connect(path)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")

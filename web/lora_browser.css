@@ -88,6 +88,7 @@
     .pe-copy small {display:block}
     .pe-copy :is(input,button) {flex:none}
     .pe-copy .pe-copy-folder {color:var(--pe-text)}
+    .pe-copy .pe-copy-link {color:var(--pe-refine)}
     .pe-copy-state {flex:none;color:var(--pe-keep);font-size:12px}
     .pe-copy[data-delete] {background:color-mix(in srgb, var(--pe-remove) 12%, transparent)}
     .pe-copy[data-delete] .pe-copy-state {color:var(--pe-remove)}

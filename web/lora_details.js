@@ -151,7 +151,12 @@ export function loraDetails({api, item, context, prompt, request, changed, delet
                 await openLoraFolder(api, item.path);
                 return "";
             }), {icon:"folder-open"}), button("Delete file…", async event => {
-                if (!await confirmDelete({names:[item.path], bytes:data.bytes, recycles:data.recycles, event,
+                let found;
+                await run("Checking for links…", async () => {
+                    found = await request({action:"lora_links", name:item.path});
+                    return "";
+                });
+                if (!found || !await confirmDelete({files:[{name:item.path, ...found}], bytes:data.bytes, recycles:data.recycles, event,
                     note:(prompt.weight(item.path) === undefined ? "" : "This prompt uses it, and its tag will stay until you remove it. ") +
                         "Workflows that use this LoRA will stop working."})) return;
                 await run("Deleting…", async () => {

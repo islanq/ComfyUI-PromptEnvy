@@ -28,15 +28,18 @@ export const companionKinds = {
 
 const inFolder = (folder, base) => !!base && (stackKey(folder) + "/").startsWith(stackKey(base).replace(/\/$/, "") + "/");
 
-// Which of several identical files to keep, and why. What the user favors comes first. Then files beside a LoRA, because
+// Other names in the LoRA folders that stop working when these files are deleted.
+export const brokenLinks = files => files.flatMap(file => file.links.filter(link => link.breaks).map(link => link.name));
+
+// Which of several identical files to keep, and why. What the user favors comes first. Then links to a LoRA and files beside it, because
 // they do not follow the kept copy the way favorites, stacks and notes do.
-export function suggestCopy(copies, about, favor = {folder:"", files:[]}) {
+export function suggestCopy(copies, about, favor = {folder:"", used:false, files:[]}) {
     const rank = copy => {
         const {inPrompt, favorite, stacks, uses, notes} = about(copy.name);
         const favored = favor.files.filter(kind => copy.beside.some(name => companionKinds[kind].test(name)));
-        return [[inFolder(copy.folder, favor.folder), "In the folder you favor"], [favored.length, "Has " + favored.join(" and ")],
-            [copy.beside.length, "Most files beside it"], [inPrompt, "In this prompt"], [favorite, "Favorite"], [stacks, "In more stacks"],
-            [uses, "Used most"], [notes, "Has notes"], [-copy.name.length, "Shortest path"]];
+        return [[inFolder(copy.folder, favor.folder), "In the folder you favor"], [favor.used ? uses : 0, "You use it most"], [favored.length, "Has " + favored.join(" and ")],
+            [brokenLinks([copy]).length, "Other names lead to it"], [copy.beside.length, "Most files beside it"], [inPrompt, "In this prompt"], [favorite, "Favorite"], [stacks, "In more stacks"],
+            [uses, "You use it most"], [notes, "Has notes"], [-copy.name.length, "Shortest path"]];
     };
     const [best, next] = copies.map(copy => ({copy, rank:rank(copy)})).sort((a, b) => {
         const at = a.rank.findIndex(([value], i) => Number(value) !== Number(b.rank[i][0]));

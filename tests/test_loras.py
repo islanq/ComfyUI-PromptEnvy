@@ -468,6 +468,45 @@ class LoRACatalogTests(TestCase):
             scan.assert_called_once()
             self.assertEqual(lora_catalog.duplicate_scan(), {"state": "complete", "indexed": 2})
 
+    def test_links_to_one_file(self):
+        from promptenvy import lora_catalog, lora_files
+        with TemporaryDirectory() as tmp, patch.object(lora_catalog, "ROOT", Path(tmp)):
+            root = Path(tmp).resolve() / "loras"
+            for name in ("real/light.pt", "copy/light.pt"):
+                (root / name).parent.mkdir(parents=True)
+                (root / name).write_bytes(b"same")
+            os.link(root / "real/light.pt", root / "hard.pt")
+            names = ["copy/light.pt", "hard.pt", "real/light.pt"]
+            broken = []
+            try:
+                os.symlink(root / "real/light.pt", root / "another name.pt")
+                broken.append("another name.pt")
+            except OSError:
+                pass  # Windows allows this only in developer mode or as administrator.
+            if os.name == "nt":
+                import _winapi
+                _winapi.CreateJunction(str(root / "real"), str(root / "family"))
+            else:
+                os.symlink(root / "real", root / "family")
+            broken.append("family/light.pt")
+            names = sorted(names + broken)
+            folders = SimpleNamespace(get_filename_list=lambda kind: names,
+                                      get_full_path=lambda kind, name: str(root / name) if (root / name).is_file() else None)
+            lora_catalog.fingerprints(folders, scan=True)
+            group, = lora_files.copies(folders)["groups"]
+            found = {copy["name"]: copy for copy in group}
+            self.assertEqual(len(group), 2)
+            self.assertEqual(found.pop("copy/light.pt")["links"], [])
+            # The page shows a real name, and only the links stop working with it. A hard link keeps the content.
+            (name, copy), = found.items()
+            self.assertIn(name, ("hard.pt", "real/light.pt"))
+            real = lora_files.links(folders, "real/light.pt")
+            self.assertEqual(real, dict(link="", links=[dict(name=n, breaks=n in broken) for n in names if n not in ("real/light.pt", "copy/light.pt")]))
+            if "another name.pt" in broken:
+                link = lora_files.links(folders, "another name.pt")
+                self.assertEqual(link["link"], str(root / "real/light.pt"))
+                self.assertFalse(any(other["breaks"] for other in link["links"]))
+
     def test_delete_keeps_one_copy_and_what_was_saved(self):
         from promptenvy import lora_catalog, lora_files
         from promptenvy.history import history

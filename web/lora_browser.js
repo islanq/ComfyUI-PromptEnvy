@@ -166,7 +166,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         const notes = !!item?.personal_notes;
         return {label:item?.label ?? bareName(pathKey(path)), inPrompt, favorite, stacks:inStacks.length, uses, notes,
             reasons:[inPrompt && "In this prompt", favorite && "Favorite", inStacks.length && "In stack " + inStacks.join(", "),
-                uses && "Used " + uses + "×", notes && "Has notes"].filter(Boolean)};
+                uses ? "Used " + uses + "×" : "No recorded runs", notes && "Has notes"].filter(Boolean)};
     }
     async function afterDelete() {
         await freshLoraIndex(api);
@@ -373,6 +373,6 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
     const unsubscribe = watchCatalog(displayCatalog);
     const unfollow = watchScan(copies.indexing);
     load();
-    post({action:"lora_usage"}).then(result => { usage = result; render(sort.value !== "name"); })
+    post({action:"lora_usage"}).then(result => { usage = result; render(sort.value !== "name"); copies.refresh(); })
         .catch(error => { if (!abort.signal.aborted) status.textContent = error.message; });
 }

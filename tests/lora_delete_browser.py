@@ -17,7 +17,9 @@ const answer = data => {
     }
     if (data.action.startsWith("lora_duplicates")) { window.scanned ||= data.action === "lora_duplicates"; return {state:"idle"}; }
     if (data.action === "lora_copies") return {recycles:true, total:paths.length, indexed:window.scanned ? paths.length : 0, groups:window.scanned ?
-        same.map(group => group.filter(name => paths.includes(name)).map(name => ({name, bytes:228000000, modified:1750000000000, folder:"D:/loras/" + name.split("/")[0], beside:name === "backup/fog.safetensors" ? ["fog.json", "fog.png"] : []}))).filter(group => group.length > 1) : []};
+        same.map(group => group.filter(name => paths.includes(name)).map(name => ({name, bytes:228000000, modified:1750000000000, folder:"D:/loras/" + name.split("/")[0], beside:name === "backup/fog.safetensors" ? ["fog.json", "fog.png"] : [], link:"",
+            links:name === "backup/fog.safetensors" ? [{name:"Flux/glow.safetensors", breaks:true}] : []}))).filter(group => group.length > 1) : []};
+    if (data.action === "lora_links") return {link:"D:/real/solo.safetensors", links:[]};
     if (data.action === "lora_delete") {
         if (data.name === window.stuck) return {error:"ComfyUI is using it."};
         paths = paths.filter(name => name !== data.name);
@@ -72,6 +74,7 @@ def check(pw, shots=None):
     expect(ask).to_contain_text("228 MB")
     expect(ask).to_contain_text("Recycle Bin")
     expect(ask).to_contain_text("This prompt uses it")
+    expect(ask).to_contain_text("This is a link. Only the link is deleted")
     confirm = ask.locator(".pe-button-danger")
     expect(confirm).to_be_disabled()
     expect(ask.get_by_role("button", name="Cancel")).to_be_focused()
@@ -120,6 +123,7 @@ def check(pw, shots=None):
     expect(row("backup/fog.safetensors")).to_contain_text("Suggested to keep")
     expect(row("backup/fog.safetensors")).to_contain_text("Also in this folder: fog.json, fog.png")
     expect(row("old/light.safetensors")).to_contain_text("D:/loras/old")
+    expect(row("backup/fog.safetensors")).to_contain_text("Same file as: Flux/glow.safetensors")
     # Opening a folder leaves the selection alone.
     copies.get_by_role("button", name="Open folder of backup/fog.safetensors").click()
     page.wait_for_function("opened.includes('backup/fog.safetensors')")
@@ -143,7 +147,15 @@ def check(pw, shots=None):
     place.select_option("")
     copies.get_by_role("button", name="JSON").click()
     expect(row("backup/fog.safetensors")).to_contain_text("Has JSON")
-    assert page.evaluate("JSON.parse(localStorage.getItem('PromptEnvy.favorCopies'))") == {"folder": "", "files": ["JSON"]}
+    assert page.evaluate("JSON.parse(localStorage.getItem('PromptEnvy.favorCopies'))") == {"folder": "", "used": False, "files": ["JSON"]}
+    # Usage is shown on every copy, and can be favored.
+    expect(row("Krea2/light.safetensors")).to_contain_text("Used 12×")
+    expect(row("old/light.safetensors")).to_contain_text("No recorded runs")
+    copies.get_by_role("button", name="Most used").click()
+    expect(row("Krea2/light.safetensors")).to_contain_text("You use it most")
+    expect(row("backup/fog.safetensors")).to_contain_text("Has JSON")
+    copies.get_by_role("button", name="Most used").click()
+    expect(row("old/light.safetensors")).to_contain_text("Suggested to keep")
     copies.get_by_text("Select extra copies").click()
     expect(remove).to_have_text("Delete 3 files…")
     if shots:
@@ -161,7 +173,7 @@ def check(pw, shots=None):
     ask = page.get_by_role("dialog", name="Delete 3 LoRA files?")
     expect(ask).to_contain_text("684 MB")
     expect(ask).to_contain_text("beside a deleted LoRA stay in its folder")
-    expect(ask).not_to_contain_text("Caution")
+    expect(ask).to_contain_text("will stop working:\nFlux/glow.safetensors", use_inner_text=True)
     page.evaluate(hold, "lora_delete")
     confirm = ask.locator(".pe-button-danger")
     expect(confirm).to_have_text("Delete", timeout=5000)

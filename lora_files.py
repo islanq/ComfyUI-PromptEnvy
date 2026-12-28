@@ -56,26 +56,61 @@ def reveal(folders, name):
         raise ValueError("Could not open the folder.") from error
 
 
+def _links(folders, name, others):
+    """What deleting a LoRA does to the other names of the same file. link is the target if the LoRA is itself a symlink."""
+    path = _file(folders, name)
+    target = path.resolve()
+    # Deleting a symlink leaves its file. Otherwise the file goes, and only hard links keep the content.
+    link = str(target) if path.is_symlink() else ""
+    return dict(link=link, links=[dict(name=other, breaks=not link and _file(folders, other).resolve() == target) for other in others])
+
+
+def links(folders, name):
+    """Find the other listed names of one LoRA file."""
+    identity, others = _identity(_file(folders, name)), []
+    for other in folders.get_filename_list("loras"):
+        try:
+            if other != name and _identity(_file(folders, other)) == identity:
+                others.append(other)
+        except (OSError, ValueError):
+            continue
+    return _links(folders, name, others)
+
+
 def copies(folders):
     """Group separate files with the same content, using the fingerprints of earlier scans."""
     groups, indexed, companions = [], 0, {}
+
+    def linked(name):
+        path = _file(folders, name)
+        return path.is_symlink(), path.resolve() != path
+
     for names in fingerprints(folders).values():
         indexed += len(names)
         files = {}
         for name in names:
             try:
-                path = _file(folders, name)
-                stat = path.stat()
-                files.setdefault(_identity(path), dict(name=name, bytes=stat.st_size, modified=stat.st_mtime_ns // 1000000, folder=str(path.parent)))
+                files.setdefault(_identity(_file(folders, name)), []).append(name)
             except (OSError, ValueError):
                 continue
-        if len(files) > 1:
-            for copy in files.values():
-                folder = copy["folder"]
-                if folder not in companions:
-                    companions[folder] = _companions(folder)
-                copy["beside"] = companions[folder].get(stem(Path(copy["name"]).name).casefold(), [])
-            groups.append(list(files.values()))
+        if len(files) < 2:
+            continue
+        group = []
+        for same in files.values():
+            try:
+                # Show the file itself, not a link to it.
+                name = min(same, key=linked)
+                path = _file(folders, name)
+                stat = path.stat()
+                if path.parent not in companions:
+                    companions[path.parent] = _companions(path.parent)
+                group.append(dict(name=name, bytes=stat.st_size, modified=stat.st_mtime_ns // 1000000, folder=str(path.parent),
+                                  beside=companions[path.parent].get(stem(path.name).casefold(), []),
+                                  **_links(folders, name, [other for other in same if other != name])))
+            except (OSError, ValueError):
+                continue
+        if len(group) > 1:
+            groups.append(group)
     groups.sort(key=lambda group: group[0]["bytes"] * (len(group) - 1), reverse=True)
     return dict(groups=groups, indexed=indexed, total=len(folders.get_filename_list("loras")), recycles=os.name == "nt")
 

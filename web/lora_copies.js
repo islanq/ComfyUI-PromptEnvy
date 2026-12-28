@@ -1,6 +1,6 @@
 import { button, element, field, iconSelect, isOn, setLabel, setOptions, setToggle } from "./components.js";
 import { icon } from "./icons.js";
-import { companionKinds, copyFolders, suggestCopy } from "./lora_store.js";
+import { brokenLinks, companionKinds, copyFolders, suggestCopy } from "./lora_store.js";
 import { size } from "./model_badges.js";
 import { showPrompt } from "./ui.js";
 
@@ -9,7 +9,13 @@ const count = (n, name) => n + " " + name + (n === 1 ? "" : "s");
 const listed = names => names.slice(0, 10).join("\n") + (names.length > 10 ? "\nand " + (names.length - 10) + " more" : "");
 
 // Ask before deleting LoRA files. The button unlocks after three seconds, so a stray click can't confirm it.
-export function confirmDelete({names, bytes, recycles, caution, note, event}) {
+export function confirmDelete({files, bytes, recycles, caution, note, event}) {
+    const names = files.map(file => file.name), broken = brokenLinks(files), links = files.filter(file => file.link).length;
+    caution = [caution, broken.length && "Caution: these other names lead to a file you are deleting and will stop working:\n" + listed(broken),
+        links && (names.length === 1 ? "This is a link. Only the link is deleted, and the file it leads to stays." :
+            count(links, "selected file") + (links === 1 ? " is a link. Only the link is deleted, and the file it leads to stays." :
+                " are links. Only the links are deleted, and the files they lead to stay.")),
+        (broken.length || caution) && "Files to delete:"].filter(Boolean).join("\n\n");
     const what = names.length === 1 ? "This file" : "These " + names.length + " files";
     return showPrompt({title:names.length === 1 ? "Delete LoRA file?" : "Delete " + names.length + " LoRA files?", event, danger:true, wait:3,
         action:"Delete", message:(caution ? caution + "\n\n" : "") + listed(names) + "\n\n" + what + " (" + (size(bytes) || "0 MB") + ") will " + (recycles ?
@@ -17,7 +23,7 @@ export function confirmDelete({names, bytes, recycles, caution, note, event}) {
             "\n\n" + note});
 }
 
-// Review exact copies and delete the extra ones. about() tells how a copy is used, indexing() shows the library scan, replaced() follows each deletion
+// Review exact copies and delete the extra ones. about() tells how a copy is used, indexing() shows the library scan, refresh() reads about() again, replaced() follows each deletion
 // and finished() runs once after them. openFolder() shows a file in its folder. signal ends the work with the window.
 export function copiesPanel({request, openFolder, about, replaced, finished, signal}) {
     const scan = button("Scan for duplicates", startScan, {icon:"magnifying-glass", kind:"keep"});
@@ -32,16 +38,17 @@ export function copiesPanel({request, openFolder, about, replaced, finished, sig
     const clear = button("Clear selection", () => { chosen.clear(); update(); }, {icon:"x"});
     const remove = button("", askDelete, {className:"pe-button-danger"});
     // What to favor when suggesting a copy.
-    let favor = {folder:"", files:[]};
+    let favor = {folder:"", used:false, files:[]};
     try { favor = {...favor, ...JSON.parse(localStorage.getItem(favorKey))}; } catch {}
     favor.files = favor.files.filter(kind => companionKinds[kind]);
     const place = field("select", "Favor a drive or folder", {onchange:saveFavor});
-    const kinds = Object.keys(companionKinds).map(kind => {
-        const toggle = button(kind, () => { setToggle(toggle, !isOn(toggle)); saveFavor(); },
-            {content:true, title:"Favor copies with " + kind + " beside them", ariaPressed:String(favor.files.includes(kind))});
+    function favorToggle(label, title, on) {
+        const toggle = button(label, () => { setToggle(toggle, !isOn(toggle)); saveFavor(); }, {content:true, title, ariaPressed:String(!!on)});
         return toggle;
-    });
-    const favors = element("div", {className:"stack pe-copy-favor", role:"group", ariaLabel:"Favor when suggesting"}, "Favor", iconSelect("folder", place), "with", ...kinds);
+    }
+    const used = favorToggle("Most used", "Favor the copy with the most recorded runs", favor.used);
+    const kinds = Object.keys(companionKinds).map(kind => favorToggle(kind, "Favor copies with " + kind + " beside them", favor.files.includes(kind)));
+    const favors = element("div", {className:"stack pe-copy-favor", role:"group", ariaLabel:"Favor when suggesting"}, "Favor", iconSelect("folder", place), used, "with", ...kinds);
     const summary = element("p", {role:"status"});
     const library = element("p", {role:"status", hidden:true});
     const result = element("p", {role:"alert", hidden:true});
@@ -60,7 +67,7 @@ export function copiesPanel({request, openFolder, about, replaced, finished, sig
         library.textContent = progress ? "LoRA library scan in progress · " + progress.done + " of " + progress.total + ". You can still scan for duplicates." : "";
     }
     function saveFavor() {
-        favor = {folder:place.value, files:kinds.filter(isOn).map(toggle => toggle.textContent)};
+        favor = {folder:place.value, used:isOn(used), files:kinds.filter(isOn).map(toggle => toggle.textContent)};
         try { localStorage.setItem(favorKey, JSON.stringify(favor)); } catch {}
         // The selection followed the old suggestions.
         report(chosen.size ? "The suggestions changed, so your selection was cleared." : "");
@@ -110,7 +117,9 @@ export function copiesPanel({request, openFolder, about, replaced, finished, sig
         const row = element("label", {className:"pe-copy"}, check, element("span", {}, copy.name,
             element("small", {className:"pe-copy-folder", textContent:copy.folder}),
             element("small", {textContent:["File date " + new Date(copy.modified).toLocaleDateString(), ...reasons].join(" · ")}),
-            copy.beside.length ? element("small", {textContent:"Also in this folder: " + copy.beside.join(", ")}) : ""), state,
+            copy.beside.length ? element("small", {textContent:"Also in this folder: " + copy.beside.join(", ")}) : "",
+            copy.link ? element("small", {className:"pe-copy-link", textContent:"This is a link to " + copy.link}) : "",
+            copy.links.length ? element("small", {className:"pe-copy-link", textContent:"Same file as: " + copy.links.map(link => link.name).join(", ")}) : ""), state,
         button("Open folder", () => openFolder(copy.name).catch(error => report(error.message)), {icon:"folder-open", ariaLabel:"Open folder of " + copy.name}));
         return row;
     }
@@ -199,9 +208,9 @@ export function copiesPanel({request, openFolder, about, replaced, finished, sig
         const files = selected();
         const lost = groups.filter(group => group.every(copy => chosen.has(copy.name)));
         const kept = files.some(file => file.keep);
-        const sure = await confirmDelete({names:files.map(file => file.name), bytes:files.reduce((sum, file) => sum + file.bytes, 0), recycles, event,
+        const sure = await confirmDelete({files, bytes:files.reduce((sum, file) => sum + file.bytes, 0), recycles, event,
             caution:lost.length ? "Caution: you selected every copy of " + (lost.length === 1 ? "this LoRA" : "these " + lost.length + " LoRAs") + ". None will be left:\n" +
-                listed(lost.map(group => about(group[0].name).label)) + "\n\nAll files to delete:" : "",
+                listed(lost.map(group => about(group[0].name).label)) : "",
             note:(lost.length ? "Prompts, stacks and workflows that use a LoRA with no copy left will stop working. " : "") +
                 (kept ? (lost.length ? "For the others, one copy stays." : "One copy of each LoRA stays.") + " This prompt and your stacks, favorites and notes switch to it. Other workflows that use a deleted path need changing by hand." : "") +
                 (files.some(file => file.beside.length) ? " Pictures, notes and other files beside a deleted LoRA stay in its folder." : "")});
@@ -243,6 +252,10 @@ export function copiesPanel({request, openFolder, about, replaced, finished, sig
         summary.textContent = "Loading the last results…";
         return run(async () => follow(await reach("lora_duplicates_status")), "Loading…");
     }
+    // Usage can arrive after the list.
+    function refresh() {
+        if (opened && !busy) draw();
+    }
     update();
-    return {panel, open, indexing};
+    return {panel, open, indexing, refresh};
 }
