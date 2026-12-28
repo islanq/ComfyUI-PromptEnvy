@@ -30,11 +30,12 @@ export class Embedding {
         for (const i of known) this.direction(i).forEach((value, d) => { direction[d] -= value * Math.log(this.share[i]); });
         const length = Math.hypot(...direction) || 1;
         for (let d = 0; d < this.dimensions; d++) direction[d] /= length;
+        // Common wording first, but a phrase says more than a word.
         const rows = [];
         for (let i = 0; i < this.names.length; i++) {
             const closeness = this.cosine(i, direction);
             if (closeness > 0 && !this.words[i].every(word => used.has(word)))
-                rows.push({words:this.words[i], text:this.names[i], score:closeness * Math.sqrt(this.share[i] * this.words[i].length), i});
+                rows.push({words:this.words[i], text:this.names[i], score:closeness * this.share[i] ** .4 * this.words[i].length, i});
         }
         rows.sort((a, b) => b.score - a.score);
         return rows.slice(0, 60).map(({i, ...row}) => {

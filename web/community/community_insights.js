@@ -111,7 +111,7 @@ export function mountInsights({set, embedding, personal, inUse, slider}) {
                     lead < -.05 ? "Not yet. Always offering the most common wording does better. Collect more prompts or use fewer tags." :
                     "About as well as always offering the most common wording. More prompts or fewer tags may help.")}),
             score === null ? "" : element("ol", {}, guess("This embedding", score, "pe-theirs"), guess("Most common wording", common, "pe-neutral")),
-            score === null ? "" : element("small", {textContent:"Tested on creators it had never seen: given half of a prompt, how many of its 6 suggestions did they really use in the rest?"})),
+            score === null ? "" : element("small", {textContent:"Tested on creators it had never seen: given half of a prompt, how many of its 6 suggestions did they really use in the rest? A phrase counts by the share of its words they used."})),
         known ? panelSection("How your style differs", "git-diff", "direct",
             element("p", {textContent:"The share of prompts using each phrase, in your " + known.toLocaleString() + " recorded prompts and in this training."}), legend(),
             element("div", {className:"pe-insight-columns"},
