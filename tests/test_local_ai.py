@@ -200,7 +200,9 @@ class LocalAITests(TestCase):
             self.assertEqual(local_ai.run(data)["text"], "mist @@PE0@@")
             messages = call.call_args.args[2]["messages"]
             self.assertEqual(messages[1]["content"], "Editing instructions:\nMake it crisp\n\n"
-                             "Before context:\nforest, \n\nAfter context:\n, sunset\n\nText to edit:\nfog @@PE0@@")
+                             "Before context:\nforest, \n\nAfter context:\n, sunset\n\nText to edit:\nfog @@PE0@@\n\n"
+                             "Keep these markers in your answer: @@PE0@@")
+            self.assertIn("fixed parts of the prompt: @@PE0@@.", messages[0]["content"])
         with patch.object(local_ai, "_request", return_value={"data":[{"id":"one"}]}):
             for invalid in (dict(mode="bad"), dict(before="x"*301), dict(instructions="")):
                 with self.assertRaises(ValueError):
