@@ -1,6 +1,7 @@
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
-import { autocomplete, highlight } from "./autocomplete.js";
+import { autocomplete } from "./autocomplete.js";
+import { highlight } from "./prompt_code.js";
 import { button, element, iconButton } from "./components.js";
 import { icon } from "./icons.js";
 import { wordingCounts, wordingOptions } from "./history_store.js";

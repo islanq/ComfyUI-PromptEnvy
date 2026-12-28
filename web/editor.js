@@ -2,7 +2,7 @@
 // the preview itself in editor_preview.js and most buttons in editor_actions.js. They share one editor object.
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
-import { editTools, recommendationModel } from "./autocomplete.js";
+import { recommendationModel } from "./autocomplete.js";
 import { envyWarn } from "./console.js";
 import { attachCritique } from "./critique.js";
 import { normalize } from "./dictionary.js";
@@ -14,6 +14,7 @@ import { cleanupSteps, openingTemplates } from "./editor_store.js";
 import { attachImageImport } from "./image_import.js";
 import { loraControls } from "./loras.js";
 import { openPrePreviewSettings } from "./pre_preview.js";
+import { editTools } from "./prompt_code.js";
 import { apply, names, previewTemplateSource, widget } from "./prompt_node.js";
 import { recipeSelectors } from "./recipe_chain.js";
 import { cleanBeforePreview } from "./recipe_store.js";
