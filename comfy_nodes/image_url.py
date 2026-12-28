@@ -68,7 +68,7 @@ class EnvyLoadImageURL:
     FUNCTION = "load"
     RETURN_TYPES = ("IMAGE", "MASK")
     RETURN_NAMES = ("image", "mask")
-    DESCRIPTION = "Download one public image. Paste a direct link or connect EnvyInfo's source_url. Animated files use frame one."
+    DESCRIPTION = "Download one public image. Paste a direct link or connect Envy Info's source_url. Animated files use frame one."
 
     @classmethod
     def INPUT_TYPES(cls):

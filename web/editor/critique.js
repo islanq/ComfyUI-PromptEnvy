@@ -1,4 +1,4 @@
-import { button, element, panelSection } from "../shared/components.js";
+import { button, element, emptyState, panelSection } from "../shared/components.js";
 import { critiquePrompts } from "./critique_rules.js";
 import { icon } from "../shared/icons.js";
 import { createModal, loadUIStyles, openModal } from "../shared/ui.js";
@@ -37,8 +37,7 @@ export function attachCritique(editor, templates, previews, current, drag) {
         const {fields, findings, resolved} = scan();
         const status = element("p");
         const source = resolved ? "Editable previews" : "Templates · Unresolved expressions skipped";
-        status.textContent = source + (findings.length ? " · Select a phrase to review it. Intentional combinations are fine." :
-            " · No matching issues found.");
+        status.textContent = source + (findings.length ? " · Select a phrase to review it. Intentional combinations are fine." : "");
         if (findings.length > 100) status.textContent += " Showing the first 100.";
 
         const panel = createModal("Prompt check", "pe-panel pe-panel-small pe-critique", "Close Prompt check");
@@ -60,6 +59,8 @@ export function attachCritique(editor, templates, previews, current, drag) {
                 target.setSelectionRange(hit.start, hit.end);
             }, {icon:sideIcons[hit.side][0], kind:sideIcons[hit.side][1], content:true});
         }
+        if (!findings.length) panel.lastChild.append(emptyState("check-circle", "write", "No issues found",
+            "Checked for repeated, opposing and similar tags, different weights, and tags used in both prompts."));
         openModal(panel, drag);
     };
     return schedule;

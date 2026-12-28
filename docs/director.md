@@ -11,7 +11,7 @@ Give a **PromptEnvy** node a unique `director` name (default `Main`). Set its se
 2. Eligible clients appear automatically. **Fetch clients** beside the client count refreshes the list while retaining drafts for clients still present. Standalone, muted, bypassed and other groups’ clients are excluded.
 3. Expand a client below **Negative prompt** to edit its template and preview its seed and resolved text. **Save templates** or **Lock preview** saves the client templates alongside the main prompts. Locking only freezes the main prompts. Closing discards template drafts.
 
-![EnvySeed, a PromptEnvy node with broadcast on, and two Envyous Clients, with no wires between them](node-director.png)
+![Envy Seed, a PromptEnvy node with broadcast on, and two Envyous Clients, with no wires between them](node-director.png)
 
 ![A shared variable and the Hair client, each with its resolved result](director-editor.png)
 
@@ -51,13 +51,13 @@ Replace the example LoRAs with installed files. Connect Base and Upscale to thei
 - Keep client names and Director settings local. Connected seeds resolve when their upstream nodes run. API submissions must include the director and referenced clients in the prompt. Preview supports up to 256 clients. Use the standard ComfyUI prompt server and keep a group in one graph.
 - With local seeds, only a client’s resolved text and seed enter its snapshot. Connected seeds can also add dependencies on referenced clients. Editing Upscale leaves Base's inputs unchanged. ComfyUI decides cache reuse and can still evict results. A fixed seed does not freeze wildcard files or model weights.
 
-### EnvySeed and external previews
+### Envy Seed and external previews
 
-Add **EnvySeed** and give it an identity such as `EnvySeed 01`. PromptEnvy and Envyous Client automatically follow the first available source in the graph. Pick another under **Seed source**, or choose **Local** to use the original seed controls and client modes. A direct seed wire takes priority. The standard INT output can also feed a sampler.
+Add **Envy Seed** and give it an identity such as `EnvySeed 01`. PromptEnvy and Envyous Client automatically follow the first available source in the graph. Pick another under **Seed source**, or choose **Local** to use the original seed controls and client modes. A direct seed wire takes priority. The standard INT output can also feed a sampler.
 
 - **🎲 Randomize each time** sets `-1`. Each queue draws one shared value per source.
 - **⏸️ New Fixed Random Seed** draws once and keeps the value. You can also type a fixed integer from 0 to 9007199254740991.
-- **♻️ Use Last Seed** starts disabled on EnvySeed. While the seed field stays at `-1`, the button shows the latest random draw as soon as the server prepares the queue, even for wireless broadcasts. You do not need to wait for the image to finish. Click it to fix that seed and reset the button until the next random draw. Use this after a random preview to repeat it on the next run.
+- **♻️ Use Last Seed** starts disabled on Envy Seed. While the seed field stays at `-1`, the button shows the latest random draw as soon as the server prepares the queue, even for wireless broadcasts. You do not need to wait for the image to finish. Click it to fix that seed and reset the button until the next random draw. Use this after a random preview to repeat it on the next run.
 
 **Resolve & Preview** shows the same source, seed and three actions above the prompts, so you can change a broadcast seed without going back to the node.
 
@@ -69,9 +69,9 @@ Editing a broadcast from a receiver changes the source immediately for everyone,
 
 A connected preview submits a separate ComfyUI queue job for the required upstream inputs, including external seeds of fetched clients. It leaves out downstream generation and saving. Expensive upstream nodes can still run, and the preview appears in ComfyUI history.
 
-### EnvySeed Repeater
+### Envy Seed Repeater
 
-Select an EnvySeed under **Source** and connect the repeater’s **seed** output to a sampler or another integer input. Each repeater follows the same draw as its selected source, including random draws. A direct wire takes priority. Choose **Local** to enter an independent seed.
+Select an Envy Seed under **Source** and connect the repeater’s **seed** output to a sampler or another integer input. Each repeater follows the same draw as its selected source, including random draws. A direct wire takes priority. Choose **Local** to enter an independent seed.
 
 | Mode | Source seed 42 and offset 5 |
 | --- | --- |

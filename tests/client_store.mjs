@@ -58,7 +58,7 @@ assert.equal(row("loras").text, "None in its text, plus Main's, 1 mapping for Kr
 set(client, "template", "{{Eyes}}, {{Main.text}}, {{Nope}}, <lora:a:1>");
 assert.deepEqual(clientStatus(client).references.map(item => [item.name, !!item.warn]), [["Eyes", false], ["Main.text", false], ["Nope", true]]);
 
-// Its own EnvyLoad Adapter replaces only what is connected to it.
+// Its own Envy Load Adapter replaces only what is connected to it.
 connect(encoder, "clip", own, "clip");
 connect(own, "adapter", client, "adapter");
 assert.equal(row("model").text, "Receiving base from Main");

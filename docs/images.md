@@ -6,7 +6,7 @@ Steer prompts with images, and read or save prompt metadata.
 
 ## Envy Load Image URL
 
-Paste a direct public HTTP or HTTPS image link into **url** or connect **EnvyInfo → source_url**. Connect **image** to **Preview Image**. The **mask** output marks transparent areas in white.
+Paste a direct public HTTP or HTTPS image link into **url** or connect **Envy Info → source_url**. Connect **image** to **Preview Image**. The **mask** output marks transparent areas in white.
 
 Enable **save_original** to keep the original file in `input/PromptEnvy/`. Identical downloads share one file. Supports PNG, JPEG, WebP and GIF up to 32 MiB and 32 megapixels. Animated images use the first frame. Avoid private links or tokens because workflows can store URLs.
 
@@ -47,9 +47,9 @@ Krea 2’s text encoder can see, so it can read a reference image directly inste
 | Method | Connect | Good for |
 | --- | --- | --- |
 | Vision only | Images, with no VAE or LoRA | Loose likeness and theme |
-| Style reference | Images, a VAE on **EnvyLoad Adapter → vae** and [Ostris’s style reference LoRA](https://huggingface.co/ostris/krea2_turbo_style_reference) in the prompt, such as `<lora:krea2_style_reference:1>` | Applying an image’s style to a new prompt |
+| Style reference | Images, a VAE on **Envy Load Adapter → vae** and [Ostris’s style reference LoRA](https://huggingface.co/ostris/krea2_turbo_style_reference) in the prompt, such as `<lora:krea2_style_reference:1>` | Applying an image’s style to a new prompt |
 
-- Connect **model** and **condition** from **EnvyAdaptation - Loader** to the sampler.
+- Connect **model** and **condition** from **Envy Adaptation Loader** to the sampler.
 - Refer to the images as `Picture 1` and `Picture 2`, for example `two friends in a night market, in the style of Picture 1`. An image used alone is always `Picture 1`.
 - Load the encoder with type **krea2**. The file must include its vision weights.
 - The style LoRA was trained for Krea 2 Turbo with one or two images. This method needs ComfyUI 0.29.0 or later. Leave **vae** empty when you aren’t using a reference LoRA. If the style LoRA runs without a VAE, PromptEnvy shows a warning, because the style comes out weaker.
@@ -61,10 +61,10 @@ Krea 2’s text encoder can see, so it can read a reference image directly inste
 
 Change a photo while keeping the person recognizable, or place a person into a scene. This uses the [Krea 2 Identity Edit LoRAs](https://huggingface.co/conradlocke/krea2-identity-edit) and needs ComfyUI 0.29.0 or later. No other node pack is required.
 
-![Envy Identity Edit between PromptEnvy and EnvyAdaptation - Loader](identity-edit.png)
+![Envy Identity Edit between PromptEnvy and Envy Adaptation Loader](identity-edit.png)
 
 1. Set up the [adapter route](workflow.md#optional-model-and-conditioning-adapters) and connect your photo to PromptEnvy’s **image**. For two images, connect the scene to **image** and the person to **image_2**.
-2. Connect PromptEnvy’s **adapter** output to **Envy Identity Edit**, and its output to **EnvyAdaptation - Loader**.
+2. Connect PromptEnvy’s **adapter** output to **Envy Identity Edit**, and its output to **Envy Adaptation Loader**.
 3. Connect the VAE, and the same empty latent as the sampler. The photo is fitted to that size without stretching. Stay at or below 2 megapixels.
 4. Write the change as the prompt and add one LoRA, such as `Dress her in a red raincoat. <lora:krea2_identity_edit_v2:1>`.
 
@@ -79,7 +79,7 @@ Change a photo while keeping the person recognizable, or place a person into a s
 - **fidelity** sets how strongly the output follows the person, or the only image. 1 leaves it unchanged. High values resist edits.
 - At CFG above 1, connect a second loader set to **negative** and leave the negative prompt empty. It sees the images too.
 - Use one LoRA at a time. Both at full strength produce noise.
-- **Envy Identity Edit** has its own VAE input, and ignores the one on EnvyLoad Adapter. Without a connected image it does nothing.
+- **Envy Identity Edit** has its own VAE input, and ignores the one on Envy Load Adapter. Without a connected image it does nothing.
 - The V2 LoRAs are free for personal, non-commercial use. Commercial use needs a license from their author.
 
 ### Compare several edits in one run

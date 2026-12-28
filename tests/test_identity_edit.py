@@ -45,7 +45,7 @@ class IdentityEdit(TestCase):
             plain, = edit(package.PromptEnvy().generate("wave", "", 0, False, False, adapter=base)[6], "vae", latent)
             with mock.dict(sys.modules, nodes=nodes):
                 self.assertEqual(load(plain), ("model", "clip", ("clip", "wave")))
-        with self.assertRaisesRegex(ValueError, "EnvyLoad Adapter"):
+        with self.assertRaisesRegex(ValueError, "Envy Load Adapter"):
             edit(None, "vae", latent)
 
     @skipUnless(torch, "Needs PyTorch")

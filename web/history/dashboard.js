@@ -1,9 +1,23 @@
-import { addElement as add, button, element, field, iconButton, iconSelect, panelSection, setLabel, setOptions, statTiles, toolbar } from "../shared/components.js";
-import { historyImageUrl, request, wordingCounts, wordingOptions } from "./history_store.js";
+import { saveSetting } from "../community/community_store.js";
+import { addElement as add, button, element, emptyState, field, iconButton, iconSelect, panelSection, setLabel, setOptions, statTiles, toolbar } from "../shared/components.js";
+import { historyImageUrl, recordId, request, wordingCounts, wordingOptions } from "./history_store.js";
 import { icon } from "../shared/icons.js";
 import { progress } from "./predictions.js";
 import { createModal, loadUIStyles, openModal } from "../shared/ui.js";
 import { openVocabulary, preferenceButtons } from "../editor/vocabulary.js";
+
+// Shown when no runs are recorded. started runs after recording is turned on. hint is added to the message.
+export function noRuns(app, started, hint = "") {
+    const {settings} = app.ui;
+    if (settings.getSettingValue(recordId)) return emptyState("clock-counter-clockwise", "keep", "No recorded runs",
+        "Queue a prompt and its run will appear here." + hint);
+    return emptyState("clock-counter-clockwise", "keep", "Recording is off",
+        "PromptEnvy can save the prompts of each run on this ComfyUI server. Nothing is recorded until you turn it on." + hint,
+        button("Turn on recording", async () => {
+            await saveSetting(settings, recordId, true);
+            started();
+        }, {icon:"play", className:"pe-button-accept"}));
+}
 
 export async function openDashboard(api, enableDragging, app, entry) {
     await loadUIStyles();
@@ -181,7 +195,9 @@ export async function openDashboard(api, enableDragging, app, entry) {
     function render(data) {
         ranked.hidden = !data.totals.likes && order.value === "uses";
         if (!data.totals.uses) {
-            status.textContent = "No runs in this period. Try All time, or turn on Record executed prompts in History settings and queue a prompt.";
+            status.textContent = "";
+            for (const page of Object.values(pages))
+                page.replaceChildren(noRuns(app, load, days.value === "all" ? "" : " Choose All time to look for older runs."));
             return;
         }
         status.textContent = data.truncated ? "Showing the latest " + data.limit.toLocaleString() + " runs." : "";

@@ -6,7 +6,7 @@ Write templates, preview results, and reuse text.
 
 ## Node controls
 
-Hover over a control for a usage tip. **Seed source** selects Local or a shared EnvySeed. Local keeps ComfyUI’s standard **Seed Control** options. While nothing in the prompt is random, the seed stays the same so ComfyUI can reuse earlier results. It still changes when a text input, **metadata** or **info** is connected, when **Broadcast** is on, or when the prompt uses snippets or scripts. Set it to **fixed** to keep it in those cases too. For EnvySeed, choose **Random each time** (−1), **New fixed Random** to draw once and switch to **Use Last Seed**, or **Use Last Seed** to keep the last observed value. **Locked** uses the current text literally. Enable **Broadcast** to reveal **Director** and match the **Director** name on your Envyous Clients.
+Hover over a control for a usage tip. **Seed source** selects Local or a shared Envy Seed. Local keeps ComfyUI’s standard **Seed Control** options. While nothing in the prompt is random, the seed stays the same so ComfyUI can reuse earlier results. It still changes when a text input, **metadata** or **info** is connected, when **Broadcast** is on, or when the prompt uses snippets or scripts. Set it to **fixed** to keep it in those cases too. For Envy Seed, choose **Random each time** (−1), **New fixed Random** to draw once and switch to **Use Last Seed**, or **Use Last Seed** to keep the last observed value. **Locked** uses the current text literally. Enable **Broadcast** to reveal **Director** and match the **Director** name on your Envyous Clients.
 
 ![The PromptEnvy node connected to two CLIP Text Encode nodes](node-promptenvy.png)
 
@@ -20,7 +20,7 @@ Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Se
 
 **Suggest**, **LoRA**, **Vision** and **Wording** sit beside each **Template**. Narrow windows show only their icons, so hover one to see its name. The count beside them shows words, then characters and sentences where they fit. Hover it to see all three.
 
-Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. The Library has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
+Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. **Snippets** has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
 
 The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus**, the corners icon in the title bar, temporarily expands the window.
 
@@ -93,7 +93,7 @@ Pairs are local to this browser and server address. **Export JSON** downloads a 
 
 ## Snippet library and macros
 
-Open **Snippets** on the node or **Library** inside Resolve & Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text. To mark a favorite, click the star beside its name, then **Save snippet**. The star beside the search box shows favorites only. Import and export are the arrow icons under the list.
+Open **Snippets** on the node or inside Resolve & Preview. Give a snippet a unique, case-sensitive name such as `studio_light`, enter `soft light, __lighting__`, and click **Save snippet**. Search by name, category or text. To mark a favorite, click the star beside its name, then **Save snippet**. The star beside the search box shows favorites only. Import and export are the arrow icons under the list.
 
 ![The snippet library with a snippet that uses two others](snippets.png)
 
@@ -144,7 +144,7 @@ Under **ComfyUI Settings → PromptEnvy**, **Remember window size** and **Rememb
   Small icon buttons such as Delete always show their icon, and buttons on nodes always show their text.
 - **Magnify text while selecting** is on by default. Drag to select text in a PromptEnvy window and an enlarged view of it follows the pointer. Touchscreens keep their own magnifier.
 - **Force LoRA populate** starts a full background refresh and switches off when finished. Use it after replacing files or changing sidecars under existing filenames.
-- **Display LoRAs loaded** is off by default. Enable it to print a line such as `[EnvyPrompt] loaded: Krea2/lighting.safetensors:0.75` in the ComfyUI server and browser consoles when PromptEnvy Apply LoRAs or EnvyAdaptation Loader applies a LoRA. The number is the model weight. Reusing a cached loader result does not run the loader again.
+- **Display LoRAs loaded** is off by default. Enable it to print a line such as `[EnvyPrompt] loaded: Krea2/lighting.safetensors:0.75` in the ComfyUI server and browser consoles when PromptEnvy Apply LoRAs or Envy Adaptation Loader applies a LoRA. The number is the model weight. Reusing a cached loader result does not run the loader again.
 - Startup silently restores saved settings. Changing a PromptEnvy boolean setting or the node’s **Locked** or **Broadcast** switch reports **ACTIVATED** or **DEACTIVATED** in both consoles. The purple `[EnvyPrompt]` prefix identifies these messages. Set `NO_COLOR` to disable terminal coloring. The LoRA logging switch controls load messages independently of these confirmations.
 
 ## ComfyUI main menu

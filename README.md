@@ -91,7 +91,7 @@ Open Zen to expand, restyle, or condense any part of a prompt with a model on yo
 
 One PromptEnvy node can drive prompts anywhere in the graph, with no wires. Shared variables and seeds keep every stage in step, and matching lights show which prompts belong together. [Read the director guide](docs/director.md).
 
-![EnvySeed, a PromptEnvy node with broadcast on, and two Envyous Clients, with no wires between them](docs/node-director.png)
+![Envy Seed, a PromptEnvy node with broadcast on, and two Envyous Clients, with no wires between them](docs/node-director.png)
 
 ## Nodes
 
@@ -100,17 +100,17 @@ One PromptEnvy node can drive prompts anywhere in the graph, with no wires. Shar
 | **PromptEnvy** | Resolves positive and negative templates |
 | **PromptEnvy Input** | Adds named text to a template |
 | **Envyous Client** | Gives another part of the workflow its own prompt, driven by a shared director |
-| **EnvySeed**, **EnvySeed Repeater** | Share one seed without wires |
+| **Envy Seed**, **Envy Seed Repeater** | Share one seed without wires |
 | **PromptEnvy Apply LoRAs** | Loads the LoRAs named in a prompt |
-| **EnvyLoad Adapter**, **EnvyAdaptation - Loader** | Load LoRAs and encode the prompt in one route |
+| **Envy Load Adapter**, **Envy Adaptation Loader** | Load LoRAs and encode the prompt in one route |
 | **Envy Load Image URL** | Loads an image from a web address |
 | **Envy Image Traits** | Describes an image's style, subject, lighting, and more for use in a prompt |
 | **Envy Identity Edit** | Edits a photo with Krea 2 while keeping the person recognizable |
 | **PromptEnvy Sweep**, **PromptEnvy Comparison Grid** | Compare variations side by side |
 | **PromptEnvy Condition**, **PromptEnvy Switch** | Choose a branch based on the prompt |
-| **EnvyTrigger**, **Envy GO** | Run one branch with a button |
+| **Envy Trigger**, **Envy GO** | Run one branch with a button |
 | **Envy Thief** | Reads widget values from another node |
-| **EnvyInfo**, **PromptEnvy Save Image** | Inspect generation details and save them in a PNG |
+| **Envy Info**, **PromptEnvy Save Image** | Inspect generation details and save them in a PNG |
 
 See most of them wired up in [Workflow nodes](docs/workflow.md).
 

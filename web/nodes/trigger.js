@@ -37,7 +37,7 @@ export function triggers(app, api) {
         return String(id ?? "").trim() || String(node.id);
     };
     async function queue(node) {
-        if (node.graph !== graph()) throw Error("Place EnvyTrigger in the root workflow.");
+        if (node.graph !== graph()) throw Error("Place Envy Trigger in the root workflow.");
         // Let ComfyUI associate the partial run and its UI events with the real output.
         const slot = node.inputs?.findIndex(input => input.name === "source") ?? -1;
         const source = slot < 0 ? null : node.getInputNode(slot);
@@ -60,7 +60,7 @@ export function triggers(app, api) {
         ids: () => nodes().map(identity),
         async run(id, {center = false, overlay} = {}) {
             const matches = nodes().filter(n => identity(n) === String(id));
-            if (matches.length !== 1) throw Error("Expected one EnvyTrigger or Envy GO with ID " + id);
+            if (matches.length !== 1) throw Error("Expected one Envy Trigger or Envy GO with ID " + id);
             const [node] = matches;
             const result = await queue(node);
             const canvas = app.canvas;
@@ -80,7 +80,7 @@ export function triggers(app, api) {
                 if (button) button.disabled = true;
                 try { await queue(node); }
                 catch (error) {
-                    app.extensionManager.toast.add({severity:"error", summary:go ? "Envy GO" : "EnvyTrigger",
+                    app.extensionManager.toast.add({severity:"error", summary:go ? "Envy GO" : "Envy Trigger",
                         detail:error.message || String(error), life:5000});
                 } finally {
                     submitting = false;

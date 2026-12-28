@@ -52,7 +52,7 @@ Type `{rand.` or `{api.` to see registered functions. Click a match or use ↑/�
 
 ## Inspect a Civitai response
 
-Open **API debug** on EnvyInfo or in **Resolve & Preview → More**. Switch from **Selected image** to **Response within rating** for the returned image records, including records without usable prompt text. Refresh reads local data without repeating the search. Results are separated by profile, API key and rating and expire after 15 minutes or a server restart. The latest lookup may come from another node or tab. It never supplies metadata for an unrelated generation.
+Open **API debug** on Envy Info or in **Resolve & Preview → More**. Switch from **Selected image** to **Response within rating** for the returned image records, including records without usable prompt text. Refresh reads local data without repeating the search. Results are separated by profile, API key and rating and expire after 15 minutes or a server restart. The latest lookup may come from another node or tab. It never supplies metadata for an unrelated generation.
 
 ![Details of the last image that Civitai returned, with its prompt, rating and settings](api-debug.png)
 
@@ -69,8 +69,8 @@ Type `{api.civitai.images.` for the [images endpoint](https://developer.civitai.
 ```
 
 - `images.fetchUrl()` selects a prompt from the returned images. Its defaults are 50 results, Most Reactions and AllTime. Omit the family for an unrestricted base model search.
-- `images.getRandomPrompt()` builds on the same request with 200 results and Most Collected by default. Explicit setters win. Both actions request images with metadata and tags and enforce the profile rating. Read the selected image URL from EnvyInfo.
-- `page` starts at 1. Civitai honors it only for imageId or modelId without modelVersionId. Elsewhere, use `.cursor("...")` with the exact `nextCursor` from EnvyInfo’s `api_sources`. A cursor takes precedence over page.
+- `images.getRandomPrompt()` builds on the same request with 200 results and Most Collected by default. Explicit setters win. Both actions request images with metadata and tags and enforce the profile rating. Read the selected image URL from Envy Info.
+- `page` starts at 1. Civitai honors it only for imageId or modelId without modelVersionId. Elsewhere, use `.cursor("...")` with the exact `nextCursor` from Envy Info’s `api_sources`. A cursor takes precedence over page.
 - `limit` accepts 0–200. Civitai documents special behavior for 0, including potentially unlisted results. The `max_results` helper accepts 1–200.
 - A standalone setter such as `{api.civitai.images.limit(150)}` emits no text. It applies to later calls in the same prompt field, including shorthand calls.
 
@@ -83,7 +83,7 @@ To add an ordinary query parameter, edit the endpoint’s `parameters` in [provi
 {api.civitai.family(krea2).tags(outdoors, sky).period(Week).fetchUrl()}
 ```
 
-Each example returns one seeded prompt. A chain ending in `getRandomPrompt` or `fetchUrl` applies its options only to that call. Both actions fetch from the fixed Civitai images endpoint. Connect EnvyInfo’s **source_url** for the image URL.
+Each example returns one seeded prompt. A chain ending in `getRandomPrompt` or `fetchUrl` applies its options only to that call. Both actions fetch from the fixed Civitai images endpoint. Connect Envy Info’s **source_url** for the image URL.
 
 ```text
 {api.civitai.max_results(150).sort(Newest)}

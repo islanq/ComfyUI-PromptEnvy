@@ -49,8 +49,8 @@ function fileOf(node, kind, group) {
     return titleOf(first);
 }
 
-// What the node giving an adapter supplies: {model, clip, vae}, each with its file and the EnvyLoad Adapter that adds it.
-// `open` means it is only EnvyLoad Adapters and lacks a model or CLIP, which a client takes from its Director.
+// What the node giving an adapter supplies: {model, clip, vae}, each with its file and the Envy Load Adapter that adds it.
+// `open` means it is only Envy Load Adapters and lacks a model or CLIP, which a client takes from its Director.
 function adapterParts(node, group, depth = 0) {
     if (!node || depth > 32) return null;
     const before = adapterParts(source(node, "adapter"), group, depth + 1);
@@ -93,7 +93,7 @@ function seedRow(client, name, standalone, director) {
     const wired = linkedSlot(client) >= 0, shared = seedSource(client);
     if (wired) return {...row, text:"Receiving from " + titleOf(client.getInputNode(linkedSlot(client)) ?? {}), detail:"Connected by wire",
         node:client.getInputNode(linkedSlot(client))};
-    if (shared) return {...row, text:"Receiving from " + sourceLabel(shared), detail:"The broadcast EnvySeed chosen under Seed source", node:shared};
+    if (shared) return {...row, text:"Receiving from " + sourceLabel(shared), detail:"The broadcast Envy Seed chosen under Seed source", node:shared};
     const own = value(client, "seed_value");
     if (standalone) return {...row, text:"Its own, " + own, detail:"Standalone clients don't follow a broadcaster", node:null};
     if (!director && value(client, "seed_mode") !== "fixed") return {...row, warn:true, text:"Missing", detail:`Needs one broadcaster named ${name}`};
@@ -110,7 +110,7 @@ function modelRows(client, name, standalone, director) {
     const used = client.outputs?.some(output => output.name === "adapter" && output.links?.length);
     const row = kind => ({key:kind, label:kinds[kind][0], icon:kinds[kind][1], kind:"direct"});
     if (!used) return ["model", "clip"].map(kind => ({...row(kind), quiet:true, text:"Not used",
-        detail:"Connect the adapter output to EnvyAdaptation - Loader to use one"}));
+        detail:"Connect the adapter output to Envy Adaptation Loader to use one"}));
     const loader = source(client, "adapter");
     const own = adapterParts(loader, name), shared = standalone ? null : adapterParts(source(director, "adapter"), name);
     const inherits = !loader || own?.open;
@@ -123,8 +123,8 @@ function modelRows(client, name, standalone, director) {
         else if (theirs && inherits) rows.push({...row(kind), node:theirs.loader, text:`Receiving ${theirs.file} from ${name}`,
             detail:"Loaded by " + titleOf(theirs.loader)});
         else if (kind !== "vae") rows.push({...row(kind), warn:true, text:"Missing",
-            detail:loader && !inherits ? `Connect a ${kinds[kind][0]} to the EnvyLoad Adapter before ${titleOf(loader)}`
-                : standalone ? "Connect EnvyLoad Adapter to this client" : `Connect a ${kinds[kind][0]} to EnvyLoad Adapter on ${name} or on this client`});
+            detail:loader && !inherits ? `Connect a ${kinds[kind][0]} to the Envy Load Adapter before ${titleOf(loader)}`
+                : standalone ? "Connect Envy Load Adapter to this client" : `Connect a ${kinds[kind][0]} to Envy Load Adapter on ${name} or on this client`});
     }
     return rows;
 }

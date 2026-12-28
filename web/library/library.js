@@ -33,7 +33,7 @@ export async function openLibrary(api, enableDragging, insert, initial = "positi
     side.value = initial;
     const macro = button("Insert macro", () => use("{{@" + current.name + "}}"), {icon:"brackets-curly", kind:"direct", title:"Insert a link that follows later changes to this snippet"});
 
-    const dialog = createModal("PromptEnvy Library · Snippets", "pe-panel pe-library", "Close PromptEnvy Library · Snippets");
+    const dialog = createModal("Snippets", "pe-panel pe-library", "Close Snippets");
     dialog.querySelector("header").prepend(icon("books", "write"));
     const main = element("main", {},
         element("div", {className:"column"}, element("div", {className:"pe-library-row"}, searchBox(search), only), list,

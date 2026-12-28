@@ -1,10 +1,10 @@
 // Seed sources and the seed controls on nodes. Keep DOM code in seed_editor.js.
 // Draws for each queue are in seed_queue.js, text previews in seed_preview.js and repeaters in seed_repeater.js.
 
-// The last value drawn by each EnvySeed, and its button that brings that value back.
+// The last value drawn by each Envy Seed, and its button that brings that value back.
 const lastSeeds = new WeakMap();
 const lastButtons = new WeakMap();
-// When each EnvySeed's latest draw was made, on the server's clock. Older reports can still arrive afterwards.
+// When each Envy Seed's latest draw was made, on the server's clock. Older reports can still arrive afterwards.
 export const liveDraws = new WeakMap();
 // The EnvySeed each node follows until one is chosen on it.
 const selectedSeeds = new WeakMap();
@@ -15,7 +15,7 @@ export const clientValues = new WeakMap();
 const refreshers = new WeakMap();
 
 let seedEdited = () => {};
-// Call back with an EnvySeed after its value changes. seed_editor.js uses this to redraw open editors.
+// Call back with an Envy Seed after its value changes. seed_editor.js uses this to redraw open editors.
 export function onSeedEdited(callback) { seedEdited = callback; }
 
 export const seedWidget = (node, key) => node?.widgets?.find(w => w.name === key);
@@ -93,7 +93,7 @@ export function broadcastValue(node, fresh = false) {
 export function setSeed(source, value) {
     if (!Number.isSafeInteger(value) || value < -1) throw Error("Enter -1 or a nonnegative safe integer.");
     const field = seedWidget(source, "seed");
-    if (!field) throw Error("Select an available EnvySeed.");
+    if (!field) throw Error("Select an available Envy Seed.");
 
     source.graph?.beforeChange?.();
     field.value = value;
@@ -131,12 +131,12 @@ export function seedSelector(node, name) {
     const combo = node.addWidget("combo", "Seed source", "Local", label => choose(node, label),
         {values:["Local"], serialize:false});
     combo.label = "Seed source";
-    combo.tooltip = "Choose an EnvySeed broadcast or Local. A direct seed connection takes priority.";
+    combo.tooltip = "Choose an Envy Seed broadcast or Local. A direct seed connection takes priority.";
 
     const number = node.addWidget("number", "Broadcast seed", 0, v => setSeed(seedSource(node), v),
         {min:-1, max:Number.MAX_SAFE_INTEGER, step:10, precision:0, serialize:false});
     number.label = "Seed";
-    number.tooltip = "Edit the shared EnvySeed. Use -1 for a new seed each queue.";
+    number.tooltip = "Edit the shared Envy Seed. Use -1 for a new seed each queue.";
     const mode = node.addWidget("combo", "Broadcast control", seedModes[0], choice => {
         try { act(seedSource(node), seedModes.indexOf(choice)); }
         catch (error) { alert(error.message); }
@@ -150,7 +150,7 @@ export function seedSelector(node, name) {
     return {widget:field};
 }
 
-// Add the action buttons to an EnvySeed and keep its last draw up to date.
+// Add the action buttons to an Envy Seed and keep its last draw up to date.
 export function setupSeedNode(node) {
     const identity = seedWidget(node, "identity");
     identity.label = "🪪 identity";

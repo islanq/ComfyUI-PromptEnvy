@@ -102,7 +102,7 @@ class AdapterTests(TestCase):
         prepare({"prompt": prompt})
         self.assertEqual(prompt["own"]["inputs"]["adapter"], ["basea", 0])
         emit(dict(prompt["a2"], inputs=dict(prompt["a2"]["inputs"], adapter=None)))
-        with self.assertRaisesRegex(ValueError, "separate EnvyLoad Adapter"):
+        with self.assertRaisesRegex(ValueError, "separate Envy Load Adapter"):
             emit(prompt["b1"])
 
     def test_chaining_and_model_only(self):
@@ -123,7 +123,7 @@ class AdapterTests(TestCase):
         self.assertEqual(self.unpack(first, "negative")[2], ("clip/a.pt:1.0", ""))
         model_only = generate("<lora:a:1>", "", 0, False, False, adapter=self.source("raw")[0])[6]
         self.assertEqual(self.unpack(model_only), ("raw/a.pt:1.0", None, None))
-        with self.assertRaisesRegex(ValueError, "EnvyLoad Adapter"):
+        with self.assertRaisesRegex(ValueError, "Envy Load Adapter"):
             self.unpack(None)
 
     def test_reference_images(self):
@@ -152,5 +152,5 @@ class AdapterTests(TestCase):
                     loaded = self.unpack(plan, unique_id="4")
                     self.assertEqual(caution.called, warned)
                     self.assertEqual("promptenvy_warnings" in loaded["ui"], warned)
-        with self.assertRaisesRegex(ValueError, "EnvyLoad Adapter"):
+        with self.assertRaisesRegex(ValueError, "Envy Load Adapter"):
             generate("sky", "", 0, False, False, image="one")
