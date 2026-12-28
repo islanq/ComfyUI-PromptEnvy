@@ -66,7 +66,11 @@ def open_editor():
         page.evaluate("launch()")
         page.wait_for_selector("[data-action=lock]:enabled", timeout=10000)
         page.set_default_timeout(3000)
-        yield page, lambda action: page.locator(f"[data-action={action}]").click()
+        def click(action):
+            if page.locator(f".pe-menu [data-action={action}]").count():
+                page.locator("[data-action=more]").click()
+            page.locator(f"[data-action={action}]").click()
+        yield page, click
         browser.close()
 
 

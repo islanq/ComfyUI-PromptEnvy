@@ -1,4 +1,4 @@
-import { button, element, field as labeled, iconButton, setIcon } from "../shared/components.js";
+import { button, element, field as labeled, iconButton, menuButton, setIcon } from "../shared/components.js";
 import { browseLoras } from "./lora_browser.js";
 import { loraCard } from "./lora_cache.js";
 import { loraIndex, loraPicture, pathKey, removeTag } from "./lora_store.js";
@@ -79,23 +79,14 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
             setIcon(toggle, collapsed ? "caret-right" : "caret-down", collapsed ? "Show the LoRA list" : "Hide the LoRA list");
             toggle.setAttribute("aria-expanded", String(!collapsed));
         }
-        const menu = element("div", {className:"pe-lora-menu", popover:"auto"});
-        const more = iconButton("dots-three", "More LoRA actions", () => {
-            menu.togglePopover();
-            const box = more.getBoundingClientRect();
-            menu.style.left = Math.max(4, box.right - menu.offsetWidth) + "px";
-            menu.style.top = Math.max(4, Math.min(box.bottom + 4, innerHeight - menu.offsetHeight - 4)) + "px";
-        });
-        // Opening the menu from its own button would otherwise close and reopen it.
-        more.popoverTargetElement = menu;
-        const action = (label, title, run, props) => button(label, () => { menu.hidePopover(); run(); }, {title, ...props});
-        menu.append(
-            action("Sort LoRAs A–Z", "Order by filename, keeping all other text in place",
-                () => replaceTags(sortTags(tags).map(tag => tag[0])), {disabled:tags.length < 2}),
-            action("Strip paths", "Keep only the filename in each LoRA tag",
-                () => stripPaths().catch(error => { note = error.message; draw(true); })),
-            action("Save as stack", "Save these LoRAs to use again",
-                () => browseLoras(field, api, () => loraIndex(api), enableDragging, {saveStack:true})));
+        const more = iconButton("dots-three", "More LoRA actions");
+        const menu = menuButton(more,
+            button("Sort LoRAs A–Z", () => replaceTags(sortTags(tags).map(tag => tag[0])),
+                {title:"Order by filename, keeping all other text in place", disabled:tags.length < 2}),
+            button("Strip paths", () => stripPaths().catch(error => { note = error.message; draw(true); }),
+                {title:"Keep only the filename in each LoRA tag"}),
+            button("Save as stack", () => browseLoras(field, api, () => loraIndex(api), enableDragging, {saveStack:true}),
+                {title:"Save these LoRAs to use again"}));
         show();
         return element("div", {className:"pe-lora-toolbar"}, element("b", {textContent:"LoRAs · " + active + " of " + tags.length + " on"}),
             element("small", {role:"status", textContent:note}), toggle, more, menu);

@@ -2,7 +2,7 @@ import { api } from "../../../scripts/api.js";
 import { app } from "../../../scripts/app.js";
 import { autocomplete } from "./autocomplete.js";
 import { highlight } from "./prompt_code.js";
-import { button, element, iconButton } from "../shared/components.js";
+import { button, element } from "../shared/components.js";
 import { icon } from "../shared/icons.js";
 import { wordingCounts, wordingOptions } from "../history/history_store.js";
 import { openVocabulary, preferenceButtons } from "./vocabulary.js";
@@ -44,8 +44,8 @@ export function editorWording(dialog, templates, fields, checkpoint) {
             document.addEventListener("promptenvy-wording", paint);
             dialog.addEventListener("close", () => document.removeEventListener("promptenvy-wording", paint), {once:true});
             paint();
-            const trigger = iconButton("text-aa", "Check " + side + " wording in " + (field === template ? "template" : "preview"), null,
-                {kind:"refine", title:"Wording · Check this text against your history"});
+            const trigger = button("Wording", null, {icon:"text-aa", kind:"refine",
+                ariaLabel:"Check " + side + " wording in " + (field === template ? "template" : "preview"), title:"Wording · Check this text against your history"});
             field.closest("label").querySelector("output").before(trigger);
             controls.push({field, trigger});
             field.addEventListener("input", () => { if (active?.field === field) clear(); });
@@ -95,9 +95,9 @@ export function editorWording(dialog, templates, fields, checkpoint) {
                         layer.append("\n");
                         layer.scrollTop = field.scrollTop;
                     }
-                    const {counts, family} = await wordingCounts(api, app, text, options);
+                    const {counts, unit, note:counted} = await wordingCounts(api, app, text, options);
                     if (!current()) return;
-                    note.textContent = family + (counts ? " · Full prompt tokens" : " · Token counts unavailable");
+                    note.textContent = counted;
                     options.forEach((option, i) => {
                         const choice = button(option.label, () => {
                             if (!current()) return;
@@ -110,7 +110,7 @@ export function editorWording(dialog, templates, fields, checkpoint) {
                         choice.append(element("small", {textContent:option.evidence}));
                         const card = element("section", {}, choice);
                         if (counts) card.append(element("small", {className:"pe-wording-tokens",
-                            textContent:counts[0].tokens + " → " + counts[i+1].tokens + " tokens"}));
+                            textContent:counts[0] + " → " + counts[i+1] + " " + unit}));
                         popup.append(card);
                         preferenceButtons(api, card, option, side, () => {
                             if (current()) { clear(); trigger.click(); }

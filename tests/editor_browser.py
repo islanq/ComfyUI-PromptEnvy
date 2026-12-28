@@ -9,6 +9,14 @@ with open_editor() as (page, click):
         for axis, size in (("x", "width"), ("y", "height")):
             assert abs(2 * box[axis] + box[size] - page.viewport_size[size]) < 2
     centered()
+    # Words and characters are counted in the browser. Tokens come from the server when chosen in settings.
+    text = page.get_by_label("positive template", exact=True).input_value()
+    page.locator("output").first.get_by_text("word").first.wait_for()
+    assert str(len(text)) + " character" in page.locator("output").first.get_attribute("title")
+    page.evaluate("""() => {
+        prefs["PromptEnvy.Tokens.Encoder"]="CLIP-L";
+        document.dispatchEvent(new Event("promptenvy-encoder"));
+    }""")
     page.wait_for_selector('output[data-level=ok]')
     before_check = out.input_value()
     out.fill("day, night, (fog:0.4), (fog:1.2), blur")

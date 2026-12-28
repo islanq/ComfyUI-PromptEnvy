@@ -31,7 +31,7 @@ For CSV and JSON, snippets require `name` and `text`. History requires `positive
 
 ## Portable prompts and profile backups
 
-Open **Resolve & Preview → Transfer**. Both exports produce a versioned JSON file. Under **Import**, click **Choose JSON file…** to review the contents before confirming an import. Only import trusted files. New wildcard files are shared with **everyone on the ComfyUI server**. Backups may contain private prompts and filenames.
+Open **Resolve & Preview → More → Transfer**. Both exports produce a versioned JSON file. Under **Import**, click **Choose JSON file…** to review the contents before confirming an import. Only import trusted files. New wildcard files are shared with **everyone on the ComfyUI server**. Backups may contain private prompts and filenames.
 
 ![The Transfer window with a chosen backup, its contents listed and Merge backup ready to click](transfer.png)
 

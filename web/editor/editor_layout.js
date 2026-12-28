@@ -1,6 +1,6 @@
 // The frame of Resolve & Preview: title bar, tools, prompt panels, status line and preview actions.
 import { iconSize, iconSizes, setIconSize } from "../shared/button_style.js";
-import { button, element, field, iconButton, iconSelect, toolbar } from "../shared/components.js";
+import { button, element, field, iconButton, iconSelect, menuButton, toolbar } from "../shared/components.js";
 import { icon } from "../shared/icons.js";
 import { names } from "../nodes/prompt_node.js";
 import { styleClose } from "../shared/ui.js";
@@ -34,13 +34,14 @@ const actionIcons = {
     resolve: {icon:"play"},
     reroll: {icon:"dice-three"},
     lock: {icon:"lock-simple"},
+    more: {icon:"dots-three"},
 };
 
 export function editorFrame() {
     const actions = {};
     function action(name, label, title = "", props = {}) {
         const {icon:image, kind, unlabeled} = actionIcons[name] ?? {};
-        const control = unlabeled ? iconButton(image, label, null, {kind, ...props}) :
+        const control = unlabeled ? iconButton(image, label, null, {kind, title:title || label, ...props}) :
             button(label, null, {title, icon:image, kind, ...props});
         control.dataset.action = name;
         return actions[name] = control;
@@ -60,23 +61,25 @@ export function editorFrame() {
             action("library", "Library", "Save and insert snippets or reusable macros."),
             action("pairs", "Pairs", "Save and load positive and negative prompts together."),
             action("lists", "Wildcards", "Browse, test and edit wildcard lists."),
-            action("dictionary", "Dictionary", "Edit your personal tag suggestions."),
             action("import-image", "Import image", "Read prompts from an image."),
         ],
         "Saved work":[
             action("history", "History", "Prompt history"),
             action("memory", "Memory", "Save and restore snippets, variables and previews."),
             action("stash", "Stash", "Reuse text you set aside."),
-            action("transfer", "Transfer", "Export or import prompts and profile backups."),
         ],
         "Cleanup and checks":[
-            action("recipe", "Manage recipes", "Create and test recipes or bundles. Add them to each prompt using its cleanup menu."),
             action("pre-preview", "Pre-preview cleanup", "Choose cleanup to apply before the next preview opens"),
             critique,
-            action("api-debug", "API debug"),
         ],
         "Director":[broadcast],
+        "Setup":[action("more", "More", "Dictionary, recipes, transfer and API debug")],
     });
+    const more = menuButton(actions.more,
+        action("dictionary", "Dictionary", "Edit your personal tag suggestions."),
+        action("recipe", "Manage recipes", "Create and test recipes or bundles. Add them to each prompt using its cleanup menu."),
+        action("transfer", "Transfer", "Export or import prompts and profile backups."),
+        action("api-debug", "API debug", "Inspect saved Civitai responses."));
 
     const status = element("p");
     status.setAttribute("role", "status");
@@ -97,19 +100,21 @@ export function editorFrame() {
         element("label", {}, moveToTrigger, "Move to trigger on execute"));
     triggers.dataset.triggers = "";
 
-    dialog.append(header, tools, element("main"),
+    dialog.append(header, tools, more, element("main"),
         element("div", {className:"pe-client-bar", hidden:true}, clientStatus, action("fetch", "Fetch clients")),
         element("div", {className:"pe-editor-status"}, status,
             action("stop-waiting", "Stop waiting", "Return to editing. Submitted ComfyUI jobs may continue.", {hidden:true})),
         cleanupNote, discardNote,
         element("footer", {},
-            action("undo", "Undo"), action("redo", "Redo"),
+            action("undo", "Undo", "Undo · Ctrl/⌘+Z"), action("redo", "Redo", "Redo · Ctrl/⌘+Shift+Z"),
             element("label", {hidden:true, title:"Apply both cleanup chains. Turn off to bypass them without deleting any steps."}, cleanup, " Apply cleanup"),
             triggers,
             element("div", {className:"pe-editor-finish"},
-                action("restore", "Restore templates"), action("save", "Save templates"),
-                action("resolve", "Resolve"), action("reroll", "Reroll"),
-                action("lock", "Lock preview", "", {className:"pe-button-accept"}))));
+                action("restore", "Restore templates", "Bring back the text from before the preview was locked."),
+                action("save", "Save templates", "Put the templates on the node. Each run resolves them again."),
+                action("resolve", "Resolve", "Preview with this seed · Ctrl/⌘+Enter"),
+                action("reroll", "Reroll", "Preview with the next seed · Ctrl/⌘+Shift+Enter"),
+                action("lock", "Lock preview", "Put this exact preview on the node.", {className:"pe-button-accept"}))));
     return {dialog, tools, actions, status, cleanupNote, discardNote, seedLabel, triggers, triggerId, moveToTrigger};
 }
 
@@ -136,16 +141,18 @@ function iconSizeSelect() {
 
 // A template and its editable preview, side by side.
 export function promptPanel(side) {
-    const meter = () => element("output", {ariaLive:"off", title:"Standard CLIP-L · 75 text tokens plus start and end per chunk"});
+    const meter = () => element("output", {ariaLive:"off"});
     const template = field("textarea", side + " template", {id:"pe-template-" + side});
     const preview = field("textarea", side + " preview");
-    const suggest = iconButton("sparkle", "Suggestions for " + side, null, {kind:"write"});
-    const addLora = iconButton("stack-plus", "Add LoRA to " + side, null, {className:"pe-lora-add", kind:"direct",
+    const suggest = button("Suggest", null, {icon:"sparkle", kind:"write", ariaLabel:"Suggestions for " + side,
+        title:"Suggestions · Tags that go with this template"});
+    const addLora = button("LoRA", null, {className:"pe-lora-add", icon:"stack-plus", kind:"direct", ariaLabel:"Add LoRA to " + side,
         title:"Add LoRA · Browse your LoRAs or type <lora: in the template"});
     const row = element("section", {},
         // Naming the template keeps a click on the panel resize handle from activating the first button in its label.
         element("label", {htmlFor:template.id}, element("span", {}, "Template", suggest, addLora, meter()), template),
-        element("label", {}, element("span", {}, "Editable preview", meter()), preview));
+        element("label", {className:"pe-preview"}, element("span", {}, "Editable preview",
+            element("b", {className:"pe-outdated", textContent:"Outdated"}), meter()), preview));
     const positive = side === names[0];
     const panel = element("details", {className:"pe-prompt"}, element("summary", {},
         icon(positive ? "plus-circle" : "minus-circle", positive ? "write" : "remove"),

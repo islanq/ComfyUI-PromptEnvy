@@ -32,6 +32,23 @@ export function setIcon(control, name, label) {
     control.title = control.ariaLabel = label;
 }
 
+// Open a small menu of buttons under the button that owns it. Choosing one closes the menu first.
+export function menuButton(control, ...items) {
+    const menu = element("div", {className:"pe-menu", popover:"auto"}, ...items);
+    if (items[0]) items[0].autofocus = true;
+    menu.addEventListener("click", () => menu.hidePopover(), true);
+    control.onclick = event => {
+        event.preventDefault();
+        menu.togglePopover();
+        const box = control.getBoundingClientRect();
+        menu.style.left = Math.max(4, Math.min(box.left, innerWidth - menu.offsetWidth - 4)) + "px";
+        menu.style.top = Math.max(4, Math.min(box.bottom + 4, innerHeight - menu.offsetHeight - 4)) + "px";
+    };
+    // Pressing the button while the menu is open would otherwise close and reopen it.
+    control.popoverTargetElement = menu;
+    return menu;
+}
+
 // A dropdown with an icon before its text.
 export function iconSelect(name, select) {
     return element("span", {className:"pe-select"}, icon(name), select, icon("caret-down"));

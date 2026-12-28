@@ -1,11 +1,22 @@
-// Token counts from the server and how they compare with an encoder's limit. Keep DOM code in token_counts.js.
+// Word counts, or token counts from the server and how they compare with an encoder's limit. Keep DOM code in token_counts.js.
 import { postJSON } from "../shared/requests.js";
 
 export const encoderId = "PromptEnvy.Tokens.Encoder";
 export const filenameId = "PromptEnvy.Tokens.SentencePieceFile";
 export const budgetId = "PromptEnvy.Tokens.Budget";
+export const wordCounter = "Words and characters";
 export const families = ["CLIP-L", "LongCLIP", "Qwen 2.5 / 3 / VL / Krea 2", "Qwen 3.5",
     "T5-XXL", "UMT5-XXL", "Gemma 2"];
+
+// Weights and LoRA tags are not words.
+export function countWords(text) {
+    const prose = text.replace(/<lora(?:-off)?:[^>\n]+>|\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\))/gi, " ");
+    return {
+        words:prose.match(/[\p{L}\p{N}]+(?:['’_.-][\p{L}\p{N}]+)*/gu)?.length ?? 0,
+        characters:text.length,
+        sentences:prose.split(/[.!?]+(?=\s|$)|[。！？]+/).filter(part => /[\p{L}\p{N}]/u.test(part)).length,
+    };
+}
 
 export async function countTokens(api, body, signal) {
     const response = await postJSON(api, "/promptenvy/tokens", body, {signal});

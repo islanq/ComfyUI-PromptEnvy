@@ -201,6 +201,21 @@ button.pe-icon-button {
     cursor: default;
 }
 
+/* A press moves the button. Fading waits a moment, so a quick resolve does not make every button blink. */
+@media (prefers-reduced-motion: no-preference) {
+    .pe-modal button {
+        transition: background-color .12s, border-color .12s, opacity .12s;
+    }
+
+    .pe-modal button:disabled {
+        transition-delay: .2s;
+    }
+
+    .pe-modal button:active:enabled {
+        translate: 0 1px;
+    }
+}
+
 .pe-modal :is(button, textarea, input, select, summary):focus-visible {
     outline: 2px solid var(--pe-focus);
     outline-offset: 2px;

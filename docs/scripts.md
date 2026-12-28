@@ -52,7 +52,7 @@ Type `{rand.` or `{api.` to see registered functions. Click a match or use ↑/�
 
 ## Inspect a Civitai response
 
-Open **API debug** on EnvyInfo or in **Resolve & Preview**. Switch from **Selected image** to **Response within rating** for the returned image records, including records without usable prompt text. Refresh reads local data without repeating the search. Results are separated by profile, API key and rating and expire after 15 minutes or a server restart. The latest lookup may come from another node or tab. It never supplies metadata for an unrelated generation.
+Open **API debug** on EnvyInfo or in **Resolve & Preview → More**. Switch from **Selected image** to **Response within rating** for the returned image records, including records without usable prompt text. Refresh reads local data without repeating the search. Results are separated by profile, API key and rating and expire after 15 minutes or a server restart. The latest lookup may come from another node or tab. It never supplies metadata for an unrelated generation.
 
 ![Details of the last image that Civitai returned, with its prompt, rating and settings](api-debug.png)
 

@@ -229,10 +229,10 @@ with open_editor() as (page, click):
         assert abs(dash.bounding_box()["width"] - width) < 2
         draft.fill("sun, sun, trees")
         dash.get_by_text("Find alternatives").click()
-        dash.get_by_text("Save 1 token", exact=False).wait_for(timeout=3000)
+        dash.get_by_text("Save 1 word", exact=False).wait_for(timeout=3000)
         dash.get_by_text("Try in draft").click()
         assert draft.input_value() == "sun, trees"
-        page.evaluate("window.noTokenizer = true")
+        page.evaluate("window.noTokenizer = true; prefs['PromptEnvy.Tokens.Encoder'] = 'CLIP-L'")
         draft.fill("moon, moon")
         dash.get_by_text("Find alternatives").click()
         dash.get_by_text("Token counts unavailable", exact=False).wait_for(timeout=3000)

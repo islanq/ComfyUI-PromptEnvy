@@ -1,5 +1,5 @@
 // Opens the selection menu from a prompt field: by selecting text, by shortcut or with the button that opens Zen.
-import { button, iconButton } from "../shared/components.js";
+import { button } from "../shared/components.js";
 import { generate } from "./rewrite_generate.js";
 
 export function watchField(tools, field, side, preview) {
@@ -47,7 +47,7 @@ function addZenLauncher(tools, field, side, preview) {
     const {quick, zenButton} = tools;
     const launch = quick ?
         button("Local AI", open, {className:"pe-check", icon:"robot", kind:"direct", title:"Open Zen with the selected text or the full prompt"}) :
-        iconButton("eye", "Vision", open, {kind:"direct", title:"Vision · Open Zen at the cursor or with the selected text"});
+        button("Vision", open, {icon:"eye", kind:"direct", title:"Vision · Open Zen at the cursor or with the selected text"});
     const selectionRange = () => [field.selectionStart, field.selectionEnd];
     // Pressing the button can clear the selection, so remember it.
     let pressedSelection;

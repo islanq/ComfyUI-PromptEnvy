@@ -34,7 +34,7 @@ Click or press Tab to insert a tag followed by a comma and space. Existing comma
 
 ### Personal dictionary
 
-Open **Resolve & Preview → Dictionary**. Search the bundled tags and click a match to add it, or enter your own words and phrases, one per line or separated by commas. Click **Save dictionary**. Remove lines and save to delete entries. You can also edit the comma-separated list in **Settings → PromptEnvy → Autocomplete → Personal dictionary**.
+Open **Resolve & Preview → More → Dictionary**. Search the bundled tags and click a match to add it, or enter your own words and phrases, one per line or separated by commas. Click **Save dictionary**. Remove lines and save to delete entries. You can also edit the comma-separated list in **Settings → PromptEnvy → Autocomplete → Personal dictionary**.
 
 ![Personal dictionary with bundled tags matching “light” above a list of your own words](dictionary.png)
 
@@ -87,7 +87,7 @@ Choose **Explore wording** on a history entry or paste plain comma-separated tex
 
 PromptEnvy checks for repeated tags and compares the surrounding tags of phrases in the latest 1,000 runs for the selected period. For example, if both “early morning light” and “dawn” appear alongside “forest” and “river” in separate prompts, it can suggest exchanging them. The local comparison uses cosine similarity of tag co-occurrence counts, requires two shared tags and excludes phrases seen together. Similar contexts can include opposites. Review the wording before using it.
 
-Up to three candidates are compared using full prompt counts from the selected text encoder. If the tokenizer is unavailable, suggestions remain visible without savings estimates. Repetition can affect emphasis. Analysis accepts up to 64 plain phrases of 96 characters each. Use resolved text for prompts with wildcards, weights or other syntax.
+Up to three candidates are compared by full prompt word count, or by tokens if [Prompt counter](editor.md#prompt-counter) is set to a text encoder. If that tokenizer is unavailable, suggestions remain visible without savings estimates. Repetition can affect emphasis. Analysis accepts up to 64 plain phrases of 96 characters each. Use resolved text for prompts with wildcards, weights or other syntax.
 
 ## Personal vocabulary
 

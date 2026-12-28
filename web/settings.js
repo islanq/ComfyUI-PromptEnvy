@@ -15,7 +15,7 @@ import { modelPathModes, modelPathSetting, setModelPathMode } from "./ai/model_p
 import { announceSetting, toggleChanged, trackSetting } from "./settings_store.js";
 import { stashConfirmSetting } from "./library/stash_store.js";
 import { maxId, spacesId, wordsId } from "./history/suggestions.js";
-import { budgetId, encoderId, families, filenameId } from "./editor/token_store.js";
+import { budgetId, encoderId, families, filenameId, wordCounter } from "./editor/token_store.js";
 import { watchId } from "./editor/wildcard_panel.js";
 import { placementSetting, sizeSetting } from "./shared/windows.js";
 
@@ -143,15 +143,15 @@ function addEditorSettings(settings) {
     });
     addSwitch(settings, watchId, "Watch wildcard files", false,
         "Check shared lists every three seconds while the editor is visible. Reopen the editor after changing this setting.");
-    // Token counts are drawn again once the new value is saved.
+    // Counts are drawn again once the new value is saved.
     const onChange = () => queueMicrotask(() => document.dispatchEvent(new Event("promptenvy-encoder")));
     settings.addSetting({
-        id:encoderId, name:"Text encoder family", type:"combo", options:families, defaultValue:"CLIP-L", onChange,
-        tooltip:"Preview token counter only. Choose the tokenizer used by your workflow.",
+        id:encoderId, name:"Prompt counter", type:"combo", options:[wordCounter, ...families], defaultValue:wordCounter, onChange,
+        tooltip:"Count words and characters in the editor, or the tokens of the text encoder your workflow uses. CLIP models such as SDXL read 75 tokens at a time.",
     });
     settings.addSetting({
         id:budgetId, name:"Non-CLIP text token budget", type:"number", defaultValue:0, attrs:{min:0, step:1}, onChange,
-        tooltip:"Optional content-token warning threshold. 0 shows counts only.",
+        tooltip:"Used when the prompt counter shows tokens. Optional warning threshold. 0 shows counts only.",
     });
     settings.addSetting({
         id:filenameId, name:"SentencePiece encoder filename", type:"text", defaultValue:"", onChange,
