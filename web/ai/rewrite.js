@@ -151,7 +151,7 @@ function select(tools, field, side, preview, {allowEmpty = false, range = [field
     tools.position();
 }
 
-// Replace the selection, or add to it, unless the prompt changed since it was selected.
+// Replace the selection, or add to it, unless the prompt changed since it was selected. Returns whether it did.
 function applySelection(tools, value, append = false, signal) {
     if (!tools.active) return;
     const {field, original, start, end, preview} = tools.active;
@@ -169,4 +169,5 @@ function applySelection(tools, value, append = false, signal) {
         field.setRangeText(insert, append ? end : start, end, "end");
         field.dispatchEvent(new Event("input", {bubbles:true}));
     }
+    return true;
 }

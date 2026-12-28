@@ -90,6 +90,17 @@ with open_editor() as (page, _):
     analytics.get_by_role("button", name="old, 0%, 0 of 4 replies").wait_for(timeout=3000)
     analytics.get_by_label("Compare by").select_option("Thinking")
     assert analytics.get_by_role("button", name="old · On, 0%, 0 of 1 reply").is_visible()
+    # Kept replies start empty, then rank with what was flagged.
+    analytics.get_by_role("button", name="Kept", exact=True).click()
+    assert analytics.get_by_text("Nothing counted yet. Generate in Zen").is_visible() and analytics.get_by_label("Compare by").is_hidden()
+    page.evaluate("""window.outcomes = [["Tries", 10], ["Replies", 12], ["Kept", 7], ["Refused", 1], ["Unchanged", 2]].map(([kind, count]) =>
+        ({kind, count, settings:{Instructions:"Cinematic"}})).concat([{kind:"Tries", count:1, settings:{Instructions:"Prompt tags"}}, {kind:"Replies", count:1, settings:{Instructions:"Prompt tags"}}])""")
+    source.dispatch_event("change")
+    expect(analytics.get_by_role("group", name="Models by replies kept").get_by_role("button")).to_have_count(1)
+    assert analytics.get_by_role("group", name="Models by replies kept").get_by_role("button").first.get_attribute("aria-label") == "old, 64%, 7 of 11 generations"
+    assert analytics.get_by_role("button", name="old, 23%, 3 of 13 replies, Unchanged 2 · Refused 1").is_visible()
+    analytics.get_by_label("Compare by").select_option("Instructions")
+    assert analytics.get_by_role("button", name="old · Prompt tags, 0%, 0 of 1 generation").is_visible()
     # Prompt tests run on the models shown, then rank them by similarity.
     analytics.get_by_role("button", name="Prompt tests", exact=True).click()
     analytics.get_by_role("button", name="Add examples").click()

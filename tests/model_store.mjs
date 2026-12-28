@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { averageLengths, chosenModel, chooseModel, compareFamilies, encoderTypeFor, errorEntries, familyOf, hostRows, modelOrders,
+import { averageLengths, chosenModel, chooseModel, compareFamilies, encoderTypeFor, errorEntries, familyOf, hostRows, keptEntries, modelOrders,
     passesFilters, placeFor, reconcileChoices, runTestJobs, saveEncoderType, scriptModels, speedEntries, speedOf, testJobs, testScores,
     testTemperatures, untestedModels, unusable } from "../web/ai/model_store.js";
 
@@ -51,6 +51,14 @@ const marked = {...quick, replies, dings:[{settings:{Mode:"Rewrite"}}]};
 assert.deepEqual(errorEntries([marked], "Model").map(({total, missed}) => [total, missed]), [[5, 1]]);
 assert.deepEqual(errorEntries([marked], "Mode").map(({value, rate}) => [value, rate]), [["Rewrite", .25], ["Not used", 0]]);
 
+// A model with more tries behind it ranks above a lucky start.
+const outcomes = (tries, kept, extra = 0, settings = {Instructions:"Cinematic"}) => [["Tries", tries], ["Replies", tries * 3], ["Kept", kept], ["Refused", extra]]
+    .filter(([, count]) => count).map(([kind, count]) => ({kind, count, settings}));
+const lucky = {...quick, outcomes:outcomes(3, 3)}, proven = {...slow, outcomes:[...outcomes(50, 40, 3), ...outcomes(10, 0, 0, {Instructions:"Prompt tags"})]};
+assert.deepEqual(keptEntries([lucky, proven, rows[1]], "Instructions").map(({row, value, tries, kept, flagged}) => [row.name, value, tries, kept, flagged]),
+    [["b", "Cinematic", 50, 40, 3], ["a", "Cinematic", 3, 3, 0], ["b", "Prompt tags", 10, 0, 0]]);
+assert.deepEqual(keptEntries([proven], "Model").map(({tries, kept, replies, flags}) => [tries, kept, replies, flags]), [[60, 40, 180, {Refused:3}]]);
+
 // Prompt tests
 assert.deepEqual(testTemperatures("0, 0.7, 0"), [0, .7]);
 assert.deepEqual(testTemperatures("0, 3"), []);
@@ -59,8 +67,8 @@ const tests = [{id:1, name:"One"}, {id:2, name:"Two"}], thinker = {...slow, thin
 const jobs = testJobs([quick, thinker, {...slow, writes:false}], tests, [0], "both");
 assert.deepEqual(jobs.map(job => [job.row.id, job.name, job.body.thinking]), [["native:m1", "One", false], ["native:m1", "Two", false],
     ["slow", "One", false], ["slow", "Two", false], ["slow", "One", true], ["slow", "Two", true]]);
-const result = (test, score, reply) => ({test, score, reply, file:quick.path, embedder:"e", settings:{Temperature:0}});
-const {groups} = testScores([quick], [result(1, .9, "A cat"), result(2, .5, "Here is your prompt"), result(3, 1, "")], tests, "e");
+const result = (test, score, reply, extra = false) => ({test, score, reply, extra, file:quick.path, embedder:"e", settings:{Temperature:0}});
+const {groups} = testScores([quick], [result(1, .9, "A cat"), result(2, .5, "Here is your prompt", true), result(3, 1, "")], tests, "e");
 assert.deepEqual(groups.map(({mean, extras, setup}) => [mean, extras, setup]), [[.7, 1, "Temperature 0"]]);
 
 // A failed model skips its other tests. Stopping isn't a failure.

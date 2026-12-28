@@ -109,7 +109,9 @@ function finish({active, position, results, status, unfinished, zen}) {
 function addReply(tools, {draft, mode, config, body, sampling}, data, signal, seed) {
     const {active, results} = tools, {mask, text} = draft, {provider, model} = config;
     const choices = rewriteChoices(draft, body, data.text);
-    const apply = (value, append) => tools.applySelection(value, append, signal);
+    const apply = (value, append) => {
+        if (tools.applySelection(value, append, signal) && data.settings) tools.models.keep({provider, model, settings:data.settings});
+    };
     const add = (tag, label, click) => results.appendChild(element(tag, {textContent:label, onclick:click}));
     if (!active.review) {
         results.replaceChildren();

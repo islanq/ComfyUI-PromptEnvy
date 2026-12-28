@@ -100,8 +100,17 @@ export function modelJobs(picker) {
         return result;
     }
 
+    // Count a generation whose reply went into the prompt. Zen is already closed, so a failure only reaches the console.
+    async function keep(body) {
+        try {
+            const {outcomes} = await ask({...body, action:"keep"});
+            const row = picker.rows.find(row => row.id === body.provider + ":" + body.model);
+            if (row) row.outcomes = outcomes;
+        } catch (error) { console.warn("PromptEnvy could not count the kept reply.", error); }
+    }
+
     return {
-        ding, lookupMissing, runPrompts, testMissing,
+        ding, keep, lookupMissing, runPrompts, testMissing,
         lookup:row => work("Checking the file and searching Hugging Face…", () => identify(row)),
         testSpeed:row => work("Testing " + row.name + "…", async () => {
             await measure(row, new AbortController().signal);

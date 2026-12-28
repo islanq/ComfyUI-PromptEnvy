@@ -1,4 +1,5 @@
 """What each local model is, how fast it has run here, and its Hugging Face page."""
+from collections import Counter
 from contextlib import closing
 from functools import lru_cache
 import hashlib
@@ -48,6 +49,10 @@ TAG_NOTES = {
 }
 
 
+REFUSAL = re.compile(r"\W*(?:(?:i['’]?m |i am )?(?:so |very )?sorry,? but\b|as an ai\b|"
+                     r"i (?:can(?:not|['’]t)|won['’]t|(?:am|['’]m) (?:unable|not able) to) (?:help|assist|fulfill|comply|create|generate|provide|write|produce|continue|do)\b)", re.I)
+CHAT_START = re.compile(r"\W*(?:here(?:['’]s| is| are)|sure\b|certainly|of course|okay|absolutely|(?:this is )?an? (?:descriptive|detailed) (?:scene|description|prompt)\b)", re.I)
+CHAT_END = re.compile(r"(?:let me know|hope this helps|feel free|would you like)[^\n]*$", re.I)
 REASONS = ("Ignored instructions", "Added extra text", "Wrong format", "Refused", "Something else")
 
 
@@ -140,6 +145,7 @@ def _connect():
     db.execute("""CREATE TABLE IF NOT EXISTS lengths (file TEXT, device TEXT, runs INTEGER, words INTEGER, characters INTEGER,
         PRIMARY KEY (file, device))""")
     db.execute("CREATE TABLE IF NOT EXISTS replies (file TEXT, settings TEXT, count INTEGER, PRIMARY KEY (file, settings))")
+    db.execute("CREATE TABLE IF NOT EXISTS outcomes (file TEXT, settings TEXT, kind TEXT, count INTEGER, PRIMARY KEY (file, settings, kind))")
     db.execute("CREATE TABLE IF NOT EXISTS dings (id INTEGER PRIMARY KEY, file TEXT, settings TEXT, created TEXT, reason TEXT, payload TEXT)")
     return db
 
@@ -208,6 +214,41 @@ def count_replies(path, settings, count):
                        (str(path), json.dumps(settings, sort_keys=True), count))
     except (OSError, sqlite3.Error):
         logging.exception("[EnvyPrompt] Could not count replies")
+
+
+def reply_flag(text):
+    """What seems wrong with a reply, or None."""
+    if REFUSAL.match(text):
+        return "Refused"
+    # Similarity hardly drops when a good reply is wrapped in chat, so flag that separately.
+    return "Added extra text" if CHAT_START.match(text) or CHAT_END.search(text.strip()) else None
+
+
+def _outcomes(db, path):
+    return [dict(settings=json.loads(settings), kind=kind, count=count) for settings, kind, count in
+            db.execute("SELECT settings,kind,count FROM outcomes WHERE file=?", (str(path),))]
+
+
+def record_try(path, settings, flags):
+    """Count one generation and its replies, with a flag or None for each. Their text isn't kept."""
+    counts = Counter(filter(None, flags), Tries=1, Replies=len(flags))
+    try:
+        with closing(_connect()) as db, db:
+            db.executemany("INSERT INTO outcomes VALUES (?,?,?,?) ON CONFLICT DO UPDATE SET count=count+excluded.count",
+                           [(str(path), json.dumps(settings, sort_keys=True), kind, count) for kind, count in counts.items()])
+    except (OSError, sqlite3.Error):
+        logging.exception("[EnvyPrompt] Could not count replies")
+
+
+def keep(path, settings):
+    """Count a generation whose reply went into the prompt."""
+    if not isinstance(settings, dict):
+        raise ValueError("This reply can't be counted.")
+    row = (str(path), json.dumps(settings, sort_keys=True))
+    with closing(_connect()) as db, db:
+        db.execute("""INSERT INTO outcomes SELECT file,settings,'Kept',1 FROM outcomes WHERE file=? AND settings=? AND kind='Tries'
+            ON CONFLICT DO UPDATE SET count=min(count+1, (SELECT count FROM outcomes WHERE file=? AND settings=? AND kind='Tries'))""", row * 2)
+        return dict(outcomes=_outcomes(db, path))
 
 
 def _dings(db, path):
@@ -300,7 +341,7 @@ def _describe(db, path, abilities):
                 lengths=[dict(device=device, runs=runs, words=round(words / runs, 1), characters=round(characters / runs)) for device, runs, words, characters in
                          db.execute("SELECT device,runs,words,characters FROM lengths WHERE file=? ORDER BY runs DESC", (str(path),))],
                 thoughts=[dict(kind=level, device=device, runs=runs, think=round(seconds / runs, 2), stopped=stopped) for level, device, runs, seconds, stopped in
-                          db.execute("SELECT level,device,runs,seconds,stopped FROM thoughts WHERE file=? ORDER BY seconds / runs", (str(path),))], dings=_dings(db, path),
+                          db.execute("SELECT level,device,runs,seconds,stopped FROM thoughts WHERE file=? ORDER BY seconds / runs", (str(path),))], dings=_dings(db, path), outcomes=_outcomes(db, path),
                 replies=[dict(settings=json.loads(settings), count=count) for settings, count in
                          db.execute("SELECT settings,count FROM replies WHERE file=?", (str(path),))])
 

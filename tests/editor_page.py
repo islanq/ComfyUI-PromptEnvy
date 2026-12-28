@@ -117,7 +117,7 @@ def set_up(page, folder):
             if (data.action === "models" && data.provider === "comfy")
                 return {ok:true,json:()=>({models:data.refresh ? ["new.safetensors"] : ["old.safetensors","twin.safetensors"],encoder_types:["krea2","wan"],paths:{"old.safetensors":"/enc/old"},
                     details:{"old.safetensors":{family:"Qwen3-VL",note:"Built to read images.",writes:true,vision:"ready",vision_tensors:315,locked:false,recycles:true,contents:{files:1,bytes:5e9},strengths:["Long text"],quant:"Q4_K_M",mtp:true,thinking:"switch",tools:true,
-                        bytes:5e9,lengths:[{device:"ComfyUI",runs:5,words:48.2,characters:286}],thoughts:[{kind:"Medium",device:"ComfyUI",runs:4,think:6.4,stopped:1}],dings:window.dings ?? [],replies:[{settings:{Instructions:"Custom",Thinking:"Off"},count:3},{settings:{Instructions:"Custom",Thinking:"On"},count:1}],speeds:[{kind:"Text",device:"ComfyUI",runs:3,seconds:1.24,rate:50,load:2,loads:1,recent:[{seconds:1,rate:45,load:2},{seconds:1.4,rate:55,load:null}]}],card:null}}})};
+                        bytes:5e9,lengths:[{device:"ComfyUI",runs:5,words:48.2,characters:286}],thoughts:[{kind:"Medium",device:"ComfyUI",runs:4,think:6.4,stopped:1}],dings:window.dings ?? [],outcomes:window.outcomes,replies:[{settings:{Instructions:"Custom",Thinking:"Off"},count:3},{settings:{Instructions:"Custom",Thinking:"On"},count:1}],speeds:[{kind:"Text",device:"ComfyUI",runs:3,seconds:1.24,rate:50,load:2,loads:1,recent:[{seconds:1,rate:45,load:2},{seconds:1.4,rate:55,load:null}]}],card:null}}})};
             if (data.action === "speed") return {ok:true,json:()=>({speeds:[{kind:"Speed test",device:"ComfyUI",runs:1,seconds:2,rate:64,load:3,loads:1,recent:[]}]})};
             if (data.action === "tests") {
                 window.promptTests ??= [];
@@ -127,7 +127,7 @@ def set_up(page, folder):
             }
             if (data.action === "evaluate") {
                 (window.promptResults ??= []).push({id:promptResults.length + 1,file:"/enc/old",test:data.test,settings:{Temperature:String(data.temperature),Thinking:data.thinking ? "On" : "Off"},
-                    reply:data.temperature ? "red fox" : "Here is a descriptive scene of a red fox",seconds:1,created:"now",embedder:null,score:null});
+                    reply:data.temperature ? "red fox" : "Here is a descriptive scene of a red fox",extra:!data.temperature,seconds:1,created:"now",embedder:null,score:null});
                 return {ok:true,json:()=>({id:promptResults.length})};
             }
             if (data.action === "score") {

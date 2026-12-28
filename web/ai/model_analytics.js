@@ -1,6 +1,6 @@
 import { button, element, field, iconSelect, setLabel, setOptions } from "../shared/components.js";
 import { icon } from "../shared/icons.js";
-import { errorEntries, replySettings, shortName as short, speedEntries } from "./model_store.js";
+import { errorEntries, keptEntries, replySettings, shortName as short, speedEntries } from "./model_store.js";
 import { promptTests } from "./prompt_tests.js";
 
 const measures = {
@@ -9,6 +9,7 @@ const measures = {
     load:{label:"Loading time", icon:"download-simple", kind:"keep", axis:"Seconds to load", unit:" s"},
     think:{label:"Think time", icon:"brain", kind:"direct", axis:"Seconds of thinking", unit:" s"},
     words:{label:"Reply length", icon:"text-align-left", kind:"write", axis:"Words per reply", unit:" words", higher:true},
+    kept:{label:"Kept", icon:"check-circle", kind:"keep"},
     errors:{label:"Error rate", icon:"bell", kind:"remove"},
     tests:{label:"Prompt tests", icon:"list-checks", kind:"write"},
 };
@@ -60,8 +61,13 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
     const errors = element("div", {className:"pe-analytics-charts pe-analytics-errors"},
         element("div", {}, element("h4", {textContent:"Replies that didn’t follow instructions"}), element("small", {textContent:"Shorter is better. Few replies make a rate uncertain."}), errorBars),
         element("div", {}, element("h4", {textContent:"Recorded replies"}), records));
+    const keptBars = element("div", {className:"pe-analytics-bars", role:"group", ariaLabel:"Models by replies kept"});
+    const flagBars = element("div", {className:"pe-analytics-bars", role:"group", ariaLabel:"Models by flagged replies"});
+    const keeps = element("div", {className:"pe-analytics-charts pe-analytics-errors pe-analytics-kept"},
+        element("div", {}, element("h4", {textContent:"Generations you kept"}), element("small", {textContent:"Longer is better. Models with few generations rank lower until there is more to go on."}), keptBars),
+        element("div", {}, element("h4", {textContent:"Replies flagged automatically"}), element("small", {textContent:"Shorter is better. These are guesses from the wording."}), flagBars));
     const view = element("div", {className:"pe-analytics", role:"region", ariaLabel:"Analytics", hidden:true},
-        element("div", {className:"pe-analytics-controls"}, tabs, taskLabel, compareLabel, testAll), tiles, note, charts, errors, prompts.view, tip);
+        element("div", {className:"pe-analytics-controls"}, tabs, taskLabel, compareLabel, testAll), tiles, note, charts, keeps, errors, prompts.view, tip);
 
     const entries = (by, kind) => speedEntries(rows, by, kind, measures[by].higher);
     function link(id) {
@@ -135,23 +141,39 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
         scatter.replaceChildren(chart);
     }
 
-    function drawErrors() {
-        const settings = replySettings(rows);
+    function drawCompare(key) {
+        const settings = replySettings(rows, key);
         setOptions(compare, ["Model", ...settings].map(name => [name, name]));
         compare.value = settings.includes(split) ? split : "Model";
+    }
+    // part of whole, as a bar. detail adds a line under the name.
+    function rateBar({row, value}, part, whole, noun, detail) {
+        const name = short(row.name) + (value && " · " + value), score = Math.round(part / whole * 100) + "%";
+        const track = element("span", {className:"pe-analytics-track"}, element("i", {hidden:!part}));
+        track.firstChild.style.width = part / whole * 100 + "%";
+        const bar = button("", pick(row), {title:"Click to choose. Double-click to see its details."});
+        bar.append(element("span", {textContent:name}, ...(detail ? [element("small", {textContent:detail})] : [])), track, element("span", {textContent:score + " · " + part + " of " + whole}));
+        bar.ariaLabel = [name, score, part + " of " + whole + " " + noun(whole), ...(detail ? [detail] : [])].join(", ");
+        bar.setAttribute("aria-pressed", String(row.id === current?.id));
+        return bar;
+    }
+    const repliesNoun = count => count === 1 ? "reply" : "replies";
+    function drawKept() {
+        drawCompare("outcomes");
+        const items = keptEntries(rows, compare.value), flagged = items.filter(item => item.flagged).sort((a, b) => b.flagged / b.replies - a.flagged / a.replies);
+        note.textContent = items.length ? "" : "Nothing counted yet. Generate in Zen, then use Replace or Append to keep a reply.";
+        keeps.hidden = compareLabel.hidden = !items.length;
+        keptBars.replaceChildren(...items.map(item => rateBar(item, item.kept, item.tries, count => count === 1 ? "generation" : "generations")));
+        flagBars.replaceChildren(...flagged.map(item => rateBar(item, item.flagged, item.replies, repliesNoun,
+            Object.entries(item.flags).sort((a, b) => b[1] - a[1]).map(([flag, count]) => flag + " " + count).join(" · "))));
+        if (!flagged.length) flagBars.append(element("p", {textContent:"None for these models."}));
+    }
+    function drawErrors() {
+        drawCompare("replies");
         const items = errorEntries(rows, compare.value);
         note.textContent = items.length ? "" : "Nothing counted yet. Zen counts each reply from now on. Click “Didn’t follow instructions” under a reply to record it here.";
         errors.hidden = compareLabel.hidden = !items.length;
-        errorBars.replaceChildren(...items.map(({row, value, total, missed, rate}) => {
-            const name = short(row.name) + (value && " · " + value), score = Math.round(rate * 100) + "%";
-            const track = element("span", {className:"pe-analytics-track"}, element("i", {hidden:!missed}));
-            track.firstChild.style.width = rate * 100 + "%";
-            const bar = button("", pick(row), {title:"Click to choose. Double-click to see its details."});
-            bar.append(element("span", {textContent:name}), track, element("span", {textContent:score + " · " + missed + " of " + total}));
-            bar.ariaLabel = [name, score, missed + " of " + total + (total === 1 ? " reply" : " replies")].join(", ");
-            bar.setAttribute("aria-pressed", String(row.id === current?.id));
-            return bar;
-        }));
+        errorBars.replaceChildren(...items.map(item => rateBar(item, item.missed, item.total, repliesNoun)));
         const found = rows.flatMap(row => (row.dings ?? []).map(ding => ({row, ding}))).sort((a, b) => b.ding.id - a.ding.id);
         records.replaceChildren(...found.map(({row, ding}) => record(row, ding)));
         if (!found.length) records.append(element("p", {textContent:"None for these models."}));
@@ -168,16 +190,18 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
     }
 
     function paint() {
-        const rating = measure === "errors", testing = measure === "tests";
+        const keeping = measure === "kept", rating = measure === "errors", testing = measure === "tests";
         for (const tab of tabs.children) tab.setAttribute("aria-pressed", String(tab.dataset.measure === measure));
         tip.hidden = true;
-        tiles.hidden = rating || testing;
+        tiles.hidden = keeping || rating || testing;
         prompts.view.hidden = !testing;
-        errors.hidden = compareLabel.hidden = !rating;
-        testAll.hidden = rating || testing || !testAll.textContent;
-        if (rating || testing) {
+        errors.hidden = !rating;
+        keeps.hidden = !keeping;
+        compareLabel.hidden = !rating && !keeping;
+        testAll.hidden = keeping || rating || testing || !testAll.textContent;
+        if (keeping || rating || testing) {
             taskLabel.hidden = charts.hidden = true;
-            if (rating) drawErrors(); else note.textContent = "";
+            if (keeping) drawKept(); else if (rating) drawErrors(); else note.textContent = "";
             return;
         }
         const pondering = measure === "think", sizing = measure === "words";

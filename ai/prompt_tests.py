@@ -3,7 +3,7 @@ from contextlib import closing
 import json
 import time
 
-from .model_info import _connect as _open
+from .model_info import _connect as _open, reply_flag
 
 FIELDS = ("name", "system_prompt", "instructions", "prompt", "expected")
 EXAMPLES = (
@@ -61,7 +61,8 @@ def manage(data):
             if not db.execute("SELECT 1 FROM tests WHERE system_prompt=? AND instructions=? AND prompt=? AND expected=?", values[1:]).fetchone():
                 db.execute("INSERT INTO tests (name,system_prompt,instructions,prompt,expected) VALUES (?,?,?,?,?)", values)
         tests = [dict(zip(("id", *FIELDS), row)) for row in db.execute("SELECT id,name,system_prompt,instructions,prompt,expected FROM tests ORDER BY id")]
-        results = [dict(id=i, file=file, test=test, settings=json.loads(settings), reply=reply, seconds=seconds, created=created, embedder=embedder, score=score)
+        results = [dict(id=i, file=file, test=test, settings=json.loads(settings), reply=reply, seconds=seconds, created=created, embedder=embedder, score=score,
+                        extra=reply_flag(reply) == "Added extra text")
                    for i, file, test, settings, reply, seconds, created, embedder, score in db.execute(
                        "SELECT id,file,test,settings,reply,seconds,created,embedder,score FROM results ORDER BY id")]
     return dict(tests=tests, results=results)
