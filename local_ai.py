@@ -97,9 +97,38 @@ class IncompleteReply(ValueError):
 
 
 
-def _build_messages(data, sampling):
-    action, side, prompt = data["action"], data["side"], data["prompt"]
+def _rewrite_request(data, role):
+    """Directions for the system message, and sections of the user message, for rewriting a selection."""
     mode = data.get("mode")
+    custom = data.get("instructions", "")
+    if mode not in AI_INSTRUCTIONS or not isinstance(custom, str) or (
+            mode == "Custom" and not custom.strip() and not role):
+        raise ValueError("Choose a rewrite mode and enter instructions for Custom mode.")
+    instruction = AI_INDEPENDENT_ALTERNATIVE if (
+        mode == "Alternatives" and data.get("independent") is True) else AI_INSTRUCTIONS[mode]
+    parts, sections = [AI_CONSTRAINTS["selection"], instruction], []
+    if mode in ("Rewrite", "Alternatives"):
+        parts.append(AI_CONSTRAINTS["no_echo"])
+    if role and mode != "Custom":
+        sections.append(instruction)
+    if mode == "Custom" and custom.strip():
+        sections.append(custom if role else f"Editing instructions:\n{custom}")
+    for key in ("before", "after"):
+        value = data.get(key, "")
+        if not isinstance(value, str) or len(value) > 300:
+            raise ValueError("Invalid selection context.")
+        if data.get("include_context") is True and value:
+            context = value[-MAX_CONTEXT_LENGTH:] if key == "before" else value[:MAX_CONTEXT_LENGTH]
+            sections.append(f"{key.capitalize()} context:\n{context}")
+    if data.get("include_context") is True:
+        parts.append(AI_CONSTRAINTS["context"])
+    return parts, sections
+
+
+def _build_messages(data, sampling):
+    """The system and user messages for a request. A custom system prompt replaces all built-in directions, so the
+    user message then carries the task."""
+    action, side, prompt = data["action"], data["side"], data["prompt"]
     role = data.get("system_prompt", "")
     if not isinstance(role, str):
         raise ValueError("System prompt must be text.")
@@ -109,28 +138,8 @@ def _build_messages(data, sampling):
     if "images" in data:
         parts.append("Use the attached reference images as visual evidence in the order supplied.")
     if action == "rewrite":
-        custom = data.get("instructions", "")
-        if mode not in AI_INSTRUCTIONS or not isinstance(custom, str) or (
-                mode == "Custom" and not custom.strip() and not role):
-            raise ValueError("Choose a rewrite mode and enter instructions for Custom mode.")
-        instruction = AI_INDEPENDENT_ALTERNATIVE if (
-            mode == "Alternatives" and data.get("independent") is True) else AI_INSTRUCTIONS[mode]
-        parts.extend([AI_CONSTRAINTS["selection"], instruction])
-        if mode in ("Rewrite", "Alternatives"):
-            parts.append(AI_CONSTRAINTS["no_echo"])
-        if role and mode != "Custom":
-            sections.append(instruction)
-        if mode == "Custom" and custom.strip():
-            sections.append(custom if role else f"Editing instructions:\n{custom}")
-        for key in ("before", "after"):
-            value = data.get(key, "")
-            if not isinstance(value, str) or len(value) > 300:
-                raise ValueError("Invalid selection context.")
-            if data.get("include_context") is True and value:
-                context = value[-MAX_CONTEXT_LENGTH:] if key == "before" else value[:MAX_CONTEXT_LENGTH]
-                sections.append(f"{key.capitalize()} context:\n{context}")
-        if data.get("include_context") is True:
-            parts.append(AI_CONSTRAINTS["context"])
+        directions, sections = _rewrite_request(data, role)
+        parts.extend(directions)
     else:
         parts.extend([AI_INSTRUCTIONS["Expand"], AI_CONSTRAINTS["tags"]])
     parts.extend([AI_CONSTRAINTS["meaning"], AI_CONSTRAINTS["syntax"]])
@@ -148,10 +157,7 @@ def _build_messages(data, sampling):
         sections.append(prompt if role else f"Text to edit:\n{prompt}")
     if action == "expand" and data.get("tags"):
         sections.append("Optional tags:\n" + ", ".join(data["tags"]))
-    if role:
-        system = role
-    else:
-        system = "\n".join([AI_ROLE, *parts])
+    system = role or "\n".join([AI_ROLE, *parts])
     return [dict(role="system", content=system),
             dict(role="user", content="\n\n".join(sections))]
 
@@ -592,6 +598,51 @@ def manage_system_prompt(path, data):
     return {"prompt": prompt}
 
 
+def _preset(name, instructions):
+    if not isinstance(name, str) or not name.strip() or len(name) > 100:
+        raise ValueError("Enter a preset name of up to 100 characters.")
+    if not isinstance(instructions, str) or not instructions.strip():
+        raise ValueError("Enter instructions.")
+    return dict(name=name.strip(), instructions=instructions.strip())
+
+
+def _migrate_presets(presets, legacy):
+    """Add instructions that older versions kept in the browser. Each is named after how it begins."""
+    for value in legacy:
+        if not isinstance(value, str) or not value.strip():
+            continue
+        if any(p["instructions"] == value.strip() for p in presets):
+            continue
+        base = value.strip()[:85]
+        name, index = base, 2
+        while any(p["name"] == name for p in presets):
+            name = f"{base} ({index})"
+            index += 1
+        presets.append(_preset(name, value))
+
+
+def _change_presets(presets, action, data):
+    """Save a new preset, or update or delete the one called old_name."""
+    name = data.get("name")
+    old = data.get("old_name", name)
+    index = next((i for i, p in enumerate(presets) if p["name"] == old), None)
+    if action == "delete":
+        if index is None:
+            raise ValueError("Preset no longer exists.")
+        presets.pop(index)
+        return
+    entry = _preset(name, data.get("instructions"))
+    if any(p["name"] == entry["name"] and (action == "save" or i != index)
+           for i, p in enumerate(presets)):
+        raise ValueError("Preset name already exists. Use Update.")
+    if action == "save":
+        presets.append(entry)
+    elif index is None:
+        raise ValueError("Select a preset to update.")
+    else:
+        presets[index] = entry
+
+
 def manage_presets(path, data):
     """Manage named instructions in the current ComfyUI user profile."""
     if not isinstance(data, dict):
@@ -599,14 +650,6 @@ def manage_presets(path, data):
     action = data.get("action")
     if action not in ("list", "save", "update", "delete", "migrate"):
         raise ValueError("Unknown preset action.")
-
-    def validate(name, instructions):
-        if not isinstance(name, str) or not name.strip() or len(name) > 100:
-            raise ValueError("Enter a preset name of up to 100 characters.")
-        if not isinstance(instructions, str) or not instructions.strip():
-            raise ValueError("Enter instructions.")
-        return dict(name=name.strip(), instructions=instructions.strip())
-
     with _preset_lock:
         store = json.loads(path.read_text(encoding="utf-8")) if path.exists() else dict(version=1, presets=[])
         presets = store["presets"]
@@ -617,37 +660,10 @@ def manage_presets(path, data):
             if not isinstance(legacy, list) or len(legacy) > 1000:
                 raise ValueError("Invalid legacy presets.")
             if not store.get("legacy_migrated"):
-                for value in legacy:
-                    if not isinstance(value, str) or not value.strip():
-                        continue
-                    if any(p["instructions"] == value.strip() for p in presets):
-                        continue
-                    base = value.strip()[:85]
-                    name, index = base, 2
-                    while any(p["name"] == name for p in presets):
-                        name = f"{base} ({index})"
-                        index += 1
-                    presets.append(validate(name, value))
+                _migrate_presets(presets, legacy)
                 store["legacy_migrated"] = True
         else:
-            name = data.get("name")
-            old = data.get("old_name", name)
-            index = next((i for i, p in enumerate(presets) if p["name"] == old), None)
-            if action == "delete":
-                if index is None:
-                    raise ValueError("Preset no longer exists.")
-                presets.pop(index)
-            else:
-                entry = validate(name, data.get("instructions"))
-                if any(p["name"] == entry["name"] and (action == "save" or i != index)
-                       for i, p in enumerate(presets)):
-                    raise ValueError("Preset name already exists. Use Update.")
-                if action == "update":
-                    if index is None:
-                        raise ValueError("Select a preset to update.")
-                    presets[index] = entry
-                else:
-                    presets.append(entry)
+            _change_presets(presets, action, data)
         if len(presets) > 1000:
             raise ValueError("Maximum 1000 presets.")
         replace_file(path, json.dumps(store, ensure_ascii=False, indent=2).encode("utf-8"))

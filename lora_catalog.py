@@ -121,39 +121,50 @@ def _scan_duplicates():
         _scan_state = result
 
 
-def reconcile(text, item, folders):
-    from .loras import NUMBER, TAG
+def _resource_digest(resource):
+    """The SHA-256 an image's metadata gives for a LoRA, or an empty string."""
+    hashes = resource.get("hashes")
+    explicit = next((v for k, v in hashes.items() if k.lower() == "sha256"), None) if isinstance(hashes, dict) else None
+    digest = resource.get("sha256") or explicit or resource.get("hash")
+    return digest.lower() if isinstance(digest, str) else ""
 
-    meta = item.get("meta")
-    metadata = meta.get("civitaiResources") if isinstance(meta, dict) else None
-    resources = [r for r in metadata if isinstance(r, dict) and str(r.get("type")).lower() == "lora"] if isinstance(metadata, list) else []
-    tags = list(TAG.finditer(text))
-    if not resources and not tags:
-        return text, []
-    files = folders.get_filename_list("loras")
-    groups = fingerprints(folders)
-    by_name = {name: digest for digest, names in groups.items() for name in names}
-    seen, skipped = set(), []
 
-    def resource_digest(resource):
-        hashes = resource.get("hashes")
-        explicit = next((v for k, v in hashes.items() if k.lower() == "sha256"), None) if isinstance(hashes, dict) else None
-        digest = resource.get("sha256") or explicit or resource.get("hash")
-        return digest.lower() if isinstance(digest, str) else ""
+def _base_name(name):
+    return stem(name.replace("\\", "/").rsplit("/", 1)[-1]).casefold()
 
-    verified_names = defaultdict(set)
+
+def _verified_names(resources, groups):
+    """The local files that each name in the metadata stands for, going by hash."""
+    verified = defaultdict(set)
     for resource in resources:
-        digest = resource_digest(resource)
+        digest = _resource_digest(resource)
         if digest not in groups:
             continue
         for key in ("name", "filename", "fileName"):
             name = resource.get(key)
             if isinstance(name, str):
-                verified_names[stem(name.replace("\\", "/").rsplit("/", 1)[-1]).casefold()].add(digest)
+                verified[_base_name(name)].add(digest)
+    return verified
+
+
+def reconcile(text, item, folders):
+    """Point the LoRA tags of an imported prompt at local files, and add LoRAs that only its metadata lists.
+    Returns the text and the names that were left out because no local file matches."""
+    from .loras import NUMBER, TAG
+
+    meta = item.get("meta")
+    metadata = meta.get("civitaiResources") if isinstance(meta, dict) else None
+    resources = [r for r in metadata if isinstance(r, dict) and str(r.get("type")).lower() == "lora"] if isinstance(metadata, list) else []
+    if not resources and not TAG.search(text):
+        return text, []
+    files = folders.get_filename_list("loras")
+    groups = fingerprints(folders)
+    by_name = {name: digest for digest, names in groups.items() for name in names}
+    verified_names = _verified_names(resources, groups)
+    seen, skipped = set(), []
 
     def replace(match):
-        basename = stem(match["name"].replace("\\", "/").rsplit("/", 1)[-1]).casefold()
-        verified = verified_names.get(basename, ())
+        verified = verified_names.get(_base_name(match["name"]), ())
         name = groups[next(iter(verified))][0] if len(verified) == 1 else match_name(match["name"], files, fuzzy=True)
         if name is None:
             skipped.append(match["name"])
@@ -168,7 +179,7 @@ def reconcile(text, item, folders):
     text = TAG.sub(replace, text)
     extra = []
     for resource in resources:
-        digest = resource_digest(resource)
+        digest = _resource_digest(resource)
         if digest in seen:
             continue
         if digest not in groups:
