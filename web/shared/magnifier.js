@@ -4,7 +4,8 @@ import { element } from "./components.js";
 export const magnifierSetting = "PromptEnvy.Windows.Magnifier";
 const boxes = "textarea, .pe-zen-context-result, .pe-thinking div";
 const zoom = 1.7;
-const copied = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "wordSpacing", "tabSize", "textIndent",
+// What decides where each letter of a text box goes.
+export const textStyles = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "wordSpacing", "tabSize", "textIndent",
     "textTransform", "whiteSpace", "overflowWrap", "wordBreak", "direction", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft"];
 
 // Return the text, the selected range and the end being dragged.
@@ -44,7 +45,7 @@ export function setupMagnifier(enabled) {
             copy.replaceChildren(text.slice(0, start), ...(caret === start ? [marker, mark] : [mark, marker]), text.slice(end));
             if (!lens.isConnected) {
                 const style = getComputedStyle(box);
-                for (const name of copied) copy.style[name] = style[name];
+                for (const name of textStyles) copy.style[name] = style[name];
                 copy.style.width = box.clientWidth + "px";
                 dialog.append(lens);
                 lens.showPopover();

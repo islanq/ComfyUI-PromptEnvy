@@ -7,7 +7,14 @@ export function watchField(tools, field, side, preview) {
     const show = () => { if (!tools.zen) tools.select(field, side, preview); };
     const isActive = () => tools.active?.field === field;
     const isDragging = watchDrag(tools.dialog, field, show);
-    field.addEventListener("select", () => { if (!isDragging()) show(); });
+    field.addEventListener("select", () => {
+        const closed = tools.dismissed;
+        tools.dismissed = null;
+        // The same words are still selected after the menu closes.
+        if (closed?.field === field && closed.original === field.value && closed.start >= field.selectionStart && closed.end <= field.selectionEnd &&
+            field.value.slice(field.selectionStart, field.selectionEnd).trim() === closed.original.slice(closed.start, closed.end)) return;
+        if (!isDragging()) show();
+    });
     field.addEventListener("input", () => { if (isActive()) tools.close(); });
     field.addEventListener("keydown", e => {
         if (e.ctrlKey && e.shiftKey && e.code === "KeyR" && field.selectionStart !== field.selectionEnd) {
@@ -15,7 +22,12 @@ export function watchField(tools, field, side, preview) {
             e.stopPropagation();
             show();
             if (isActive()) generate(tools, "Rewrite");
-        } else if (isActive()) tools.close();
+        } else if (isActive()) {
+            // Escape closes this menu, not the window behind it too.
+            if (e.key === "Escape") e.preventDefault();
+            tools.close();
+            tools.dismissed = null;
+        }
     });
 }
 

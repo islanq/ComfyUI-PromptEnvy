@@ -16,10 +16,11 @@ function sortTags(tags) {
         {numeric:true, sensitivity:"base"}) || a[2].localeCompare(b[2]));
 }
 
-export function loraControls(field, api, getContext = () => ({}), enableDragging = () => {}) {
+// onNode makes it a bar that stays when there are no LoRAs and opens its list upward.
+export function loraControls(field, api, getContext = () => ({}), enableDragging = () => {}, {onNode = false} = {}) {
     const panel = element("div", {className:"pe-lora-panel"});
     field.closest("label").append(panel);
-    let collapsed = false, listHeight, note = "";
+    let collapsed = onNode, listHeight, note = "";
     let text, tags = [], drawn = "", rows = [];
 
     // The panel sits inside the template's label. Keep a click from focusing the template.
@@ -72,24 +73,31 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
 
     function header(list, handle) {
         const active = tags.filter(tag => !tag[1]).length;
-        const toggle = iconButton("caret-down", "", () => { collapsed = !collapsed; show(); });
+        const toggle = iconButton("caret-down", "", () => { collapsed = !collapsed; show(); }, {className:"pe-lora-toggle"});
         function show() {
             panel.toggleAttribute("data-collapsed", collapsed);
-            list.hidden = handle.hidden = collapsed;
-            setIcon(toggle, collapsed ? "caret-right" : "caret-down", collapsed ? "Show the LoRA list" : "Hide the LoRA list");
+            // On a node the list slides, so the style hides it.
+            list.hidden = collapsed && !onNode;
+            handle.hidden = collapsed;
+            setIcon(toggle, onNode ? "caret-up" : collapsed ? "caret-right" : "caret-down", collapsed ? "Show the LoRA list" : "Hide the LoRA list");
             toggle.setAttribute("aria-expanded", String(!collapsed));
         }
+        const add = onNode ? [button("Add LoRA", () => browseLoras(field, api, () => loraIndex(api), enableDragging, {context:getContext()}),
+            {icon:"stack-plus", kind:"direct", title:"Search your LoRAs and add them to this text"})] : [];
+        if (!tags.length) return element("div", {className:"pe-lora-toolbar"}, element("b", {textContent:"LoRAs · none yet"}), element("small"), ...add);
+        const strip = (label, props) => button(label, () => stripPaths().catch(error => { note = error.message; draw(true); }),
+            {title:"Keep only the filename in each LoRA tag", ...props});
         const more = iconButton("dots-three", "More LoRA actions");
         const menu = menuButton(more,
             button("Sort LoRAs A–Z", () => replaceTags(sortTags(tags).map(tag => tag[0])),
                 {title:"Order by filename, keeping all other text in place", disabled:tags.length < 2}),
-            button("Strip paths", () => stripPaths().catch(error => { note = error.message; draw(true); }),
-                {title:"Keep only the filename in each LoRA tag"}),
+            ...onNode ? [] : [strip("Strip paths")],
             button("Save as stack", () => browseLoras(field, api, () => loraIndex(api), enableDragging, {saveStack:true}),
                 {title:"Save these LoRAs to use again"}));
         show();
         return element("div", {className:"pe-lora-toolbar"}, element("b", {textContent:"LoRAs · " + active + " of " + tags.length + " on"}),
-            element("small", {role:"status", textContent:note}), toggle, more, menu);
+            element("small", {role:"status", textContent:note, title:note}),
+            ...onNode ? [strip("Strip", {disabled:!tags.some(tag => filename(tag[2]) !== tag[2]), ariaLabel:"Strip paths"})] : [], ...add, toggle, more, menu);
     }
 
     function resizer(list) {
@@ -220,10 +228,11 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
         const focused = panel.contains(document.activeElement) && document.activeElement.ariaLabel;
         panel.replaceChildren();
         rows = [];
-        if (!tags.length) return;
+        if (!tags.length && !onNode) return;
         const list = element("div", {className:"pe-lora-items"});
         const handle = resizer(list);
-        panel.append(handle, header(list, handle), list);
+        const toolbar = header(list, handle);
+        panel.append(...tags.length ? [handle, toolbar, onNode ? element("div", {className:"pe-lora-fold"}, element("div", {}, list)) : list] : [toolbar]);
         note = "";
         rows = tags.map((tag, i) => buildRow(i, list));
         list.append(...rows.map(row => row.item));
@@ -231,5 +240,5 @@ export function loraControls(field, api, getContext = () => ({}), enableDragging
         if (focused) [...panel.querySelectorAll("button,input")].find(control => control.ariaLabel === focused)?.focus({preventScroll:true});
     }
     field.addEventListener("input", () => draw());
-    draw();
+    draw(true);
 }

@@ -234,7 +234,7 @@ dialog.pe-modal.pe-editor {
     color: transparent;
 }
 
-.pe-editor button.pe-check {
+:is(.pe-editor, .pe-node-loras) button.pe-check {
     padding: 1px 5px;
     font-size: 12px;
     margin-left: 5px;
@@ -431,7 +431,7 @@ dialog.pe-editor.expanded {
     gap: var(--pe-gap);
 }
 
-.pe-editor button[role=switch] {
+:is(.pe-editor, .pe-node-loras) button[role=switch] {
     display: flex;
     align-items: center;
     gap: 7px;
@@ -440,7 +440,7 @@ dialog.pe-editor.expanded {
     background: transparent;
 }
 
-.pe-editor button[role=switch]::before {
+:is(.pe-editor, .pe-node-loras) button[role=switch]::before {
     content: "";
     width: 36px;
     height: 20px;
@@ -448,7 +448,7 @@ dialog.pe-editor.expanded {
     background: radial-gradient(circle at 10px 10px,white 7px,transparent 8px),var(--pe-switch-off);
 }
 
-.pe-editor button[aria-checked=true]::before {
+:is(.pe-editor, .pe-node-loras) button[aria-checked=true]::before {
     background: radial-gradient(circle at 26px 10px,white 7px,transparent 8px),var(--pe-primary-border);
 }
 
@@ -650,31 +650,31 @@ dialog.pe-editor.expanded {
     grid-template-rows: auto minmax(76px,1fr) auto;
 }
 
-.pe-editor .pe-lora-panel {
+:is(.pe-editor, .pe-node-loras) .pe-lora-panel {
     min-width: 0;
     box-sizing: border-box;
 }
 
-.pe-editor .pe-lora-panel:empty {
+:is(.pe-editor, .pe-node-loras) .pe-lora-panel:empty {
     display: none;
 }
 
-.pe-editor .pe-lora-toolbar {
+:is(.pe-editor, .pe-node-loras) .pe-lora-toolbar {
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
-.pe-editor .pe-lora-panel[data-collapsed] {
+:is(.pe-editor, .pe-node-loras) .pe-lora-panel[data-collapsed] {
     padding-top: 6px;
 }
 
-.pe-editor .pe-lora-toolbar small {
+:is(.pe-editor, .pe-node-loras) .pe-lora-toolbar small {
     flex: 1;
     min-width: 0;
 }
 
-.pe-editor .pe-menu {
+:is(.pe-editor, .pe-node-loras) .pe-menu {
     inset: auto;
     margin: 0;
     padding: 5px;
@@ -685,7 +685,7 @@ dialog.pe-editor.expanded {
     box-shadow: 0 8px 28px var(--pe-shadow);
 }
 
-.pe-editor .pe-menu button:not([hidden]) {
+:is(.pe-editor, .pe-node-loras) .pe-menu button:not([hidden]) {
     display: flex;
     justify-content: flex-start;
     gap: 8px;
@@ -696,11 +696,11 @@ dialog.pe-editor.expanded {
     background: none;
 }
 
-.pe-editor .pe-menu button:hover:enabled {
+:is(.pe-editor, .pe-node-loras) .pe-menu button:hover:enabled {
     background: var(--pe-hover);
 }
 
-.pe-editor .pe-lora-resize {
+:is(.pe-editor, .pe-node-loras) .pe-lora-resize {
     height: 10px;
     cursor: ns-resize;
     touch-action: none;
@@ -708,7 +708,7 @@ dialog.pe-editor.expanded {
     place-items: center;
 }
 
-.pe-editor .pe-lora-resize::after {
+:is(.pe-editor, .pe-node-loras) .pe-lora-resize::after {
     content: "";
     width: 32px;
     height: 3px;
@@ -716,59 +716,59 @@ dialog.pe-editor.expanded {
     background: var(--pe-control-border);
 }
 
-.pe-editor .pe-lora-resize:focus-visible {
+:is(.pe-editor, .pe-node-loras) .pe-lora-resize:focus-visible {
     outline: 2px solid var(--pe-accent);
 }
 
-.pe-editor .pe-lora-items {
+:is(.pe-editor, .pe-node-loras) .pe-lora-items {
     max-height: 168px;
     overflow: auto;
     min-width: 0;
 }
 
-.pe-editor .pe-lora-items[style] {
+:is(.pe-editor, .pe-node-loras) .pe-lora-items[style] {
     max-height: 50dvh;
 }
 
-.pe-editor .pe-lora-panel [hidden] {
+:is(.pe-editor, .pe-node-loras) .pe-lora-panel [hidden] {
     display: none!important;
 }
 
-.pe-editor .pe-lora-item {
+:is(.pe-editor, .pe-node-loras) .pe-lora-item {
     padding: 3px 0;
     border-block: 2px solid transparent;
 }
 
-.pe-editor .pe-lora-item[data-moving] {
+:is(.pe-editor, .pe-node-loras) .pe-lora-item[data-moving] {
     opacity: .5;
 }
 
-.pe-editor .pe-lora-item:is([data-drop=before], [data-drop=after]) {
+:is(.pe-editor, .pe-node-loras) .pe-lora-item:is([data-drop=before], [data-drop=after]) {
     background: color-mix(in srgb, var(--pe-accent) 18%, transparent);
 }
 
-.pe-editor .pe-lora-item[data-drop=before] {
+:is(.pe-editor, .pe-node-loras) .pe-lora-item[data-drop=before] {
     border-top-color: var(--pe-accent);
 }
 
-.pe-editor .pe-lora-item[data-drop=after] {
+:is(.pe-editor, .pe-node-loras) .pe-lora-item[data-drop=after] {
     border-bottom-color: var(--pe-accent);
 }
 
-.pe-editor .pe-lora-row {
+:is(.pe-editor, .pe-node-loras) .pe-lora-row {
     display: flex;
     gap: 6px;
     align-items: center;
 }
 
 
-.pe-editor .pe-lora-row .pe-lora-grip {
+:is(.pe-editor, .pe-node-loras) .pe-lora-row .pe-lora-grip {
     cursor: grab;
     touch-action: none;
     opacity: .6;
 }
 
-.pe-editor .pe-lora-row .pe-lora-open {
+:is(.pe-editor, .pe-node-loras) .pe-lora-row .pe-lora-open {
     padding: 3px;
     border: 0;
     background: none;
@@ -781,17 +781,17 @@ dialog.pe-editor.expanded {
     text-align: left;
 }
 
-.pe-editor .pe-lora-open:hover .pe-lora-name {
+:is(.pe-editor, .pe-node-loras) .pe-lora-open:hover .pe-lora-name {
     text-decoration: underline;
 }
 
-.pe-editor .pe-lora-name {
+:is(.pe-editor, .pe-node-loras) .pe-lora-name {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
 }
 
-.pe-editor .pe-lora-picture {
+:is(.pe-editor, .pe-node-loras) .pe-lora-picture {
     flex: none;
     width: 30px;
     height: 30px;
@@ -800,29 +800,29 @@ dialog.pe-editor.expanded {
     background: color-mix(in srgb, var(--pe-direct) 25%, transparent);
 }
 
-.pe-editor .pe-lora-picture img {
+:is(.pe-editor, .pe-node-loras) .pe-lora-picture img {
     display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
 }
 
-.pe-editor .pe-lora-row[data-off=true] :is(.pe-lora-open, input) {
+:is(.pe-editor, .pe-node-loras) .pe-lora-row[data-off=true] :is(.pe-lora-open, input) {
     opacity: .5;
 }
 
-.pe-editor .pe-lora-row input {
+:is(.pe-editor, .pe-node-loras) .pe-lora-row input {
     min-width: 0;
     margin: 0;
 }
 
-.pe-editor .pe-lora-row input[type=range] {
+:is(.pe-editor, .pe-node-loras) .pe-lora-row input[type=range] {
     flex: 0 1 90px;
     padding: 0;
     accent-color: var(--pe-accent);
 }
 
-.pe-editor .pe-lora-row input[type=number] {
+:is(.pe-editor, .pe-node-loras) .pe-lora-row input[type=number] {
     appearance: textfield;
     flex: none;
     width: 46px;
@@ -834,7 +834,7 @@ dialog.pe-editor.expanded {
     color: inherit;
 }
 
-.pe-editor .pe-lora-row input::-webkit-inner-spin-button {
+:is(.pe-editor, .pe-node-loras) .pe-lora-row input::-webkit-inner-spin-button {
     appearance: none;
 }
 

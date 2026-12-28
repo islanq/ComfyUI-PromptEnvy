@@ -52,6 +52,23 @@ with sync_playwright() as pw:
         dialog.showModal();
     }''')
     working = page.get_by_label("Working prompt")
+    # Closing the menu focuses the text again, still selected. That must not open it again.
+    tools = page.locator(".pe-rewrite")
+    select = lambda word: working.evaluate("(el,word)=>{el.focus();const i=el.value.indexOf(word);el.setSelectionRange(i,i+word.length)}", word)
+    for leave in (lambda: tools.get_by_role("button",name="Close selection menu").click(), lambda: page.keyboard.press("Escape")):
+        select("target")
+        expect(tools).to_be_visible()
+        # It opens right under the words, not under the whole box.
+        gap = page.evaluate("document.querySelector('.pe-rewrite').getBoundingClientRect().top - working.getBoundingClientRect().top")
+        assert 0 < gap < 60, gap
+        leave()
+        page.wait_for_timeout(150)
+        expect(tools).to_be_hidden()
+        assert page.evaluate("working.value.slice(working.selectionStart, working.selectionEnd)") == "target"
+        select("before")
+        expect(tools).to_be_visible()
+        page.keyboard.press("ArrowRight")
+        expect(tools).to_be_hidden()
     source = page.get_by_label("Selected text", exact=True)
     result = page.get_by_label("Final result", exact=True)
     def open_selection():

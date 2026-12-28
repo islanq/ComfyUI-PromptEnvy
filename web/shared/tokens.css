@@ -33,7 +33,7 @@
 }
 
 /* Older ComfyUI versions don't say whether their theme is dark. Assume it is, as it is by default. */
-.pe-assume-dark :is(dialog:is([class^="pe-"], [class*=" pe-"]), .pe-lora-search, .pe-suggestions, .pe-save-notice, .pe-node-icon, .pe-client-card) {
+.pe-assume-dark :is(dialog:is([class^="pe-"], [class*=" pe-"]), .pe-lora-search, .pe-suggestions, .pe-save-notice, .pe-node-icon, .pe-client-card, .pe-node-loras) {
     color-scheme: dark;
 }
 
@@ -43,6 +43,7 @@ dialog:is([class^="pe-"], [class*=" pe-"]),
 .pe-lora-search,
 .pe-suggestions,
 .pe-client-card,
+.pe-node-loras,
 .pe-save-notice {
     --pe-surface: var(--comfy-menu-bg, #171a19);
     /* ComfyUI's light input color is a mid gray that makes buttons look disabled. */

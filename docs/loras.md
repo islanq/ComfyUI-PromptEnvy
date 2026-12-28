@@ -40,6 +40,7 @@ Click **Add LoRA** beside a template. The browser opens with the cursor in its s
 
   ![Saved stacks as cards with Add and Replace](lora-stacks.png)
 
+- An Envyous Client has the same list [on the node](director.md#loras-on-a-client).
 - In the prompt editor's LoRA list, open **⋯**. **Strip paths** removes folders from LoRA tags and **Save as stack** opens the **Stacks** page. Filenames must uniquely identify installed LoRAs when their folders are omitted.
 - Favorites and named stacks are stored in the active ComfyUI user's history database, independent of recording. They are excluded from history JSON exports.
 
