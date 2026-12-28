@@ -116,18 +116,20 @@
     .pe-model-main {flex:1 1 auto;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
     .pe-model-list {max-height:none}
 }
-.pe-model-main[hidden],.pe-analytics[hidden],.pe-analytics-charts[hidden],.pe-analytics-tiles[hidden],.pe-analytics-controls button[hidden],.pe-model-filters[hidden],.pe-zen-ding[hidden],.pe-tests [hidden],.pe-zen-quick label.pe-thinking-level[hidden],.pe-analytics label[hidden] {display:none!important}
+.pe-model-main[hidden],.pe-analytics[hidden],.pe-analytics-charts[hidden],.pe-analytics-controls button[hidden],.pe-model-filters[hidden],.pe-zen-ding[hidden],.pe-tests [hidden],.pe-zen-quick label.pe-thinking-level[hidden],.pe-analytics label[hidden] {display:none!important}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-source button[aria-pressed=true],:is(.pe-editor,.pe-quick-prompt) .pe-analytics-controls button[aria-pressed=true] {color:var(--pe-primary-text);background:var(--pe-primary);border-color:var(--pe-primary-border)}
 .pe-analytics {--gpu:#338ced;--comfyui:#e76624;--cpu:#00a888;position:relative;flex:1 1 auto;min-height:0;overflow:auto;padding:2px}
-.pe-analytics-controls,.pe-analytics-tiles,.pe-analytics-key {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pe-analytics-controls,.pe-analytics-key {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .pe-analytics-controls > div {display:flex;flex-wrap:wrap;gap:4px}
 .pe-analytics-controls > :last-child {margin-left:auto}
-.pe-analytics-tiles {margin:12px 0}
-:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-tiles button {flex:1 1 180px;display:grid;gap:2px;padding:12px;border-color:transparent;border-radius:12px;background:var(--pe-card);text-align:left}
-:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-tiles button:hover {background:var(--pe-hover)}
-.pe-analytics-tiles small {display:flex;align-items:center;gap:6px}
-:is(.pe-editor,.pe-quick-prompt) .pe-analytics-tiles strong {font:700 23px/1.2 var(--pe-font-title);font-variant-numeric:tabular-nums}
-:is(.pe-editor,.pe-quick-prompt) .pe-analytics-tiles span {font-size:12px;overflow-wrap:anywhere}
+.pe-analytics-tabs {display:flex;flex-wrap:wrap;gap:0 2px;border-bottom:1px solid var(--pe-divider)}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-tabs button {padding:7px 10px;border:0;border-bottom:3px solid transparent;border-radius:6px 6px 0 0;background:none;color:var(--pe-quiet)}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-tabs button:hover {background:var(--pe-hover)}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-tabs button[aria-pressed=true] {border-bottom-color:var(--pe-accent);color:var(--pe-text);font-weight:600}
+.pe-analytics > .pe-analytics-controls {margin:14px 0 12px}
+.pe-analytics-controls > .pe-analytics-answer {display:grid;flex:1 1 320px;gap:3px}
+:is(.pe-editor,.pe-quick-prompt) .pe-analytics-answer h3 {margin:0;font:600 21px/1.25 var(--pe-font-title);overflow-wrap:anywhere;text-wrap:balance}
+.pe-analytics-answer small:empty {display:none}
 .pe-analytics small {color:var(--pe-quiet)}
 :is(.pe-editor,.pe-quick-prompt) .pe-analytics p {margin:8px 0;font-size:13px}
 :is(.pe-editor,.pe-quick-prompt) .pe-analytics p:empty {display:none}
@@ -153,7 +155,7 @@
 .pe-analytics-charts svg:not(.pe-icon) circle {fill:var(--mark);stroke:var(--pe-surface);stroke-width:2}
 .pe-analytics-charts svg:not(.pe-icon) circle:first-child {fill:transparent;stroke:none}
 .pe-analytics-charts svg:not(.pe-icon) g.pe-linked circle:last-of-type {stroke:var(--pe-text)}
-.pe-analytics-errors {--mark:#e5484d;margin-top:10px}
+.pe-analytics-errors {--mark:#e5484d}
 .pe-analytics-kept > :first-child {--mark:#00a888}
 .pe-analytics-kept .pe-analytics-bars small {display:block}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-errors .pe-analytics-bars button {grid-template-columns:minmax(0,46%) minmax(0,1fr) 104px}
@@ -179,7 +181,7 @@
 :is(.pe-editor,.pe-quick-prompt) .pe-tests form input {width:100%}
 :is(.pe-editor,.pe-quick-prompt) .pe-tests form textarea {height:64px;min-height:44px;resize:vertical}
 .pe-analytics-scores {--mark:var(--pe-accent)}
-:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-scores .pe-analytics-bars button {grid-template-columns:minmax(0,46%) minmax(0,1fr) 92px}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-scores .pe-analytics-bars button {grid-template-columns:minmax(0,46%) minmax(0,1fr) 108px}
 .pe-analytics-scores .pe-analytics-bars small {display:block}
 .pe-model-filters,.pe-model-filters span {display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
 .pe-model-filters span + span {padding-left:14px;border-left:1px solid var(--pe-divider)}

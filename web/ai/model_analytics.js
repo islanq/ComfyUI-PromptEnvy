@@ -1,21 +1,20 @@
 import { button, element, field, iconSelect, setLabel, setOptions } from "../shared/components.js";
-import { icon } from "../shared/icons.js";
-import { errorEntries, keptEntries, replySettings, shortName as short, speedEntries } from "./model_store.js";
+import { amount, chartAnswer, errorEntries, keptEntries, replySettings, shortName as short, speedEntries } from "./model_store.js";
 import { promptTests } from "./prompt_tests.js";
 
 const measures = {
-    rate:{label:"Writing speed", icon:"lightning", kind:"refine", axis:"Tokens per second", unit:" tok/s", higher:true},
-    seconds:{label:"Reply time", icon:"timer", kind:"keep", axis:"Seconds per reply", unit:" s"},
-    load:{label:"Loading time", icon:"download-simple", kind:"keep", axis:"Seconds to load", unit:" s"},
-    think:{label:"Think time", icon:"brain", kind:"direct", axis:"Seconds of thinking", unit:" s"},
-    words:{label:"Reply length", icon:"text-align-left", kind:"write", axis:"Words per reply", unit:" words", higher:true},
-    kept:{label:"Kept", icon:"check-circle", kind:"keep"},
-    errors:{label:"Error rate", icon:"bell", kind:"remove"},
-    tests:{label:"Prompt tests", icon:"list-checks", kind:"write"},
+    rate:{label:"Writing speed", axis:"Tokens per second", unit:" tok/s", higher:true},
+    seconds:{label:"Reply time", axis:"Seconds per reply", unit:" s"},
+    load:{label:"Loading time", axis:"Seconds to load", unit:" s"},
+    think:{label:"Think time", axis:"Seconds of thinking", unit:" s"},
+    words:{label:"Reply length", axis:"Words per reply", unit:" words", higher:true},
+    kept:{label:"Kept"},
+    errors:{label:"Error rate"},
+    tests:{label:"Prompt tests"},
 };
 // Color shows where a model ran, so it never changes with rank or filters.
 const places = {GPU:"--gpu", ComfyUI:"--comfyui", "CPU or partial GPU":"--cpu"};
-const show = (value, measure) => (value < 10 ? value.toFixed(1) : Math.round(value)) + measures[measure].unit;
+const show = (value, measure) => amount(value) + measures[measure].unit;
 
 function svg(tag, props = {}, ...children) {
     const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -34,15 +33,23 @@ function ticks(most) {
 export function modelAnalytics({choose, open, test, forget, ask, runPrompts, size}) {
     let measure = "rate", rows = [], current, picked, split = "Model";
     const task = field("select", "Task", {onchange:() => { picked = task.value; paint(); }});
-    const tabs = element("div", {className:"pe-analytics-tabs", role:"group", ariaLabel:"Measure"}, ...Object.entries(measures).map(([key, {label, icon, kind}]) => {
-        const tab = button(label, () => { measure = key; paint(); if (key === "tests") prompts.load(); }, {icon, kind});
+    const tabs = element("div", {className:"pe-analytics-tabs", role:"group", ariaLabel:"Measure"}, ...Object.entries(measures).map(([key, {label}]) => {
+        const tab = button(label, () => { measure = key; say(key, []); paint(); if (key === "tests") prompts.load(); });
         tab.dataset.measure = key;
         return tab;
     }));
     const taskName = element("span");
     const taskLabel = element("label", {}, taskName, " ", iconSelect("list-checks", task));
     const testAll = button("", () => test(rows), {title:"Load each model without a speed test and time a reply of up to 128 tokens. Model folders are skipped because they run on CPU."});
-    const tiles = element("div", {className:"pe-analytics-tiles"});
+    // The chart's answer, so it doesn't have to be read off the bars.
+    const answer = element("h3"), detail = element("small");
+    function say(key, items) {
+        if (key !== measure) return;
+        const found = chartAnswer(key, items);
+        answer.textContent = found.text;
+        detail.textContent = found.detail;
+        answer.parentElement.hidden = !found.text;
+    }
     const note = element("p");
     const bars = element("div", {className:"pe-analytics-bars", role:"group", ariaLabel:"Models by speed"});
     const key = element("div", {className:"pe-analytics-key"});
@@ -53,7 +60,7 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
         element("div", {}, title, hint, key, bars), element("div", {}, scatterTitle, scatterHint, scatter));
     // The first click of a double-click redraws the charts, so count clicks instead of waiting for dblclick.
     const pick = row => event => event.detail > 1 ? open(row) : choose(row);
-    const prompts = promptTests({ask, pick, run:runPrompts});
+    const prompts = promptTests({ask, pick, run:runPrompts, answer:groups => say("tests", groups)});
     const compare = field("select", "Compare by", {onchange:() => { split = compare.value; paint(); }});
     const compareLabel = element("label", {}, "Compare by ", iconSelect("sliders-horizontal", compare));
     const errorBars = element("div", {className:"pe-analytics-bars", role:"group", ariaLabel:"Models by error rate"});
@@ -67,7 +74,7 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
         element("div", {}, element("h4", {textContent:"Generations you kept"}), element("small", {textContent:"Longer is better. Models with few generations rank lower until there is more to go on."}), keptBars),
         element("div", {}, element("h4", {textContent:"Replies flagged automatically"}), element("small", {textContent:"Shorter is better. These are guesses from the wording."}), flagBars));
     const view = element("div", {className:"pe-analytics", role:"region", ariaLabel:"Analytics", hidden:true},
-        element("div", {className:"pe-analytics-controls"}, tabs, taskLabel, compareLabel, testAll), tiles, note, charts, keeps, errors, prompts.view, tip);
+        tabs, element("div", {className:"pe-analytics-controls"}, element("div", {className:"pe-analytics-answer"}, answer, detail), taskLabel, compareLabel, testAll), note, charts, keeps, errors, prompts.view, tip);
 
     const entries = (by, kind) => speedEntries(rows, by, kind, measures[by].higher);
     function link(id) {
@@ -161,6 +168,7 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
     function drawKept() {
         drawCompare("outcomes");
         const items = keptEntries(rows, compare.value), flagged = items.filter(item => item.flagged).sort((a, b) => b.flagged / b.replies - a.flagged / a.replies);
+        say("kept", items);
         note.textContent = items.length ? "" : "Nothing counted yet. Generate in Zen, then use Replace or Append to keep a reply.";
         keeps.hidden = compareLabel.hidden = !items.length;
         keptBars.replaceChildren(...items.map(item => rateBar(item, item.kept, item.tries, count => count === 1 ? "generation" : "generations")));
@@ -171,6 +179,7 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
     function drawErrors() {
         drawCompare("replies");
         const items = errorEntries(rows, compare.value);
+        say("errors", items);
         note.textContent = items.length ? "" : "Nothing counted yet. Zen counts each reply from now on. Click “Didn’t follow instructions” under a reply to record it here.";
         errors.hidden = compareLabel.hidden = !items.length;
         errorBars.replaceChildren(...items.map(item => rateBar(item, item.missed, item.total, repliesNoun)));
@@ -193,7 +202,6 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
         const keeping = measure === "kept", rating = measure === "errors", testing = measure === "tests";
         for (const tab of tabs.children) tab.setAttribute("aria-pressed", String(tab.dataset.measure === measure));
         tip.hidden = true;
-        tiles.hidden = keeping || rating || testing;
         prompts.view.hidden = !testing;
         errors.hidden = !rating;
         keeps.hidden = !keeping;
@@ -211,14 +219,8 @@ export function modelAnalytics({choose, open, test, forget, ask, runPrompts, siz
         setOptions(task, kinds.map(kind => [kind, kind]));
         task.value = kinds.includes(picked) ? picked : kinds.includes("Speed test") ? "Speed test" : kinds.includes("Text") ? "Text" : kinds.includes("Medium") ? "Medium" : kinds[0] ?? "";
         taskLabel.hidden = measure === "load" || sizing || !kinds.length;
-        const items = entries(measure, task.value), writing = entries("rate", task.value);
-        const best = [["Fastest writer", writing[0], "rate", "lightning", "refine"], ["Fastest that sees images", writing.find(item => item.row.vision === "ready"), "rate", "eye", "direct"],
-            ["Quickest to load", entries("load")[0], "load", "download-simple", "keep"]].filter(([, item]) => item);
-        tiles.replaceChildren(...best.map(([label, item, by, name, kind]) => {
-            const tile = button("", pick(item.row));
-            tile.append(element("small", {}, icon(name, kind), label), element("strong", {textContent:show(item.value, by)}), element("span", {textContent:short(item.row.name)}));
-            return tile;
-        }));
+        const items = entries(measure, task.value);
+        say(measure, items);
         const uneven = !pondering && !sizing && measure !== "load" && task.value !== "Speed test";
         note.textContent = !items.length && sizing ? "No reply lengths yet. They fill in as models finish replies." : !items.length && pondering ? "No think times yet. They fill in as models with Thinking on finish replies." : !items.length ? kinds.length ? "No results for this measure yet. Run a speed test to add them." : "Nothing measured yet. Test these models, or generate with them, to fill the charts." :
             uneven ? "These replies had different lengths, so times mostly reflect how much each model wrote. Speed tests compare models fairly." : "";

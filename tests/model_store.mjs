@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { averageLengths, chosenModel, chooseModel, compareFamilies, encoderTypeFor, errorEntries, familyOf, hostRows, keptEntries, modelOrders,
+import { averageLengths, chartAnswer, chosenModel, chooseModel, compareFamilies, encoderTypeFor, errorEntries, familyOf, hostRows, keptEntries, modelOrders,
     passesFilters, placeFor, reconcileChoices, runTestJobs, saveEncoderType, scriptModels, speedEntries, speedOf, testJobs, testScores,
     testTemperatures, untestedModels, unusable } from "../web/ai/model_store.js";
 
@@ -58,6 +58,20 @@ const lucky = {...quick, outcomes:outcomes(3, 3)}, proven = {...slow, outcomes:[
 assert.deepEqual(keptEntries([lucky, proven, rows[1]], "Instructions").map(({row, value, tries, kept, flagged}) => [row.name, value, tries, kept, flagged]),
     [["b", "Cinematic", 50, 40, 3], ["a", "Cinematic", 3, 3, 0], ["b", "Prompt tags", 10, 0, 0]]);
 assert.deepEqual(keptEntries([proven], "Model").map(({tries, kept, replies, flags}) => [tries, kept, replies, flags]), [[60, 40, 180, {Refused:3}]]);
+
+// Each chart opens with its answer. One model alone isn't the best of anything.
+const answer = (...args) => { const {text, detail} = chartAnswer(...args); return [text, detail]; };
+const rates = speedEntries([{...quick, speeds:[speeds[1]]}, {...slow, vision:"ready", speeds:[{...speeds[1], rate:8.25}]}], "rate", "Speed test", true);
+assert.deepEqual(answer("rate", rates), ["a writes fastest: 50 tokens per second", "Fastest that sees images: b, 8.3 tokens per second."]);
+assert.deepEqual(answer("rate", rates.slice(0, 1)), ["a: 50 tokens per second", ""]);
+assert.deepEqual(answer("rate", speedEntries([{...quick, speeds:speeds.slice(1)}], "rate", "Speed test", true)), ["a: 50 tokens per second", ""], "One model on two devices");
+assert.deepEqual(answer("kept", keptEntries([lucky, proven], "Instructions")), ["You keep b for “Cinematic” most often: 40 of 50 generations", ""]);
+assert.deepEqual(answer("kept", keptEntries([lucky], "Model")), ["a: you kept 3 of 3 generations", "Fewer than 10 generations so far, so treat this as a first impression."]);
+assert.deepEqual(answer("kept", keptEntries([{...quick, outcomes:outcomes(12, 0)}, slow], "Model")), ["You haven’t kept a reply from these models yet", ""]);
+assert.deepEqual(answer("errors", errorEntries([marked, {...slow, replies:[{count:20, settings:{}}]}], "Model")),
+    ["a ignores instructions most often: 1 of 5 replies", "Fewer than 10 replies so far, so treat this as a first impression."]);
+assert.deepEqual(answer("errors", errorEntries([{...slow, replies:[{count:20, settings:{}}]}], "Model")), ["No reply from these models was marked for ignoring instructions", ""]);
+assert.deepEqual(chartAnswer("rate", []), {text:"", detail:""});
 
 // Prompt tests
 assert.deepEqual(testTemperatures("0, 0.7, 0"), [0, .7]);
