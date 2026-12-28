@@ -7,7 +7,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from test_node import package
-from promptenvy import microscript, script_civitai as api
+from promptenvy import microscript, previews, prompt_queue, script_civitai as api
 from promptenvy.engine import resolve
 
 
@@ -54,7 +54,7 @@ class Scripts(TestCase):
                                       dict(valid, browsingLevel=2), dict(valid, baseModel="Other")]}
         for tags in ("sky, outdoors", "111763, 8447"):
             expr = "{api.civitai.getRandomPrompt(krea2, " + tags + ")}"
-            self.assertEqual(package.preview(dict(positive=expr, negative="", seed=5, cleanup=False))["positive"], text)
+            self.assertEqual(previews.preview(dict(positive=expr, negative="", seed=5, cleanup=False))["positive"], text)
         get.assert_called_once()
         query = parse_qs(urlsplit(get.call_args.args[0]).query)
         self.assertEqual(query["tags"], ["8447,111763"])
@@ -82,7 +82,7 @@ class Scripts(TestCase):
                 resolve("{rand.int(" + bad + ")}", 0, {})
         with patch.object(api, "random_prompt") as request:
             template = "  # {api.civitai.getRandomPrompt(krea2)}\r\n# {{@missing}} __missing__\n# " + text + "\n" + text
-            result = package.preview(dict(positive=template, negative="blue #123", seed=42, cleanup=False))
+            result = previews.preview(dict(positive=template, negative="blue #123", seed=42, cleanup=False))
             self.assertEqual(result["positive"], resolve(text, 42, {}))
             self.assertEqual(result["negative"], "blue #123")
             request.assert_not_called()
@@ -230,7 +230,7 @@ class Scripts(TestCase):
         fields = dict(positive="{api.civitai.images.getRandomPrompt(krea2)}", negative="", seed=1, cleanup=False)
         with patch.object(api, "_recent", type(api._recent)()), patch.object(
                 api.script_settings, "settings", return_value=("secret", "PG", "me")) as settings:
-            preview = package.preview(dict(fields, includePicks=True))
+            preview = previews.preview(dict(fields, includePicks=True))
             self.assertFalse(api.last_response()["cached"])
             self.assertEqual(api.last_response()["items"], [item])
             self.assertNotIn("secret", json.dumps(api.last_response()))
@@ -247,13 +247,13 @@ class Scripts(TestCase):
         inputs = dict(fields, positive="sky", locked=True)
         queue = dict(prompt={"7":dict(class_type="PromptEnvy", inputs=inputs)},
                      extra_data=dict(extra_pnginfo=dict(workflow=workflow)))
-        package.prepare_queue(queue, lambda *args: None)
+        prompt_queue.prepare_queue(queue, lambda *args: None)
         info = package.PromptEnvy().generate(**inputs)[7]
         result = package.EnvyInfo().read(info)
         self.assertEqual(json.loads(result[18])["api_sources"][0]["image"], item)
         self.assertEqual(result[19], item["url"])
         inputs["positive"] = "unrelated"
-        package.bind_locked_sources(queue)
+        prompt_queue.bind_locked_sources(queue)
         self.assertNotIn("api_snapshot", inputs)
         get.assert_called_once()
 

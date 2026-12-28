@@ -4,7 +4,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy import comfy_ai, native_ai, script_settings as settings
+from promptenvy import comfy_ai, native_ai, native_models, script_settings as settings
 from promptenvy.engine import resolve
 
 
@@ -45,7 +45,7 @@ class LocalScripts(TestCase):
         catalog = dict(entries={"hash":dict(backend="llama_cpp", role="Chat")})
         paths = {"hash":Path("/models/test.gguf")}
         response = {"choices":[{"message":{"content":"__literal__"}}]}
-        with patch.dict(sys.modules, folder_paths=object()), patch.object(native_ai, "discover", return_value=(
+        with patch.dict(sys.modules, folder_paths=object()), patch.object(native_models, "discover", return_value=(
                 catalog, paths)), patch.object(native_ai, "infer", return_value=response) as infer:
             text = '${obj=sky}{local.ggufGen("describe", ${obj}, "test.gguf", 5, 128, 0.8, 30, 0.9, -1, 4096)}'
             self.assertEqual(resolve(text, 2, {}), "__literal__")

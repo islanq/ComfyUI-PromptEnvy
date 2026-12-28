@@ -4,6 +4,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
+from promptenvy import wildcard_editor
 from promptenvy.engine import resolve
 from promptenvy.wildcard_editor import edit_list
 from promptenvy.wildcard_readers import read_list, wildcard_signature
@@ -26,7 +27,7 @@ class WildcardReaders(TestCase):
         self.write("style/night.yaml", "- __mood__")
         self.write("mood.md", "# Mood\nSome notes\n1. __light__")
         self.write("light.csv", 'weight,prompt\n0,day\n3,"moonlight, soft"')
-        self.assertEqual(package.wildcard_names(self.root), ["light", "mood", "scene", "style/night"])
+        self.assertEqual(wildcard_editor.wildcard_names(self.root), ["light", "mood", "scene", "style/night"])
         self.assertEqual(resolve("__scene__", 4, {}, root=self.root), "moonlight, soft")
         self.write("light.csv", "__scene__")
         with self.assertRaisesRegex(ValueError, "Circular"):
@@ -73,7 +74,7 @@ class WildcardReaders(TestCase):
         before = wildcard_signature(self.root)
         self.write("light.txt", "sun")
         self.assertNotEqual(before, wildcard_signature(self.root))
-        self.assertEqual(package.wildcard_names(self.root), ["light"])
+        self.assertEqual(wildcard_editor.wildcard_names(self.root), ["light"])
         self.assertEqual(read_list(self.root, "light"), ["sun"])
         with self.assertRaises(ValueError):
             read_list(self.root, "../light")
@@ -81,20 +82,20 @@ class WildcardReaders(TestCase):
     def test_watch_catalog_and_content(self):
         import os
         path = self.write("sub/night.md", "- moon")
-        first = package.watch_wildcards("", "sub/night", self.root)
+        first = wildcard_editor.watch_wildcards("", "sub/night", self.root)
         self.assertEqual(first["names"], ["sub/night"])
         stat = path.stat()
         path.write_text("- dusk")
         os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-        update = package.watch_wildcards(first["version"], "sub/night", self.root)
+        update = wildcard_editor.watch_wildcards(first["version"], "sub/night", self.root)
         self.assertNotIn("names", update)
         self.assertNotEqual(update["revision"], first["revision"])
         self.assertNotIn(str(self.root), str(first))
         path.rename(self.root / "day.md")
-        changed = package.watch_wildcards(first["version"], "sub/night", self.root)
+        changed = wildcard_editor.watch_wildcards(first["version"], "sub/night", self.root)
         self.assertEqual(changed["names"], ["day"])
         self.assertIsNone(changed["revision"])
-        self.assertIsNone(package.watch_wildcards("", "../outside", self.root)["revision"])
+        self.assertIsNone(wildcard_editor.watch_wildcards("", "../outside", self.root)["revision"])
 
     def test_extra_roots(self):
         local = self.root / "local"
@@ -106,13 +107,13 @@ class WildcardReaders(TestCase):
         config = self.write("paths.txt", f"\ufeff# comment\nrelative\n{one}\n{one}\n{two}")
         with patch("promptenvy.engine.WILDCARDS", local), patch(
                 "promptenvy.wildcard_readers.config_path", return_value=config):
-            self.assertEqual(package.wildcard_names(local), ["day", "style/night"])
+            self.assertEqual(wildcard_editor.wildcard_names(local), ["day", "style/night"])
             self.assertEqual(resolve("__day__ __style/night__", 1, {}, root=local), "local first")
             item = edit_list(dict(name="style/night", action="read"), local)
             self.assertTrue(item["external"])
             with self.assertRaisesRegex(ValueError, "read-only"):
                 edit_list(dict(item, name="style/night", action="save", seed=1), local)
-            version = package.watch_wildcards("", "", local)["version"]
+            version = wildcard_editor.watch_wildcards("", "", local)["version"]
             config.write_text(f"{two}\n{one}", encoding="utf-8")
-            self.assertEqual(package.watch_wildcards(version, "", local)["names"], ["day", "style/night"])
+            self.assertEqual(wildcard_editor.watch_wildcards(version, "", local)["names"], ["day", "style/night"])
             self.assertEqual(read_list(local, "style/night"), ["second"])

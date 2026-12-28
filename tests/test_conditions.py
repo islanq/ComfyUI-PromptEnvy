@@ -3,6 +3,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
+from promptenvy import previews
 from promptenvy.conditions import Condition, evaluate
 
 
@@ -38,7 +39,7 @@ class ConditionTests(TestCase):
         self.assertTrue(self.check(source="model family", query="krea2", metadata=metadata)[0])
         self.assertFalse(self.check(source="negative wildcard", operator="present", metadata=metadata)[0])
         self.rule.update(source="positive wildcard", key="lighting", operator="present")
-        self.assertTrue(package.test_condition(dict(rule=self.rule, upstream=source, links={"metadata":2}))[0])
+        self.assertTrue(previews.test_condition(dict(rule=self.rule, upstream=source, links={"metadata":2}))[0])
         with self.assertRaises(ValueError):
             self.check(source="variable", key="Missing", metadata=metadata)
 

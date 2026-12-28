@@ -258,7 +258,7 @@ class _Job:
             self.paths = self.catalog.get("paths", {})
         elif self.provider == "native":
             import folder_paths
-            from .native_ai import discover
+            from .native_models import discover
             self.projectors = {}
             self.catalog, self.paths = discover(folder_paths, self.projectors)
         else:

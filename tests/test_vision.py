@@ -9,7 +9,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from test_node import package
-from promptenvy import local_ai, native_ai, vision
+from promptenvy import local_ai, native_ai, native_backend, native_models, native_worker, vision
 
 
 def setUpModule():
@@ -37,7 +37,7 @@ class VisionTests(TestCase):
             model.touch()
             projector.touch()
             folders = SimpleNamespace(models_dir=root, folder_names_and_paths={})
-            with patch.dict("sys.modules", folder_paths=folders), patch.object(native_ai, "EXTRA", root/"none"):
+            with patch.dict("sys.modules", folder_paths=folders), patch.object(native_models, "EXTRA", root/"none"):
                 catalog = local_ai.run(dict(provider="native",action="models"))
                 self.assertEqual(len(catalog["models"]), 1)
                 self.assertEqual(list(catalog["projectors"].values()), [str(projector)])
@@ -51,11 +51,11 @@ class VisionTests(TestCase):
                 self.assertEqual(debug["handler"], "qwen25")
                 handler = Mock()
                 backend = Mock()
-                with patch.object(native_ai, "_stage"), patch.object(native_ai, "_load_llama", return_value=backend), \
+                with patch.object(native_worker, "_stage"), patch.object(native_worker, "load_llama", return_value=backend), \
                      patch.dict("sys.modules", llama_cpp=SimpleNamespace(llama_chat_format=SimpleNamespace(
                          Qwen25VLChatHandler=handler))):
                     request = launch.call_args.args
-                    native_ai._gguf(*request)(request[1])
+                    native_worker._gguf(*request)(request[1])
                 handler.assert_called_once_with(clip_model_path=str(projector), verbose=False)
                 call = backend.Llama.return_value.create_chat_completion.call_args.kwargs
                 parts = call["messages"][-1]["content"]
@@ -135,7 +135,7 @@ class VisionTests(TestCase):
             local_ai.run(dict(provider="ollama", action="rewrite", images=self.images))
         with patch.dict("sys.modules", llama_cpp=SimpleNamespace(llama_chat_format=SimpleNamespace())):
             with self.assertRaisesRegex(ValueError, "MTMDChatHandler"):
-                native_ai._vision_handler({"handler":"mtmd"}, 0)
+                native_worker._vision_handler({"handler":"mtmd"}, 0)
 
     def test_fork_handlers_and_fallback(self):
         class Base:
@@ -156,29 +156,29 @@ class VisionTests(TestCase):
             for name, key in [("Qwen3.5-9B", "qwen35"), ("Qwen3-VL-4B", "qwen3")]:
                 info = vision.prepare(dict(images=self.images), Path(name+".gguf"), {"p":Path("mmproj.gguf")})
                 self.assertEqual(info["handler"], key)
-                obj = native_ai._vision_handler(info, -1, key == "qwen3")
+                obj = native_worker._vision_handler(info, -1, key == "qwen3")
                 self.assertEqual(obj.path, "mmproj.gguf")
                 self.assertEqual(obj.thinking, key == "qwen3")
                 if key == "qwen35":
                     self.assertTrue(obj.gpu)
             del formats.Qwen3VLChatHandler
-            self.assertIsInstance(native_ai._vision_handler(info, 0), Base)
+            self.assertIsInstance(native_worker._vision_handler(info, 0), Base)
             with self.assertRaisesRegex(ValueError, "Qwen3VL"):
-                native_ai._vision_handler(dict(info, auto=False), 0)
+                native_worker._vision_handler(dict(info, auto=False), 0)
 
     def test_private_backend_scope(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             config = root/"vision.txt"
-            with patch.object(native_ai, "VISION_CONFIG", config):
-                self.assertIsNone(native_ai._vision_root(dict(handler="qwen3")))
+            with patch.object(native_backend, "VISION_CONFIG", config):
+                self.assertIsNone(native_backend.vision_root(dict(handler="qwen3")))
                 (root/"llama_cpp").mkdir()
                 (root/"llama_cpp"/"__init__.py").touch()
                 config.write_text(str(root))
-                self.assertEqual(native_ai._vision_root(dict(handler="qwen35")), root)
-                self.assertIsNone(native_ai._vision_root(dict(handler="qwen3", backend="default")))
-                self.assertIsNone(native_ai._vision_root(dict(handler="qwen25")))
-                self.assertIsNone(native_ai._vision_root(dict(handler=None)))
+                self.assertEqual(native_backend.vision_root(dict(handler="qwen35")), root)
+                self.assertIsNone(native_backend.vision_root(dict(handler="qwen3", backend="default")))
+                self.assertIsNone(native_backend.vision_root(dict(handler="qwen25")))
+                self.assertIsNone(native_backend.vision_root(dict(handler=None)))
                 with self.assertRaises(ValueError):
                     vision.prepare(dict(images=self.images, vision_backend=str(root)),
                                    Path("chat.gguf"), {"p":Path("mmproj.gguf")})
@@ -195,17 +195,17 @@ class VisionTests(TestCase):
         model = Mock(metadata={"tokenizer.chat_template":"{{ enable_thinking }}"}, chat_format="", chat_handler=None)
         with patch.dict("sys.modules", llama_cpp=SimpleNamespace(llama_chat_format=formats)):
             for thinking in (True, False):
-                native_ai._set_chat_format(model, "a.gguf", thinking)
+                native_worker._set_chat_format(model, "a.gguf", thinking)
                 model.chat_handler(messages=[])
                 formats.Jinja2ChatFormatter.return_value.assert_called_with(enable_thinking=thinking, messages=[])
             for name, template, chat_format, replaced in (
                     ("wizardlm-llama2-13b.gguf", {}, "llama-2", True), ("Llama-2-7B-Chat.gguf", {}, "llama-2", False),
                     ("mistral.gguf", {"tokenizer.chat_template":"[INST]"}, "mistral-instruct", False)):
                 plain = Mock(metadata=template, chat_format=chat_format, chat_handler=None)
-                native_ai._set_chat_format(plain, name, False)
+                native_worker._set_chat_format(plain, name, False)
                 self.assertEqual(plain.chat_handler is not None, replaced)
         import jinja2
-        prompt = jinja2.Template(native_ai.PLAIN_TEMPLATE).render(bos_token="<s>", messages=[
+        prompt = jinja2.Template(native_worker.PLAIN_TEMPLATE).render(bos_token="<s>", messages=[
             dict(role="system", content="Edit."), dict(role="user", content="fog")])
         self.assertEqual(prompt, "<s>Edit. USER: fog ASSISTANT:")
 

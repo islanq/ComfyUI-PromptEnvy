@@ -9,7 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy import local_ai, model_info, native_ai
+from promptenvy import local_ai, model_info, native_ai, native_models, native_worker
 
 ABILITIES = dict(writes=True, vision="")
 
@@ -78,7 +78,7 @@ class ModelInfo(TestCase):
         with self.assertRaisesRegex(ValueError, "this computer"):
             local_ai.run(dict(provider="ollama", action="speed", model="a"))
         calls = []
-        result = native_ai._measure(dict(max_tokens=128), lambda body: calls.append(body["max_tokens"]) or {})
+        result = native_worker._measure(dict(max_tokens=128), lambda body: calls.append(body["max_tokens"]) or {})
         self.assertEqual((calls, set(result)), ([8, 128], {"seconds"}))
 
     def test_thinking_allowance_for_comfyui(self):
@@ -98,7 +98,7 @@ class ModelInfo(TestCase):
         decode, thought = lambda ids: "".join(text[i] for i in ids), {}
         def write(prompt, reply, budget=3):
             thought.clear()
-            forced, ids, out = native_ai._thinking_limit(budget, decode, [4, 3], [3], thought), list(prompt), []
+            forced, ids, out = native_worker._thinking_limit(budget, decode, [4, 3], [3], thought), list(prompt), []
             for token in reply:
                 out.append(forced(ids) or token)
                 ids.append(out[-1])
@@ -132,13 +132,13 @@ class ModelInfo(TestCase):
             def detokenize(self, ids, special): return "".join(self.words[i] for i in ids).encode()
             def tokenize(self, text, **_): return [99]
         thoughts, model = ["hm "] * 9, Model()
-        reply = native_ai._collect(model, dict(messages=[], max_tokens=10, seed=1), False, 4)
+        reply = native_worker._collect(model, dict(messages=[], max_tokens=10, seed=1), False, 4)
         self.assertEqual(local_ai._split_reply(reply["choices"][0])[0], "a fox")
         self.assertEqual(model.continued, ([0, 1, 2, 3, 4, 99], dict(max_tokens=6, seed=1, stream=True)))
         self.assertTrue(reply["thought"]["stopped"])
         thoughts, model = ["hm ", "</think>", "a ", "red ", "fox "], Model()
         model.words = ["<think>"]
-        reply = native_ai._collect(model, dict(messages=[], max_tokens=10), False, 3)
+        reply = native_worker._collect(model, dict(messages=[], max_tokens=10), False, 3)
         self.assertEqual(reply["choices"][0]["message"]["content"], "hm </think>a red fox ")
         self.assertNotIn("stopped", reply["thought"])
 
@@ -148,7 +148,7 @@ class ModelInfo(TestCase):
             calls.append((tokens[:], logit_bias, options))
             for token in range(len(tokens), 99):
                 yield token
-        longer = native_ai._at_least(generate, 3, 7)
+        longer = native_worker._at_least(generate, 3, 7)
         written = longer([0, 1], seed=5)
         self.assertEqual([next(written) for _ in range(5)], [2, 3, 4, 5, 6])
         self.assertEqual(calls, [([0, 1], {7: float("-inf")}, dict(seed=5)), ([0, 1, 2, 3, 4], None, dict(seed=5))])
@@ -171,7 +171,7 @@ class ModelInfo(TestCase):
                     prompt="a cabin", template="Film look", sampling=dict(temperature=0.7), thinking=False)
         answer = dict(choices=[dict(message=dict(content="Here is a descriptive scene of a cabin"), finish_reason="stop")])
         catalog = dict(models=["a"], entries={"a": {}})
-        with patch.object(native_ai, "discover", return_value=(catalog, {"a": self.path})), patch.object(native_ai, "infer", return_value=answer), \
+        with patch.object(native_models, "discover", return_value=(catalog, {"a": self.path})), patch.object(native_ai, "infer", return_value=answer), \
                 patch.dict("sys.modules", folder_paths=SimpleNamespace()):
             reply = local_ai.run(body)
             local_ai.run(dict(body, thinking=True))
@@ -201,7 +201,7 @@ class ModelInfo(TestCase):
             sent.append(body)
             return dict(choices=[dict(message=dict(content="a red fox"), finish_reason="stop")])
         sent, catalog = [], dict(models=["a", "e"], entries={})
-        with patch.object(native_ai, "discover", return_value=(catalog, {"a": self.path, "e": embedder})), patch.object(native_ai, "infer", side_effect=infer), \
+        with patch.object(native_models, "discover", return_value=(catalog, {"a": self.path, "e": embedder})), patch.object(native_ai, "infer", side_effect=infer), \
                 patch.dict("sys.modules", folder_paths=SimpleNamespace()):
             self.assertEqual(len(run("tests", examples=True)["tests"]), 4)
             self.assertEqual(len(run("tests", examples=True)["tests"]), 4)
@@ -291,7 +291,7 @@ class ModelInfo(TestCase):
             model_info.lookup(self.path, ABILITIES)
 
     def test_lookup_accepts_listed_models_only(self):
-        with patch.object(native_ai, "discover", return_value=(dict(models=["a"], entries={"a": {}}), {"a": self.path})), \
+        with patch.object(native_models, "discover", return_value=(dict(models=["a"], entries={"a": {}}), {"a": self.path})), \
              patch.dict("sys.modules", folder_paths=SimpleNamespace(models_dir="m", folder_names_and_paths={}, get_folder_paths=None)), patch.object(model_info, "lookup", return_value="found") as call:
             self.assertEqual(local_ai.run(dict(provider="native", action="lookup", model="a")), "found")
             self.assertEqual(call.call_args.args[0], self.path)

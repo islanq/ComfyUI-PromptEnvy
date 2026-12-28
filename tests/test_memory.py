@@ -4,6 +4,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
+from promptenvy import previews
 from promptenvy.memory import memory
 
 
@@ -48,7 +49,7 @@ class MemoryTests(TestCase):
 
     def test_preview(self):
         templates = dict(positive="__lighting__", negative="blur")
-        data = package.preview(dict(templates, seed=42, cleanup=False, includePicks=True))
+        data = previews.preview(dict(templates, seed=42, cleanup=False, includePicks=True))
         self.assertEqual(data.pop("picks")["positive"][0][0], "lighting")
         value = dict(data, templates=templates, seed=42)
         result = memory(self.path, dict(self.add, kind="preview", value=value))

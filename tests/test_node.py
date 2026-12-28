@@ -10,6 +10,8 @@ package = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = package
 spec.loader.exec_module(package)
 
+from promptenvy import engine, previews, snippets, wildcard_editor
+
 
 class TestPromptEnvy(unittest.TestCase):
     def setUp(self):
@@ -39,7 +41,7 @@ class TestPromptEnvy(unittest.TestCase):
             self.assertEqual(self.node.generate(text, off, 1, False, False)[:2], ("cat, sky", ""))
         self.assertEqual(self.node.generate(tag, off, 1, True, False)[:2], (tag, ""))
         self.assertEqual(self.node.generate(off, tag, 1, True, True)[:2], (off, tag))
-        self.assertEqual(package.resolve("<lora:{a|a}:1>", 1, {}), "<lora:a:1>")
+        self.assertEqual(engine.resolve("<lora:{a|a}:1>", 1, {}), "<lora:a:1>")
 
     def test_independent_streams(self):
         def negative(pos):
@@ -54,7 +56,7 @@ class TestPromptEnvy(unittest.TestCase):
             child = root / "b.txt"
             child.write_text("blue")
             def run():
-                return package.resolve("__a__", 1, {}, root=root)
+                return engine.resolve("__a__", 1, {}, root=root)
             self.assertEqual(run(), "blue")
             child.write_text("red")
             self.assertEqual(run(), "red")
@@ -66,9 +68,9 @@ class TestPromptEnvy(unittest.TestCase):
 
     def test_lazy_nested_choices(self):
         prompt = "{1::{0::dog|1::Portrait}|0::__missing__}, {if portrait?{soft|soft}|__missing__}"
-        self.assertEqual(package.resolve(prompt, 2, {}), "Portrait, soft")
-        self.assertEqual(package.resolve("portraiture {if portrait?yes|no}", 2, {}), "portraiture no")
-        self.assertEqual(package.resolve("{if cat?yes|no} cat", 2, {}), "no cat")
+        self.assertEqual(engine.resolve(prompt, 2, {}), "Portrait, soft")
+        self.assertEqual(engine.resolve("portraiture {if portrait?yes|no}", 2, {}), "portraiture no")
+        self.assertEqual(engine.resolve("{if cat?yes|no} cat", 2, {}), "no cat")
 
     def test_file_condition_uses_previous_pick(self):
         with TemporaryDirectory() as directory:
@@ -76,7 +78,7 @@ class TestPromptEnvy(unittest.TestCase):
             (root / "subject.txt").write_text("portrait")
             (root / "style.txt").write_text("{if portrait?__light__|wide}")
             (root / "light.txt").write_text("soft")
-            self.assertEqual(package.resolve("__subject__, __style__", 7, {}, root=root),
+            self.assertEqual(engine.resolve("__subject__, __style__", 7, {}, root=root),
                              "portrait, soft")
 
     def test_chain(self):
@@ -103,18 +105,18 @@ class TestPromptEnvy(unittest.TestCase):
     def test_limits_and_literals(self):
         for text in ("{if ?a|b}", "{if cat?a|b|c}", "{a|b}" * 1025, "{{x}}" * 20):
             with self.assertRaises(ValueError):
-                package.resolve(text, 1, {"x": "z" * 4096})
+                engine.resolve(text, 1, {"x": "z" * 4096})
         literal = "{{unknown}} {ordinary} (cat:1.2) <lora:x:1>"
-        self.assertEqual(package.resolve(literal, 0, {}), literal)
+        self.assertEqual(engine.resolve(literal, 0, {}), literal)
 
     def test_preview_matches_queue(self):
         data = dict(positive="__lighting__, cat, cat", negative="{red|blue}", seed=87, cleanup=True)
         pos, neg, *_ = self.node.generate(**data, locked=False)
-        self.assertEqual(package.preview(data), {"positive": pos, "negative": neg})
+        self.assertEqual(previews.preview(data), {"positive": pos, "negative": neg})
         for bad in (None, {}, dict(data, seed=True), dict(data, seed=-1),
                     dict(data, positive="__missing__"), dict(data, cleanup="false")):
             with self.assertRaises(ValueError):
-                package.preview(bad)
+                previews.preview(bad)
 
     def test_wildcard_discovery(self):
         with TemporaryDirectory() as directory:
@@ -130,7 +132,7 @@ class TestPromptEnvy(unittest.TestCase):
                 (root / "external.txt").symlink_to(outside)
             except OSError:
                 pass
-            self.assertEqual(package.wildcard_names(root), ["lighting", "style/night"])
+            self.assertEqual(wildcard_editor.wildcard_names(root), ["lighting", "style/night"])
 
     def test_personal_training(self):
         from promptenvy.history import history
@@ -250,21 +252,21 @@ class TestPromptEnvy(unittest.TestCase):
         self.assertTrue(result[0].startswith("soft, "))
         self.assertTrue(result[0].endswith(", cat"))
         self.assertEqual(result[1], "soft")
-        self.assertEqual(package.preview(data)["positive"], self.node.generate(**data, locked=False)[0])
+        self.assertEqual(previews.preview(data)["positive"], self.node.generate(**data, locked=False)[0])
         self.assertEqual(self.node.generate(**data, locked=True)[0], "{{@style}}")
         for definitions in ({}, {"style": "{{@style}}"}, {"style": "{{@a}}" * 100, "a": "x" * 1000}):
             with self.assertRaises(ValueError):
-                package.preview(dict(data, macros=json.dumps(definitions)))
+                previews.preview(dict(data, macros=json.dumps(definitions)))
 
     def test_snippet_library(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "snippets.sqlite3"
             item = dict(name="studio", text="light", category="style", favorite=True)
-            self.assertEqual(package.library(path, dict(action="save", item=item))["items"], [item])
-            result = package.library(path, dict(action="import", items=[dict(item, text="changed")]))
+            self.assertEqual(snippets.library(path, dict(action="save", item=item))["items"], [item])
+            result = snippets.library(path, dict(action="import", items=[dict(item, text="changed")]))
             self.assertEqual(result["changed"], 0)
             with self.assertRaises(ValueError):
-                package.library(path, dict(action="import", items=[dict(item, name="new"), {}]))
-            self.assertEqual(package.library(path, dict(action="list"))["items"], [item])
-            package.library(path, dict(action="save", update=True, item=dict(item, text="new")))
-            self.assertEqual(package.library(path, dict(action="delete", name="studio"))["items"], [])
+                snippets.library(path, dict(action="import", items=[dict(item, name="new"), {}]))
+            self.assertEqual(snippets.library(path, dict(action="list"))["items"], [item])
+            snippets.library(path, dict(action="save", update=True, item=dict(item, text="new")))
+            self.assertEqual(snippets.library(path, dict(action="delete", name="studio"))["items"], [])

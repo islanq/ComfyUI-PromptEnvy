@@ -11,6 +11,20 @@ The Python files hold the nodes, prompt logic and server routes. The interface i
 - **Logic** — `*_store.js` and a few rule files such as `predictions.js` and `seeds.js`. They hold state, calculations and server requests, and never touch the page.
 - **Windows and controls** — every other script. They draw the interface and call the logic files.
 
+`__init__.py` only registers things with ComfyUI. The work is in these files:
+
+- `prompt_node.py` is the PromptEnvy node. `triggers.py`, `seeds.py`, `thief.py` and others hold the rest.
+- `engine.py` resolves wildcards, choices and variables.
+- `routes.py` has the server routes the editor calls. `previews.py` answers its preview requests.
+- `prompt_queue.py` prepares each workflow as it is queued.
+
+Local models run outside ComfyUI's own process, across four files:
+
+- `native_models.py` finds GGUF files and model folders.
+- `native_backend.py` picks and checks the llama.cpp build. The setup commands in the Local AI guide run it through `native_ai.py`.
+- `native_worker.py` is the separate process that loads a model and answers.
+- `native_ai.py` starts that process, sends it requests, and keeps or frees the model.
+
 Shared helpers keep features consistent, so use them before writing a new version:
 
 - `web/requests.js` sends JSON to the server and turns a failed reply into an error with the server's explanation.

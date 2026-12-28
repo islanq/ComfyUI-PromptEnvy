@@ -3,6 +3,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
+from promptenvy import prompt_queue
 from test_director import client, emit
 from promptenvy.director import prepare
 from promptenvy.seeds import EnvySeed, MAX
@@ -39,14 +40,14 @@ class SeedTests(TestCase):
                      "9": dict(class_type="EnvySeed", inputs=dict(seed=123, identity="Fixed")),
                      "1": dict(class_type="PromptEnvy", inputs=dict(seed=2, seed_source="8"))}
             with patch("promptenvy.seeds.secrets.randbits", return_value=value) as draw:
-                package.prepare_queue(dict(prompt=graph, client_id="browser"), send)
+                prompt_queue.prepare_queue(dict(prompt=graph, client_id="browser"), send)
                 draw.assert_called_once()
             self.assertEqual(graph["1"]["inputs"]["seed"], value)
             send.assert_called_once_with("promptenvy-seeds", {"stamp":graph["8"]["envy_draw_time"], "draws":[
                 {"id":"8", "seed":value, "identity":"Main"}]}, "browser")
             send.reset_mock()
         graph["8"]["inputs"]["seed"] = -1
-        package.prepare_queue(dict(prompt=graph), send)
+        prompt_queue.prepare_queue(dict(prompt=graph), send)
         send.assert_not_called()
 
     def test_external_master(self):
