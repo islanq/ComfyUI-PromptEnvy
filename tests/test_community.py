@@ -6,6 +6,8 @@ from unittest import TestCase
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
+import numpy as np
+
 from test_node import package
 from promptenvy.records import community, embedding
 from promptenvy.records.intelligence import analyze
@@ -247,6 +249,11 @@ class EmbeddingTests(TestCase):
         names, share, vectors = model
         nudged = vectors + 1e-7 * vectors[names.index("rocky coast")]
         self.assertFalse({"neon signs", "wet asphalt"} & set(embedding._suggest((names, share, nudged), {"rocky", "coast"}, {"rocky coast"})))
+
+    def test_phrases_come_before_more_common_words(self):
+        light, soft_light, rare = embedding._usual(["light", "soft light", "odd lamp glow"], np.array([.4, .1, .003]))
+        self.assertGreater(soft_light, light)
+        self.assertGreater(light, rare)
 
     def test_promoted_prompts_count_more(self):
         even = embedding.train(self.texts, dict.fromkeys(self.texts))[0]

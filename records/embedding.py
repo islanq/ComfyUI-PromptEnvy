@@ -51,7 +51,8 @@ def _suggest(model, words, phrases):
 
 
 def _usual(names, share):
-    return np.sqrt(share * [name.count(" ") + 1 for name in names])
+    # "Soft light" helps more than "light", even though fewer prompts use it.
+    return share ** .4 * [name.count(" ") + 1 for name in names]
 
 
 def _offer(names, scores, words):
@@ -68,7 +69,7 @@ def _offer(names, scores, words):
 
 def _score(texts, authors):
     """How many of the phrases offered held-out creators go on to use, and the same for simply offering the most
-    common wording. None with too few to tell."""
+    common wording. A phrase counts by the share of its words that are used. None with too few to tell."""
     names = sorted({authors[text] for text in texts if authors[text]})
     held = set(random.Random(0).sample(names, len(names) // 5))
     learning = [text for text in texts if authors[text] and authors[text] not in held]
@@ -78,10 +79,11 @@ def _score(texts, authors):
     model = _fit([telling_phrases(clauses(text)) for text in learning], [texts[text] for text in learning])
     used = common = 0
     for parts in tests:
-        before, after = parts[:len(parts) // 2], telling_phrases(parts[len(parts) // 2:])
+        before, after = parts[:len(parts) // 2], {word for part in parts[len(parts) // 2:] for word in part}
         words = {word for part in before for word in part}
-        used += sum(phrase in after for phrase in _suggest(model, words, telling_phrases(before)))
-        common += sum(phrase in after for phrase in _offer(model[0], _usual(*model[:2]), words))
+        share_used = lambda phrase: sum(word in after for word in phrase.split()) / (phrase.count(" ") + 1)
+        used += sum(map(share_used, _suggest(model, words, telling_phrases(before))))
+        common += sum(map(share_used, _offer(model[0], _usual(*model[:2]), words)))
     return round(used / len(tests), 2), round(common / len(tests), 2)
 
 

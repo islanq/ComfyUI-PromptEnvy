@@ -12,6 +12,9 @@ assert.equal(found[0].partner, "rocky coast");
 assert.ok(!found.some(row => row.text === "rocky coast"), "Used wording is not offered");
 assert.ok(found.findIndex(row => row.text === "neon signs") > 1);
 assert.deepEqual(embedding.related(["unknown"], new Set()), []);
+// A phrase comes before a more common word, unless it is rare.
+const light = new Embedding({names:["coast", "light", "soft glow", "odd lamp haze"], share:[.5, .4, .1, .003], dimensions:1, vectors:btoa("\x7f".repeat(4))});
+assert.deepEqual(light.related(["coast"], new Set(["coast"])).map(row => row.text), ["soft glow", "light", "odd lamp haze"]);
 assert.deepEqual(embedding.neighbors("rocky coast").map(row => row.tag), ["crashing waves", "the sea", "neon signs"], "A word inside a listed phrase is not repeated");
 
 const mine = new Predictions();
