@@ -345,10 +345,19 @@ def llama_supports_gpu_offload(): return False
                 (root / (config + ".txt")).write_text(str(package.parent), encoding="utf-8")
             self.assertEqual(native_backend.backend_root(), root / "cpu")
             self.assertEqual(native_backend.backend_root(True), root / "gpu")
+            # With only the GPU build installed, CPU mode uses it too.
+            cpu = (root / "gguf_backend.txt").read_bytes()
+            (root / "gguf_backend.txt").unlink()
+            with patch("importlib.util.find_spec", return_value=None):
+                self.assertEqual(native_backend.backend_root(), root / "gpu")
+            with patch("importlib.util.find_spec", return_value=object()):
+                self.assertIsNone(native_backend.backend_root())
+            (root / "gguf_backend.txt").write_bytes(cpu)
             with patch.object(sys, "platform", "win32"), patch("tempfile.mkdtemp", return_value=tmp), \
-                    patch("subprocess.run", return_value=SimpleNamespace(returncode=1)):
+                    patch("subprocess.run", return_value=SimpleNamespace(returncode=1)) as call:
                 with self.assertRaisesRegex(SystemExit, "probe failed"):
                     native_backend._setup_cuda()
+                self.assertTrue(any("diskcache" in str(part) for part in call.call_args_list[1].args[0]))
             self.assertEqual(native_backend.backend_root(True), root / "gpu")
             self.assertEqual(native_backend.backend_root(), root / "cpu")
 

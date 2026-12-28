@@ -98,7 +98,7 @@ For Windows portable, choose a [JamePeng wheel](https://github.com/JamePeng/llam
 ~~~powershell
 $py = ".\python_embeded\python.exe"
 $node = ".\ComfyUI\custom_nodes\ComfyUI-PromptEnvy"
-& $py -m pip install --no-deps --target .\envy_vision "C:\Downloads\YOUR_WHEEL.whl"
+& $py -m pip install --no-deps --target .\envy_vision "C:\Downloads\YOUR_WHEEL.whl" diskcache
 & $py "$node\native_ai.py" --set-vision-backend .\envy_vision --gpu
 ~~~
 
@@ -195,4 +195,4 @@ For a compatible NVIDIA GPU and CUDA 12.4 driver, run this from the portable roo
 .\python_embeded\python.exe .\ComfyUI\custom_nodes\ComfyUI-PromptEnvy\native_ai.py --setup-cuda
 ~~~
 
-Only a successful initialization and GPU capability check enables the new directory in `user/gguf_gpu_backend.txt`. This check does not load model weights. Use --check-gpu to repeat the check. In the rewrite toolbar choose Model and select Full GPU or Partial GPU. Verify GPU memory use with nvidia-smi during a rewrite. Select CPU to use your original CPU backend. Each setup run creates a fresh folder, including failed attempts.
+Only a successful initialization and GPU capability check enables the new directory in `user/gguf_gpu_backend.txt`. This check does not load model weights. Use --check-gpu to repeat the check. In the rewrite toolbar choose Model and select Full GPU or Partial GPU. Verify GPU memory use with nvidia-smi during a rewrite. CPU uses your original CPU backend, or this one without the GPU when no other is installed. Each setup run creates a fresh folder, including failed attempts.
