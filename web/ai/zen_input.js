@@ -66,8 +66,8 @@ export function instructionEditor(tools, zen, editingCustom, edited) {
     zen.references = referencePanel(zen, place, api, picker, active.start === active.end, models);
 
     let selectedPreset;
-    const remove = button("Delete preset", () => {
-        if (!tools.active.pending) saved.edit("delete", selectedPreset, command.value);
+    const remove = button("Delete preset", event => {
+        if (!tools.active.pending) saved.edit("delete", selectedPreset, command.value, event);
     }, {icon:"trash", kind:"remove"});
     place.querySelector(".pe-zen-presets").append(
         button("Save preset", () => {

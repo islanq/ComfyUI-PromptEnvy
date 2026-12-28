@@ -82,6 +82,14 @@ with open_editor() as (page, _):
     assert popup.bounding_box() == preset_box
     popup.get_by_role("button", name="Update preset").click()
     page.wait_for_function("window.updatedPreset?.name === 'Lighting'")
+    # Escape closes the question and leaves Zen open.
+    zen.get_by_role("button", name="Delete preset", exact=True).click()
+    question = page.locator(".pe-prompt-dialog")
+    question.get_by_text("Delete preset Lighting?").wait_for()
+    assert question.get_by_role("button", name="Delete").evaluate("e => getComputedStyle(e).backgroundColor !== getComputedStyle(e.previousSibling).backgroundColor")
+    page.keyboard.press("Escape")
+    question.wait_for(state="detached")
+    assert update.is_visible()
     choose_model = toolbar.locator(".pe-model-bar > button")
     def model(key): return toolbar.locator(f'.pe-model-row[data-model="{key}"]')
     zen.locator("[data-context]").check()

@@ -2,7 +2,7 @@ import { button, element, field, iconButton, iconSelect, iconToggle, isOn, searc
 import { icon } from "../shared/icons.js";
 import { matchSnippets, snippets } from "./library_store.js";
 import { downloadJSON, readChosenFile } from "../shared/save_notice.js";
-import { confirmClose, createModal, loadUIStyles, openModal } from "../shared/ui.js";
+import { confirmClose, createModal, loadUIStyles, openModal, showPrompt } from "../shared/ui.js";
 
 export async function openLibrary(api, enableDragging, insert, initial = "positive") {
     await loadUIStyles();
@@ -22,9 +22,9 @@ export async function openLibrary(api, enableDragging, insert, initial = "positi
     const favorite = iconToggle("star", "Favorite", changed.oninput);
     const save = button("Save snippet", () => update({action:"save", update:!!current,
         item:{name:name.value.trim(), category:category.value, text:text.value, favorite:isOn(favorite)}}), {icon:"floppy-disk", className:"pe-button-accept"});
-    const remove = button("Delete", () => {
-        if (confirm("Delete " + current.name + "? Workflows using this macro will need updating."))
-            update({action:"delete", name:current.name});
+    const remove = button("Delete", async event => {
+        if (await showPrompt({title:"Delete snippet", message:"Delete " + current.name + "? Workflows using this macro will need updating.",
+            event, action:"Delete", danger:true})) update({action:"delete", name:current.name});
     }, {icon:"trash", kind:"remove"});
 
     const status = element("p", {role:"status"});

@@ -2,6 +2,7 @@ import { button, element, field, iconButton, iconSelect, setLabel, setOptions } 
 import { shortName as short, testJobs, testScores, testTemperatures } from "./model_store.js";
 import { readRewrite, saveRewrite } from "./rewrite_store.js";
 import { downloadJSON } from "../shared/save_notice.js";
+import { showPrompt } from "../shared/ui.js";
 
 const fields = [["name", "Name", "input"], ["system_prompt", "System prompt (optional)", "textarea"], ["instructions", "Instructions", "textarea"],
     ["prompt", "Prompt", "textarea"], ["expected", "Expected result", "textarea"]];
@@ -83,7 +84,10 @@ export function promptTests({ask, pick, run}) {
             }});
             return element("div", {}, element("label", {title:test.instructions || test.system_prompt}, box, test.name),
                 iconButton("pencil-simple", "Edit " + test.name, () => edit(test), {kind:"refine"}),
-                iconButton("trash", "Remove " + test.name, () => { if (window.confirm("Remove " + test.name + " and its results?")) change({id:test.id, remove:true}, "Test removed."); }, {kind:"remove"}));
+                iconButton("trash", "Remove " + test.name, async event => {
+                    if (await showPrompt({title:"Remove test", message:"Remove " + test.name + " and its results?", event, action:"Remove", danger:true}))
+                        change({id:test.id, remove:true}, "Test removed.");
+                }, {kind:"remove"}));
         }));
         if (!tests.length) list.append(element("p", {textContent:"Add a prompt and the result you expect, load a file, or start with the examples."}));
         label();

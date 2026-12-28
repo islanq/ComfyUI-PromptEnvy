@@ -85,12 +85,6 @@
 :is(.pe-editor,.pe-quick-prompt) .pe-model-row small {color:var(--pe-quiet)}
 .pe-model-foot {grid-column:1/-1;display:flex;align-items:end;justify-content:space-between;gap:8px}
 .pe-model-text {display:inline-flex;gap:4px}
-.pe-model-confirm {max-width:min(460px,90vw);padding:18px;color:inherit;background:var(--pe-surface);border:1px solid var(--pe-danger-border);border-radius:var(--pe-radius);overflow-wrap:anywhere}
-.pe-model-confirm::backdrop {background:rgb(0 0 0 / 55%)}
-:is(.pe-editor,.pe-quick-prompt) .pe-model-confirm > strong {display:flex;align-items:center;gap:8px;font:700 17px/1.3 var(--pe-font-title)}
-.pe-model-confirm > small {display:block;margin-top:6px;opacity:.75}
-.pe-model-confirm > div {display:flex;justify-content:flex-end;gap:8px}
-:is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-model-confirm .pe-button-danger {color:var(--pe-danger-text);background:var(--pe-danger);border-color:var(--pe-danger-border)}
 .pe-model-badges {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
 .pe-model-badge {display:inline-flex;align-items:center;gap:5px}
 .pe-model-badges .pe-model-badge {box-sizing:border-box;height:20px;padding:0 6px;border:1px solid var(--pe-divider);border-radius:6px;font-size:11px;font-weight:600;text-transform:uppercase}

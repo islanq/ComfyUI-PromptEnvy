@@ -266,6 +266,7 @@ def set_up(page, folder):
             if (!url.endsWith("/snippets")) return original(url, opts);
             const data = JSON.parse(opts.body);
             if (data.action === "save") entries.push(data.item);
+            if (data.action === "delete") entries = entries.filter(item => item.name !== data.name);
             return {ok:true,json:()=>({items:entries})};
         };
         ext.nodeCreated(node);

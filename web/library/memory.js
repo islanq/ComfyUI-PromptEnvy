@@ -2,7 +2,7 @@ import { button, element, field, iconButton, iconSelect, panelSection, setLabel,
 import { icon } from "../shared/icons.js";
 import { memoryStore } from "./memory_store.js";
 import { savedAt } from "../shared/save_notice.js";
-import { createModal, loadUIStyles, openModal } from "../shared/ui.js";
+import { createModal, loadUIStyles, openModal, showPrompt } from "../shared/ui.js";
 
 export async function openMemory(api, node, drag, actions) {
     await loadUIStyles();
@@ -25,8 +25,9 @@ export async function openMemory(api, node, drag, actions) {
     const use = button("Use entry", restore, {className:"pe-button-accept"});
     const toProject = button("Copy to project", () => copy("project"), {icon:"folder", kind:"refine"});
     const toGlobal = button("Copy to global", () => copy("global"), {icon:"globe-simple", kind:"keep"});
-    const remove = iconButton("trash", "Delete", () => {
-        if (confirm("Delete this entry from " + store.scope + "?")) run("delete", {id:store.selected.id});
+    const remove = iconButton("trash", "Delete", async event => {
+        if (await showPrompt({title:"Delete memory entry", message:"Delete this entry from " + store.scope + "?",
+            event, action:"Delete", danger:true})) run("delete", {id:store.selected.id});
     }, {kind:"remove"});
     const name = field("input", "Memory name", {maxLength:100, placeholder:"Entry name"});
     const snippet = field("textarea", "Temporary snippet", {

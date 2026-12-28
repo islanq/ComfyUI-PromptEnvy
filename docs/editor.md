@@ -22,7 +22,7 @@ Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Se
 
 Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. **Snippets** has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
 
-The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. **Focus**, the corners icon in the title bar, temporarily expands the window.
+The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to collapse that section. This browser remembers the layout. Delete questions open beside the button you clicked, or in the middle when there is no room, and you can drag them the same way. **Focus**, the corners icon in the title bar, temporarily expands the window.
 
 The tools sit in four groups, and each group's icons share a color: green to insert, blue for saved work, amber for cleanup and checks, and violet for Director. The node's buttons use the same colors. **More** holds the tools you set up once or need less often: **Dictionary**, **Manage recipes**, **Transfer** and **API debug**. Tab enters the row once, then the arrow keys, Home and End move between buttons. Actions on the current preview stay at the bottom.
 
