@@ -5,80 +5,92 @@ import re
 from datetime import datetime
 from .storage import records
 from .dashboard import dashboard, alternatives, prompt_texts
+from .director import _literal, _seed, mapping_table
 from .wording import manage as manage_wording
 import sqlite3
 from contextlib import closing
 
 
+def _text(item, key, limit=65536):
+    if not isinstance(item, dict):
+        raise ValueError("Invalid snapshot row")
+    value = _literal(item, key)
+    if len(value) > limit:
+        raise ValueError("Snapshot field too long")
+    return value
+
+
+def _rows(data, key, limit):
+    items = data.get(key, [])
+    if not isinstance(items, list) or len(items) > limit:
+        raise ValueError(f"Invalid snapshot {key}")
+    return items
+
+
+def _snapshot_name(row, names):
+    """The name of a variable or client. Both share one set of names."""
+    name = _text(row, "name").strip()
+    if not re.fullmatch(r"[A-Za-z_]\w*", name) or name in names:
+        raise ValueError("Invalid or duplicate snapshot name")
+    names.add(name)
+    return name
+
+
+def _snapshot_definition(item, names):
+    name = _snapshot_name(item, names)
+    definition = dict(name=name, template=_text(item, "template"), roll=_seed(item.get("roll", 0)))
+    if "locked" in item:
+        definition["locked"] = _text(item, "locked")
+    return definition
+
+
+def _snapshot_mapping(item):
+    name = _text(item, "name")
+    if type(item.get("disabled", False)) is not bool:
+        raise ValueError("Invalid mapping state")
+    weight = item.get("weight", 1)
+    if (item.get("disabled") or "source" in item) and weight is None:
+        weight = 1
+    if type(weight) not in (int, float) or not -1000 <= weight <= 1000:
+        raise ValueError("Invalid snapshot weight")
+    mapping = dict(name=name, family=_text(item, "family"), path=_text(item, "path"),
+                   disabled=item.get("disabled") is True, weight=weight)
+    if "source" in item:
+        mapping["source"] = _text(item, "source")
+    return mapping
+
+
+def _snapshot_client(item, names):
+    name = _snapshot_name(item, names)
+    mode = item.get("seed_mode")
+    if mode not in ("inherit", "derived", "fixed", "offset"):
+        raise ValueError("Invalid client seed mode")
+    return dict(name=name, template=_text(item, "template"), family=_text(item, "family"),
+                seed_mode=mode, seed_value=_seed(item.get("seed_value")), seed=_seed(item.get("seed")),
+                resolved=_text(item, "resolved"))
+
+
 def validate_snapshot(data):
     """Accept only editable Director fields, without resolving files on import."""
-    from .director import _literal, _seed, mapping_table
-
     if (not isinstance(data, dict) or data.get("version") != 1 or
             len(json.dumps(data, ensure_ascii=False).encode()) > 512 * 1024):
         raise ValueError("Invalid or oversized Director snapshot")
-
-    def text(item, key, limit=65536):
-        if not isinstance(item, dict):
-            raise ValueError("Invalid snapshot row")
-        value = _literal(item, key)
-        if len(value) > limit:
-            raise ValueError("Snapshot field too long")
-        return value
-
-    def rows(key, limit):
-        items = data.get(key, [])
-        if not isinstance(items, list) or len(items) > limit:
-            raise ValueError(f"Invalid snapshot {key}")
-        return items
-
-    names = set()
-    def row_name(row):
-        name = text(row, "name").strip()
-        if not re.fullmatch(r"[A-Za-z_]\w*", name) or name in names:
-            raise ValueError("Invalid or duplicate snapshot name")
-        names.add(name)
-        return name
-
-    group = text(data, "director").strip()
+    group = _text(data, "director").strip()
     if not group:
         raise ValueError("Missing director name")
-    result = dict(version=1, director=group, family=text(data, "family"), definitions=[],
+    result = dict(version=1, director=group, family=_text(data, "family"), definitions=[],
                   mappings=[], clients=[], values={})
+    names = set()
     values = data.get("values", {})
-    for item in rows("definitions", 64):
-        name = row_name(item)
-        definition = dict(name=name, template=text(item, "template"), roll=_seed(item.get("roll", 0)))
-        if "locked" in item:
-            definition["locked"] = text(item, "locked")
+    for item in _rows(data, "definitions", 64):
+        definition = _snapshot_definition(item, names)
         result["definitions"].append(definition)
-        result["values"][name] = text(values, name)
-    for item in rows("mappings", 256):
-        name = text(item, "name")
-        if type(item.get("disabled", False)) is not bool:
-            raise ValueError("Invalid mapping state")
-        weight = item.get("weight", 1)
-        if (item.get("disabled") or "source" in item) and weight is None:
-            weight = 1
-        if type(weight) not in (int, float) or not -1000 <= weight <= 1000:
-            raise ValueError("Invalid snapshot weight")
-        mapping = dict(name=name, family=text(item, "family"),
-            path=text(item, "path"), disabled=item.get("disabled") is True,
-            weight=weight)
-        if "source" in item:
-            mapping["source"] = text(item, "source")
-        result["mappings"].append(mapping)
+        result["values"][definition["name"]] = _text(values, definition["name"])
+    result["mappings"] = [_snapshot_mapping(item) for item in _rows(data, "mappings", 256)]
     mapping_table(result, client=True)
-    for item in rows("clients", 256):
-        name = row_name(item)
-        mode = item.get("seed_mode")
-        if mode not in ("inherit", "derived", "fixed", "offset"):
-            raise ValueError("Invalid client seed mode")
-        result["clients"].append(dict(name=name, template=text(item, "template"), family=text(item, "family"),
-            seed_mode=mode, seed_value=_seed(item.get("seed_value")), seed=_seed(item.get("seed")),
-            resolved=text(item, "resolved")))
+    result["clients"] = [_snapshot_client(item, names) for item in _rows(data, "clients", 256)]
     if "original" in data:
-        result["original"] = {side: text(data["original"], side) for side in ("positive", "negative")}
+        result["original"] = {side: _text(data["original"], side) for side in ("positive", "negative")}
     return result
 
 
