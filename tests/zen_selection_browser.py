@@ -14,15 +14,15 @@ with sync_playwright() as pw:
             return route.fulfill(content_type="text/html", body='<dialog class="pe-quick-prompt"><div>Prompt</div><textarea aria-label="Working prompt">before target after</textarea></dialog>')
         if path == "/scripts/app.js":
             return route.fulfill(content_type="text/javascript", body="export const app={ui:{settings:{getSettingValue(){}}}};")
-        file = web / path.rsplit("/", 1)[-1]
+        file = web / path.removeprefix("/web/")
         route.fulfill(path=file) if file.is_file() else route.fulfill(status=404)
     page.route("http://local.test/**", serve)
     page.goto("http://local.test/")
     page.evaluate('''async () => {
-        const {attachRewrite}=await import('/web/rewrite.js');
-        const {loadUIStyles}=await import('/web/ui.js');
-        const {editorLayout}=await import('/web/windows.js');
-        (await import('/web/magnifier.js')).setupMagnifier(() => !window.magnifierOff);
+        const {attachRewrite}=await import('/web/ai/rewrite.js');
+        const {loadUIStyles}=await import('/web/shared/ui.js');
+        const {editorLayout}=await import('/web/shared/windows.js');
+        (await import('/web/shared/magnifier.js')).setupMagnifier(() => !window.magnifierOff);
         await loadUIStyles();
         localStorage.setItem('PromptEnvy.Rewrite.model',JSON.stringify({provider:'ollama',model:'fake',label:'Fake'}));
         window.calls=[];

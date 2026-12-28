@@ -9,7 +9,9 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from test_node import package
-from promptenvy import previews, prompt_queue, script_civitai as provider, script_settings as prefs
+from promptenvy.api import previews, prompt_queue
+from promptenvy.scripting import script_civitai as provider
+from promptenvy.shared import script_settings as prefs
 
 
 class ScriptSettings(IsolatedAsyncioTestCase):

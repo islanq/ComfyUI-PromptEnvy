@@ -7,8 +7,8 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from test_node import package
-from promptenvy import community, embedding
-from promptenvy.intelligence import analyze
+from promptenvy.records import community, embedding
+from promptenvy.records.intelligence import analyze
 
 
 def sample(identifier, **edits):

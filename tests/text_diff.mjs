@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {changes, countChanges, credits} from "../web/text_diff.js";
+import {changes, countChanges, credits} from "../web/shared/text_diff.js";
 
 assert.deepEqual(changes("blue_sky, blue_sky, cloud", "blue_sky, cloud"), [["same","blue_sky, "],["cut","blue_sky, "],["same","cloud"]]);
 assert.deepEqual(changes("(cat:1.7), mist", "(cat:1.2), mist"), [["same","(cat:"],["cut","1.7"],["new","1.2"],["same","), mist"]]);

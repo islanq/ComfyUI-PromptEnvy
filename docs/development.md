@@ -6,44 +6,56 @@ Code layout, tests, and extension points.
 
 ## Code layout
 
-The Python files hold the nodes, prompt logic and server routes. The interface is plain JavaScript in `web/`, split in two:
+`__init__.py` only registers things with ComfyUI. The Python code is grouped by job:
+
+| Folder | What it holds |
+| --- | --- |
+| `comfy_nodes/` | The nodes. `prompt_node.py` is PromptEnvy itself. |
+| `prompts/` | Wildcards, choices and variables (`engine.py`), cleanup recipes, snippets and token counts. |
+| `scripting/` | Scripts inside prompts: Civitai lookups, local model calls and your own functions. |
+| `ai/` | Local models. |
+| `lora/` | Finding, describing and managing LoRA files. |
+| `records/` | What PromptEnvy saves: history, memory, community data and imported images. |
+| `api/` | Server routes (`routes.py`), preview replies, and the step that prepares each queued workflow. |
+| `shared/` | Settings and file helpers that every folder uses. |
+
+Local models run outside ComfyUI's own process, across four files in `ai/`:
+
+- `native_models.py` finds GGUF files and model folders.
+- `native_backend.py` picks and checks the llama.cpp build.
+- `native_worker.py` is the separate process that loads a model and answers.
+- `native_ai.py` starts that process, sends it requests, and keeps or frees the model.
+
+`native_ai.py` and `vision.py` in the main folder only run the commands from the [Local AI guide](local-ai.md).
+
+Data stays in the main folder: `user/`, `wildcards/`, `providers/` and `krea2_tags.csv`.
+
+The interface is plain JavaScript in `web/`. `promptenvy.js` starts it, and each part has its own folder with its scripts and styles: `editor`, `library`, `director`, `nodes`, `thief`, `inspector`, `history`, `community`, `images`, `lora` and `ai`. `web/shared/` holds what they all use. The scripts are split in two:
 
 - **Logic** — `*_store.js` and a few rule files such as `predictions.js` and `seeds.js`. They hold state, calculations and server requests, and never touch the page.
 - **Windows and controls** — every other script. They draw the interface and call the logic files.
 
-`__init__.py` only registers things with ComfyUI. The work is in these files:
-
-- `prompt_node.py` is the PromptEnvy node. `triggers.py`, `seeds.py`, `thief.py` and others hold the rest.
-- `engine.py` resolves wildcards, choices and variables.
-- `routes.py` has the server routes the editor calls. `previews.py` answers its preview requests.
-- `prompt_queue.py` prepares each workflow as it is queued.
-
-Local models run outside ComfyUI's own process, across four files:
-
-- `native_models.py` finds GGUF files and model folders.
-- `native_backend.py` picks and checks the llama.cpp build. The setup commands in the Local AI guide run it through `native_ai.py`.
-- `native_worker.py` is the separate process that loads a model and answers.
-- `native_ai.py` starts that process, sends it requests, and keeps or frees the model.
+Give every script its own file name, even across folders, so tests and error messages stay clear.
 
 Shared helpers keep features consistent, so use them before writing a new version:
 
-- `web/requests.js` sends JSON to the server and turns a failed reply into an error with the server's explanation.
-- `web/save_notice.js` downloads files, reads a chosen file and shows where something was saved.
-- `web/ui.js` builds windows, asks before closing unsaved work and pins a window in place.
-- `responses.py` has the checks and error replies for server routes.
-- `user_files.py` hashes large files and replaces a file without risking the old copy.
+- `web/shared/requests.js` sends JSON to the server and turns a failed reply into an error with the server's explanation.
+- `web/shared/save_notice.js` downloads files, reads a chosen file and shows where something was saved.
+- `web/shared/ui.js` builds windows, asks before closing unsaved work and pins a window in place.
+- `api/responses.py` has the checks and error replies for server routes.
+- `shared/user_files.py` hashes large files and replaces a file without risking the old copy.
 
-`node tests/separation.mjs` fails if a logic file touches the page or a window file sends its own server request.
+`node tests/separation.mjs` fails if a logic file touches the page, a window file sends its own server request, or a script or stylesheet names a file that doesn't exist.
 
 `standalone/PromptEnvy.html` embeds a copy of the shared image parser. Run `python standalone/sync_reader.py` after editing the parser.
 
 ## Colors, fonts and icons
 
-`web/tokens.css` holds the shared colors, fonts and sizes. Use its variables in the other stylesheets. `ui.css` styles what every window shares, such as buttons, text boxes and resizable panels. Each large window has its own file, such as `recipes.css` or `community.css`, and `panels.css` covers the small ones. Files load in the order listed in `web/ui.js`, so a window's rule wins over an equally specific shared one. Window backgrounds and text follow ComfyUI's theme, and each `light-dark()` color has a light and a dark version.
+`web/shared/tokens.css` holds the shared colors, fonts and sizes. Use its variables in the other stylesheets. `ui.css` beside it styles what every window shares, such as buttons, text boxes and resizable panels. Each large window has its own file, such as `library/recipes.css` or `community/community.css`, and `panels.css` covers the small ones. Files load in the order listed in `web/shared/ui.js`, so a window's rule wins over an equally specific shared one. Window backgrounds and text follow ComfyUI's theme, and each `light-dark()` color has a light and a dark version.
 
 Icon colors show the kind of tool: `write` puts words in the prompt, `keep` finds and restores work, `refine` cleans and checks, `direct` covers models, LoRAs and other nodes, and `remove` deletes or closes.
 
-`web/icons.js` holds the icons. To show one on a window's button, name it: `button("Library", open, {icon:"books", kind:"write"})`. The **Button style** setting can hide that button's icon or text. When the text is data, such as a folder or tag name, add `content:true` so it always shows. Use `iconButton()` for a small repeated action that shows only its icon. Its label becomes the tooltip and the name for screen readers, and `setIcon()` changes both later. `setLabel()` changes the icon and text of a button that shows both. `iconSelect()` puts an icon in a dropdown, `searchBox()` puts one in a search field, and `iconToggle()` makes an on/off button such as Favorite. Dashboards use `statTiles()` for headline numbers and `panelSection()` for a panel, whose kind also colors its bars. For a button on a node, call `addNodeIcon()` from `web/node_icons.js`. It covers ComfyUI's classic and Nodes 2.0 views.
+`web/shared/icons.js` holds the icons. To show one on a window's button, name it: `button("Library", open, {icon:"books", kind:"write"})`. The **Button style** setting can hide that button's icon or text. When the text is data, such as a folder or tag name, add `content:true` so it always shows. Use `iconButton()` for a small repeated action that shows only its icon. Its label becomes the tooltip and the name for screen readers, and `setIcon()` changes both later. `setLabel()` changes the icon and text of a button that shows both. `iconSelect()` puts an icon in a dropdown, `searchBox()` puts one in a search field, and `iconToggle()` makes an on/off button such as Favorite. Dashboards use `statTiles()` for headline numbers and `panelSection()` for a panel, whose kind also colors its bars. For a button on a node, call `addNodeIcon()` from `web/nodes/node_icons.js`. It covers ComfyUI's classic and Nodes 2.0 views.
 
 The icons are from Phosphor 2.1.1. The fonts are Gabarito and JetBrains Mono, and their licenses are in `web/assets/`.
 

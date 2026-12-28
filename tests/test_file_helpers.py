@@ -6,7 +6,7 @@ from unittest import TestCase, skipIf
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy.user_files import file_sha256, replace_file
+from promptenvy.shared.user_files import file_sha256, replace_file
 
 
 class FileTests(TestCase):
@@ -22,7 +22,7 @@ class FileTests(TestCase):
 
     def test_failed_replace_keeps_the_file(self):
         self.path.write_bytes(b"old")
-        with patch("promptenvy.user_files.os.replace", side_effect=PermissionError), self.assertRaises(PermissionError):
+        with patch("promptenvy.shared.user_files.os.replace", side_effect=PermissionError), self.assertRaises(PermissionError):
             replace_file(self.path, b"new")
         self.assertEqual(self.path.read_bytes(), b"old")
         self.assertEqual(list(self.path.parent.iterdir()), [self.path], "no leftover temporary file")

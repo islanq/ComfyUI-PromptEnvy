@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { checkReference, referenceInputs, rewriteChoices, rewriteDraft, rewriteRequest, runRewrites, scriptDefaults } from "../web/rewrite_store.js";
+import { checkReference, referenceInputs, rewriteChoices, rewriteDraft, rewriteRequest, runRewrites, scriptDefaults } from "../web/ai/rewrite_store.js";
 
 const original = "a red fox, (soft light:1.2), forest";
 const draft = rewriteDraft({original, start:2, end:27});

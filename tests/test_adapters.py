@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from test_node import package
 from test_director import client, emit
-from promptenvy.director import prepare
+from promptenvy.comfy_nodes.director import prepare
 
 
 class AdapterTests(TestCase):
@@ -56,7 +56,7 @@ class AdapterTests(TestCase):
         first = generate("old, <lora:a:1>", "", 0, False, True, adapter=self.base)[6]
         chain, = self.source("second", adapter=first)
         second = generate("new", "<lora:b:0.3>", 0, False, True, adapter=chain)[6]
-        with patch("promptenvy.loras.announce") as log:
+        with patch("promptenvy.lora.loras.announce") as log:
             loaded = self.unpack(second, unique_id="4")
             log.assert_not_called()
             logged = self.unpack(second, unique_id="4", display_loras=True)
@@ -75,7 +75,7 @@ class AdapterTests(TestCase):
     def test_reference_images(self):
         generate = package.PromptEnvy().generate
         source, = self.source("main", "clip", vae="vae")
-        with patch("promptenvy.references.encode", return_value="with images") as encode:
+        with patch("promptenvy.comfy_nodes.references.encode", return_value="with images") as encode:
             plan = generate("sky, <lora:a:1>", "blur", 0, False, False, adapter=source, image="one", image_2="two")[6]
             self.assertEqual(self.unpack(plan), ("main/a.pt:1.0", "clip/a.pt:1.0", "with images"))
             encode.assert_called_once_with("clip/a.pt:1.0", "sky", ("one", "two"), "vae")

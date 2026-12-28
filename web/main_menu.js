@@ -1,5 +1,5 @@
 import { rebootServer } from "./reboot_store.js";
-import { wildcardChanges } from "./wildcard_store.js";
+import { wildcardChanges } from "./editor/wildcard_store.js";
 
 export function mainMenu(app, api, openEditor) {
     function notify(detail, severity = "info") {

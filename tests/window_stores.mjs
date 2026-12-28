@@ -1,12 +1,12 @@
 // Requests and rules that windows and nodes share with the server.
 import assert from "node:assert/strict";
 import "./comfy_stub.mjs";
-const { conditionHistory, testCondition } = await import("../web/condition_store.js");
-const { imageDocuments } = await import("../web/image_archive_store.js");
-const { loraPathsFile } = await import("../web/lora_store.js");
+const { conditionHistory, testCondition } = await import("../web/nodes/condition_store.js");
+const { imageDocuments } = await import("../web/images/image_archive_store.js");
+const { loraPathsFile } = await import("../web/lora/lora_store.js");
 const { rebootServer } = await import("../web/reboot_store.js");
-const { thiefReadout } = await import("../web/thief_store.js");
-const { tokenLimits, tokenUse } = await import("../web/token_store.js");
+const { thiefReadout } = await import("../web/thief/thief_store.js");
+const { tokenLimits, tokenUse } = await import("../web/editor/token_store.js");
 
 const level = (family, budget, tokens, chunks = 1) => Object.values(tokenUse({tokens, chunks}, tokenLimits(family, budget)));
 assert.deepEqual(level("CLIP-L", 10, 60), ["CLIP-L 60 / 75", "ok"], "CLIP ignores the budget setting");

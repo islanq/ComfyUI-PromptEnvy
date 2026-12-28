@@ -2,8 +2,8 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from editor_page import open_editor, package
-from promptenvy import wildcard_editor
-from promptenvy.wildcard_editor import edit_list
+from promptenvy.prompts import wildcard_editor
+from promptenvy.prompts.wildcard_editor import edit_list
 
 with open_editor() as (page, click):
     out = page.locator("textarea").nth(1)

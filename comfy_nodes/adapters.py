@@ -1,0 +1,89 @@
+"""Immutable branch plans. Only materialize weights when a loader consumes a plan."""
+from dataclasses import dataclass, replace
+
+from ..lora.loras import ApplyLoRAs
+
+TYPE = "PROMPTENVY_ADAPTER"
+
+
+@dataclass(frozen=True, eq=False)
+class Adapter:
+    model: object
+    clip: object = None
+    stack: tuple = ()
+    positive: str | None = None
+    negative: str | None = None
+    vae: object = None
+    images: tuple = ()
+    edit: object = None
+
+
+def bind(adapter, stack, positive, negative=None, images=()):
+    if adapter is None:
+        if images:
+            raise ValueError("Connect EnvyLoad Adapter to this prompt and use EnvyAdaptation - Loader for the condition. A text output cannot carry images.")
+        return None
+    return replace(adapter, stack=adapter.stack + tuple(stack), positive=positive, negative=negative,
+                   images=tuple(images) or adapter.images)
+
+
+class EnvyLoadAdapter:
+    CATEGORY = "PromptEnvy"
+    FUNCTION = "load"
+    RETURN_TYPES = (TYPE,)
+    RETURN_NAMES = ("adapter",)
+    DESCRIPTION = "Supply a base model and optional CLIP. Chaining keeps earlier LoRAs and inherits CLIP unless replaced."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"model": ("MODEL",)},
+                "optional": {"clip": ("CLIP",), "adapter": (TYPE,),
+                             "vae": ("VAE", {"tooltip": "Connect only with a Krea 2 reference LoRA, such as the style reference LoRA. "
+                                                        "Without one, leave this empty."})}}
+
+    def load(self, model, clip=None, adapter=None, vae=None):
+        if adapter is None:
+            return (Adapter(model, clip, vae=vae),)
+        return (replace(adapter, model=model, clip=clip if clip is not None else adapter.clip,
+                        vae=vae if vae is not None else adapter.vae),)
+
+
+class EnvyAdaptationLoader:
+    CATEGORY = "PromptEnvy"
+    FUNCTION = "unpack"
+    RETURN_TYPES = ("MODEL", "CLIP", "CONDITIONING")
+    RETURN_NAMES = ("model", "clip", "condition")
+    DESCRIPTION = "Apply the branch LoRAs and encode clean text. Clients always use their single prompt."
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {"adapter": (TYPE,)},
+                "optional": {"side": (["positive", "negative"],), "display_loras": ("PROMPTENVY_LOG_LORAS",)},
+                "hidden": {"unique_id": "UNIQUE_ID"}}
+
+    def unpack(self, adapter, side="positive", unique_id=None, display_loras=False):
+        if adapter is None:
+            raise ValueError("Connect EnvyLoad Adapter to this prompt or its broadcasting Director.")
+        negative = side == "negative" and adapter.negative is not None
+        text = adapter.negative if negative else adapter.positive
+        applied = ApplyLoRAs().apply_stack(adapter.model, adapter.stack, adapter.clip, unique_id, display_loras)
+        ui = {}
+        if isinstance(applied, dict):
+            ui = applied["ui"]
+            applied = applied["result"]
+        model, clip = applied
+        condition = None
+        if clip is not None and text is not None:
+            if adapter.images and adapter.edit:
+                from .identity_edit import patch
+                from .references import encode_edit
+                condition = encode_edit(clip, text, adapter.images, adapter.edit)
+                model = patch(model, adapter.edit)
+            elif adapter.images and not negative:
+                from .references import encode
+                condition = encode(clip, text, adapter.images, adapter.vae)
+            else:
+                from nodes import CLIPTextEncode
+                condition, = CLIPTextEncode().encode(clip, text)
+        result = model, clip, condition
+        return {"ui": ui, "result": result} if ui else result

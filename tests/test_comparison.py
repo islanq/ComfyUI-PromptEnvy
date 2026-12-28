@@ -5,7 +5,7 @@ from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy.comparison import MAX_SEED
+from promptenvy.comfy_nodes.comparison import MAX_SEED
 
 
 class SweepTests(TestCase):
@@ -27,7 +27,7 @@ class SweepTests(TestCase):
         self.assertFalse(self.node.OUTPUT_IS_LIST[2])
 
     def test_nested_and_cache(self):
-        with TemporaryDirectory() as tmp, patch("promptenvy.comparison.WILDCARDS", Path(tmp)):
+        with TemporaryDirectory() as tmp, patch("promptenvy.comfy_nodes.comparison.WILDCARDS", Path(tmp)):
             path = Path(tmp) / "lighting.txt"
             path.write_text("# skip\n0::disabled\n2::day\n{dusk|dawn}\n")
             before = self.node.IS_CHANGED()

@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from PIL import Image
 from test_node import package
-from promptenvy.image_archive import archive_history, list_imports, read_preview, save_import
+from promptenvy.records.image_archive import archive_history, list_imports, read_preview, save_import
 
 
 class ImageArchiveTests(TestCase):

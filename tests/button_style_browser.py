@@ -12,10 +12,10 @@ with sync_playwright() as pw:
     page.route("http://local.test/", lambda route: route.fulfill(content_type="text/html", body="<!doctype html><body></body>"))
     page.goto("http://local.test/")
     page.evaluate("""async base => {
-        const {button, iconButton, setLabel} = await import(base + "components.js");
-        const {createModal, loadUIStyles, openModal} = await import(base + "ui.js");
-        const {addNodeIcon} = await import(base + "node_icons.js");
-        window.style = await import(base + "button_style.js");
+        const {button, iconButton, setLabel} = await import(base + "shared/components.js");
+        const {createModal, loadUIStyles, openModal} = await import(base + "shared/ui.js");
+        const {addNodeIcon} = await import(base + "nodes/node_icons.js");
+        window.style = await import(base + "shared/button_style.js");
         window.setLabel = setLabel;
         await loadUIStyles();
         const dialog = createModal("Buttons", "pe-panel");
@@ -87,7 +87,7 @@ with sync_playwright() as pw:
     # Icon size: the icon and its small button grow, the choice is saved, and other icons stay put.
     check("Icons and text", [True, True])
     page.evaluate("""async base => {
-        const {editorFrame} = await import(base + "editor_layout.js");
+        const {editorFrame} = await import(base + "editor/editor_layout.js");
         const {dialog} = editorFrame();
         document.body.append(dialog);
         dialog.showModal();

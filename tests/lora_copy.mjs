@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { loraCopyMenu } from "../web/lora_copy.js";
+import { loraCopyMenu } from "../web/lora/lora_copy.js";
 
 const copies = [], notices = [];
 Object.defineProperty(globalThis, "navigator", {

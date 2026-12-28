@@ -1,22 +1,22 @@
 // Registers PromptEnvy with ComfyUI. Nodes are set up in node_setup.js and settings in settings.js.
 import { api } from "../../scripts/api.js";
 import { app } from "../../scripts/app.js";
-import { conditionHistory } from "./condition_store.js";
-import { showWarning } from "./console.js";
-import { openEditor } from "./editor.js";
-import { loraCopyMenu } from "./lora_copy.js";
+import { conditionHistory } from "./nodes/condition_store.js";
+import { showWarning } from "./shared/console.js";
+import { openEditor } from "./editor/editor.js";
+import { loraCopyMenu } from "./lora/lora_copy.js";
 import { mainMenu } from "./main_menu.js";
-import { setupNodeIcons } from "./node_icons.js";
-import { libraryButton } from "./node_prompt.js";
-import { setupNode } from "./node_setup.js";
-import { editorValue } from "./node_widgets.js";
-import { watchSeeds } from "./seed_queue.js";
-import { repeaterSelector } from "./seed_repeater.js";
-import { seedSelector } from "./seeds.js";
+import { setupNodeIcons } from "./nodes/node_icons.js";
+import { libraryButton } from "./nodes/node_prompt.js";
+import { setupNode } from "./nodes/node_setup.js";
+import { editorValue } from "./nodes/node_widgets.js";
+import { watchSeeds } from "./nodes/seed_queue.js";
+import { repeaterSelector } from "./nodes/seed_repeater.js";
+import { seedSelector } from "./nodes/seeds.js";
 import { logSetting, setupSettings } from "./settings.js";
-import { watchTextGenOutputs } from "./textgen_outputs.js";
-import { thiefSnapshot } from "./thief_store.js";
-import { triggers } from "./trigger.js";
+import { watchTextGenOutputs } from "./nodes/textgen_outputs.js";
+import { thiefSnapshot } from "./thief/thief_store.js";
+import { triggers } from "./nodes/trigger.js";
 
 // A hidden input whose value is worked out when the workflow is queued or saved.
 const hidden = read => (node, name) => editorValue(node, name, () => read(node));

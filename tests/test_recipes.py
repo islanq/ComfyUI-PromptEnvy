@@ -1,8 +1,8 @@
 import json
 from unittest import TestCase
 from test_node import package
-from promptenvy import previews
-from promptenvy.recipes import parse, run
+from promptenvy.api import previews
+from promptenvy.prompts.recipes import parse, run
 
 
 class RecipeTests(TestCase):

@@ -1,19 +1,19 @@
 // PromptEnvy's entries in ComfyUI's settings, and what changing them does. They are added in the order shown here.
-import { buttonStyles, buttonStyleSetting, setButtonStyle, setupButtonStyle } from "./button_style.js";
-import { setupCommunity } from "./community_store.js";
-import { envyLog, envyWarn } from "./console.js";
-import { configure, setupWords } from "./dictionary.js";
-import { setupHistory } from "./history.js";
-import { monitorSetting, setupInspector } from "./inspector_recorder.js";
-import { populateLoras } from "./lora_store.js";
-import { magnifierSetting, setupMagnifier } from "./magnifier.js";
-import { modelPathModes, modelPathSetting, setModelPathMode } from "./model_paths.js";
+import { buttonStyles, buttonStyleSetting, setButtonStyle, setupButtonStyle } from "./shared/button_style.js";
+import { setupCommunity } from "./community/community_store.js";
+import { envyLog, envyWarn } from "./shared/console.js";
+import { configure, setupWords } from "./editor/dictionary.js";
+import { setupHistory } from "./history/history.js";
+import { monitorSetting, setupInspector } from "./inspector/inspector_recorder.js";
+import { populateLoras } from "./lora/lora_store.js";
+import { magnifierSetting, setupMagnifier } from "./shared/magnifier.js";
+import { modelPathModes, modelPathSetting, setModelPathMode } from "./ai/model_paths.js";
 import { announceSetting, toggleChanged, trackSetting } from "./settings_store.js";
-import { stashConfirmSetting } from "./stash_store.js";
-import { maxId, spacesId, wordsId } from "./suggestions.js";
-import { budgetId, encoderId, families, filenameId } from "./token_store.js";
-import { watchId } from "./wildcard_panel.js";
-import { placementSetting, sizeSetting } from "./windows.js";
+import { stashConfirmSetting } from "./library/stash_store.js";
+import { maxId, spacesId, wordsId } from "./history/suggestions.js";
+import { budgetId, encoderId, families, filenameId } from "./editor/token_store.js";
+import { watchId } from "./editor/wildcard_panel.js";
+import { placementSetting, sizeSetting } from "./shared/windows.js";
 
 export const logSetting = "PromptEnvy.LoRAs.DisplayLoaded";
 const forceSetting = "PromptEnvy.LoRAs.ForcePopulate";

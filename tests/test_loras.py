@@ -10,7 +10,8 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 from test_node import package
-from promptenvy import director, loras
+from promptenvy.comfy_nodes import director
+from promptenvy.lora import loras
 
 
 class LoRATests(TestCase):
@@ -99,7 +100,7 @@ class LoRATests(TestCase):
 
     def test_local_metadata(self):
         import json
-        from promptenvy.lora_info import metadata, HEADER_LIMIT
+        from promptenvy.lora.lora_info import metadata, HEADER_LIMIT
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "light.safetensors"
             header = json.dumps({"__metadata__": {
@@ -122,7 +123,7 @@ class LoRATests(TestCase):
             self.assertFalse(metadata(path)["triggers"])
 
     def test_lora_usage(self):
-        from promptenvy.history import history
+        from promptenvy.records.history import history
         with TemporaryDirectory() as tmp:
             file = Path(tmp) / "light.safetensors"
             file.touch()
@@ -142,7 +143,7 @@ class LoRATests(TestCase):
         self.assertEqual(result["modified"], {"A\\light.safetensors": 1700000000000})
 
     def test_lora_memory_and_recommendations(self):
-        from promptenvy.history import history
+        from promptenvy.records.history import history
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             folders = Mock()
@@ -190,8 +191,8 @@ class LoRATests(TestCase):
 
     def test_catalog_thumbnails_and_metadata(self):
         from io import BytesIO
-        from promptenvy.lora_browser import thumbnail
-        from promptenvy.history import history
+        from promptenvy.lora.lora_browser import thumbnail
+        from promptenvy.records.history import history
         from PIL import Image
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -222,7 +223,7 @@ class LoRATests(TestCase):
             self.assertIsNone(thumbnail(folders, file.name))
 
     def test_collections(self):
-        from promptenvy.history import history
+        from promptenvy.records.history import history
         with TemporaryDirectory() as tmp:
             def change(op, user="a", **data):
                 return history(Path(tmp) / user, "POST", dict(action="lora_collection", operation=op, **data))
@@ -253,8 +254,8 @@ class LoRATests(TestCase):
         import json
         from io import BytesIO
         from PIL import Image
-        from promptenvy.history import history
-        with TemporaryDirectory() as tmp, patch("promptenvy.lora_lookup._fetch") as fetch:
+        from promptenvy.records.history import history
+        with TemporaryDirectory() as tmp, patch("promptenvy.lora.lora_lookup._fetch") as fetch:
             path = Path(tmp) / "Memory_Works.safetensors"
             path.write_bytes(b"model")
             digest = hashlib.sha256(b"model").hexdigest()
@@ -358,8 +359,8 @@ class LoRATests(TestCase):
     def test_lookup_resolves_prompt_names_to_registered_path(self):
         import hashlib
         import json
-        from promptenvy.history import history
-        with TemporaryDirectory() as tmp, patch("promptenvy.lora_lookup._fetch") as fetch:
+        from promptenvy.records.history import history
+        with TemporaryDirectory() as tmp, patch("promptenvy.lora.lora_lookup._fetch") as fetch:
             path = Path(tmp) / "model.safetensors"
             path.write_bytes(b"model")
             canonical = r"Krea2\Style\model.safetensors"
@@ -389,7 +390,7 @@ class LoRATests(TestCase):
 
     def test_sample_redirects(self):
         from urllib.request import Request
-        from promptenvy.lora_lookup import SampleRedirect
+        from promptenvy.lora.lora_lookup import SampleRedirect
         handler = SampleRedirect()
         image = Request("https://image.civitai.com/path/width=450/file.jpeg")
         blob = "https://blobs-b2.civitai.com/path/file.jpeg"
@@ -411,7 +412,7 @@ class LoRACatalogTests(TestCase):
             self.assertEqual(loras.resolve_stack([("lighting", 1, 1)], names + ["SDXL/lighting.safetensors"]), [])
 
     def test_scan_and_reconcile(self):
-        from promptenvy import lora_catalog
+        from promptenvy.lora import lora_catalog
 
         with TemporaryDirectory() as temp:
             root = Path(temp)
@@ -436,7 +437,7 @@ class LoRACatalogTests(TestCase):
 
     def test_duplicate_scan_returns_while_hashing_and_joins_existing_scan(self):
         from threading import Event
-        from promptenvy import lora_catalog
+        from promptenvy.lora import lora_catalog
 
         started, release, finished = Event(), Event(), Event()
 
@@ -469,7 +470,7 @@ class LoRACatalogTests(TestCase):
             self.assertEqual(lora_catalog.duplicate_scan(), {"state": "complete", "indexed": 2})
 
     def test_links_to_one_file(self):
-        from promptenvy import lora_catalog, lora_files
+        from promptenvy.lora import lora_catalog, lora_files
         with TemporaryDirectory() as tmp, patch.object(lora_catalog, "ROOT", Path(tmp)):
             root = Path(tmp).resolve() / "loras"
             for name in ("real/light.pt", "copy/light.pt"):
@@ -508,8 +509,8 @@ class LoRACatalogTests(TestCase):
                 self.assertFalse(any(other["breaks"] for other in link["links"]))
 
     def test_delete_keeps_one_copy_and_what_was_saved(self):
-        from promptenvy import lora_catalog, lora_files
-        from promptenvy.history import history
+        from promptenvy.lora import lora_catalog, lora_files
+        from promptenvy.records.history import history
         with TemporaryDirectory() as tmp, patch.object(lora_catalog, "ROOT", Path(tmp)):
             root = Path(tmp) / "loras"
             for name, content in {"a/light.safetensors": b"same", "b/light.safetensors": b"same", "b/other.safetensors": b"other"}.items():

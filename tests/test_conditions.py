@@ -3,8 +3,8 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy import previews
-from promptenvy.conditions import Condition, evaluate
+from promptenvy.api import previews
+from promptenvy.comfy_nodes.conditions import Condition, evaluate
 
 
 class ConditionTests(TestCase):
@@ -51,7 +51,7 @@ class ConditionTests(TestCase):
             self.check()
 
     def test_numeric(self):
-        with patch("promptenvy.counter.counts", return_value=[{"tokens":76}]) as count:
+        with patch("promptenvy.prompts.counter.counts", return_value=[{"tokens":76}]) as count:
             self.assertTrue(self.check(source="CLIP-L tokens", operator="at least", query="76",
                                        text="sky, <lora:light:1>")[0])
             count.assert_called_once_with(["sky"])

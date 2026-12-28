@@ -4,8 +4,9 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy import comfy_ai, native_ai, native_models, script_settings as settings
-from promptenvy.engine import resolve
+from promptenvy.ai import comfy_ai, native_ai, native_models
+from promptenvy.shared import script_settings as settings
+from promptenvy.prompts.engine import resolve
 
 
 class LocalScripts(TestCase):

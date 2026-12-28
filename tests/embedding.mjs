@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { compareBalance, compareWording, Embedding } from "../web/embedding.js";
-import { Predictions } from "../web/predictions.js";
+import { compareBalance, compareWording, Embedding } from "../web/community/embedding.js";
+import { Predictions } from "../web/history/predictions.js";
 
 const rows = {"rocky coast":[127, 0], "crashing waves":[126, 10], "waves":[127, 5], "city street":[0, 127], "neon signs":[8, 126], "the sea":[90, 90]};
 const embedding = new Embedding({id:4, family:"Krea2", base:"Krea 2", tags:[], loras:[], dimensions:2, names:Object.keys(rows),

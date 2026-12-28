@@ -7,10 +7,11 @@ from playwright.sync_api import sync_playwright
 
 from browser import extension, launch, serve_extension, web
 from test_node import package
-from promptenvy import director, previews
-from promptenvy.history import history
-from promptenvy.memory import memory
-from promptenvy.transfer import export_data, restore
+from promptenvy.comfy_nodes import director
+from promptenvy.api import previews
+from promptenvy.records.history import history
+from promptenvy.records.memory import memory
+from promptenvy.records.transfer import export_data, restore
 
 
 def dismiss_panel(panel):
@@ -243,7 +244,7 @@ def set_up(page, folder):
     }""")
     page.evaluate("""async base => {
         await import(base + "promptenvy.js");
-        const history = {...await import(base + "history.js"), ...await import(base + "history_store.js")};
+        const history = {...await import(base + "history/history.js"), ...await import(base + "history/history_store.js")};
         window.testLearned = history.learned;
         window.loadSuggestions = async () => {
             // Refreshes on registration. Keep the current preferences instead of resetting their defaults.

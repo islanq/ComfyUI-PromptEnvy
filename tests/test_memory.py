@@ -4,8 +4,8 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy import previews
-from promptenvy.memory import memory
+from promptenvy.api import previews
+from promptenvy.records.memory import memory
 
 
 class MemoryTests(TestCase):
@@ -15,7 +15,7 @@ class MemoryTests(TestCase):
         self.path = Path(tmp.name) / "memory.sqlite3"
         self.session = dict(scope="session", action="list")
         self.add = dict(scope="session", action="add", name="light", kind="snippet", value="moon")
-        self.enter = patch("promptenvy.memory._sessions", {})
+        self.enter = patch("promptenvy.records.memory._sessions", {})
         self.enter.start()
         self.addCleanup(self.enter.stop)
 
@@ -25,7 +25,7 @@ class MemoryTests(TestCase):
         project = dict(self.add, scope="project", project="film")
         memory(self.path, project)
         memory(self.path, dict(self.add, scope="global"))
-        with patch("promptenvy.memory._sessions", {}):
+        with patch("promptenvy.records.memory._sessions", {}):
             self.assertFalse(memory(self.path, self.session)["items"])
             for scope in ("global", "project"):
                 query = dict(self.session, scope=scope, project="film")

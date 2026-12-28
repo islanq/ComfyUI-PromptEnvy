@@ -3,8 +3,8 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from test_node import package
-from promptenvy import director
-from promptenvy.seeds import MAX
+from promptenvy.comfy_nodes import director
+from promptenvy.comfy_nodes.seeds import MAX
 
 
 def node(kind, **inputs):
@@ -23,7 +23,7 @@ class GenerationInfoTests(TestCase):
             "f": node("EnvySeedRepeater", seed=99, source="local", mode="Offset -", offset=9),
             "g": node("EnvySeedRepeater", seed=["b",0], source="a", mode="Fixed", offset=1),
         }
-        with patch("promptenvy.seeds.secrets.randbits", return_value=MAX) as draw:
+        with patch("promptenvy.comfy_nodes.seeds.secrets.randbits", return_value=MAX) as draw:
             director.prepare({"prompt":graph})
             draw.assert_called_once()
         for key, value in zip("cdefg", [MAX,0,MAX,90,0]):

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { blendSuggestions, modelContext, familyCheck, inputTags, rankContext, explainSuggestion } from "../web/recommendations.js";
+import { blendSuggestions, modelContext, familyCheck, inputTags, rankContext, explainSuggestion } from "../web/history/recommendations.js";
 
 const widget = (name,value) => ({name,value});
 const parent = (name,source) => ({inputs:[{name,link:1}],getInputNode:()=>source});

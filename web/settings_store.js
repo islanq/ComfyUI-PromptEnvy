@@ -1,7 +1,7 @@
 // Tell the server console when a PromptEnvy switch changes.
 import { api } from "../../scripts/api.js";
-import { envyLog, envyWarn } from "./console.js";
-import { postJSON } from "./requests.js";
+import { envyLog, envyWarn } from "./shared/console.js";
+import { postJSON } from "./shared/requests.js";
 
 const toggleStates = new Map();
 

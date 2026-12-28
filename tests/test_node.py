@@ -10,7 +10,8 @@ package = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = package
 spec.loader.exec_module(package)
 
-from promptenvy import engine, previews, snippets, wildcard_editor
+from promptenvy.prompts import engine, snippets, wildcard_editor
+from promptenvy.api import previews
 
 
 class TestPromptEnvy(unittest.TestCase):
@@ -135,7 +136,7 @@ class TestPromptEnvy(unittest.TestCase):
             self.assertEqual(wildcard_editor.wildcard_names(root), ["lighting", "style/night"])
 
     def test_personal_training(self):
-        from promptenvy.history import history
+        from promptenvy.records.history import history
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "history.sqlite3"
 
@@ -168,7 +169,7 @@ class TestPromptEnvy(unittest.TestCase):
             self.assertEqual(train("positive")["boosted"], 0)
 
     def test_history_persistence_and_filters(self):
-        from promptenvy.history import history
+        from promptenvy.records.history import history
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "history.sqlite3"
             for seed in range(21):
@@ -190,7 +191,7 @@ class TestPromptEnvy(unittest.TestCase):
             self.assertFalse(history(path, "GET", {"favorites": "1"})["entries"])
 
     def test_wildcard_drafts(self):
-        from promptenvy.wildcard_editor import edit_list
+        from promptenvy.prompts.wildcard_editor import edit_list
         with TemporaryDirectory() as directory:
             root = Path(directory)
             path = root / "palette.txt"
@@ -208,8 +209,8 @@ class TestPromptEnvy(unittest.TestCase):
 
     def test_content_tokens(self):
         from unittest.mock import patch
-        from promptenvy.counter import counts
-        with patch("promptenvy.counter.tokenizer") as tokenizer:
+        from promptenvy.prompts.counter import counts
+        with patch("promptenvy.prompts.counter.tokenizer") as tokenizer:
             tokenizer().tokenize_with_weights.return_value = [
                 [(1, 1, 0)] + [(42, 1, 1)] * 75 + [(2, 1, 0)],
                 [(1, 1, 0), (42, 1, 2)] + [(2, 1, 0)] * 75]
@@ -219,8 +220,8 @@ class TestPromptEnvy(unittest.TestCase):
 
     def test_encoder_profiles(self):
         from unittest.mock import patch
-        from promptenvy.counter import counts, FAMILIES
-        with patch("promptenvy.counter.tokenizer") as factory:
+        from promptenvy.prompts.counter import counts, FAMILIES
+        with patch("promptenvy.prompts.counter.tokenizer") as factory:
             for family in FAMILIES:
                 counts(dict(family=family, texts=["cat"], filename="local.safetensors"))
                 factory.assert_called_with(family, "local.safetensors" if family in ("Gemma 2", "UMT5-XXL") else "")
@@ -229,7 +230,7 @@ class TestPromptEnvy(unittest.TestCase):
 
     def test_embedded_tokenizer_selection(self):
         from unittest.mock import MagicMock, patch
-        from promptenvy.counter import sentencepiece
+        from promptenvy.prompts.counter import sentencepiece
         folders, tensors = MagicMock(), MagicMock()
         folders.get_filename_list.return_value = ["gemma_2_2b.safetensors", "umt5_xxl.safetensors"]
         folders.get_full_path.side_effect = lambda category, name: name

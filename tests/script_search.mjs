@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {scriptOptions, scriptContext} from "../web/script_search.js";
+import {scriptOptions, scriptContext} from "../web/editor/script_search.js";
 const catalog = {functions:[
     {name:"rand.float", params:["low","high"]},
     {name:"round", params:["value","digits=2"]},

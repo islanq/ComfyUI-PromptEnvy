@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import "./comfy_stub.mjs";
 
-const { directorClients, familyNames, hasAlias, matchPaths } = await import("../web/director_store.js");
+const { directorClients, familyNames, hasAlias, matchPaths } = await import("../web/director/director_store.js");
 
 const graph = {};
 const make = (comfyClass, values, mode = 0) => ({comfyClass, mode, graph,

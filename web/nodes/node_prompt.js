@@ -1,0 +1,206 @@
+// Everything added to the main PromptEnvy node: suggestions, buttons, labels and the optional negative prompt.
+import { api } from "../../../scripts/api.js";
+import { app } from "../../../scripts/app.js";
+import { autocomplete } from "../editor/autocomplete.js";
+import { closePreview, configurePrePreview, openEditor } from "../editor/editor.js";
+import { attachHistory } from "../history/history.js";
+import { openInspector } from "../inspector/inspector.js";
+import { insertSnippet, openLibrary } from "../library/library.js";
+import { macroData } from "../library/library_store.js";
+import { rememberPicks } from "../library/memory_store.js";
+import { addNodeIcon } from "./node_icons.js";
+import { addMenuItem, hideEditorValue, refreshAfter, textBox } from "./node_widgets.js";
+import { apply, names, widget } from "./prompt_node.js";
+import { openPromptInput, trackCanvasPromptSelection } from "../editor/quick_prompt.js";
+import { layoutSeeds } from "./seeds.js";
+import { announceSetting } from "../settings_store.js";
+import { enableDragging } from "../shared/windows.js";
+
+// [widget, label, tooltip, icon, icon color]
+const controls = [
+    ["seed", "Seed", "Controls wildcard and choice selection. Use the same seed and inputs to repeat a prompt."],
+    ["control_after_generate", "Seed Control", "Keep the seed fixed, increment or decrement it, or randomize it for the next generation."],
+    ["locked", "Locked", "Use the current text literally, skipping expansion and cleanup. Restore templates in Resolve & Preview to recover the originals."],
+    ["broadcast", "Broadcast", "Share the seed, variables and base adapter with Envyous Clients using this Director name."],
+    ["director", "Director", "Enter the same name on each client. Enable only one broadcaster per name."],
+    ["macros", "Snippets", "Save, search and insert reusable text or a macro in either prompt.", "books", "write"],
+    ["Prompt history", "Prompt History", "Review, rate or restore previous runs. Enable Record executed prompts in PromptEnvy settings to collect them.",
+        "clock-counter-clockwise", "keep"],
+    ["Seed & cache inspector", "Seed & Cache Inspector", "Start monitoring and queue two runs to compare seeds, inputs and cached nodes.",
+        "fingerprint", "refine"],
+    ["Edit Prompt", "Edit Prompt", "Edit the node’s text without opening Resolve & Preview.", "pencil-simple", "write"],
+    ["Resolve / Preview", "Resolve & Preview", "Preview or lock resolved text, manage recipes and edit Director variables.", "eye", "main"],
+];
+
+const negativeOutputs = ["negative", "negative_clean"];
+const isNegativeOutput = slot => negativeOutputs.includes(slot?.name);
+
+export function setupPromptNode(node) {
+    const removed = node.onRemoved;
+    node.onRemoved = function(...args) {
+        closePreview(node);
+        return removed?.apply(this, args);
+    };
+    for (const key of names) {
+        const field = textBox(widget(node, key));
+        autocomplete(field, node, key);
+        trackCanvasPromptSelection(node, key, field);
+    }
+    attachHistory(node, app, api, apply, enableDragging);
+    const recorded = node.onExecuted;
+    node.onExecuted = function(message, ...args) {
+        for (const picks of message?.promptenvy_picks || []) rememberPicks(api, picks);
+        return recorded?.call(this, message, ...args);
+    };
+    node.addWidget("button", "Seed & cache inspector", null, () => openInspector(enableDragging, api, app), {serialize:false});
+    node.addWidget("button", "Edit Prompt", null, () => openPromptInput(node), {serialize:false});
+    node.addWidget("button", "Resolve / Preview", null, () => openEditor(node), {serialize:false});
+    const cleanup = widget(node, "cleanup");
+    if (cleanup) hideEditorValue(cleanup);
+    labelControls(node);
+    announceToggles(node);
+    addMenuItem(node, () => ({content:"Pre-preview cleanup…", callback:() => configurePrePreview(node)}));
+    fixOldWidgetOrder(node);
+    layoutSeeds(node);
+    setupNegativePrompt(node);
+}
+
+// The Snippets button. It is saved in the "macros" widget slot, and sends the snippets a prompt uses to the server.
+export function libraryButton(node, name) {
+    const library = node.addWidget("button", name, "", () => {
+        openLibrary(api, enableDragging, (side, value, append) => {
+            const target = widget(node, side), field = textBox(target);
+            if (field) insertSnippet(field, value, append);
+            else apply(node, {[side]: target.value + (target.value ? ", " : "") + value},
+                node.properties.promptEnvyOriginal);
+        });
+    }, {serialize: true});
+    library.label = "Snippets";
+    library.serializeValue = () => macroData(api, {
+        positive: widget(node, "positive").value,
+        negative: widget(node, "negative").value,
+        locked: widget(node, "locked").value,
+    });
+    return {widget: library};
+}
+
+function labelControls(node) {
+    for (const [key, label, tooltip, icon, kind] of controls) {
+        const field = widget(node, key);
+        if (!field) continue;
+        field.label = label;
+        if (icon) addNodeIcon(field, icon, kind);
+        field.tooltip = tooltip;
+        if (field.options) field.options.tooltip = tooltip;
+    }
+}
+
+// Report Locked and Broadcast in the server console when the user switches them, not when a workflow loads.
+function announceToggles(node) {
+    const fields = [widget(node, "locked"), widget(node, "broadcast")].filter(Boolean);
+    const known = new Map(fields.map(field => [field, field.value]));
+    for (const field of fields) {
+        const previous = field.callback;
+        field.callback = function(enabled, ...args) {
+            const result = previous?.call(this, enabled, ...args);
+            if (known.get(field) !== enabled && !app.configuringGraph && !node.graph?.configuring) announceSetting(field.label, field.label, enabled);
+            known.set(field, enabled);
+            return result;
+        };
+    }
+    const configure = node.configure;
+    if (configure) node.configure = function(...args) {
+        const result = configure.apply(this, args);
+        for (const field of fields) known.set(field, field.value);
+        return result;
+    };
+}
+
+// In older workflows, the Snippets placeholder and Broadcast occupied
+// each other's slots. Only Broadcast can contain a boolean.
+function fixOldWidgetOrder(node) {
+    const saved = node.widgets.filter(field => field.serialize !== false);
+    const broadcast = saved.findIndex(field => field.name === "broadcast");
+    const macros = saved.findIndex(field => field.name === "macros");
+    const configure = node.configure;
+    if (broadcast < 0 || macros < 0 || !configure) return;
+    node.configure = function(info, ...args) {
+        const values = info?.widgets_values;
+        if (Array.isArray(values) && typeof values[macros] === "boolean" && typeof values[broadcast] !== "boolean") {
+            const migrated = values.slice();
+            [migrated[broadcast], migrated[macros]] = [values[macros], values[broadcast]];
+            info = {...info, widgets_values:migrated};
+        }
+        return configure.call(this, info, ...args);
+    };
+}
+
+// Hide the negative prompt and its outputs until they are used or asked for.
+function setupNegativePrompt(node) {
+    const field = widget(node, "negative");
+    if (!field) return;
+
+    hideNegativeOutputs(node, field);
+    function inUse() {
+        return Boolean(String(field.value ?? "").trim()
+            || node.properties?.promptEnvyOriginal?.negative?.trim()
+            || node.inputs?.some(input => input.name === "negative" && input.link != null)
+            || node.outputs?.some(output => isNegativeOutput(output) && output.links?.length));
+    }
+
+    function refresh() {
+        const hidden = !(node.properties?.promptEnvyShowNegative || inUse());
+        if (!!field.hidden === hidden) return;
+        const previousHeight = node.computeSize()[1];
+        field.hidden = hidden;
+        field.options ??= {};
+        field.options.hidden = hidden;
+        const minimum = node.computeSize()[1];
+        node.setSize([node.size[0], Math.max(minimum, node.size[1] + minimum - previousHeight)]);
+        node.setDirtyCanvas?.(true, true);
+    }
+
+    refreshAfter(node, "configure", refresh);
+    refreshAfter(node, "onConnectionsChange", refresh);
+    const changed = field.callback;
+    field.callback = function(...args) {
+        const result = changed?.apply(this, args);
+        refresh();
+        return result;
+    };
+    addMenuItem(node, () => ({
+        content: field.hidden ? "Show negative prompt" : "Hide negative prompt",
+        disabled: inUse(),
+        callback: () => {
+            node.graph?.beforeChange?.();
+            node.properties.promptEnvyShowNegative = !!field.hidden;
+            refresh();
+            node.graph?.afterChange?.();
+        },
+    }));
+    refresh();
+}
+
+// Don't draw or click the negative outputs while the prompt is hidden, unless they are connected.
+// They stay on the node, so output numbers in saved workflows and API links don't change.
+function hideNegativeOutputs(node, field) {
+    const hit = node.getSlotInPosition;
+    if (hit) node.getSlotInPosition = function(...args) {
+        const found = hit.apply(this, args);
+        return field.hidden && isNegativeOutput(found?.output) ? null : found;
+    };
+
+    const wrapped = new WeakSet();
+    const drawSlots = node.drawSlots;
+    if (drawSlots) node.drawSlots = function(...args) {
+        for (const slot of node.outputs ?? []) {
+            if (!isNegativeOutput(slot) || wrapped.has(slot) || typeof slot.draw !== "function") continue;
+            const draw = slot.draw;
+            Object.defineProperty(slot, "draw", {configurable:true, writable:true, value:function(...args) {
+                if (!field.hidden || this.links?.length) return draw.apply(this, args);
+            }});
+            wrapped.add(slot);
+        }
+        return drawSlots.apply(this, args);
+    };
+}

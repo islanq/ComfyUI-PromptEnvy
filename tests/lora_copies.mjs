@@ -1,6 +1,6 @@
 // Which of several identical LoRA files the Duplicates page suggests keeping.
 import assert from "node:assert/strict";
-import { copyFolders, suggestCopy } from "../web/lora_store.js";
+import { copyFolders, suggestCopy } from "../web/lora/lora_store.js";
 
 const plain = {inPrompt:false, favorite:false, stacks:0, uses:0, notes:false};
 const suggest = (facts, favor) => suggestCopy(Object.keys(facts).map(name => ({name, folder:facts[name].folder ?? "", beside:facts[name].beside ?? [], links:facts[name].links ?? []})), name => ({...plain, ...facts[name]}), favor);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {protectRewrite} from "../web/rewrite_store.js";
+import {protectRewrite} from "../web/ai/rewrite_store.js";
 
 const text = "forest, (mist:1.2) {rain|{{Weather}}} __sky_blue__ <lora:sun:0.8>, dawn";
 const result = protectRewrite(text, 0, text.length);
