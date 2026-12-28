@@ -2,6 +2,7 @@
 import { api } from "../../../scripts/api.js";
 import { app } from "../../../scripts/app.js";
 import { setupClientCard } from "../director/client_info.js";
+import { setupClientLoras } from "../director/client_loras.js";
 import { openApiDebug } from "../editor/api_debug.js";
 import { autocomplete } from "../editor/autocomplete.js";
 import { setupAttached } from "./attached.js";
@@ -60,7 +61,11 @@ const clientLabels = {name:"Name", mode:"Mode", director:"Director", seed_mode:"
 function setupClient(node) {
     suggestIn(node, "template");
     for (const [key, label] of Object.entries(clientLabels)) if (widget(node, key)) widget(node, key).label = label;
+    // Room for a few lines of text. Drag the node taller for more.
+    const template = widget(node, "template");
+    if (template) (template.options ??= {}).getMinHeight = () => 104;
     layoutSeeds(node);
+    setupClientLoras(node);
     setupClientCard(node);
 }
 

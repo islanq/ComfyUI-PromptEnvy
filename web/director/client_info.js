@@ -9,12 +9,11 @@ import { refreshAfter } from "../nodes/node_widgets.js";
 import { widget } from "../nodes/prompt_node.js";
 import { refreshSeeds } from "../nodes/seeds.js";
 import { clientStatus } from "./client_store.js";
+import { barHeight } from "./client_loras.js";
 import { directorName } from "./director_store.js";
 import { isLive, signalColor } from "./signals_store.js";
 
-// The canvas view keeps a wider margin around it than Nodes 2.0.
-const cardHeight = () => globalThis.LiteGraph?.vueNodesMode ? 126 : 142;
-const textRoom = 60;
+const textRoom = 150;
 const stateIcon = ({problem, standalone}) => problem ? icon("warning-circle", "remove") : standalone ? icon("lock-simple", "keep") : icon("broadcast", "write");
 
 export function setupClientCard(node) {
@@ -23,8 +22,13 @@ export function setupClientCard(node) {
     info.tooltip = info.options.tooltip = "See where this client gets its seed, model, CLIP, LoRAs and text from.";
     if (!node.addDOMWidget) return;
     loadTheme();
-    const card = element("div", {className:"pe-client-card", title:"Open Client Info", onclick:open});
-    const field = node.addDOMWidget("Client status", "custom", card, {serialize:false, getMinHeight:cardHeight, getMaxHeight:cardHeight});
+    // One line that opens upward, over the empty space between the sockets.
+    const heading = element("button", {type:"button", ariaExpanded:"false", title:"Show where this client gets its settings", onclick() {
+        heading.ariaExpanded = String(heading.ariaExpanded !== "true");
+    }});
+    const details = element("div");
+    const card = element("div", {className:"pe-client-card"}, element("div", {title:"Open Client Info", onclick:open}, details), heading);
+    const field = node.addDOMWidget("Client status", "custom", card, {serialize:false, getMinHeight:barHeight, getMaxHeight:barHeight});
     // Under the sockets, above the fields. Saved values are matched by position, so it must not take one.
     field.serialize = false;
     node.widgets.splice(node.widgets.indexOf(field), 1);
@@ -50,8 +54,12 @@ export function setupClientCard(node) {
         const key = JSON.stringify([!!color, status.heading, lines.map(({text, detail}) => [text, detail])]);
         if (key === shown) return;
         shown = key;
-        card.replaceChildren(element("b", {}, stateIcon(status), element("span", {textContent:status.heading}),
-            ...color ? [element("span", {className:"pe-wave"}, ...Array.from({length:5}, () => element("i")))] : []), ...lines.map(row =>
+        // Say what is missing while the rest is hidden.
+        const missing = status.problem ? [] : lines.filter(row => row.warn).map(row => row.label);
+        heading.replaceChildren(stateIcon(status), element("span", {textContent:status.heading}),
+            ...missing.length ? [element("span", {className:"warn", textContent:missing.join(", ") + " missing"})] : [],
+            ...color ? [element("span", {className:"pe-wave"}, ...Array.from({length:5}, () => element("i")))] : [], icon("caret-up"));
+        details.replaceChildren(...lines.map(row =>
             element("div", {title:row.detail, className:row.quiet ? "quiet" : row.warn ? "warn" : ""}, icon(row.icon, row.warn ? "remove" : row.override ? "refine" : row.kind),
                 element("span", {textContent:row.label}), element("span", {textContent:row.text}))));
     }

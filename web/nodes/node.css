@@ -69,39 +69,115 @@ button:has(> .pe-node-main):hover {
     background: color-mix(in srgb, var(--pe-accept) 88%, white);
 }
 
-/* The status card on an Envyous Client. */
-.pe-client-card {
-    display: grid;
-    align-content: center;
-    gap: 4px;
-    box-sizing: border-box;
+/* The status and LoRA bars on an Envyous Client. Each opens upward over the node, so nothing else moves. */
+.pe-client-card,
+.pe-node-loras {
+    position: relative;
+    display: block;
     width: 100%;
-    height: 100%;
-    padding: 6px 12px;
-    overflow: hidden;
+    height: 34px;
+    color: var(--pe-text);
+    font: 12px/1.4 var(--pe-font);
+}
+
+.pe-client-card > button,
+.pe-client-card > div,
+label.pe-node-loras .pe-lora-panel {
+    position: absolute;
+    inset: auto 0 0;
+    box-sizing: border-box;
     border: 1px solid var(--pe-divider);
     border-radius: 9px;
-    color: var(--pe-text);
     background: var(--pe-field);
-    font: 12px/1.4 var(--pe-font);
+}
+
+.pe-client-card > button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 12px;
+    color: inherit;
+    font: 600 13px/1.4 var(--pe-font-title);
+    text-align: left;
     cursor: pointer;
 }
 
-.pe-client-card:hover {
-    border-color: var(--pe-control-border);
+.pe-client-card > button > span:first-of-type {
+    flex: 1;
 }
 
-.pe-client-card > * {
+.pe-client-card > button > .pe-icon:last-child {
+    opacity: .7;
+}
+
+.pe-client-card > button[aria-expanded=true] {
+    border-top-color: transparent;
+    border-radius: 0 0 9px 9px;
+}
+
+.pe-client-card > button[aria-expanded=true] > .pe-icon:last-child,
+label.pe-node-loras .pe-lora-toggle[aria-expanded=true] {
+    rotate: 180deg;
+}
+
+/* A closed row of no height, so opening slides the contents up from behind the bar. */
+.pe-client-card > div,
+label.pe-node-loras .pe-lora-fold {
+    display: grid;
+    grid-template: 0fr / minmax(0, 1fr);
+    visibility: hidden;
+}
+
+.pe-client-card:has(> button[aria-expanded=true]) > div,
+label.pe-node-loras .pe-lora-panel:not([data-collapsed]) .pe-lora-fold {
+    grid-template-rows: 1fr;
+    visibility: visible;
+}
+
+.pe-client-card > div > div,
+label.pe-node-loras .pe-lora-fold > div {
+    min-height: 0;
+    overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .pe-client-card > div,
+    .pe-client-card > button,
+    .pe-client-card > button > .pe-icon:last-child,
+    label.pe-node-loras :is(.pe-lora-panel, .pe-lora-fold, .pe-lora-toggle) {
+        transition: grid-template-rows .26s, visibility .26s, rotate .26s, box-shadow .26s, border-radius .26s;
+        transition-timing-function: cubic-bezier(.4, 0, .2, 1);
+    }
+}
+
+.pe-client-card > div {
+    bottom: 33px;
+    border-bottom: 0;
+    border-radius: 9px 9px 0 0;
+    box-shadow: 0 -8px 18px var(--pe-shadow);
+    cursor: pointer;
+}
+
+.pe-client-card > div > div > div {
     display: grid;
     grid-template-columns: 14px 44px minmax(0, 1fr);
     align-items: center;
     gap: 7px;
+    margin: 0 12px 4px;
 }
 
-.pe-client-card > b {
-    grid-template-columns: 14px minmax(0, 1fr) auto;
-    padding-bottom: 3px;
-    font: 600 13px/1.4 var(--pe-font-title);
+.pe-client-card > div > div > div:first-child {
+    margin-top: 8px;
+}
+
+.pe-client-card > button:hover,
+.pe-client-card > div:hover {
+    border-color: var(--pe-control-border);
+}
+
+.pe-client-card > button:focus-visible {
+    outline: 2px solid var(--pe-focus);
 }
 
 .pe-client-card span {
@@ -110,21 +186,105 @@ button:has(> .pe-node-main):hover {
     text-overflow: ellipsis;
 }
 
-.pe-client-card div > span:first-of-type,
+.pe-client-card > div > div > div > span:first-of-type,
 .pe-client-card .quiet {
     color: var(--pe-quiet);
 }
 
-.pe-client-card > b > .pe-kind-write {
+.pe-client-card > button > .pe-kind-write {
     color: var(--pe-signal);
 }
 
+.pe-client-card button > .warn,
 .pe-client-card .warn span:last-child {
     color: var(--pe-remove);
 }
 
 .pe-client-card .pe-icon {
+    flex: none;
     width: 14px;
     height: 14px;
     fill: currentColor;
+}
+
+/* The editor's rules load later, so these name the label to win. */
+label.pe-node-loras .pe-lora-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 34px;
+    padding: 3px 8px;
+}
+
+label.pe-node-loras .pe-lora-panel:not([data-collapsed]):has(.pe-lora-items) {
+    box-shadow: 0 -8px 18px var(--pe-shadow);
+}
+
+/* The bar stays where it was, with the list above it. */
+label.pe-node-loras .pe-lora-toolbar {
+    order: 1;
+    gap: 4px;
+    min-height: 26px;
+}
+
+label.pe-node-loras .pe-lora-toolbar small {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+/* The node's own corner resizes it. */
+label.pe-node-loras .pe-lora-resize {
+    display: none;
+}
+
+label.pe-node-loras .pe-lora-row {
+    gap: 5px;
+}
+
+label.pe-node-loras .pe-lora-row .pe-lora-grip {
+    padding: 4px 0;
+}
+
+label.pe-node-loras .pe-lora-row .pe-lora-open {
+    font-size: 12px;
+}
+
+label.pe-node-loras .pe-lora-picture {
+    width: 24px;
+    height: 24px;
+}
+
+label.pe-node-loras .pe-lora-row input[type=range] {
+    flex-basis: 64px;
+}
+
+label.pe-node-loras .pe-lora-row input[type=number] {
+    width: 38px;
+    font: inherit;
+}
+
+label.pe-node-loras button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: 6px;
+    color: inherit;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+}
+
+label.pe-node-loras button:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+label.pe-node-loras button:hover:enabled {
+    background: var(--pe-hover);
+}
+
+label.pe-node-loras button:focus-visible {
+    outline: 2px solid var(--pe-accent);
 }

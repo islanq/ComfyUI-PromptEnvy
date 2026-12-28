@@ -15,9 +15,17 @@ Give a **PromptEnvy** node a unique `director` name (default `Main`). Set its se
 
 ![A shared variable and the Hair client, each with its resolved result](director-editor.png)
 
-Each client’s card shows whether it follows its Director, and where its seed, model, CLIP and LoRAs come from. Click the card or **Client Info** for the details, such as **Receiving sdxl_base from Main** or **Overriding Main with clip_detail**. The window also lists the variables and clients its text uses and what its outputs feed. **Show node** finds each source on the canvas. If nothing broadcasts under the client’s Director name, choose one of the **Follow** buttons to switch to a Director that does. To use a different model or CLIP, see [adapters](workflow.md#optional-model-and-conditioning-adapters).
+Each client shows whether it follows its Director. Click that line to see where its seed, model, CLIP and LoRAs come from. Anything missing is named on the line itself. Click those rows or **Client Info** for the details, such as **Receiving sdxl_base from Main** or **Overriding Main with clip_detail**. The window also lists the variables and clients its text uses and what its outputs feed. **Show node** finds each source on the canvas. If nothing broadcasts under the client’s Director name, choose one of the **Follow** buttons to switch to a Director that does. To use a different model or CLIP, see [adapters](workflow.md#optional-model-and-conditioning-adapters).
 
 ![Client Info showing a model received from the Director and a CLIP overridden on the client](client-info.png)
+
+### LoRAs on a client
+
+![An Envyous Client with its LoRA list open under its text](client-loras.png)
+
+The **LoRAs** bar under a client’s text shows how many LoRAs that text uses. Click **⌃** to open the list upward over the text, then turn LoRAs on or off, change weights, reorder or remove them. **Strip** shortens the tags to their filenames, which leaves more room for words. **Add LoRA** opens your LoRA library. The list edits the tags in the client’s own text, so both always agree, and other clients aren’t affected.
+
+For more room to write, drag a bottom corner of the node. The extra height goes to the text. With Nodes 2.0, you can also drag the bottom edge of the text box itself.
 
 ### See who is broadcasting
 
@@ -45,7 +53,7 @@ Replace the example LoRAs with installed files. Connect Base and Upscale to thei
 
 - Client references are case-sensitive and work in client templates. Use unique names like `Hair_Color` without spaces. A missing, duplicate or circular reference reports an error. The main positive and negative templates can’t reference clients.
 - Use `{{Main.prompt}}` in an Envyous Client template to insert its Director’s resolved positive prompt. Replace `Main` with the matching Director name. For example, `{{Main.prompt}}, fine detail` appends text for an upscale pass. The client’s [LoRA mapping rules](#model-aware-lora-mappings) can replace or omit any matching LoRA tags in that text.
-- Use `{{Main.text}}` for the positive prompt with LoRA tags removed or `{{Main.loras}}` for just its active LoRA tags. Click **Add LoRA** (the purple stack icon) in a client template inside Resolve & Preview, or type `<lora:` in the client template to search and insert a LoRA.
+- Use `{{Main.text}}` for the positive prompt with LoRA tags removed or `{{Main.loras}}` for just its active LoRA tags. Click **Add LoRA** (the purple stack icon) in a client template inside Resolve & Preview, type `<lora:` in the client template to search and insert a LoRA, or use the [LoRA list on the client](#loras-on-a-client).
 - **derived** hashes the master seed and client name. Renaming changes the derived seed. **inherit** copies the master. **offset** adds seed_value modulo 2⁵³. **fixed** uses seed_value independently, though references can still change. Standalone clients use seed_value and their own template without joining a director. The node shows **Seed Value** only when the chosen mode uses it.
 - Each ComfyUI prompt submission resolves shared values once. Every image in a single batch shares the snapshot. Queue separate prompts to reroll. The preview uses current widget values, so changing seeds or wildcard files before queueing can change results.
 - Keep client names and Director settings local. Connected seeds resolve when their upstream nodes run. API submissions must include the director and referenced clients in the prompt. Preview supports up to 256 clients. Use the standard ComfyUI prompt server and keep a group in one graph.
