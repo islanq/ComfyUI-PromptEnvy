@@ -177,6 +177,32 @@ export function setupSeedNode(node) {
     };
 }
 
+// Whether a new seed could change a PromptEnvy node's results. Unsure counts as yes, such as for a connected text.
+function seedMatters(node) {
+    const linked = name => node.inputs?.some(input => input.name === name && input.link != null);
+    const used = name => node.outputs?.some(output => output.name === name && output.links?.length);
+    // These pass the seed itself on to other nodes.
+    if (linked("seed") || seedWidget(node, "broadcast")?.value || used("metadata") || used("info")) return true;
+    if (["positive", "negative", "locked"].some(linked)) return true;
+    if (seedWidget(node, "locked")?.value) return false;
+    if (["input_1", "caption", "inputs"].some(linked)) return true;
+    // Choices, scripts, snippets and local variables all use braces.
+    return ["positive", "negative"].some(key =>
+        /__|\{|```/.test(String(seedWidget(node, key)?.value ?? "").replace(/\{\{[A-Za-z_]\w*\}\}/g, "")));
+}
+
+// ComfyUI runs every later node again when the seed changes, so leave it alone when nothing uses it.
+export function keepUnusedSeed(node) {
+    const control = seedWidget(node, "control_after_generate");
+    // ComfyUI changes the seed in one of these, depending on its "Widget control mode" setting.
+    for (const key of ["beforeQueued", "afterQueued"]) {
+        const change = control?.[key];
+        if (change) control[key] = function(...args) {
+            if (seedMatters(node)) return change.apply(this, args);
+        };
+    }
+}
+
 // Put the seed controls above the node's own seed, once all of its widgets exist.
 export function layoutSeeds(node) {
     const controls = seedControls.get(node);

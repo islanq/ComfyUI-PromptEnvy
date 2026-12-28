@@ -12,14 +12,14 @@ import { addNodeIcon } from "./node_icons.js";
 import { addMenuItem, hideEditorValue, refreshAfter, textBox } from "./node_widgets.js";
 import { apply, names, widget } from "./prompt_node.js";
 import { openPromptInput, trackCanvasPromptSelection } from "../editor/quick_prompt.js";
-import { layoutSeeds } from "./seeds.js";
+import { keepUnusedSeed, layoutSeeds } from "./seeds.js";
 import { announceSetting } from "../settings_store.js";
 import { enableDragging } from "../shared/windows.js";
 
 // [widget, label, tooltip, icon, icon color]
 const controls = [
     ["seed", "Seed", "Controls wildcard and choice selection. Use the same seed and inputs to repeat a prompt."],
-    ["control_after_generate", "Seed Control", "Keep the seed fixed, increment or decrement it, or randomize it for the next generation."],
+    ["control_after_generate", "Seed Control", "Keep the seed fixed, increment or decrement it, or randomize it for the next generation. The seed stays the same while nothing in the prompt is random."],
     ["locked", "Locked", "Use the current text literally, skipping expansion and cleanup. Restore templates in Resolve & Preview to recover the originals."],
     ["broadcast", "Broadcast", "Share the seed, variables and base adapter with Envyous Clients using this Director name."],
     ["director", "Director", "Enter the same name on each client. Enable only one broadcaster per name."],
@@ -62,6 +62,7 @@ export function setupPromptNode(node) {
     addMenuItem(node, () => ({content:"Pre-preview cleanup…", callback:() => configurePrePreview(node)}));
     fixOldWidgetOrder(node);
     layoutSeeds(node);
+    keepUnusedSeed(node);
     setupNegativePrompt(node);
 }
 

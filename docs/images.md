@@ -53,7 +53,6 @@ Krea 2’s text encoder can see, so it can read a reference image directly inste
 - Refer to the images as `Picture 1` and `Picture 2`, for example `two friends in a night market, in the style of Picture 1`. An image used alone is always `Picture 1`.
 - Load the encoder with type **krea2**. The file must include its vision weights.
 - The style LoRA was trained for Krea 2 Turbo with one or two images. This method needs ComfyUI 0.29.0 or later. Leave **vae** empty when you aren’t using a reference LoRA. If the style LoRA runs without a VAE, PromptEnvy shows a warning, because the style comes out weaker.
-- For a fixed prompt, set PromptEnvy’s **Seed Control** to **fixed**. A new prompt seed makes ComfyUI repeat the encoding and sampling even when the text stays the same.
 - References apply only to the positive prompt. Broadcast clients don’t receive them.
 - PromptEnvy’s text outputs can’t carry images, so connecting an image without an adapter stops the run with an explanation.
 - Image masks are not supported.
