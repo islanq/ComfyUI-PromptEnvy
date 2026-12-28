@@ -1,7 +1,7 @@
 // PromptEnvy's entries in ComfyUI's settings, and what changing them does. They are added in the order shown here.
 import { buttonStyles, buttonStyleSetting, setButtonStyle, setupButtonStyle } from "./shared/button_style.js";
 import { setupCommunity } from "./community/community_store.js";
-import { envyLog, envyWarn } from "./shared/console.js";
+import { envyLog, envyWarn, showWarning } from "./shared/console.js";
 import { configure, setupWords } from "./editor/dictionary.js";
 import { setupHistory } from "./history/history.js";
 import { chooseTabLayout } from "./nodes/attached.js";
@@ -32,7 +32,7 @@ const reported = [monitorSetting, sizeSetting, placementSetting, magnifierSettin
 export function setupSettings(app, api, warn) {
     const {settings} = app.ui;
     addWindowSettings(settings, app);
-    addLoraSettings(settings, api);
+    addLoraSettings(settings, api, app);
     setupCommunity(settings, api);
     addModelSettings(settings);
     addEditorSettings(settings);
@@ -86,7 +86,7 @@ function addWindowSettings(settings, app) {
     setupMagnifier(() => settings.getSettingValue(magnifierSetting) !== false);
 }
 
-function addLoraSettings(settings, api) {
+function addLoraSettings(settings, api, app) {
     const logs = () => settings.getSettingValue(logSetting) === true;
     addSwitch(settings, logSetting, "Display LoRAs loaded", false,
         "Print the LoRA path and model weight in the ComfyUI server console when a loader applies it.");
@@ -102,6 +102,7 @@ function addLoraSettings(settings, api) {
     api.addEventListener("reconnected", () => { synced = undefined; syncLogging(); });
     api.addEventListener("executed", ({detail}) => {
         if (logs()) for (const message of detail.output?.promptenvy_load_log || []) envyLog(message);
+        for (const message of detail.output?.promptenvy_warnings || []) showWarning(app, message);
     });
 
     // Works like a button: it switches itself off when the catalog is ready.

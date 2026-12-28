@@ -143,5 +143,14 @@ class AdapterTests(TestCase):
             encode.reset_mock()
             self.unpack(generate("sea", "", 0, False, False, adapter=self.base)[6])
             encode.assert_not_called()
+            # The style reference LoRA runs without a VAE, but much of the style is lost.
+            for tag, vae, warned in (("krea2/krea2_style_reference", None, True), ("krea2/krea2_style_reference", "vae", False),
+                                     ("krea2/painted_style", None, False)):
+                source, = self.source("main", "clip", vae=vae)
+                plan = generate(f"sky, <lora:{tag}:1>", "", 0, False, False, adapter=source, image="one")[6]
+                with patch("promptenvy.lora.loras.caution"), patch("promptenvy.comfy_nodes.adapters.caution") as caution:
+                    loaded = self.unpack(plan, unique_id="4")
+                    self.assertEqual(caution.called, warned)
+                    self.assertEqual("promptenvy_warnings" in loaded["ui"], warned)
         with self.assertRaisesRegex(ValueError, "EnvyLoad Adapter"):
             generate("sky", "", 0, False, False, image="one")
