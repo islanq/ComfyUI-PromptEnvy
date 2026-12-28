@@ -94,7 +94,11 @@ with open_editor() as (page, _):
         const tabs = document.querySelector(".pe-community main > .pe-toolbar").getBoundingClientRect();
         return tabs.top >= document.querySelector(".pe-community-body").getBoundingClientRect().top - 1;
     }"""
-    scroller.evaluate("el => { el.scrollTop = el.scrollHeight; }")
+    # Wait for the page to see this scroll, or the browser can report it and the next one as a single scroll.
+    scroller.evaluate("""el => new Promise(seen => {
+        el.addEventListener("scroll", seen, {once:true});
+        el.scrollTop = el.scrollHeight;
+    }).then(() => {})""")
     page.wait_for_function("!(" + tabs_shown + ")()")
     scroller.evaluate("el => { el.scrollTop -= 20; }")
     page.wait_for_function(tabs_shown)
