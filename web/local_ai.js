@@ -114,6 +114,7 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
         const {signal} = controller;
         cancel.hidden = false;
         status.textContent = "Waiting for the local server…";
+        status.classList.toggle("pe-working", native.hidden);
         try { await task(); }
         catch (error) {
             if (signal.aborted) { status.textContent = "Cancelled."; return; }
@@ -122,6 +123,7 @@ export async function openLocalAI(api, field, side, results, drag, apply, editor
         }
         finally {
             cancel.hidden = live.hidden = true;
+            status.classList.remove("pe-working");
             controls.forEach(el => { el.disabled = false; });
             ready();
         }

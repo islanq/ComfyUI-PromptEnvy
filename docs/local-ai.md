@@ -20,7 +20,7 @@ Zen puts your text, images and instructions on the left and the result on the ri
 
 ![Zen with the original text and instructions on the left and the rewrite on the right](zen.png)
 
-**Choose a model** with the button at the top. It opens a dashboard of your GGUF files, model folders and ComfyUI text encoders, grouped by family. Click a model to choose it and see its details. **Can’t write text** holds embedding models and other formats that Zen is unlikely to run. Use the first menu, which starts on **This computer**, to list Ollama, LM Studio or llama.cpp instead. **Run on** sets CPU, partial GPU or full GPU for GGUF, and **Encoder type** is remembered separately for each ComfyUI encoder. **Rescan** looks for new files. **Use for scripts** saves the model as the default for local script calls. The selection menu uses the same dashboard.
+**Choose a model** with the button at the top. It opens a dashboard of your GGUF files, model folders and ComfyUI text encoders, grouped by family. Click a model to choose it and see its details. **Can’t write text** holds embedding models and other formats that Zen is unlikely to run. Use the first menu, which starts on **This computer**, to list Ollama, LM Studio or llama.cpp instead. **Run on** sets CPU, partial GPU or full GPU for GGUF, and **Encoder type** is remembered separately for each ComfyUI encoder. **Rescan** looks for new files. **Use for scripts** saves the model as the default for local script calls. **Script defaults** at the top names the default for each call, or says **Not set**, and those models carry a **Script default** badge in the list. **Choose again** means the saved model is missing or its name matches more than one file. The selection menu uses the same dashboard.
 
 ![The model list grouped by family, with details for the chosen model](local-models.png)
 
@@ -116,7 +116,11 @@ The report counts common vision tensor names per file and flags missing nearby c
 
 GGUF and ComfyUI TextGen models stay loaded for five minutes after a request, so the next one skips loading. Change this in **Settings → PromptEnvy → Keep local model loaded**. Use 0 to unload right away. **Free VRAM** in the status row unloads the model now. Queueing a workflow, choosing another model or changing its context or GPU layers also unloads it. Only one model is kept at a time.
 
-The rewrite toolbar and Local AI panel show the active native model, elapsed seconds, CPU or requested GPU layers, and progress through loading, generating or embedding, and unloading. Open **Model** in the toolbar to choose CPU, Partial GPU with a layer count, or Full GPU. Use Full GPU with a GPU-enabled llama-cpp-python build and enough free VRAM.
+The rewrite toolbar and Local AI panel show the active native model, elapsed seconds, CPU or requested GPU layers, and progress through loading, generating or embedding, and unloading. A star beside the status turns while the model works and changes color: amber while loading, green while generating, blue when loaded and ready, red while stopping and a small gray star when idle. Ollama, LM Studio and llama.cpp servers don’t report their progress, so a green star turns beside the waiting message instead.
+
+![The model status while loading in amber, generating in green and loaded in blue](model-status.png)
+
+Open **Model** in the toolbar to choose CPU, Partial GPU with a layer count, or Full GPU. Use Full GPU with a GPU-enabled llama-cpp-python build and enough free VRAM.
 
 **Force eject** stops the displayed PromptEnvy native worker and discards its result. Wait for **Idle** before retrying. Text appears as it is generated. **Cancel** or closing the panel stops the model within about two seconds and normally keeps it loaded. Ollama, LM Studio and llama.cpp servers show text only when finished and may keep running after you cancel. The worker is shared across users of the ComfyUI host, so check which job is active. Ejection leaves image generation models and external inference servers alone.
 

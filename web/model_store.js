@@ -86,6 +86,20 @@ export function hostRows(native, comfy) {
         name:fileName(model), path:comfy.paths?.[model]}))];
 }
 
+// The model each local script call uses by default. Names match as they do in script_local.py.
+export function scriptModels(rows, settings) {
+    const plain = name => (name ?? "").replaceAll("\\", "/").toLowerCase();
+    return [["local.textGen", "comfy", "TextModel"], ["local.ggufGen", "native", "GGUFModel"]].map(([call, provider, key]) => {
+        const saved = settings.getSettingValue("PromptEnvy.Scripts." + key) || "", wanted = plain(saved);
+        const usable = rows.filter(row => row.provider === provider &&
+            (provider === "comfy" || row.backend === "llama_cpp" && row.role !== "Embedding"));
+        const file = row => plain(provider === "native" ? row.path : row.model);
+        const exact = usable.filter(row => wanted && [plain(row.model), file(row)].includes(wanted));
+        const found = exact.length ? exact : usable.filter(row => !wanted || fileName(file(row)) === wanted);
+        return {call, saved, row:found.length === 1 ? found[0] : undefined};
+    });
+}
+
 // Bring saved choices up to date with the models that were found.
 export function reconcileChoices(native, comfy) {
     // Keep the type chosen before each encoder had its own.

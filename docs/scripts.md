@@ -6,7 +6,7 @@ Random numbers, local text generation, Civitai prompts, and your own functions.
 
 ## Generate text locally
 
-Select a ComfyUI TextGen encoder or a local GGUF chat model in Zen and click **Use for scripts**. Each backend keeps its own default under **Settings → PromptEnvy → Scripts**. Alternatively pass the installed model name as argument three. With no selection, a single eligible model is picked automatically. GGUF defaults to CPU. Set GPU layers to -1 for full offload.
+Select a ComfyUI TextGen encoder or a local GGUF chat model in Zen and click **Use for scripts**. The model dashboard shows the current choice under **Script defaults**. Each backend keeps its own default under **Settings → PromptEnvy → Scripts**. Alternatively pass the installed model name as argument three. With no selection, a single eligible model is picked automatically. GGUF defaults to CPU. Set GPU layers to -1 for full offload.
 
 ```text
 ${subject={a fox|a hare}}

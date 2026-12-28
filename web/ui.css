@@ -1214,6 +1214,35 @@ dialog.pe-modal.pe-prompt-dialog {
     .pe-community main > .pe-toolbar { transition: none; }
 }
 
+/* A turning star beside text that says what is being worked on */
+.pe-star,
+.pe-working::before {
+    display: inline-block;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    background: var(--star, var(--pe-keep));
+    clip-path: polygon(50% 0, 60% 33%, 93% 25%, 70% 50%, 93% 75%, 60% 67%, 50% 100%, 40% 67%, 7% 75%, 30% 50%, 7% 25%, 40% 33%);
+    transition: background-color .8s, scale .8s;
+    animation: pe-working 1.6s ease-in-out infinite;
+}
+
+.pe-working::before {
+    margin-right: 8px;
+    vertical-align: -2px;
+    content: "";
+}
+
+@keyframes pe-working {
+    50% { transform: rotate(90deg) scale(.55); opacity: .6; }
+    100% { transform: rotate(180deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pe-star,
+    .pe-working::before { animation: none; }
+}
+
 /* Page tabs, such as Browse, Stacks and Manage */
 .pe-pages .pe-toolbar > div {
     display: flex;

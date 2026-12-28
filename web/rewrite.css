@@ -101,6 +101,10 @@
 .pe-badge-thinking {--badge:var(--pe-write)}
 .pe-badge-reasoning {--badge:var(--pe-direct)}
 .pe-badge-tools {--badge:var(--pe-keep)}
+.pe-badge-default {--badge:var(--pe-direct)}
+.pe-model-defaults {display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:12px;color:var(--pe-quiet);overflow-wrap:anywhere}
+.pe-model-defaults[hidden] {display:none}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-defaults strong {font-size:inherit;font-weight:600;color:var(--pe-text)}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-model-row[aria-pressed=true] {border-color:var(--pe-accent);box-shadow:inset 4px 0 var(--pe-accent)}
 .pe-model-details,.pe-model-about {display:flex;flex-direction:column;gap:7px;min-width:0}
 .pe-model-details {overflow:auto;padding:14px;border-radius:12px;background:var(--pe-card)}
@@ -298,12 +302,15 @@
 
 /* Model controls shared with the Local AI window */
 .pe-monitor {padding:4px 0;font-size:12px;overflow-wrap:anywhere}
-.pe-monitor strong {color:var(--pe-keep)}
+.pe-monitor {--star:var(--pe-quiet)}
+.pe-monitor strong {color:var(--star)}
+.pe-monitor[data-state=loading] {--star:var(--pe-refine)}
+.pe-monitor[data-state=generating],:is(.pe-rewrite,.pe-ai) .pe-working {--star:var(--pe-write)}
+.pe-monitor[data-state=loaded] {--star:var(--pe-keep)}
+.pe-monitor[data-state=stopping] {--star:var(--pe-remove)}
+.pe-monitor:is([data-state=idle],[data-state=loaded]) .pe-star {animation:none}
+.pe-monitor[data-state=idle] .pe-star {scale:.7}
 :is(.pe-editor,.pe-quick-prompt) .pe-monitor strong {font-size:inherit}
-.pe-monitor strong:is([data-phase=""],[data-phase=Idle]) {color:var(--pe-quiet)}
-.pe-monitor strong:is([data-phase=Generating],[data-phase=Embedding]) {color:var(--pe-write)}
-.pe-monitor strong[data-phase=Ejecting] {color:var(--pe-remove)}
-.pe-monitor strong[data-phase=Unloading] {color:var(--pe-refine)}
 .pe-model-search {width:100%;min-width:0;margin:4px 0;padding:6px}
 input[aria-label="Partial GPU layers"] {width:5em}
 
