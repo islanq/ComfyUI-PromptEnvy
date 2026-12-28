@@ -49,11 +49,36 @@ dialog.pe-modal {
     gap: 6px;
 }
 
+/* The button style setting. Hidden names stay readable to screen readers. */
+[data-pe-buttons="Icons only"] button > .pe-icon ~ .pe-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+[data-pe-buttons="Text only"] button:has(> .pe-label) > .pe-icon {
+    display: none;
+}
+
 .pe-icon {
     flex: none;
     width: 1.25em;
     height: 1.25em;
     fill: currentColor;
+}
+
+/* The icon size chosen in the editor. Small icon buttons grow once their icon needs the room. */
+button > .pe-icon {
+    width: calc(1.25em * var(--pe-icon-scale, 1));
+    height: calc(1.25em * var(--pe-icon-scale, 1));
+}
+
+button.pe-icon-button {
+    min-width: calc(1.25em * var(--pe-icon-scale, 1) + (var(--pe-icon-scale, 1) - 1) * 8px);
+    min-height: calc(1.25em * var(--pe-icon-scale, 1) + (var(--pe-icon-scale, 1) - 1) * 8px);
 }
 
 .pe-modal button.pe-icon-button {

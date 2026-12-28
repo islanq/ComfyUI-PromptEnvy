@@ -58,7 +58,7 @@ export function attachCritique(editor, templates, previews, current, drag) {
                 target.closest("details").open = true;
                 target.focus();
                 target.setSelectionRange(hit.start, hit.end);
-            }, {icon:sideIcons[hit.side][0], kind:sideIcons[hit.side][1]});
+            }, {icon:sideIcons[hit.side][0], kind:sideIcons[hit.side][1], content:true});
         }
         openModal(panel, drag);
     };

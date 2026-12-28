@@ -121,6 +121,17 @@ Opening a project never applies entries automatically. Save templates or lock th
 
 Under **ComfyUI Settings → PromptEnvy**, **Remember window size** and **Remember window placement** are independently enabled by default. Changes apply when you reopen a window.
 
+- **Button style** chooses how buttons look in PromptEnvy windows, and changes open windows right away:
+
+  ![The editor's toolbar with icons and text, icons only, and text only](button-style.png)
+
+  - **Icons and text** is the default.
+  - **Icons only** saves space. Hover a button to see its name.
+  - **Text only** hides the icons, also on node buttons.
+
+  To make the icons on buttons larger or smaller, use the size menu beside the **T** text size in the title bar of **Resolve & Preview**. It goes from 75% to 200%, covers every PromptEnvy window, and is remembered in this browser.
+
+  Small icon buttons such as Delete always show their icon, and buttons on nodes always show their text.
 - **Magnify text while selecting** is on by default. Drag to select text in a PromptEnvy window and an enlarged view of it follows the pointer. Touchscreens keep their own magnifier.
 - **Force LoRA populate** starts a full background refresh and switches off when finished. Use it after replacing files or changing sidecars under existing filenames.
 - **Display LoRAs loaded** is off by default. Enable it to print a line such as `[EnvyPrompt] loaded: Krea2/lighting.safetensors:0.75` in the ComfyUI server and browser consoles when PromptEnvy Apply LoRAs or EnvyAdaptation Loader applies a LoRA. The number is the model weight. Reusing a cached loader result does not run the loader again.

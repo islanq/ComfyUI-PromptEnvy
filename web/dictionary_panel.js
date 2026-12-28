@@ -44,7 +44,7 @@ export async function editWords(settings, enableDragging, format) {
                 text.value = [text.value.trim(), tag].filter(Boolean).join("\n");
                 text.scrollTop = text.scrollHeight;
                 render();
-            }, {icon:"plus-circle", kind:"write", disabled:words.has(key)})));
+            }, {icon:"plus-circle", kind:"write", content:true, disabled:words.has(key)})));
         if (!picks.childElementCount) picks.textContent = "No matching bundled tags.";
     }
 

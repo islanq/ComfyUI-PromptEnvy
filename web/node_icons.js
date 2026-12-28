@@ -1,4 +1,5 @@
 // Icons for buttons on nodes. ComfyUI draws these itself, on a canvas or as page elements in Nodes 2.0.
+import { showsNodeIcons } from "./button_style.js";
 import { icons } from "./icons.js";
 import { loadTheme } from "./ui.js";
 
@@ -67,21 +68,24 @@ export function addNodeIcon(field, name, kind) {
         ctx.fill();
         if (showText) {
             const color = main && themed ? canvasColor("accept-text") : text;
-            const room = width - margin * 2 - padding * 2 - size - gap;
+            const iconRoom = showsNodeIcons() ? size + gap : 0;
+            const room = width - margin * 2 - padding * 2 - iconRoom;
             const start = margin + padding + (main ? Math.max(0, (room - ctx.measureText(label).width) / 2) : 0);
             ctx.textAlign = "left";
             ctx.fillStyle = color;
-            ctx.fillText(label, start + size + gap, y + height * .7, room);
-            ctx.fillStyle = main || !themed ? color : canvasColor(kind);
-            ctx.translate(start, y + (height - size) / 2);
-            ctx.scale(size / 256, size / 256);
-            const [pale, outline] = shapes, alpha = ctx.globalAlpha;
-            if (pale) {
-                ctx.globalAlpha = alpha * .2;
-                ctx.fill(pale);
-                ctx.globalAlpha = alpha;
+            ctx.fillText(label, start + iconRoom, y + height * .7, room);
+            if (iconRoom) {
+                ctx.fillStyle = main || !themed ? color : canvasColor(kind);
+                ctx.translate(start, y + (height - size) / 2);
+                ctx.scale(size / 256, size / 256);
+                const [pale, outline] = shapes, alpha = ctx.globalAlpha;
+                if (pale) {
+                    ctx.globalAlpha = alpha * .2;
+                    ctx.fill(pale);
+                    ctx.globalAlpha = alpha;
+                }
+                ctx.fill(outline);
             }
-            ctx.fill(outline);
         }
         ctx.restore();
     };
