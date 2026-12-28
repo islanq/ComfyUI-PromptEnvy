@@ -18,6 +18,9 @@ function save(key, value) {
     } catch {}
 }
 
+// Whether the user chose icons without names.
+export const showsToolIcons = () => Boolean(saved(iconsKey));
+
 export function editorTools(actions) {
     const bar = toolbar("Prompt tools", {"Tools":[], "Director":[], "Setup":[actions.more]});
     const [row, director] = bar.children;
@@ -32,7 +35,7 @@ export function editorTools(actions) {
         arrange();
     }
     function arrange() {
-        const icons = Boolean(saved(iconsKey)), order = saved(orderKey);
+        const icons = showsToolIcons(), order = saved(orderKey);
         const known = Array.isArray(order) ? order.filter(name => everyTool.includes(name)) : [];
         const shown = icons ? [...new Set([...known, ...everyTool])] : namedTools;
         const rest = everyTool.filter(name => !shown.includes(name) && name !== "broadcast");

@@ -477,10 +477,6 @@ dialog.pe-modal.pe-pre-preview {
     padding: 8px 14px;
 }
 
-:is(.pe-pre-preview, .pe-quick-prompt) [role=status]:empty {
-    display: none;
-}
-
 /* Edit prompt */
 dialog.pe-modal.pe-quick-prompt {
     width: min(760px, 94vw);

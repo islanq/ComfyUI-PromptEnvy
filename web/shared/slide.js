@@ -23,21 +23,30 @@ export function slide(boxes, change, undo) {
 
 const sections = main => [...main.querySelectorAll(":scope > details:not([hidden])")];
 
-// Slide the sections of main when one is clicked open or closed.
-export function slideSections(main) {
-    main.addEventListener("click", event => {
+// Slide the sections of a window when they are clicked open or closed.
+export function slideSections(dialog) {
+    dialog.addEventListener("click", event => {
         const section = event.target.closest("summary")?.parentElement;
-        if (section?.parentElement !== main || event.defaultPrevented || event.target.closest("button, select, input, a")) return;
+        if (!section || event.defaultPrevented || event.target.closest("button, select, input, a")) return;
         event.preventDefault();
         const closing = section.open && !("closing" in section.dataset);
-        slide(sections(main), () => {
+        // The editor's main sections share its height, so they move together.
+        const boxes = section.matches(".pe-editor > main > details") ? sections(section.parentElement) : [section];
+        slide(boxes, () => {
             section.open = !closing;
             delete section.dataset.closing;
         }, closing && (() => {
             section.open = true;
             section.dataset.closing = "";
         }));
+        if (!closing) keepInView(section);
     });
+}
+
+// Scroll along with a section as it opens, so what it shows isn't below the edge.
+function keepInView(section) {
+    section.scrollIntoView({block:"nearest"});
+    if (section.getAnimations().length) requestAnimationFrame(() => keepInView(section));
 }
 
 // Slide a panel inside a section. The sections make room for it.

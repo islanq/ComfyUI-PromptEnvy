@@ -8,6 +8,7 @@ import { modelPicker } from "./model_picker.js";
 import { watchField } from "./rewrite_fields.js";
 import { generate } from "./rewrite_generate.js";
 import { selectionMenu } from "./rewrite_menu.js";
+import { showsToolIcons } from "../editor/editor_tools.js";
 import { savedPresets } from "./rewrite_presets.js";
 import { scriptDefaults } from "./rewrite_store.js";
 import { savedAt } from "../shared/save_notice.js";
@@ -93,6 +94,7 @@ function addModelBar(tools, setup, scriptSettings) {
     setup.setAttribute("aria-expanded", "false");
     const models = tools.models = modelPicker(api, scriptSettings, () => {
         name.textContent = models.summary();
+        setup.title = "Choose a model · " + name.textContent;
         tools.zen?.syncProvider();
         tools.zen?.syncReferences?.();
         tools.refreshMonitor();
@@ -147,6 +149,7 @@ function select(tools, field, side, preview, {allowEmpty = false, range = [field
     tools.models.sync();
     tools.status.textContent = "";
     tools.results.replaceChildren();
+    tools.menu.menu.toggleAttribute("data-icons-only", showsToolIcons());
     panel.showPopover();
     tools.position();
 }

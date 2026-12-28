@@ -123,6 +123,7 @@ export function nativeMonitor(panel, api, anchor, reposition) {
                 data.seconds != null ? " · " + data.device + " · " + data.seconds + "s " : "");
             const loaded = data.phase === "Loaded";
             if (loaded) label.append(" · frees in " + (data.expires < 60 ? data.expires + "s " : Math.ceil(data.expires / 60) + " min "));
+            label.title = label.textContent;
             setLabel(eject, ...loaded ? ["broom", "Free VRAM"] : ["stop", "Force eject"]);
             eject.title = loaded ? "Unload this model now. The next request loads it again." :
                 "Stop this PromptEnvy native request on the ComfyUI host and release its model";

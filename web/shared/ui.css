@@ -648,6 +648,11 @@ dialog.pe-modal.pe-prompt-dialog {
     .pe-working::before { animation: none; }
 }
 
+/* Keep a line for messages, so one that arrives moves nothing. */
+.pe-modal :is(p, div)[role=status] {
+    min-height: 1lh;
+}
+
 /* Page tabs, such as Browse, Stacks and Manage */
 .pe-pages .pe-toolbar > div {
     display: flex;
@@ -660,6 +665,7 @@ dialog.pe-modal.pe-prompt-dialog {
     border: 0;
     border-bottom: 3px solid transparent;
     border-radius: 6px 6px 0 0;
+    color: var(--pe-quiet);
     background: none;
 }
 
@@ -669,7 +675,7 @@ dialog.pe-modal.pe-prompt-dialog {
 
 .pe-pages .pe-toolbar button[aria-current=page] {
     border-bottom-color: var(--pe-write);
-    font-weight: 600;
+    color: var(--pe-text);
 }
 
 /* Never under the pointer, so it cannot flicker or block a click. */

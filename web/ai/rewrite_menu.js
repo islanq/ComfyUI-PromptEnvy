@@ -18,7 +18,10 @@ export function selectionMenu(tools) {
         zenButton.click();
         tools.zen?.launch(choice.value);
     }, {kind:"write"});
-    dismiss.before(stash, launch, iconButton("flower-lotus", "Open Zen", () => zenButton.click(), {kind:"direct"}));
+    const open = iconButton("flower-lotus", "Open Zen", () => zenButton.click(), {kind:"direct"});
+    for (const [control, name] of [[stash, "Stash"], [launch, "Launch"], [open, "Zen"]])
+        control.append(element("span", {className:"pe-label", textContent:name}));
+    dismiss.before(stash, launch, open);
     styleClose(dismiss, "Close selection menu");
     dismiss.onclick = tools.close;
     panel.prepend(menu);
@@ -39,7 +42,7 @@ export function selectionMenu(tools) {
         if (items.some(item => item.value === previous)) choice.value = previous;
         launch.disabled = !items.length;
     }
-    return {stash, listChoices};
+    return {menu, stash, listChoices};
 }
 
 function moveToStash(tools) {

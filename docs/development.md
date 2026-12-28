@@ -42,7 +42,8 @@ Shared helpers keep features consistent, so use them before writing a new versio
 - `web/shared/requests.js` sends JSON to the server and turns a failed reply into an error with the server's explanation.
 - `web/shared/save_notice.js` downloads files, reads a chosen file and shows where something was saved.
 - `web/shared/ui.js` builds windows, asks before closing unsaved work and pins a window in place.
-- `web/shared/slide.js` slides sections open and closed, and respects reduced motion.
+- `web/shared/slide.js` slides every `<details>` section in a window open and closed, and respects reduced motion. `createModal` turns it on.
+- Windows stay still while their contents change. Messages with `role="status"` have a line reserved, and `tests/steady_windows_browser.py` checks that nothing gets pushed.
 - `api/responses.py` has the checks and error replies for server routes.
 - `shared/user_files.py` hashes large files and replaces a file without risking the old copy.
 
