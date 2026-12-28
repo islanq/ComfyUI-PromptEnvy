@@ -1,0 +1,217 @@
+/* Recipes and bundles. */
+dialog.pe-modal.pe-recipes {
+    width: min(980px, 94vw);
+    height: min(680px, 92dvh);
+    min-width: min(360px, 94vw);
+    min-height: min(420px, 90dvh);
+    max-height: 96dvh;
+    line-height: 1.5;
+    container-type: inline-size;
+    --pe-step-1: #338ced;
+    --pe-step-2: #e76624;
+    --pe-step-3: #00a888;
+    --pe-step-4: #d28e05;
+    --pe-step-5: #e24d8b;
+    --pe-step-6: #0aac23;
+    --pe-step-7: #9887ef;
+    --pe-step-8: #eb6263;
+}
+
+.pe-recipes[open] {
+    gap: 14px;
+}
+
+.pe-recipes :is(footer, nav, .row) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+}
+
+.pe-recipes footer {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.pe-recipes :is(input, select, textarea, button):where(:not(.pe-button-close)) {
+    min-width: 0;
+    padding: 7px;
+    color: inherit;
+    background: var(--pe-control);
+    border: 1px solid var(--pe-control-border);
+    border-radius: 6px;
+}
+
+.pe-recipes nav > input {
+    flex: 1 1 160px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border-color: var(--pe-field-border);
+    background: var(--pe-field);
+}
+
+.pe-panel.pe-recipes main {
+    display: grid;
+    flex: 1;
+    grid-template: minmax(0, 1fr) / 1fr 1fr;
+    gap: 14px;
+    min-height: 230px;
+}
+
+@container (max-width: 700px) {
+    .pe-panel.pe-recipes main {
+        grid-template: minmax(0, 1fr) minmax(0, 1fr) / 1fr;
+    }
+}
+
+.pe-recipes section {
+    min-width: 0;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--pe-card);
+    overflow: auto;
+}
+
+.pe-recipes article {
+    margin: 8px 0;
+    padding: 10px;
+    border: 1px solid var(--pe-divider);
+    border-radius: 10px;
+    background: var(--pe-surface);
+}
+
+.pe-recipes article .row > .pe-icon {
+    color: var(--pe-quiet);
+}
+
+.pe-recipes section > .row > select {
+    flex: 1;
+}
+
+.pe-recipes article[draggable] {
+    cursor: grab;
+}
+
+.pe-recipes section > .pe-panel-title {
+    margin-bottom: 10px;
+}
+
+.pe-recipes article label {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-right: auto;
+    font-size: 14px;
+}
+
+.pe-recipes article label.caption {
+    display: block;
+    margin-top: 8px;
+    font-size: 12px;
+}
+
+.pe-recipes article :is(textarea, input[type=text]) {
+    width: 100%;
+    margin-top: 7px;
+    padding: 8px 10px;
+    box-sizing: border-box;
+    border-color: var(--pe-field-border);
+    border-radius: 9px;
+    background: var(--pe-field);
+    cursor: text;
+}
+
+.pe-recipes article textarea {
+    height: auto;
+    font: 13.3333px var(--pe-font-code);
+}
+
+.pe-recipes article[data-current] {
+    border-color: var(--step);
+    box-shadow: inset 3px 0 var(--step);
+}
+
+.pe-step-number {
+    min-width: 22px;
+    padding: 1px 4px;
+    box-sizing: border-box;
+    border: 2px solid var(--step);
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.pe-recipes section:has(.pe-recipe-text) {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.pe-recipes section:has(.pe-recipe-text) .row > .pe-select {
+    margin-left: auto;
+}
+
+.pe-recipes article .row + .row {
+    margin-top: 8px;
+}
+
+.pe-recipes .pe-toolbar > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.pe-recipes .pe-toolbar button {
+    min-width: 32px;
+    padding: 3px 9px;
+    border-bottom: 3px solid var(--step, var(--pe-control-border));
+}
+
+.pe-recipes main button[aria-pressed=true] {
+    border-color: var(--step, var(--pe-accent));
+    background: color-mix(in srgb, var(--step, var(--pe-accent)) 30%, transparent);
+}
+
+.pe-recipe-caption {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.pe-recipe-text {
+    flex: 1;
+    min-height: 60px;
+    margin: 0;
+    padding: 10px;
+    overflow: auto;
+    border: 1px solid var(--pe-field-border);
+    border-radius: 10px;
+    background: var(--pe-field);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: 14px/1.7 var(--pe-font-code);
+}
+
+.pe-recipe-text[aria-busy=true] {
+    opacity: .6;
+}
+
+.pe-recipe-text ins {
+    border-bottom: 2px solid var(--step);
+    border-radius: 3px 3px 0 0;
+    background: color-mix(in srgb, var(--step) 35%, transparent);
+    text-decoration: none;
+}
+
+.pe-recipe-text del {
+    opacity: .75;
+    text-decoration: line-through 2px var(--step);
+}
+
+.pe-recipe-text del + ins {
+    margin-left: 4px;
+}
+
+.pe-recipes small {
+    opacity: .8;
+}

@@ -392,6 +392,14 @@ dialog.pe-editor.expanded {
     order: 1;
 }
 
+/* Keep client actions in the label row, out of the textarea's growing grid row. */
+.pe-editor .pe-client-caption {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+}
+
 .pe-editor details.pe-client summary::marker {
     color: var(--pe-keep);
 }
@@ -407,8 +415,6 @@ dialog.pe-editor.expanded {
 }
 
 .pe-editor .pe-client textarea {
-    border-radius: 10px;
-    background: var(--pe-field);
     height: 100%;
     min-height: 80px;
     resize: none;
