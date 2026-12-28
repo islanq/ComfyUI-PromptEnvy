@@ -74,7 +74,7 @@ export function modelList(picker) {
             const title = sections.length > 1 && found.length ? [element("strong", {className:"pe-model-family", textContent:name})] : [];
             return [...title, ...found.toSorted(modelOrders[sort.value]).map(row => rowButton(row, current))];
         }));
-        if (!view.children.length) view.append(element("p", {textContent:picker.rows.length ? "No models match." : "No models found."}));
+        if (!view.children.length) view.append(element("p", {textContent:picker.rows.length ? "No models match." : picker.loading ? "Looking for models…" : "No models found."}));
     }
 
     // Draw everything again. Returns the models that match and can write text.

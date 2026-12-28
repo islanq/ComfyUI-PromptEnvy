@@ -123,7 +123,7 @@ with open_editor() as (page, click):
     page.wait_for_selector('[data-action=lock]:enabled')
     assert out.input_value() == "blue sky"
     assert page.get_by_label("negative cleanup").input_value() == ""
-    assert not page.locator("details").first.evaluate("el=>el.open")
+    page.wait_for_selector("details:first-of-type:not([open])")
     page.locator("summary").first.click()
     page.get_by_label("positive cleanup").select_option(label="Recipe · Sky")
     page.wait_for_selector('[data-action=lock]:enabled')

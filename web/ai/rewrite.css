@@ -61,11 +61,15 @@
     -webkit-box-decoration-break:clone;box-decoration-break:clone}
 
 /* Model bar and list, shared by the selection menu and Zen */
-.pe-model-bar {display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:6px 0}
-:is(.pe-editor,.pe-quick-prompt) .pe-model-bar > button {flex:0 1 auto;min-width:0;max-width:100%;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pe-model-bar {display:flex;align-items:center;gap:10px;margin:6px 0}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-bar > button {flex:0 5 auto;min-width:0;max-width:55%;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pe-model-bar > button > span {min-width:0;overflow:hidden;text-overflow:ellipsis}
 .pe-model-bar > button > .pe-icon:last-child {font-size:10px;opacity:.7}
-.pe-model-bar .pe-monitor {flex:1 1 170px}
+/* The star comes first and its text stays on one line, so nothing moves it. */
+.pe-model-bar .pe-monitor {flex:1 1 230px;min-width:0;padding:0}
+:is(.pe-editor,.pe-quick-prompt) .pe-model-bar .pe-monitor button {height:32px;min-height:0;margin:0;padding-block:0}
+.pe-model-bar .pe-monitor span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pe-monitor :is(.pe-star,button) {flex:none}
 .pe-model-picker {display:flex;flex-direction:column;gap:8px;margin-bottom:8px;padding:10px;border:1px solid var(--pe-border);border-radius:var(--pe-radius);container-type:inline-size}
 .pe-model-source,.pe-model-options,.pe-model-families,.pe-model-chips {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-picker label {display:inline-flex;flex-direction:row;align-items:center;gap:6px;font-size:13px}
@@ -212,9 +216,8 @@
     border-bottom:1px solid var(--pe-divider);background:linear-gradient(color-mix(in srgb,var(--pe-direct) 7%,var(--pe-surface)),color-mix(in srgb,var(--pe-direct) 3%,var(--pe-surface)))}
 .pe-zen-grip > .pe-icon {font-size:22px}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-grip strong {margin:0;font:700 21px/1.2 var(--pe-font-title)}
-:is(.pe-editor,.pe-quick-prompt) .pe-zen-grip .pe-model-bar {flex:0 1 auto;min-width:0;margin:0 0 0 auto}
+:is(.pe-editor,.pe-quick-prompt) .pe-zen-grip .pe-model-bar {flex:1 1 180px;min-width:0;margin:0 0 0 8px}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-grip .pe-model-bar .pe-monitor strong {font:13px var(--pe-font)}
-.pe-zen-grip .pe-monitor {flex:0 1 auto}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-grip .pe-button-close {margin:0!important}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen > .pe-zen-body {flex:1 1 auto;min-height:240px;display:flex;flex-direction:column;container-type:inline-size}
 .pe-zen-columns {flex:1 1 auto;min-height:0;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:16px;padding:2px}
@@ -286,7 +289,7 @@
 :is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-zen-actions button[data-generate] {color:var(--pe-primary-text);background:var(--pe-primary);border-color:var(--pe-primary-border)}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-zen-actions button:last-child {color:var(--pe-accept-text);background:var(--pe-accept);border-color:transparent;font-weight:600}
 
-.pe-zen-actions small:not(:empty) {flex:1 1 120px;text-align:right}
+.pe-zen-actions small:not(:empty) {flex:1 1 120px}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen .pe-zen-actions small:empty + button {margin-left:auto}
 /* Keep Append and Replace side by side when the buttons need two rows. */
 @media (max-width:640px) { .pe-zen-actions small {flex-basis:100%!important} }

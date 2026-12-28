@@ -19,7 +19,9 @@ with open_editor() as (page, _):
     def rescan():
         toolbar.get_by_role("button", name="Rescan", exact=True).click()
         page.wait_for_function("![...document.querySelectorAll('.pe-model-source button')].some(b => b.disabled)")
-    choose_model.click()
+    # The list says it is looking, not that there are no models, until the first reply.
+    choose_model.evaluate("el => { el.click(); window.firstList = el.closest('.pe-rewrite').querySelector('.pe-model-list').textContent; }")
+    assert page.evaluate("firstList") == "Looking for models…"
     assert source.input_value() == "ollama" and search.evaluate("el => el === document.activeElement")
     rescan()
     assert page.evaluate("localCalls.at(-1).refresh")

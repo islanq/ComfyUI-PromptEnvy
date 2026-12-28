@@ -52,12 +52,17 @@ with open_editor() as (page, click):
     more.click()
     assert menu.is_hidden()
     more.press("Enter")
-    assert page.evaluate("document.activeElement.dataset.action") == "dictionary"
+    assert page.evaluate("document.activeElement.dataset.action") == "pairs"
     page.keyboard.press("Escape")
     assert menu.is_hidden() and page.locator(".pe-editor").is_visible()
     click("transfer")
     dismiss_panel(page.locator(".pe-transfer"))
     assert menu.is_hidden()
+
+    # The tools stay on one row when the editor is narrow.
+    page.locator(".pe-editor").evaluate("el => el.style.width = '736px'")
+    assert page.locator(".pe-editor .pe-toolbar").bounding_box()["height"] < 45
+    page.locator(".pe-editor").evaluate("el => el.style.width = ''")
 
     # The prompt tools show their names in a wide column and keep them for screen readers in a narrow one.
     label = page.get_by_label("Suggestions for positive").locator(".pe-label")

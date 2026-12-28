@@ -33,7 +33,7 @@ function nameOnHover({target}) {
     if (control === hovered) return;
     if (hovered && hovered.title === shown) hovered.title = original;
     hovered = undefined;
-    const label = root.dataset.peButtons === "Icons only" && control?.querySelector(":scope > .pe-label");
+    const label = (root.dataset.peButtons === "Icons only" || control?.closest("[data-icons-only]")) && control?.querySelector(":scope > .pe-label");
     if (!label) return;
     hovered = control;
     original = control.title;

@@ -85,13 +85,14 @@ export function setOptions(select, options) {
 export function toolbar(label, groups) {
     const bar = element("div", {className:"pe-toolbar", role:"toolbar", ariaLabel:label},
         ...Object.entries(groups).map(([name, controls]) => element("div", {role:"group", ariaLabel:name}, ...controls)));
-    const controls = Object.values(groups).flat();
-    controls.forEach((control, i) => { control.tabIndex = i ? -1 : 0; });
+    // Read again each time, because buttons can move.
+    const controls = () => [...bar.querySelectorAll("button")];
+    controls().forEach((control, i) => { control.tabIndex = i ? -1 : 0; });
     bar.addEventListener("focusin", event => {
-        for (const control of controls) control.tabIndex = control === event.target ? 0 : -1;
+        for (const control of controls()) control.tabIndex = control === event.target ? 0 : -1;
     });
     bar.addEventListener("keydown", event => {
-        const ready = controls.filter(control => !control.disabled);
+        const ready = controls().filter(control => !control.disabled);
         const at = ready.indexOf(event.target);
         const next = {ArrowLeft:at - 1, ArrowRight:at + 1, Home:0, End:-1}[event.key];
         if (next === undefined || at < 0) return;

@@ -66,7 +66,7 @@ Choose a template such as **Cinematic**, **Prompt tags** or **Natural language**
 
 **Save system prompt** writes the custom system prompt to `PromptEnvy/ai_system_prompt.txt` in the active ComfyUI profile by default. Zen shows the full path after saving. The previous saved copy is kept as `ai_system_prompt.txt.bak`. An existing browser-stored prompt appears as a draft until you save it to the profile.
 
-The model button, model status, Compact and **Debug** (the bug icon) sit in the title bar. Debug shows the latest batch of model inputs, including system instructions, protected placeholders and any surrounding text you enabled. It shows messages before backend chat formatting and tokenization. The debug view stays in memory for this editor session.
+What the model is doing shows beside the title. The model button, Compact and **Debug** (the bug icon) sit at the right of the title bar. Debug shows the latest batch of model inputs, including system instructions, protected placeholders and any surrounding text you enabled. It shows messages before backend chat formatting and tokenization. The debug view stays in memory for this editor session.
 
 Click **Generate** or press Ctrl+Enter in the instructions box. **Alternatives** requests at least three versions. Hover over a choice to preview it and click to keep it selected. Moving away from the choices restores the selected result.
 
@@ -124,7 +124,7 @@ The report counts common vision tensor names per file and flags missing nearby c
 
 GGUF and ComfyUI TextGen models stay loaded for five minutes after a request, so the next one skips loading. Change this in **Settings → PromptEnvy → Keep local model loaded**. Use 0 to unload right away. **Free VRAM** in the status row unloads the model now. Queueing a workflow, choosing another model or changing its context or GPU layers also unloads it. Only one model is kept at a time.
 
-The rewrite toolbar and Local AI panel show the active native model, elapsed seconds, CPU or requested GPU layers, and progress through loading, generating or embedding, and unloading. A star beside the status turns while the model works and changes color: amber while loading, green while generating, blue when loaded and ready, red while stopping and a small gray star when idle. Ollama, LM Studio and llama.cpp servers don’t report their progress, so a green star turns beside the waiting message instead.
+The rewrite toolbar and Local AI panel show the active native model, elapsed seconds, CPU or requested GPU layers, and progress through loading, generating or embedding, and unloading. A star at the start of the status stays in one place, turns while the model works and changes color: amber while loading, green while generating, blue when loaded and ready, red while stopping and a small gray star when idle. Ollama, LM Studio and llama.cpp servers don’t report their progress, so a green star turns beside the waiting message instead.
 
 ![The model status while loading in amber, generating in green and loaded in blue](model-status.png)
 
