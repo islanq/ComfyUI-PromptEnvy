@@ -1,0 +1,263 @@
+/* Windows built around a list: library, memory, vocabulary, dictionary and wildcards. */
+
+/* Library and prompt pairs */
+dialog.pe-modal.pe-library {
+    width: min(790px, 94vw);
+    height: min(540px, 88dvh);
+    min-width: min(350px, 95vw);
+    min-height: min(410px, 85dvh);
+    padding: 20px;
+}
+
+.pe-library .pe-container {
+    flex: 1;
+    min-height: 160px;
+    overflow: auto;
+}
+
+.pe-library main {
+    min-height: 100%;
+}
+
+.pe-library .tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pe-library .column {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.pe-library label {
+    display: inline;
+    font-size: 14px;
+}
+
+.pe-library :is(input, select, textarea, button):where(:not(.pe-button-close)) {
+    min-width: 0;
+    padding: 8px;
+    color: inherit;
+    background: var(--pe-control);
+    border: 1px solid var(--pe-control-border);
+    border-radius: 9px;
+}
+
+.pe-library :is(select[size], textarea, .column > input, .pe-library-row > input) {
+    border-color: var(--pe-field-border);
+    border-radius: 10px;
+    background: var(--pe-field);
+}
+
+.pe-library :is(.column > input, .pe-library-row > input) {
+    padding: 9px 12px;
+    font: 14px var(--pe-font);
+}
+
+.pe-library-row {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+}
+
+.pe-library-row > input {
+    flex: 1;
+}
+
+.pe-library .pe-search {
+    flex: 1;
+}
+
+.pe-library-side {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 600;
+}
+
+.pe-library textarea {
+    flex: 1 0 auto;
+    height: auto;
+    min-height: 140px;
+    margin: 0;
+}
+
+.pe-library select[size] {
+    /* A plain 1 means 0%, which falls back to the full list height here. */
+    flex: 1 1 0px;
+    min-height: 140px;
+}
+
+/* Side by side, the list and text give up height first so the buttons below them stay in view. */
+@container (min-width: 631px) {
+    .pe-library :is(select[size], textarea) {
+        min-height: 80px;
+    }
+}
+
+:is(.pe-library, .pe-memory, .pe-wildcards, .pe-vocab) option {
+    padding: 8px 9px;
+    border-radius: 7px;
+}
+
+:is(.pe-library, .pe-memory, .pe-wildcards, .pe-vocab) option:hover {
+    background: var(--pe-hover);
+}
+
+/* Browsers draw their own color behind the chosen option, so cover it with a gradient. */
+:is(.pe-library, .pe-memory, .pe-wildcards, .pe-vocab) option:checked {
+    background: linear-gradient(color-mix(in srgb, var(--pe-write) 22%, var(--pe-field)) 0 100%);
+}
+
+.pe-library footer p {
+    flex: 1;
+}
+
+:is(.pe-memory, .pe-wildcards) :is(input, select[size], textarea) {
+    min-width: 0;
+    margin: 0;
+    border: 1px solid var(--pe-field-border);
+    border-radius: 10px;
+    color: inherit;
+    background: var(--pe-field);
+}
+
+.pe-memory input {
+    flex: none;
+    padding: 9px 12px;
+    font: 14px var(--pe-font);
+}
+
+.pe-memory select[size] {
+    flex: 1 1 100px;
+    padding: 4px;
+    font: 14px var(--pe-font);
+}
+
+.pe-memory textarea {
+    flex: 1 1 100px;
+    height: auto;
+    min-height: 80px;
+}
+
+/* Vocabulary */
+dialog.pe-modal.pe-vocab {
+    width: min(760px, 92vw);
+    height: min(620px, 88dvh);
+    min-width: min(340px, 94vw);
+    min-height: min(300px, 85dvh);
+    line-height: 1.5;
+}
+
+.pe-vocab :is(form, nav) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pe-vocab form > input {
+    flex: 1 1 140px;
+    min-width: 0;
+    padding: 8px 12px;
+    font: 14px var(--pe-font);
+}
+
+:is(.pe-vocab, .pe-dictionary) :is(form > input, select[size]) {
+    border: 1px solid var(--pe-field-border);
+    border-radius: 10px;
+    color: inherit;
+    background: var(--pe-field);
+}
+
+:is(.pe-vocab, .pe-dictionary) .pe-search {
+    flex: none;
+}
+
+.pe-vocab section:has(select[size]) {
+    flex: 1 0 auto;
+}
+
+.pe-vocab select[size] {
+    flex: 1 0 130px;
+    min-height: 130px;
+    padding: 4px;
+    font: 14px var(--pe-font);
+}
+
+/* Personal dictionary */
+dialog.pe-modal.pe-dictionary {
+    height: min(620px, 88dvh);
+}
+
+.pe-dictionary section {
+    flex: none;
+}
+
+.pe-dictionary section:last-of-type {
+    flex: 1 0 auto;
+}
+
+.pe-dictionary textarea {
+    flex: 1 0 100px;
+    height: auto;
+    margin: 0;
+}
+
+.pe-dictionary .pe-picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-height: 145px;
+    overflow: auto;
+}
+
+.pe-dictionary .pe-picks button {
+    padding: 5px 10px;
+    border-radius: 99px;
+    font-size: 13px;
+}
+
+/* Wildcard lists */
+dialog.pe-modal.pe-wildcards {
+    width: min(860px, 94vw);
+    height: min(600px, 90dvh);
+}
+
+.pe-panel.pe-wildcards main {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(180px, 1fr) minmax(0, 3fr);
+    gap: 12px;
+    min-height: 0;
+}
+
+.pe-wildcards nav {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.pe-wildcards select[size]:not([hidden]) {
+    flex: 1 1 100px;
+    padding: 4px;
+    font: 14px var(--pe-font);
+}
+
+.pe-wildcards textarea {
+    height: auto;
+    min-height: 160px;
+}
+
+@media (width < 640px) {
+    .pe-panel.pe-wildcards main {
+        grid-template-rows: minmax(150px, 1fr) minmax(160px, 1fr);
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

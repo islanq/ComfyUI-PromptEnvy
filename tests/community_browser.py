@@ -18,6 +18,12 @@ with open_editor() as (page, _):
     ideas = page.locator(".pe-recommendations[open]")
     ideas.get_by_text("1 run · 1 liked · with portrait", exact=True).wait_for()
     assert not ideas.get_by_text("weak light").count()
+    row = ideas.locator(".pe-suggestion").first
+    color = "el => getComputedStyle(el).backgroundColor"
+    page.mouse.move(0, 0)
+    resting = row.evaluate(color)
+    row.hover()
+    assert row.evaluate(color) != resting, "suggestion does not light up under the pointer"
     page.evaluate('prefs["PromptEnvy.Community.CivitaiKey"]="test-prefill"')
     ideas.get_by_text("Community", exact=True).click()
     community = page.locator(".pe-community")

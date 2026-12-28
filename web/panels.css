@@ -1,437 +1,53 @@
-/* Sizes and layout for individual panels. Shared rules are in ui.css. */
-
-/* Recipes and bundles */
-dialog.pe-modal.pe-recipes {
-    width: min(980px, 94vw);
-    height: min(680px, 92dvh);
-    min-width: min(360px, 94vw);
-    min-height: min(420px, 90dvh);
-    max-height: 96dvh;
-    line-height: 1.5;
-    container-type: inline-size;
-    --pe-step-1: #338ced;
-    --pe-step-2: #e76624;
-    --pe-step-3: #00a888;
-    --pe-step-4: #d28e05;
-    --pe-step-5: #e24d8b;
-    --pe-step-6: #0aac23;
-    --pe-step-7: #9887ef;
-    --pe-step-8: #eb6263;
-}
-
-.pe-recipes[open] {
-    gap: 14px;
-}
-
-.pe-recipes :is(footer, nav, .row) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 7px;
-}
-
-.pe-recipes footer {
-    padding-top: 0;
-    border-top: 0;
-}
-
-.pe-recipes :is(input, select, textarea, button):where(:not(.pe-button-close)) {
-    min-width: 0;
-    padding: 7px;
-    color: inherit;
-    background: var(--pe-control);
-    border: 1px solid var(--pe-control-border);
-    border-radius: 6px;
-}
-
-.pe-recipes nav > input {
-    flex: 1 1 160px;
-    padding: 8px 12px;
-    border-radius: 10px;
-    border-color: var(--pe-field-border);
-    background: var(--pe-field);
-}
-
-.pe-recipes nav button.pe-icon-button {
-    width: 34px;
-    height: 34px;
-    font-size: 16px;
-}
-
-.pe-panel.pe-recipes main {
-    display: grid;
-    flex: 1;
-    grid-template: minmax(0, 1fr) / 1fr 1fr;
-    gap: 14px;
-    min-height: 230px;
-}
-
-@container (max-width: 700px) {
-    .pe-panel.pe-recipes main {
-        grid-template: minmax(0, 1fr) minmax(0, 1fr) / 1fr;
-    }
-}
-
-.pe-recipes section {
-    min-width: 0;
-    padding: 14px;
-    border-radius: 12px;
-    background: var(--pe-card);
+/* Smaller windows: debug, inspector, LoRA search, transfer, stash, prompt check, cleanup and edit prompt. */
+dialog.pe-modal.pe-api-debug {
+    width: min(800px, 92vw);
+    height: min(660px, 86vh);
+    max-height: 94vh;
+    padding: 16px;
     overflow: auto;
+    resize: both;
 }
 
-.pe-recipes article {
-    margin: 8px 0;
-    padding: 10px;
-    border: 1px solid var(--pe-divider);
-    border-radius: 10px;
-    background: var(--pe-surface);
-}
-
-.pe-recipes article .row > .pe-icon {
-    color: var(--pe-quiet);
-}
-
-.pe-recipes section > .row > select {
-    flex: 1;
-}
-
-.pe-recipes article[draggable] {
-    cursor: grab;
-}
-
-.pe-recipes section > .pe-panel-title {
-    margin-bottom: 10px;
-}
-
-.pe-recipes article label {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    margin-right: auto;
-    font-size: 14px;
-}
-
-.pe-recipes article label.caption {
-    display: block;
-    margin-top: 8px;
-    font-size: 12px;
-}
-
-.pe-recipes article :is(textarea, input[type=text]) {
-    width: 100%;
-    margin-top: 7px;
-    padding: 8px 10px;
-    box-sizing: border-box;
-    border-color: var(--pe-field-border);
-    border-radius: 9px;
-    background: var(--pe-field);
-    cursor: text;
-}
-
-.pe-recipes article textarea {
-    height: auto;
-    font: 13.3333px var(--pe-font-code);
-}
-
-.pe-recipes article[data-current] {
-    border-color: var(--step);
-    box-shadow: inset 3px 0 var(--step);
-}
-
-.pe-step-number {
-    min-width: 22px;
-    padding: 1px 4px;
-    box-sizing: border-box;
-    border: 2px solid var(--step);
-    border-radius: 12px;
-    font-size: 12px;
-    font-weight: 700;
-    text-align: center;
-}
-
-.pe-recipes section:has(.pe-recipe-text) {
+.pe-api-debug[open] {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-}
-
-.pe-recipes section:has(.pe-recipe-text) .row > .pe-select {
-    margin-left: auto;
-}
-
-.pe-recipes article .row + .row {
-    margin-top: 8px;
-}
-
-.pe-recipes .pe-toolbar > div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
-}
-
-.pe-recipes .pe-toolbar button {
-    min-width: 32px;
-    padding: 3px 9px;
-    border-bottom: 3px solid var(--step, var(--pe-control-border));
-}
-
-.pe-recipes main button[aria-pressed=true] {
-    border-color: var(--step, var(--pe-accent));
-    background: color-mix(in srgb, var(--step, var(--pe-accent)) 30%, transparent);
-}
-
-.pe-recipe-caption {
-    font-size: 13px;
-    font-weight: 600;
-}
-
-.pe-recipe-text {
-    flex: 1;
-    min-height: 60px;
-    margin: 0;
-    padding: 10px;
-    overflow: auto;
-    border: 1px solid var(--pe-field-border);
-    border-radius: 10px;
-    background: var(--pe-field);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font: 14px/1.7 var(--pe-font-code);
-}
-
-.pe-recipe-text[aria-busy=true] {
-    opacity: .6;
-}
-
-.pe-recipe-text ins {
-    border-bottom: 2px solid var(--step);
-    border-radius: 3px 3px 0 0;
-    background: color-mix(in srgb, var(--step) 35%, transparent);
-    text-decoration: none;
-}
-
-.pe-recipe-text del {
-    opacity: .75;
-    text-decoration: line-through 2px var(--step);
-}
-
-.pe-recipe-text del + ins {
-    margin-left: 4px;
-}
-
-.pe-recipes small {
-    opacity: .8;
-}
-
-/* Library and prompt pairs */
-dialog.pe-modal.pe-library {
-    width: min(790px, 94vw);
-    height: min(540px, 88dvh);
-    min-width: min(350px, 95vw);
-    min-height: min(410px, 85dvh);
-    padding: 20px;
-}
-
-.pe-library .pe-container {
-    flex: 1;
-    min-height: 160px;
-    overflow: auto;
-}
-
-.pe-library main {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-    gap: 16px;
-    min-height: 100%;
-}
-
-.pe-library .tools {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-.pe-library .column {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    min-width: 0;
-}
-
-.pe-library label {
-    display: inline;
-    font-size: 14px;
-}
-
-.pe-library :is(input, select, textarea, button):where(:not(.pe-button-close)) {
-    min-width: 0;
-    padding: 8px;
-    color: inherit;
-    background: var(--pe-control);
-    border: 1px solid var(--pe-control-border);
-    border-radius: 9px;
-}
-
-.pe-library :is(select[size], textarea, .column > input, .pe-library-row > input) {
-    border-color: var(--pe-field-border);
-    border-radius: 10px;
-    background: var(--pe-field);
-}
-
-.pe-library :is(.column > input, .pe-library-row > input) {
-    padding: 9px 12px;
-    font: 14px var(--pe-font);
-}
-
-.pe-library-row {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 6px;
-}
-
-.pe-library-row > input {
-    flex: 1;
-}
-
-.pe-library .pe-search {
-    flex: 1;
-}
-
-.pe-library button.pe-icon-button {
-    width: 34px;
-    height: 34px;
-    padding: 0;
-    font-size: 16px;
-}
-
-.pe-library .pe-select select {
-    padding: 0 30px 0 34px;
-}
-
-.pe-library-side {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-weight: 600;
-}
-
-.pe-library textarea {
-    flex: 1 0 auto;
-    height: auto;
-    min-height: 140px;
-    margin: 0;
-}
-
-.pe-library select[size] {
-    /* A plain 1 means 0%, which falls back to the full list height here. */
-    flex: 1 1 0px;
-    min-height: 140px;
-}
-
-/* Side by side, the list and text give up height first so the buttons below them stay in view. */
-@container (min-width: 631px) {
-    .pe-library :is(select[size], textarea) {
-        min-height: 80px;
-    }
-}
-
-:is(.pe-library, .pe-memory, .pe-wildcards, .pe-vocab) option {
-    padding: 8px 9px;
-    border-radius: 7px;
-}
-
-:is(.pe-library, .pe-memory, .pe-wildcards, .pe-vocab) option:hover {
-    background: var(--pe-hover);
-}
-
-/* Browsers draw their own color behind the chosen option, so cover it with a gradient. */
-:is(.pe-library, .pe-memory, .pe-wildcards, .pe-vocab) option:checked {
-    background: linear-gradient(color-mix(in srgb, var(--pe-write) 22%, var(--pe-field)) 0 100%);
-}
-
-.pe-library footer p {
-    flex: 1;
-}
-
-/* Lines of controls, and cards side by side */
-.pe-panel-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-}
-
-.pe-seed-bar[hidden] {
-    display: none;
-}
-
-.pe-modal .pe-seed-bar input {
-    flex: none;
-    width: 170px;
-    height: 34px;
-    padding: 0 10px;
-    box-sizing: border-box;
-    border: 1px solid var(--pe-field-border);
-    border-radius: 9px;
-    background: var(--pe-field);
-}
-
-.pe-panel-cards,
-.pe-memory main {
-    display: grid;
-    flex: 1;
-    grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
     gap: 12px;
 }
 
-:is(.pe-memory, .pe-ai, .pe-transfer, .pe-critique, .pe-vocab, .pe-dictionary, .pe-image-import .pe-panel-cards) section {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    min-width: 0;
-    padding: 14px;
-    border-radius: 12px;
-    background: var(--pe-card);
+.pe-api-debug :is(small, [role=status]) {
+    color: var(--pe-quiet);
 }
 
-:is(.pe-memory, .pe-wildcards) :is(input, select[size], textarea) {
-    min-width: 0;
+.pe-api-debug textarea {
+    flex: 1;
+    min-height: 120px;
+    padding: 12px;
+    resize: none;
+    font: 13px/1.5 var(--pe-font-code);
+}
+
+dialog.pe-modal.pe-model-debug {
+    width: min(740px, 90vw);
+    height: min(520px, 75dvh);
+    min-width: min(320px, 95vw);
+    min-height: min(160px, 95dvh);
+    padding-bottom: 24px;
+    resize: none;
+    overflow: hidden;
+}
+
+.pe-model-debug .pe-modal-header {
+    height: 52px;
+    box-sizing: border-box;
+}
+
+.pe-model-debug pre {
+    height: calc(100% - 52px);
     margin: 0;
-    border: 1px solid var(--pe-field-border);
-    border-radius: 10px;
-    color: inherit;
-    background: var(--pe-field);
-}
-
-.pe-memory input {
-    flex: none;
-    padding: 9px 12px;
-    font: 14px var(--pe-font);
-}
-
-.pe-panel-row > input {
-    flex: 1 1 160px;
-}
-
-.pe-memory select[size] {
-    flex: 1 1 100px;
-    padding: 4px;
-    font: 14px var(--pe-font);
-}
-
-.pe-memory textarea {
-    flex: 1 1 100px;
-    height: auto;
-    min-height: 80px;
-}
-
-.pe-memory button.pe-icon-button {
-    width: 34px;
-    height: 34px;
-    font-size: 16px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
 }
 
 /* Seed and cache inspector */
@@ -469,11 +85,6 @@ dialog.pe-modal.pe-inspector {
 
 .pe-inspector .pe-modal-header .pe-button-close {
     margin-left: 0;
-}
-
-.pe-inspector .pe-button-primary {
-    color: var(--pe-primary-text);
-    background: var(--pe-primary);
 }
 
 .pe-inspector th button {
@@ -532,85 +143,6 @@ dialog.pe-modal.pe-inspector {
 
 .pe-inspector :is(td[data-state=Failed], td.changed) {
     color: var(--pe-refine);
-}
-
-/* Vocabulary */
-dialog.pe-modal.pe-vocab {
-    width: min(760px, 92vw);
-    height: min(620px, 88dvh);
-    min-width: min(340px, 94vw);
-    min-height: min(300px, 85dvh);
-    line-height: 1.5;
-}
-
-.pe-vocab :is(form, nav) {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-}
-
-.pe-vocab form > input {
-    flex: 1 1 140px;
-    min-width: 0;
-    padding: 8px 12px;
-    font: 14px var(--pe-font);
-}
-
-:is(.pe-vocab, .pe-dictionary) :is(form > input, select[size], textarea) {
-    border: 1px solid var(--pe-field-border);
-    border-radius: 10px;
-    color: inherit;
-    background: var(--pe-field);
-}
-
-:is(.pe-vocab, .pe-dictionary) .pe-search {
-    flex: none;
-}
-
-.pe-vocab section:has(select[size]) {
-    flex: 1 0 auto;
-}
-
-.pe-vocab select[size] {
-    flex: 1 0 130px;
-    min-height: 130px;
-    padding: 4px;
-    font: 14px var(--pe-font);
-}
-
-/* Personal dictionary */
-dialog.pe-modal.pe-dictionary {
-    height: min(620px, 88dvh);
-}
-
-.pe-dictionary section {
-    flex: none;
-}
-
-.pe-dictionary section:last-of-type {
-    flex: 1 0 auto;
-}
-
-.pe-dictionary textarea {
-    flex: 1 0 100px;
-    width: 100%;
-    height: auto;
-    margin: 0;
-}
-
-.pe-dictionary .pe-picks {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    max-height: 145px;
-    overflow: auto;
-}
-
-.pe-dictionary .pe-picks button {
-    padding: 5px 10px;
-    border-radius: 99px;
-    font-size: 13px;
 }
 
 /* LoRA search under a template */
@@ -739,21 +271,12 @@ dialog.pe-modal.pe-transfer {
     grid-column: 1 / -1;
 }
 
-.pe-transfer p {
-    margin: 0;
-}
-
 .pe-transfer section > p {
     flex: 1;
 }
 
 .pe-transfer textarea {
-    width: 100%;
     margin: 0;
-    border: 1px solid var(--pe-field-border);
-    border-radius: 10px;
-    color: inherit;
-    background: var(--pe-field);
 }
 
 .pe-transfer label:not([hidden]) {
@@ -784,168 +307,16 @@ dialog.pe-modal.pe-stash {
     background: var(--pe-card);
 }
 
-:is(.pe-stash, .pe-image-import) textarea {
-    width: 100%;
-    min-height: 90px;
-    margin: 0;
-    border: 1px solid var(--pe-field-border);
-    border-radius: 10px;
-    color: inherit;
-    background: var(--pe-field);
-}
-
 .pe-stash textarea {
     height: 90px;
+    min-height: 90px;
+    margin: 0;
 }
 
 .pe-stash nav {
     display: flex;
     align-items: center;
     justify-content: space-between;
-}
-
-.pe-stash nav button.pe-icon-button {
-    width: 34px;
-    height: 34px;
-    font-size: 16px;
-}
-
-/* Image import */
-dialog.pe-modal.pe-image-import {
-    width: min(820px, 94vw);
-    height: min(720px, 92dvh);
-}
-
-.pe-image-import [hidden] {
-    display: none !important;
-}
-
-.pe-panel.pe-image-import .pe-modal-header .pe-button-close {
-    margin-left: 0;
-}
-
-.pe-panel.pe-image-import main {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.pe-image-import main > * {
-    flex: none;
-}
-
-.pe-image-import main > .pe-panel-cards {
-    flex: 1 0 auto;
-}
-
-.pe-image-import .pe-select select {
-    width: 100%;
-}
-
-.pe-image-import .drop {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    padding: 16px;
-    border: 2px dashed var(--pe-control-border);
-    border-radius: 12px;
-}
-
-.pe-image-import .drop img {
-    max-width: 100%;
-    max-height: 180px;
-    border-radius: 8px;
-}
-
-.pe-image-import section label {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font: 600 14px var(--pe-font);
-}
-
-.pe-image-import details[open] {
-    flex: none;
-    min-height: 0;
-}
-
-.pe-image-import details[open] > button {
-    margin: 8px 0;
-}
-
-:is(.pe-ai, .pe-image-import) summary .pe-icon {
-    display: inline;
-    margin: 0 6px;
-    vertical-align: -.25em;
-}
-
-.pe-panel :is([data-workflow], .pe-image-json) textarea {
-    font: 13px/1.5 var(--pe-font-code);
-    white-space: pre;
-}
-
-.pe-image-import [data-workflow] textarea {
-    height: 260px;
-}
-
-:is(.pe-image-import, .pe-image-json) nav {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin: 8px 0;
-}
-
-dialog.pe-modal.pe-image-json {
-    width: min(620px, 92vw);
-    height: min(680px, 86dvh);
-}
-
-.pe-image-json > textarea {
-    flex: 1;
-    min-height: 120px;
-    resize: none;
-}
-
-/* Imported images */
-.pe-import-gallery form {
-    display: flex;
-    gap: 8px;
-}
-
-.pe-panel.pe-import-gallery .pe-import-gallery-grid {
-    display: grid;
-    flex: 1;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    align-content: start;
-    gap: 12px;
-}
-
-.pe-import-gallery-grid a {
-    display: grid;
-    gap: 6px;
-    padding: 8px;
-    border: 1px solid transparent;
-    border-radius: 12px;
-    color: inherit;
-    background: var(--pe-card);
-    font-size: 13px;
-    text-decoration: none;
-    overflow-wrap: anywhere;
-}
-
-.pe-import-gallery-grid a:hover {
-    border-color: var(--pe-accent);
-}
-
-.pe-import-gallery-grid img {
-    width: 100%;
-    aspect-ratio: 1;
-    border-radius: 8px;
-    object-fit: cover;
 }
 
 /* Prompt check */
@@ -1061,190 +432,9 @@ dialog.pe-modal.pe-quick-prompt {
     min-height: 76px;
     padding: 10px;
     resize: none;
-    border-color: var(--pe-field-border);
-    border-radius: 10px;
-    background: var(--pe-field);
     font: 14px/1.5 var(--pe-font-code);
 }
 
 .pe-quick-prompt [role=status] {
     margin: 0;
-}
-
-/* Local AI */
-dialog.pe-modal.pe-ai {
-    width: min(860px, 94vw);
-    height: min(780px, 90dvh);
-}
-
-/* Two classes, so that this wins over the editor around it. */
-.pe-panel.pe-ai main {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.pe-ai main > * {
-    flex: none;
-}
-
-.pe-ai main > .pe-panel-cards {
-    flex: 1 0 auto;
-}
-
-.pe-ai :is(textarea, section > select) {
-    width: 100%;
-    min-width: 0;
-    margin: 0;
-    border: 1px solid var(--pe-field-border);
-    border-radius: 10px;
-    color: inherit;
-    background: var(--pe-field);
-}
-
-.pe-ai section > select {
-    padding: 8px 10px;
-    font: 14px var(--pe-font);
-}
-
-.pe-ai textarea {
-    min-height: 90px;
-    flex: 1;
-}
-
-.pe-ai .pe-model-search {
-    margin: 0;
-}
-
-:is(.pe-ai section, .pe-wildcards nav) > .pe-search {
-    flex: none;
-}
-
-/* The debug button sits beside Close. */
-.pe-ai.pe-panel .pe-modal-header .pe-button-close {
-    margin-left: 0;
-}
-
-.pe-ai .pe-panel-row label {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.pe-ai .pe-panel-row label input[type=number] {
-    height: 34px;
-    box-sizing: border-box;
-    padding: 0 10px;
-    border: 1px solid var(--pe-control-border);
-    border-radius: 9px;
-    color: inherit;
-    background: var(--pe-control);
-    font: 13px var(--pe-font);
-}
-
-.pe-ai .pe-panel-row input[type=number] {
-    width: 6em;
-}
-
-.pe-ai-native {
-    display: grid;
-    gap: 10px;
-}
-
-.pe-ai-native[hidden] {
-    display: none;
-}
-
-.pe-ai :is(.pe-monitor, .pe-ai-results) strong {
-    font-size: 13px;
-}
-
-.pe-ai .pe-monitor {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.pe-ai .pe-panel-row .pe-button-accept {
-    margin-left: auto;
-}
-
-.pe-ai .pe-panel-row small {
-    flex: 1 1 200px;
-    color: var(--pe-quiet);
-}
-
-.pe-ai details[open] {
-    flex: none;
-    min-height: 0;
-}
-
-.pe-ai-roots {
-    max-height: 120px;
-    overflow: auto;
-    white-space: pre-line;
-    overflow-wrap: anywhere;
-}
-
-.pe-ai-live {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-
-.pe-ai-results {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-    gap: 12px;
-}
-
-.pe-ai-results > div {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-    min-width: 0;
-    padding: 14px;
-    border-radius: 12px;
-    background: var(--pe-card);
-    overflow-wrap: anywhere;
-}
-
-/* Wildcard lists */
-dialog.pe-modal.pe-wildcards {
-    width: min(860px, 94vw);
-    height: min(600px, 90dvh);
-}
-
-.pe-panel.pe-wildcards main {
-    display: grid;
-    flex: 1;
-    grid-template-columns: minmax(180px, 1fr) minmax(0, 3fr);
-    gap: 12px;
-    min-height: 0;
-}
-
-.pe-wildcards nav {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
-}
-
-.pe-wildcards select[size]:not([hidden]) {
-    flex: 1 1 100px;
-    padding: 4px;
-    font: 14px var(--pe-font);
-}
-
-.pe-wildcards textarea {
-    height: auto;
-    min-height: 160px;
-}
-
-@media (width < 640px) {
-    .pe-panel.pe-wildcards main {
-        grid-template-rows: minmax(150px, 1fr) minmax(160px, 1fr);
-        grid-template-columns: minmax(0, 1fr);
-    }
 }

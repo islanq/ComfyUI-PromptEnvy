@@ -1,0 +1,133 @@
+/* The Local AI window. Zen and the model dashboard are in rewrite.css. */
+dialog.pe-modal.pe-ai {
+    width: min(860px, 94vw);
+    height: min(780px, 90dvh);
+}
+
+/* Two classes, so that this wins over the editor around it. */
+.pe-panel.pe-ai main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.pe-ai main > * {
+    flex: none;
+}
+
+.pe-ai main > .pe-panel-cards {
+    flex: 1 0 auto;
+}
+
+.pe-ai textarea {
+    min-height: 90px;
+    margin: 0;
+}
+
+.pe-ai section > select {
+    width: 100%;
+    min-width: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--pe-field-border);
+    border-radius: 10px;
+    color: inherit;
+    background: var(--pe-field);
+    font: 14px var(--pe-font);
+}
+
+.pe-ai .pe-model-search {
+    margin: 0;
+}
+
+:is(.pe-ai section, .pe-wildcards nav) > .pe-search {
+    flex: none;
+}
+
+/* The debug button sits beside Close. */
+.pe-ai.pe-panel .pe-modal-header .pe-button-close {
+    margin-left: 0;
+}
+
+.pe-ai .pe-panel-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.pe-ai .pe-panel-row label input[type=number] {
+    height: 34px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    border: 1px solid var(--pe-control-border);
+    border-radius: 9px;
+    color: inherit;
+    background: var(--pe-control);
+    font: 13px var(--pe-font);
+}
+
+.pe-ai .pe-panel-row input[type=number] {
+    width: 6em;
+}
+
+.pe-ai-native {
+    display: grid;
+    gap: 10px;
+}
+
+.pe-ai-native[hidden] {
+    display: none;
+}
+
+.pe-ai :is(.pe-monitor, .pe-ai-results) strong {
+    font-size: 13px;
+}
+
+.pe-ai .pe-monitor {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pe-ai .pe-panel-row .pe-button-accept {
+    margin-left: auto;
+}
+
+.pe-ai .pe-panel-row small {
+    flex: 1 1 200px;
+    color: var(--pe-quiet);
+}
+
+.pe-ai details[open] {
+    flex: none;
+    min-height: 0;
+}
+
+.pe-ai-roots {
+    max-height: 120px;
+    overflow: auto;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.pe-ai-live {
+    white-space: pre-wrap;
+}
+
+.pe-ai-results {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+    gap: 12px;
+}
+
+.pe-ai-results > div {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--pe-card);
+    overflow-wrap: anywhere;
+}

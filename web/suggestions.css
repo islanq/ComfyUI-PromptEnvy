@@ -1,0 +1,71 @@
+/* Suggestions and the word lists that follow the cursor. */
+.pe-suggestion-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.pe-recommendations :is(.pe-panel-scroll, section) {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+}
+
+.pe-panel.pe-recommendations .pe-personal {
+    flex: none;
+    min-height: 0;
+    border: 0;
+    background: var(--pe-card);
+}
+
+.pe-personal .pe-suggestion-tools {
+    margin: 10px 0;
+}
+
+.pe-recommendations button.pe-suggestion:not([hidden]):has(> .pe-icon) {
+    display: flex;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 9px 12px;
+    border-color: transparent;
+    border-radius: 10px;
+    background: var(--pe-card);
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.pe-recommendations button.pe-suggestion:not([hidden]):hover:enabled {
+    background: var(--pe-hover);
+}
+
+.pe-suggestion span {
+    min-width: 0;
+}
+
+.pe-suggestion small {
+    display: block;
+    margin-top: 2px;
+    color: var(--pe-quiet);
+}
+
+.pe-suggestions .pe-next-word {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    width: 100%;
+    padding: 6px;
+    font: inherit;
+    text-align: left;
+    border: 0;
+    cursor: pointer;
+}
+
+.pe-suggestions .pe-next-word small {
+    opacity: .7;
+    white-space: nowrap;
+}
+
+.pe-suggestions .pe-from-community small {
+    color: var(--pe-keep);
+    opacity: 1;
+}

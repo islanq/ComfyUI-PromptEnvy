@@ -39,7 +39,7 @@ Shared helpers keep features consistent, so use them before writing a new versio
 
 ## Colors, fonts and icons
 
-`web/tokens.css` holds the shared colors, fonts and sizes. Use its variables in the other stylesheets. Window backgrounds and text follow ComfyUI's theme, and each `light-dark()` color has a light and a dark version.
+`web/tokens.css` holds the shared colors, fonts and sizes. Use its variables in the other stylesheets. `ui.css` styles what every window shares, such as buttons, text boxes and resizable panels. Each large window has its own file, such as `recipes.css` or `community.css`, and `panels.css` covers the small ones. Files load in the order listed in `web/ui.js`, so a window's rule wins over an equally specific shared one. Window backgrounds and text follow ComfyUI's theme, and each `light-dark()` color has a light and a dark version.
 
 Icon colors show the kind of tool: `write` puts words in the prompt, `keep` finds and restores work, `refine` cleans and checks, `direct` covers models, LoRAs and other nodes, and `remove` deletes or closes.
 

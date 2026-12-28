@@ -1,5 +1,6 @@
-// Panel sizes follow the shared rules so they win.
-const stylesheets = ["ui.css", "panels.css", "rewrite.css", "editor.css"];
+// Each window's rules follow the shared ones, so they win.
+const stylesheets = ["ui.css", "community.css", "suggestions.css", "panels.css", "recipes.css", "library.css", "images.css",
+    "local_ai.css", "rewrite.css", "editor.css"];
 
 let themeReady, stylesReady, promptCount = 0;
 
