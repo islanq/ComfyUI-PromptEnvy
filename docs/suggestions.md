@@ -12,7 +12,7 @@ Start a comma-separated tag with two letters, or press **Ctrl+Space** after a co
 
 ![A menu under the prompt offering the next word and a whole phrase, with how many recorded prompts used each](next-words.png)
 
-With **Record executed prompts** on, the editor learns your wording and offers the next word as you type, inside sentences as well as tags. Press **Tab** to accept it. A space is added and the word after it is offered, so you can keep pressing Tab. When your prompts agree on a longer phrase, it appears last: press **↑** once to reach it. The number shows how many of your recorded prompts used it. **Ctrl+Space** also shows weaker guesses.
+With **Record executed prompts** on, the editor learns your wording and offers the next word as you type, inside sentences as well as tags. The menu opens just under the word you are typing, or above it when there is no room. Press **Tab** to accept it. A space is added and the word after it is offered, so you can keep pressing Tab. When your prompts agree on a longer phrase, it appears last: press **↑** once to reach it. The number shows how many of your recorded prompts used it. **Ctrl+Space** also shows weaker guesses.
 
 ![After a comma the menu offers wording that goes with the rest of the prompt](paired-words.png)
 
@@ -20,7 +20,7 @@ Start a new part of the prompt, after a comma, period or line break, and the men
 
 Predictions come from your latest 3,000 runs, separately for positive and negative prompts, and skip runs rated 1–2. Each distinct prompt counts once. New runs are learned right away and deleted runs are forgotten. Code blocks, script expressions, comments, wildcards, macros and LoRA tags are never learned, and nothing is offered while you type inside them. Everything stays on your ComfyUI server and in this browser. Turn this off with **Predict next words** in **Settings → PromptEnvy → Autocomplete**.
 
-Predictions appear in **Resolve & Preview** and the quick prompt editor. Text boxes on the nodes themselves only suggest wildcards.
+Predictions appear in **Resolve & Preview** and the quick prompt editor. On the classic canvas, the PromptEnvy node's own text box offers them too. With Nodes 2.0, text boxes on nodes have no suggestions, so write in **Resolve & Preview** to get them.
 
 ### Tags
 

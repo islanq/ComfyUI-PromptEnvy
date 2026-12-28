@@ -1,12 +1,10 @@
 // A phone-style magnifier that follows the pointer while text is being selected in a PromptEnvy window.
 import { element } from "./components.js";
+import { textStyles } from "./text_place.js";
 
 export const magnifierSetting = "PromptEnvy.Windows.Magnifier";
 const boxes = "textarea, .pe-zen-context-result, .pe-thinking div";
 const zoom = 1.7;
-// What decides where each letter of a text box goes.
-export const textStyles = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight", "letterSpacing", "wordSpacing", "tabSize", "textIndent",
-    "textTransform", "whiteSpace", "overflowWrap", "wordBreak", "direction", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft"];
 
 // Return the text, the selected range and the end being dragged.
 function selected(box) {
