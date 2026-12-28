@@ -1,6 +1,7 @@
 """Local LoRA metadata and suggestions scoped to the active history database."""
 from collections import Counter, defaultdict
 import json
+import os
 from pathlib import Path
 import re
 
@@ -172,6 +173,7 @@ def inspect_lora(db, data, folders):
     result.update(original_url=catalog_item["original_url"], personal_notes=catalog_item["personal_notes"],
                   triggers=catalog_item["triggers"])
     result["words"] = json.loads(row[0]) if row else []
+    result.update(bytes=Path(file).stat().st_size, recycles=os.name == "nt")
     result.update(recommendations(db, key, files))
     if result["partners"]:
         names = [name, *(item["name"] for item in result["partners"])]

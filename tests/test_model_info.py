@@ -233,7 +233,7 @@ class ModelInfo(TestCase):
             part.write_bytes(b"GGUF")
         folder = self.root / "folder"
         (folder / "inner").mkdir(parents=True)
-        with patch.object(model_info, "_recycle") as recycle, patch.object(native_ai, "let_go") as let_go:
+        with patch.object(model_info, "recycle") as recycle, patch.object(native_ai, "let_go") as let_go:
             model_info.lock(self.path, True)
             self.assertTrue(self.describe()["locked"])
             with self.assertRaisesRegex(ValueError, "locked"):

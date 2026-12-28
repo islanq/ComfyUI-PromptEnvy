@@ -1,6 +1,5 @@
 """What each local model is, how fast it has run here, and its Hugging Face page."""
 from contextlib import closing
-import ctypes
 from functools import lru_cache
 import hashlib
 import html
@@ -9,13 +8,12 @@ import logging
 import os
 from pathlib import Path
 import re
-import shutil
 import sqlite3
 import time
 from urllib.parse import quote
 
 from .lora_lookup import _fetch
-from .user_files import file_sha256
+from .user_files import file_sha256, recycle
 from .vision import gguf_fields
 
 DATABASE = Path(__file__).resolve().parent / "user" / "local_models.sqlite3"
@@ -259,24 +257,6 @@ def lock(path, locked):
     return dict(locked=locked)
 
 
-class _FileOperation(ctypes.Structure):
-    _fields_ = [("window", ctypes.c_void_p), ("function", ctypes.c_uint), ("source", ctypes.c_void_p), ("target", ctypes.c_void_p),
-                ("flags", ctypes.c_ushort), ("aborted", ctypes.c_int), ("names", ctypes.c_void_p), ("title", ctypes.c_void_p)]
-
-
-def _recycle(paths):
-    """Move to the Recycle Bin on Windows. Python has no equivalent elsewhere, so delete there."""
-    if os.name != "nt":
-        for path in paths:
-            shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
-        return
-    source = ctypes.create_unicode_buffer("\0".join(map(str, paths)) + "\0")
-    # Delete with undo, no prompts or progress, but let Windows ask if a file is too large for the bin.
-    operation = _FileOperation(function=3, source=ctypes.addressof(source), flags=0x40 | 0x10 | 0x4 | 0x400 | 0x4000)
-    if ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation)) or operation.aborted or any(p.exists() for p in paths):
-        raise OSError("Windows did not move it")
-
-
 def delete(path, others, roots):
     """Delete a model that is not locked, in use, or sharing its folder with other models."""
     from .native_ai import let_go
@@ -287,7 +267,7 @@ def delete(path, others, roots):
             raise ValueError("This folder also holds other models. Delete the files yourself.")
         let_go(path)
         try:
-            _recycle([path] if path.is_dir() else _parts(path))
+            recycle([path] if path.is_dir() else _parts(path))
         except OSError as error:
             raise ValueError("Could not delete this model. Another program may be using it. Free VRAM and try again.") from error
         for table in ("cards", "speeds", "recent", "thoughts", "lengths"):

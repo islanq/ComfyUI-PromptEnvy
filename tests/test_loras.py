@@ -466,5 +466,64 @@ class LoRACatalogTests(TestCase):
                 release.set()
                 self.assertTrue(finished.wait(2))
             scan.assert_called_once()
-            self.assertEqual(lora_catalog.duplicate_scan()["duplicates"],
-                             [["one.safetensors", "two.safetensors"]])
+            self.assertEqual(lora_catalog.duplicate_scan(), {"state": "complete", "indexed": 2})
+
+    def test_delete_keeps_one_copy_and_what_was_saved(self):
+        from promptenvy import lora_catalog, lora_files
+        from promptenvy.history import history
+        with TemporaryDirectory() as tmp, patch.object(lora_catalog, "ROOT", Path(tmp)):
+            root = Path(tmp) / "loras"
+            for name, content in {"a/light.safetensors": b"same", "b/light.safetensors": b"same", "b/other.safetensors": b"other"}.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(content)
+            os.link(root / "b/light.safetensors", root / "b/linked.safetensors")
+            folders = SimpleNamespace(
+                get_filename_list=lambda kind: [p.relative_to(root).as_posix() for p in sorted(root.rglob("*.safetensors"))],
+                get_full_path=lambda kind, name: str(root / name) if (root / name).is_file() else None)
+
+            def request(action, **data):
+                with patch.dict(sys.modules, folder_paths=folders):
+                    return history(Path(tmp) / "db", "POST", dict(data, action=action))
+
+            def recycle(paths):
+                for path in paths:
+                    path.unlink()
+
+            old, keep = "a/light.safetensors", "b/light.safetensors"
+            self.assertEqual(request("lora_copies")["groups"], [])
+            lora_catalog.fingerprints(folders, scan=True)
+            # The linked name is the same file, so it isn't offered as a copy.
+            found = request("lora_copies")
+            self.assertEqual([[copy["name"] for copy in group] for group in found["groups"]], [[old, keep]])
+            self.assertEqual((found["indexed"], found["total"]), (4, 4))
+            request("lora_info", name=old, words=["glow"])
+            request("lora_lookup", name=old, provider="edit", alias="Lamp", original_url="", personal_notes="Use 0.6")
+            request("lora_collection", operation="favorite", name=old, enabled=True)
+            request("lora_collection", operation="save", name="Set", tags=["<lora-off:a/light:0.5:0.2>", "<lora:b/other.safetensors:1>"])
+            with patch.object(lora_files, "recycle", side_effect=recycle) as bin:
+                for bad in (dict(name="light"), dict(name="../db"), dict(name=None), dict(name=old, keep="b/other.safetensors"),
+                            dict(name=old, keep=old), dict(name=keep, keep="b/linked.safetensors"), dict(name=old, keep="gone")):
+                    with self.assertRaises(ValueError):
+                        request("lora_delete", **bad)
+                bin.assert_not_called()
+                bin.side_effect = OSError
+                with self.assertRaisesRegex(ValueError, "Could not delete"):
+                    request("lora_delete", name=old, keep=keep)
+                bin.side_effect = recycle
+                request("lora_delete", name=old, keep=keep)
+                self.assertFalse((root / old).exists())
+                self.assertTrue((root / keep).is_file())
+                item = request("lora_catalog", names=[keep])["items"][0]
+                self.assertEqual((item["title"], item["words"], item["personal_notes"]), ("Lamp", ["glow"], "Use 0.6"))
+                saved = request("lora_collection", operation="list")
+                self.assertEqual(saved["favorites"], [keep])
+                self.assertEqual(saved["stacks"][0]["tags"], [f"<lora-off:{keep}:0.5:0.2>", "<lora:b/other.safetensors:1>"])
+                self.assertEqual(request("lora_copies")["groups"], [])
+                # The scan must still describe the kept file.
+                (root / old).write_bytes(b"same")
+                lora_catalog.fingerprints(folders, scan=True)
+                (root / keep).write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "Scan again"):
+                    request("lora_delete", name=old, keep=keep)
+                request("lora_delete", name="b/other.safetensors")
+                self.assertFalse((root / "b/other.safetensors").exists())

@@ -1,12 +1,14 @@
 import { button, element, field, iconSelect, panelSection, setOptions } from "./components.js";
 import { familyCheck } from "./recommendations.js";
+import { confirmDelete } from "./lora_copies.js";
 import { loraStats } from "./lora_stats.js";
 import { readLora } from "./lora_store.js";
+import { size } from "./model_badges.js";
 import { styleClose } from "./ui.js";
 
 // Everything about one LoRA, shown beside the grid. prompt reads and edits the template, request() asks the server,
-// and changed() stores the updated LoRA and returns it.
-export function loraDetails({api, item, context, prompt, request, changed, close}) {
+// changed() stores the updated LoRA and returns it, and deleted() follows the deletion of its file.
+export function loraDetails({api, item, context, prompt, request, changed, deleted, close}) {
     const heading = element("strong");
     const facts = element("small");
     const dismiss = element("button", {onclick:close});
@@ -143,6 +145,20 @@ export function loraDetails({api, item, context, prompt, request, changed, close
         return box;
     }
 
+    function fileSection() {
+        return panelSection("File", "trash", "remove", element("small", {textContent:item.path + (size(data.bytes) && " · " + size(data.bytes))}),
+            element("div", {className:"pe-lora-chips"}, button("Delete file…", async event => {
+                if (!await confirmDelete({names:[item.path], bytes:data.bytes, recycles:data.recycles, event,
+                    note:(prompt.weight(item.path) === undefined ? "" : "This prompt uses it, and its tag will stay until you remove it. ") +
+                        "Workflows that use this LoRA will stop working."})) return;
+                await run("Deleting…", async () => {
+                    await request({action:"lora_delete", name:item.path});
+                    await deleted(data.recycles);
+                    return "";
+                });
+            }, {icon:"trash", kind:"remove"})));
+    }
+
     function draw() {
         title();
         const triggers = triggerWords([...new Set([...data.words, ...data.triggers])]);
@@ -163,6 +179,7 @@ export function loraDetails({api, item, context, prompt, request, changed, close
             body.append(element("details", {}, element("summary", {textContent:"Frequent training tags"}),
                 element("small", {textContent:"Training counts only. These may not activate the LoRA."}), training.box));
         }
+        body.append(fileSection());
         update = () => parts.forEach(part => part.show());
         update();
     }

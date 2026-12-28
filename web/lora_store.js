@@ -19,6 +19,19 @@ export function uniqueStackTags(values, existing = []) {
     });
 }
 
+// Which of several identical files to keep: the one in use, then the shortest path.
+export function suggestCopy(copies, about) {
+    const rank = copy => {
+        const {inPrompt, favorite, stacks, uses, notes} = about(copy.name);
+        return [inPrompt, favorite, stacks, uses, notes, -copy.name.length].map(Number);
+    };
+    return copies.reduce((best, copy) => {
+        const a = rank(copy), b = rank(best);
+        const at = a.findIndex((value, i) => value !== b[i]);
+        return at >= 0 && a[at] > b[at] ? copy : best;
+    });
+}
+
 export function stackTags(text) {
     return [...text.matchAll(stackPattern)];
 }

@@ -23,7 +23,7 @@ Try `krea sli light` or `light KREA sli`. Every fragment must occur somewhere in
 
 ![The Browse page with a LoRA's details open beside the grid](lora-browse.png)
 
-The window has three pages. **Browse** finds and adds LoRAs, **Stacks** holds saved sets, and **Manage** refreshes the library, finds duplicates and lists your LoRA folders.
+The window has four pages. **Browse** finds and adds LoRAs, **Stacks** holds saved sets, [**Duplicates**](#delete-loras-and-extra-copies) reviews and removes extra copies, and **Manage** refreshes the library and lists your LoRA folders.
 
 Click **Add LoRA** beside a template. The browser opens with the cursor in its search box. Click a card to add that LoRA, and click it again to remove it. Adding it back restores its last weight. Press **Enter** in the search box to add the first match. **Save templates** commits the edits to the node.
 
@@ -47,7 +47,7 @@ Click **Add LoRA** beside a template. The browser opens with the cursor in its s
 
 Cards use the model name in a local Civitai sidecar when available, then the filename with underscores replaced by spaces. Embedded training titles remain searchable. The info icon shows the original path and embedded title.
 
-Use **Manage → Find duplicates** in the LoRA browser to group identical files and populate `user/lora_hashes.sqlite3` in the PromptEnvy extension folder. Later scans reuse fingerprints for unchanged files. Local tags can use a unique filename without a folder. Civitai prompt imports reuse indexed SHA-256 hashes and can match remote tag names with different folders, separators or Krea2/KR2 spelling. Ambiguous and unresolved imports appear in API debug. Run the duplicate scan again after adding or replacing LoRAs to make their hashes available to imports.
+**Duplicates → Scan for duplicates** also saves a fingerprint of every LoRA in `user/lora_hashes.sqlite3` in the PromptEnvy extension folder. Later scans reuse fingerprints for unchanged files. Local tags can use a unique filename without a folder. Civitai prompt imports reuse indexed SHA-256 hashes and can match remote tag names with different folders, separators or Krea2/KR2 spelling. Ambiguous and unresolved imports appear in API debug. Run the duplicate scan again after adding or replacing LoRAs to make their hashes available to imports.
 
 Open the info icon on a card and choose **Look up** under **Online details** to save a verified match. Browsing and refreshing stay local. The server reads the file to compute SHA-256. It never uploads the model, local path or prompt.
 
@@ -59,6 +59,22 @@ Fill in **Display name** and choose **Save** to set a personal name. Save a blan
 A verified lookup downloads up to six sample thumbnails, even when a local preview exists. Click a sample in the details to make it the card thumbnail. **Use default thumbnail** restores the local preview or the first available sample. Repeat **Look up** for matches saved before sample support. Civitai thumbnails can follow HTTPS redirects between trusted Civitai image and storage hosts. Videos and inaccessible images are skipped. If no images load, the details show the reason and keeps any cached gallery for the same file. A successful lookup replaces the gallery and keeps the selected image if still available.
 
 Names, notes and thumbnails are cached in your user history database and ignored if file size or modification time changes. **Clear match** removes the online details and samples. Model files, local images, tags and stacks stay unchanged.
+
+## Delete LoRAs and extra copies
+
+To delete one LoRA, open its details and choose **Delete file…** at the bottom. PromptEnvy names the file and asks first, and **Delete** unlocks after three seconds. If the prompt uses the LoRA, its tag stays until you remove it.
+
+![The Duplicates page with the extra copies selected](lora-duplicates.png)
+
+The **Duplicates** page lists LoRAs that are exact copies of each other, largest savings first.
+
+1. Choose **Scan for duplicates**. The first scan reads every file, so it can take a while. Results are remembered, so the page opens with them next time. If ComfyUI restarts during a scan, the page waits for up to three minutes and then carries on.
+2. Tick the copies to delete, or choose **Select extra copies** to tick all but the suggested one. Each copy shows whether it is in this prompt, a favorite, in a stack, used in recorded runs or has notes. The suggestion follows that order, then the shortest path. Nothing is ticked for you when the page opens.
+3. Choose **Delete files…** and confirm.
+
+One copy of each LoRA always stays, and PromptEnvy checks that it is still an identical, separate file before each deletion. Links to the same file are not listed as copies. This prompt, your stacks, favorite, triggers, notes and online details switch to the copy that stays, which keeps its own where it has them. Other workflows that use a deleted path need changing by hand.
+
+On Windows, files move to the Recycle Bin. Windows asks first, on the computer running ComfyUI, if a file can't go there. On other systems they are deleted permanently. Pictures and `.civitai.info` files beside a LoRA stay. If a LoRA can't be deleted, ComfyUI may still have it open. Free VRAM and try again.
 
 ## LoRA triggers and recommendations
 

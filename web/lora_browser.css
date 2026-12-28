@@ -57,7 +57,6 @@
     }
     .pe-catalog summary {cursor:pointer}
     .pe-catalog details {border-top:1px solid var(--pe-field-border);padding-top:8px}
-    .pe-catalog pre {font:12px var(--pe-font-code);white-space:pre-wrap;overflow-wrap:anywhere;max-height:16em;overflow:auto}
     .pe-catalog .pe-lora-view {display:flex;flex:1;flex-direction:column;gap:10px;min-height:0;overflow:auto}
     .pe-catalog .pe-lora-view[hidden] {display:none}
     .pe-stack-cards {display:grid;flex:1;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));grid-auto-rows:max-content;gap:10px;min-height:120px;overflow:auto}
@@ -74,6 +73,23 @@
     .pe-stack-card li[data-dim] {opacity:.55}
     .pe-stack-picture {flex:none;width:28px;height:28px;overflow:hidden;border-radius:6px;background:color-mix(in srgb, var(--pe-direct) 25%, transparent)}
     .pe-stack-picture img {display:block;width:100%;height:100%;object-fit:cover}
+    .pe-lora-copies > p {margin:0;color:var(--pe-quiet);white-space:pre-line}
+    .pe-lora-copies > p[role=alert] {color:var(--pe-text)}
+    .pe-catalog .pe-lora-copies p:empty {display:none}
+    .pe-lora-copies > .stack .pe-button-danger {margin-left:auto}
+    .pe-copy-groups {display:flex;flex:1;flex-direction:column;gap:10px;min-height:120px;overflow:auto}
+    .pe-catalog .pe-copy-groups article {flex:none;flex-direction:column;gap:4px;padding:12px 14px;border-radius:12px;background:var(--pe-card)}
+    .pe-copy-groups header {margin-bottom:4px;cursor:auto!important}
+    .pe-copy-groups header b {font:600 16px/1.3 var(--pe-font-title);overflow-wrap:anywhere}
+    .pe-copy-groups small {color:var(--pe-quiet)}
+    .pe-copy {display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:9px;cursor:pointer}
+    .pe-copy:hover {background:var(--pe-hover)}
+    .pe-copy > span:nth-child(2) {flex:1;min-width:0;overflow-wrap:anywhere}
+    .pe-copy small {display:block}
+    .pe-copy input {flex:none}
+    .pe-copy-state {flex:none;color:var(--pe-keep);font-size:12px}
+    .pe-copy[data-delete] {background:color-mix(in srgb, var(--pe-remove) 12%, transparent)}
+    .pe-copy[data-delete] .pe-copy-state {color:var(--pe-remove)}
     .pe-lora-manage {max-width:720px}
     .pe-lora-manage > section {padding:14px;border-radius:12px;background:var(--pe-card)}
     .pe-lora-manage p {margin:6px 0 10px;color:var(--pe-quiet)}

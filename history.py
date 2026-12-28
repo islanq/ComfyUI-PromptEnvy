@@ -389,6 +389,9 @@ def lora_request(db, data):
     if action == "lora_info":
         from .lora_info import inspect_lora
         return inspect_lora(db, data, folder_paths)
+    if action == "lora_delete":
+        from .lora_files import delete
+        return delete(db, folder_paths, data)
     from .lora_lookup import lookup
     return lookup(db, folder_paths, data)
 
@@ -402,7 +405,8 @@ ACTIONS = {
     "alternatives": alternatives,
     "wording": manage_wording,
     "personal_train": train_personal,
-    **dict.fromkeys(("lora_collection", "lora_usage", "lora_versions", "lora_catalog", "lora_info", "lora_lookup"),
+    **dict.fromkeys(("lora_collection", "lora_usage", "lora_versions", "lora_catalog", "lora_info", "lora_lookup",
+                     "lora_delete"),
                     lora_request),
 }
 
@@ -416,6 +420,10 @@ def history(path, method, data):
         # The scan covers the whole machine and has its own database.
         from .lora_catalog import duplicate_scan
         return duplicate_scan(start=action == "lora_duplicates")
+    if action == "lora_copies":
+        import folder_paths
+        from .lora_files import copies
+        return copies(folder_paths)
     with closing(sqlite3.connect(path)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
