@@ -20,7 +20,9 @@ Start a new part of the prompt, after a comma, period or line break, and the men
 
 Predictions come from your latest 3,000 runs, separately for positive and negative prompts, and skip runs rated 1–2. Each distinct prompt counts once. New runs are learned right away and deleted runs are forgotten. Code blocks, script expressions, comments, wildcards, macros and LoRA tags are never learned, and nothing is offered while you type inside them. Everything stays on your ComfyUI server and in this browser. Turn this off with **Predict next words** in **Settings → PromptEnvy → Autocomplete**.
 
-Predictions appear in **Resolve & Preview** and the quick prompt editor. On the classic canvas, the PromptEnvy node's own text box offers them too. With Nodes 2.0, text boxes on nodes have no suggestions, so write in **Resolve & Preview** to get them.
+Predictions appear in **Resolve & Preview**, the quick prompt editor and the PromptEnvy node's own text boxes. Text boxes on Envyous Client suggest wildcards and LoRAs, and those on PromptEnvy Sweep suggest wildcards.
+
+![Matching tags under the word being typed in a PromptEnvy node](suggestions-on-node.png)
 
 ### Tags
 
