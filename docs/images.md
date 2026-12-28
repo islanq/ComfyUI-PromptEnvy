@@ -22,7 +22,7 @@ Use a reference image to steer a prompt by style, theme, number of people and mo
 
 | Trait | Describes |
 | --- | --- |
-| `{{people}}` | How many people are visible |
+| `{{people}}` | How many people or human-like characters are visible, or `no people` |
 | `{{subject}}` | The main subject and what it is doing |
 | `{{style}}` | Medium, technique and rendering style |
 | `{{theme}}` | Genre, theme and mood |

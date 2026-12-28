@@ -22,6 +22,13 @@ class ImageTraits(TestCase):
         # Model text must not become wildcards, choices, LoRAs or placeholders.
         self.assertEqual(parse("style: {red|blue} __sky__ <lora:x:1> {{subject}}", ["style"]),
                          {"style": "red blue sky lora:x:1 subject"})
+        # Lines nobody asked for stay out of the last trait, but a colon inside it is kept.
+        self.assertEqual(parse("people: two people\nbuildings: tall\n- **Light**: warm", ["people"]), {"people": "two people"})
+        self.assertEqual(parse("style: film still, ratio: wide", ["style"]), {"style": "film still, ratio: wide"})
+        for reply, people in (("none", "no people"), ("0, empty street", "no people"), ("1", "one person"), ("1, drawn", "one person, drawn"),
+                              ("10", "10 people"), ("many, blurred", "many people, blurred"), ("10 or more, seated", "10 or more people, seated"),
+                              ("two people, seated", "two people, seated"), ("one woman", "one woman")):
+            self.assertEqual(parse("people: " + reply, ["people"]), {"people": people})
         with self.assertRaisesRegex(ValueError, "theme"):
             parse("people: two\ntheme:", ["people", "theme"])
 
@@ -58,7 +65,7 @@ class ImageTraits(TestCase):
             self.assertEqual(sent.size, (64, 32))
         self.assertTrue(infer.call_args.kwargs["queued"])
         self.assertFalse(options["do_sample"])
-        self.assertIn("style: the medium", messages[1]["content"])
+        self.assertIn("style: [art medium", messages[1]["content"])
         self.assertNotIn("theme:", messages[1]["content"])
         self.assertEqual(text, "people: no people\nstyle: ink wash")
         result = package.PromptEnvy().generate("{{subject}}, {{people}}, {{style}}", "not {{style}}", 1, False, False, inputs=inputs)
