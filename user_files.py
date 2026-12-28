@@ -3,12 +3,14 @@
 The native AI worker loads this file on its own, so it can't import other PromptEnvy files.
 """
 import asyncio
+import ctypes
 import hashlib
 import json
 import logging
 import os
 from pathlib import Path
 import re
+import shutil
 import tempfile
 import threading
 
@@ -72,6 +74,24 @@ def replace_file(path, content, *, keep_mode=False):
         # Gone already unless something failed before the swap.
         if temporary:
             temporary.unlink(missing_ok=True)
+
+
+class _FileOperation(ctypes.Structure):
+    _fields_ = [("window", ctypes.c_void_p), ("function", ctypes.c_uint), ("source", ctypes.c_void_p), ("target", ctypes.c_void_p),
+                ("flags", ctypes.c_ushort), ("aborted", ctypes.c_int), ("names", ctypes.c_void_p), ("title", ctypes.c_void_p)]
+
+
+def recycle(paths):
+    """Move to the Recycle Bin on Windows. Python has no equivalent elsewhere, so delete there."""
+    if os.name != "nt":
+        for path in paths:
+            shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
+        return
+    source = ctypes.create_unicode_buffer("\0".join(map(str, paths)) + "\0")
+    # Delete with undo, no prompts or progress, but let Windows ask if a file is too large for the bin.
+    operation = _FileOperation(function=3, source=ctypes.addressof(source), flags=0x40 | 0x10 | 0x4 | 0x400 | 0x4000)
+    if ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation)) or operation.aborted or any(p.exists() for p in paths):
+        raise OSError("Windows did not move it")
 
 
 def write_config(path, content):

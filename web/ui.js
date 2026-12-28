@@ -69,7 +69,8 @@ export function insetAt(left, top) {
 }
 
 // Omit action to show an acknowledgement notice instead of a confirmation.
-export async function showPrompt({title, message, event, action, danger = false}) {
+// wait keeps the action locked for that many seconds.
+export async function showPrompt({title, message, event, action, danger = false, wait = 0}) {
     const anchor = event?.currentTarget;
     const bounds = anchor?.getBoundingClientRect?.();
     const point = event?.detail ? {x:event.clientX, y:event.clientY}
@@ -95,6 +96,19 @@ export async function showPrompt({title, message, event, action, danger = false}
         confirm.textContent = action;
         confirm.className = danger ? "pe-button-danger" : "pe-button-primary";
         confirm.onclick = () => dialog.close("confirmed");
+        if (wait) {
+            const show = () => {
+                confirm.disabled = wait > 0;
+                confirm.textContent = action + (wait > 0 ? " (" + wait + ")" : "");
+            };
+            show();
+            const timer = setInterval(() => {
+                wait--;
+                show();
+                if (!wait) clearInterval(timer);
+            }, 1000);
+            dialog.addEventListener("close", () => clearInterval(timer), {once:true});
+        }
         footer.append(confirm);
     }
     dialog.append(description, footer);

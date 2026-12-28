@@ -113,8 +113,7 @@ def _scan_duplicates():
         import folder_paths
 
         groups = fingerprints(folder_paths, scan=True)
-        result = {"state": "complete", "indexed": sum(map(len, groups.values())),
-                  "duplicates": [paths for paths in groups.values() if len(paths) > 1]}
+        result = {"state": "complete", "indexed": sum(map(len, groups.values()))}
     except Exception:
         logging.exception("[EnvyPrompt] LoRA duplicate scan failed")
         result = {"state": "failed", "error": "Could not index LoRAs. See the ComfyUI server log."}

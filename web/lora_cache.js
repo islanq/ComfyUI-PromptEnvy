@@ -35,6 +35,19 @@ export function watchCatalog(fn) {
     return () => listeners.delete(fn);
 }
 
+// Follow a running scan, including one that refreshes a finished catalog. fn gets {done, total}, or null when none runs.
+let progress = null;
+const followers = new Set();
+export function watchScan(fn) {
+    followers.add(fn);
+    fn(progress);
+    return () => followers.delete(fn);
+}
+function track(value) {
+    progress = value;
+    for (const fn of followers) fn(progress);
+}
+
 // Name, picture and trigger words of one LoRA. Reads the file only when the catalog has not.
 const cards = new Map();
 export async function loraCard(api, name) {
@@ -77,6 +90,7 @@ async function scan(api, getIndex, force) {
         pending = {paths, metadata, pending:true};
         publish(pending);
     }
+    track({done:metadata.size, total:paths.length});
     // Bounded parallel requests, retaining the last complete snapshot on failure.
     for (let i = 0; i < todo.length; i += 144) {
         const batches = [];
@@ -90,6 +104,7 @@ async function scan(api, getIndex, force) {
             }));
         }
         await Promise.all(batches);
+        track({done:metadata.size, total:paths.length});
         if (!current && i + 144 < todo.length) publish(pending);
     }
     pending = null;
@@ -104,6 +119,6 @@ export function populateCatalog(api, getIndex, force = false) {
         return running;
     }
     forced = force;
-    running = scan(api, getIndex, force).finally(() => { running = null; });
+    running = scan(api, getIndex, force).finally(() => { running = null; track(null); });
     return running;
 }

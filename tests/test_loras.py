@@ -466,5 +466,116 @@ class LoRACatalogTests(TestCase):
                 release.set()
                 self.assertTrue(finished.wait(2))
             scan.assert_called_once()
-            self.assertEqual(lora_catalog.duplicate_scan()["duplicates"],
-                             [["one.safetensors", "two.safetensors"]])
+            self.assertEqual(lora_catalog.duplicate_scan(), {"state": "complete", "indexed": 2})
+
+    def test_links_to_one_file(self):
+        from promptenvy import lora_catalog, lora_files
+        with TemporaryDirectory() as tmp, patch.object(lora_catalog, "ROOT", Path(tmp)):
+            root = Path(tmp).resolve() / "loras"
+            for name in ("real/light.pt", "copy/light.pt"):
+                (root / name).parent.mkdir(parents=True)
+                (root / name).write_bytes(b"same")
+            os.link(root / "real/light.pt", root / "hard.pt")
+            names = ["copy/light.pt", "hard.pt", "real/light.pt"]
+            broken = []
+            try:
+                os.symlink(root / "real/light.pt", root / "another name.pt")
+                broken.append("another name.pt")
+            except OSError:
+                pass  # Windows allows this only in developer mode or as administrator.
+            if os.name == "nt":
+                import _winapi
+                _winapi.CreateJunction(str(root / "real"), str(root / "family"))
+            else:
+                os.symlink(root / "real", root / "family")
+            broken.append("family/light.pt")
+            names = sorted(names + broken)
+            folders = SimpleNamespace(get_filename_list=lambda kind: names,
+                                      get_full_path=lambda kind, name: str(root / name) if (root / name).is_file() else None)
+            lora_catalog.fingerprints(folders, scan=True)
+            group, = lora_files.copies(folders)["groups"]
+            found = {copy["name"]: copy for copy in group}
+            self.assertEqual(len(group), 2)
+            self.assertEqual(found.pop("copy/light.pt")["links"], [])
+            # The page shows a real name, and only the links stop working with it. A hard link keeps the content.
+            (name, copy), = found.items()
+            self.assertIn(name, ("hard.pt", "real/light.pt"))
+            real = lora_files.links(folders, "real/light.pt")
+            self.assertEqual(real, dict(link="", links=[dict(name=n, breaks=n in broken) for n in names if n not in ("real/light.pt", "copy/light.pt")]))
+            if "another name.pt" in broken:
+                link = lora_files.links(folders, "another name.pt")
+                self.assertEqual(link["link"], str(root / "real/light.pt"))
+                self.assertFalse(any(other["breaks"] for other in link["links"]))
+
+    def test_delete_keeps_one_copy_and_what_was_saved(self):
+        from promptenvy import lora_catalog, lora_files
+        from promptenvy.history import history
+        with TemporaryDirectory() as tmp, patch.object(lora_catalog, "ROOT", Path(tmp)):
+            root = Path(tmp) / "loras"
+            for name, content in {"a/light.safetensors": b"same", "b/light.safetensors": b"same", "b/other.safetensors": b"other"}.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(content)
+            os.link(root / "b/light.safetensors", root / "b/linked.safetensors")
+            folders = SimpleNamespace(
+                get_filename_list=lambda kind: [p.relative_to(root).as_posix() for p in sorted(root.rglob("*.safetensors"))],
+                get_full_path=lambda kind, name: str(root / name) if (root / name).is_file() else None)
+
+            def request(action, **data):
+                with patch.dict(sys.modules, folder_paths=folders):
+                    return history(Path(tmp) / "db", "POST", dict(data, action=action))
+
+            def recycle(paths):
+                for path in paths:
+                    path.unlink()
+
+            old, keep = "a/light.safetensors", "b/light.safetensors"
+            for name in ("light.json", "light.preview.png", "light.safetensors.txt", "light.v2.safetensors", "light.v2.json", "lighter.json"):
+                (root / "b" / name).write_bytes(name.encode())
+            self.assertEqual(request("lora_copies")["groups"], [])
+            lora_catalog.fingerprints(folders, scan=True)
+            # The linked name is the same file, so it isn't offered as a copy.
+            found = request("lora_copies")
+            self.assertEqual([[copy["name"] for copy in group] for group in found["groups"]], [[old, keep]])
+            self.assertEqual([copy["folder"] for copy in found["groups"][0]], [str(root / "a"), str(root / "b")])
+            self.assertEqual([copy["beside"] for copy in found["groups"][0]], [[], ["light.json", "light.preview.png", "light.safetensors.txt"]])
+            with patch.object(lora_files.subprocess, "Popen") as opened:
+                for bad in ("light", "../db", None):
+                    with self.assertRaises(ValueError):
+                        lora_files.reveal(folders, bad)
+                opened.assert_not_called()
+                lora_files.reveal(folders, keep)
+                opened.assert_called_once()
+                if os.name == "nt":
+                    self.assertEqual(opened.call_args[0][0], f'explorer /select,"{root / keep}"')
+            self.assertEqual((found["indexed"], found["total"]), (5, 5))
+            request("lora_info", name=old, words=["glow"])
+            request("lora_lookup", name=old, provider="edit", alias="Lamp", original_url="", personal_notes="Use 0.6")
+            request("lora_collection", operation="favorite", name=old, enabled=True)
+            request("lora_collection", operation="save", name="Set", tags=["<lora-off:a/light:0.5:0.2>", "<lora:b/other.safetensors:1>"])
+            with patch.object(lora_files, "recycle", side_effect=recycle) as bin:
+                for bad in (dict(name="light"), dict(name="../db"), dict(name=None), dict(name=old, keep="b/other.safetensors"),
+                            dict(name=old, keep=old), dict(name=keep, keep="b/linked.safetensors"), dict(name=old, keep="gone")):
+                    with self.assertRaises(ValueError):
+                        request("lora_delete", **bad)
+                bin.assert_not_called()
+                bin.side_effect = OSError
+                with self.assertRaisesRegex(ValueError, "Could not delete"):
+                    request("lora_delete", name=old, keep=keep)
+                bin.side_effect = recycle
+                request("lora_delete", name=old, keep=keep)
+                self.assertFalse((root / old).exists())
+                self.assertTrue((root / keep).is_file())
+                item = request("lora_catalog", names=[keep])["items"][0]
+                self.assertEqual((item["title"], item["words"], item["personal_notes"]), ("Lamp", ["glow"], "Use 0.6"))
+                saved = request("lora_collection", operation="list")
+                self.assertEqual(saved["favorites"], [keep])
+                self.assertEqual(saved["stacks"][0]["tags"], [f"<lora-off:{keep}:0.5:0.2>", "<lora:b/other.safetensors:1>"])
+                self.assertEqual(request("lora_copies")["groups"], [])
+                # The scan must still describe the kept file.
+                (root / old).write_bytes(b"same")
+                lora_catalog.fingerprints(folders, scan=True)
+                (root / keep).write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "Scan again"):
+                    request("lora_delete", name=old, keep=keep)
+                request("lora_delete", name="b/other.safetensors")
+                self.assertFalse((root / "b/other.safetensors").exists())

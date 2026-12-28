@@ -1,10 +1,11 @@
 import { button, element, field as labeled, iconButton, iconSelect, iconToggle, isOn, searchBox, setIcon, setLabel, setOptions, toolbar } from "./components.js";
 import { icon } from "./icons.js";
-import { editCatalog, populateCatalog, watchCatalog } from "./lora_cache.js";
+import { editCatalog, populateCatalog, watchCatalog, watchScan } from "./lora_cache.js";
+import { copiesPanel } from "./lora_copies.js";
 import { loraDetails } from "./lora_details.js";
 import { managePanel } from "./lora_manage.js";
 import { stackPanel } from "./lora_stacks.js";
-import { family, loraPicture, loraRequest, pathKey, removeTag, replaceStack, stackKey, stackTags, uniqueStackTags } from "./lora_store.js";
+import { family, freshLoraIndex, loraPicture, loraRequest, openLoraFolder, pathKey, removeTag, replaceStack, stackKey, stackTags, uniqueStackTags } from "./lora_store.js";
 import { createModal, loadUIStyles, openModal } from "./ui.js";
 
 const viewKey = "PromptEnvy.catalog.view.v1";
@@ -15,13 +16,13 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
     await loadUIStyles();
     if (!field.isConnected || document.querySelector("dialog.pe-catalog[open]")) return;
     const abort = new AbortController();
-    let items = [], favorites = new Set(), indexed = 0, busy = false;
+    let items = [], favorites = new Set(), stacked = [], indexed = 0, busy = false;
     let folder = "", shown = batch, hits = [], usage = {uses:{}, modified:{}}, byName = new Map(), details, selected;
     const cards = new Map(), removed = new Map();
     let view = {sort:"name", list:false};
     try { view = {...view, ...JSON.parse(localStorage.getItem(viewKey))}; } catch {}
     const post = data => loraRequest(api, data,
-        AbortSignal.any([abort.signal, AbortSignal.timeout(data.action === "lora_lookup" ? 90000 : 30000)]));
+        AbortSignal.any([abort.signal, AbortSignal.timeout(["lora_lookup", "lora_delete"].includes(data.action) ? 90000 : 30000)]));
     const tags = () => stackTags(field.value);
 
     const search = labeled("input", "Search LoRA catalog", {type:"search", placeholder:"Search name, folder, author or trigger",
@@ -59,13 +60,21 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
             else addTags(values);
             status.textContent = "Replaced the prompt’s LoRAs.";
         }});
-    const manage = managePanel({api, request:post, refresh:async force => {
+    const manage = managePanel({api, refresh:async force => {
         if (await load(force)) status.textContent = "Up to date. " + items.length + " LoRAs found.";
-    }, signal:abort.signal});
+    }});
+    const copies = copiesPanel({request:post, openFolder:name => openLoraFolder(api, name), about, signal:abort.signal, replaced:(name, keep) => prompt.swap(name, keep), finished:async kept => {
+        closeDetails();
+        // The kept files may have taken over notes and names.
+        for (let i = 0; i < kept.length; i += 48)
+            for (const meta of (await post({action:"lora_catalog", names:kept.slice(i, i + 48)})).items) editCatalog(api, meta.name, meta);
+        await afterDelete();
+        await collection("list");
+    }});
     const browse = element("section", {className:"pe-lora-view"},
         element("nav", {}, searchBox(search), iconSelect("cube", filter), iconSelect("sort-descending", sort), only, compact), library, counter);
-    const views = {Browse:browse, Stacks:stacks.panel, Manage:manage.panel};
-    const tabs = [["Browse", "squares-four", "write"], ["Stacks", "stack", "direct"], ["Manage", "wrench", "refine"]]
+    const views = {Browse:browse, Stacks:stacks.panel, Duplicates:copies.panel, Manage:manage.panel};
+    const tabs = [["Browse", "squares-four", "write"], ["Stacks", "stack", "direct"], ["Duplicates", "copy", "keep"], ["Manage", "wrench", "refine"]]
         .map(([label, name, kind]) => button(label, () => showTab(label), {icon:name, kind}));
     dialog.querySelector("header").prepend(icon("stack", "direct"));
     dialog.append(toolbar("LoRA window", {Pages:tabs}), ...Object.values(views), status);
@@ -75,6 +84,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         for (const [name, view] of Object.entries(views)) view.hidden = name !== label;
         status.textContent = "";
         if (label === "Manage") manage.read();
+        if (label === "Duplicates") copies.open();
     }
     function saveView(changes) {
         Object.assign(view, changes);
@@ -96,7 +106,8 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         try {
             const data = await post({action:"lora_collection", operation, ...changes});
             favorites = new Set(data.favorites);
-            stacks.draw(data.stacks);
+            stacked = data.stacks;
+            stacks.draw(stacked);
             status.textContent = {save:"Stack saved.", rename:"Stack renamed.", delete:"Stack deleted."}[operation] ?? "";
             render();
             return true;
@@ -147,6 +158,20 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         item.key = item.pathKey.toLowerCase() + " " + [item.family, meta.base, meta.title, meta.embedded, meta.original,
             meta.notes, meta.author, ...words].join(" ").toLowerCase();
     }
+    // How a file is used, to help choose which copy to keep.
+    function about(path) {
+        const item = items.find(item => item.path === path);
+        const inPrompt = !!tagOf(path), favorite = favorites.has(pathKey(path)), uses = usage.uses[path] ?? 0;
+        const inStacks = stacked.filter(stack => stackTags(stack.tags.join(" ")).some(tag => find(tag[1]) === path)).map(stack => stack.name);
+        const notes = !!item?.personal_notes;
+        return {label:item?.label ?? bareName(pathKey(path)), inPrompt, favorite, stacks:inStacks.length, uses, notes,
+            reasons:[inPrompt && "In this prompt", favorite && "Favorite", inStacks.length && "In stack " + inStacks.join(", "),
+                uses ? "Used " + uses + "×" : "No recorded runs", notes && "Has notes"].filter(Boolean)};
+    }
+    async function afterDelete() {
+        await freshLoraIndex(api);
+        await load();
+    }
     function showDetails(item) {
         closeDetails();
         selected = item.path;
@@ -156,6 +181,11 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
             editCatalog(api, item.path, meta);
             render();
             return items.find(other => other.path === item.path);
+        }, deleted:async recycled => {
+            closeDetails();
+            await afterDelete();
+            status.textContent = item.label + (recycled ? " moved to the Recycle Bin." : " deleted.");
+            search.focus();
         }});
         library.append(details.panel);
         render();
@@ -184,6 +214,12 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
             const parts = tag[0].slice(0, -1).split(":");
             parts[2] = text;
             write(field.value.slice(0, tag.index) + parts.join(":") + ">" + field.value.slice(tag.index + tag[0].length));
+        },
+        swap(path, other) {
+            if (field.disabled || field.readOnly) return;
+            const used = tags().filter(tag => find(tag[1]) === path);
+            if (used.length) write(used.reduceRight((text, tag) => text.slice(0, tag.index) + tag[0].replace(tag[1], () => other) +
+                text.slice(tag.index + tag[0].length), field.value));
         },
         addWord(path, word) {
             const tag = tagOf(path);
@@ -327,7 +363,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         event.preventDefault();
         if (!busy) closeDetails();
     };
-    dialog.addEventListener("close", () => { unsubscribe(); abort.abort(); });
+    dialog.addEventListener("close", () => { unsubscribe(); unfollow(); abort.abort(); });
     openModal(dialog, enableDragging);
     showView();
     showTab(saveStack ? "Stacks" : "Browse");
@@ -335,7 +371,8 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
     heading();
     collection("list");
     const unsubscribe = watchCatalog(displayCatalog);
+    const unfollow = watchScan(copies.indexing);
     load();
-    post({action:"lora_usage"}).then(result => { usage = result; render(sort.value !== "name"); })
+    post({action:"lora_usage"}).then(result => { usage = result; render(sort.value !== "name"); copies.refresh(); })
         .catch(error => { if (!abort.signal.aborted) status.textContent = error.message; });
 }

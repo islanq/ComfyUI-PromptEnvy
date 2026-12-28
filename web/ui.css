@@ -1118,6 +1118,11 @@ dialog.pe-modal.pe-prompt-dialog {
     cursor: default;
 }
 
+.pe-prompt-dialog > p {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
 .pe-prompt-dialog footer {
     display: flex;
     justify-content: flex-end;

@@ -19,6 +19,51 @@ export function uniqueStackTags(values, existing = []) {
     });
 }
 
+// Files beside a LoRA that the Duplicates page can favor.
+export const companionKinds = {
+    JSON:/\.(json|info|ya?ml)$/i,
+    Pictures:/\.(png|jpe?g|webp|gif|avif|mp4|webm)$/i,
+    Notes:/\.(txt|md|html?|rtf)$/i,
+};
+
+const inFolder = (folder, base) => !!base && (stackKey(folder) + "/").startsWith(stackKey(base).replace(/\/$/, "") + "/");
+
+// Other names in the LoRA folders that stop working when these files are deleted.
+export const brokenLinks = files => files.flatMap(file => file.links.filter(link => link.breaks).map(link => link.name));
+
+// Which of several identical files to keep, and why. What the user favors comes first. Then links to a LoRA and files beside it, because
+// they do not follow the kept copy the way favorites, stacks and notes do.
+export function suggestCopy(copies, about, favor = {folder:"", used:false, files:[]}) {
+    const rank = copy => {
+        const {inPrompt, favorite, stacks, uses, notes} = about(copy.name);
+        const favored = favor.files.filter(kind => copy.beside.some(name => companionKinds[kind].test(name)));
+        return [[inFolder(copy.folder, favor.folder), "In the folder you favor"], [favor.used ? uses : 0, "You use it most"], [favored.length, "Has " + favored.join(" and ")],
+            [brokenLinks([copy]).length, "Other names lead to it"], [copy.beside.length, "Most files beside it"], [inPrompt, "In this prompt"], [favorite, "Favorite"], [stacks, "In more stacks"],
+            [uses, "You use it most"], [notes, "Has notes"], [-copy.name.length, "Shortest path"]];
+    };
+    const [best, next] = copies.map(copy => ({copy, rank:rank(copy)})).sort((a, b) => {
+        const at = a.rank.findIndex(([value], i) => Number(value) !== Number(b.rank[i][0]));
+        return at < 0 ? 0 : b.rank[at][0] - a.rank[at][0];
+    });
+    const why = next && best.rank.find(([value], i) => Number(value) !== Number(next.rank[i][0]));
+    return {keep:best.copy, why:why ? why[1] : "No difference found"};
+}
+
+// Drives and folders that hold some of the copies, but not all of them.
+export function copyFolders(copies) {
+    const counts = new Map();
+    for (const {folder} of copies) {
+        for (let path = folder; path; ) {
+            counts.set(path, (counts.get(path) ?? 0) + 1);
+            const parent = path.replace(/[\\/]+[^\\/]*$/, "");
+            // C: is the drive's current folder. C:\ is the drive.
+            const next = /^[a-z]:$/i.test(parent) ? parent + "\\" : parent;
+            path = next === path ? "" : next;
+        }
+    }
+    return [...counts].filter(([, found]) => found < copies.length).map(([path]) => path).sort();
+}
+
 export function stackTags(text) {
     return [...text.matchAll(stackPattern)];
 }
@@ -76,6 +121,11 @@ export async function loraRequest(api, data, signal) {
     const result = await readReply(response, "Could not load LoRA data");
     if (data.action === "lora_lookup" || ["save", "rename", "favorite"].includes(data.operation)) savedAt(response);
     return result;
+}
+
+// Show a LoRA in the file manager. This only works on the computer running ComfyUI.
+export async function openLoraFolder(api, name) {
+    await readReply(await postJSON(api, "/promptenvy/lora-folder", {name}), "Could not open the folder");
 }
 
 // Address of a LoRA's chosen sample or the picture beside its file.
