@@ -1,4 +1,5 @@
 // The frame of Resolve & Preview: title bar, tools, prompt panels, status line and preview actions.
+import { iconSize, iconSizes, setIconSize } from "./button_style.js";
 import { button, element, field, iconButton, iconSelect, toolbar } from "./components.js";
 import { icon } from "./icons.js";
 import { names } from "./prompt_node.js";
@@ -51,7 +52,7 @@ export function editorFrame() {
     const close = action("close", "");
     styleClose(close, "Close Resolve & Preview");
     const header = element("header", {className:"pe-modal-header"}, element("strong", {textContent:"PromptEnvy"}),
-        seedLabel, iconSelect("text-t", textSizeSelect(dialog)), action("expand", "Focus"), close);
+        seedLabel, iconSelect("text-t", textSizeSelect(dialog)), iconSelect("squares-four", iconSizeSelect()), action("expand", "Focus"), close);
     const critique = action("critique", "Check prompts");
     critique.append(element("span", {className:"pe-count"}));
     const tools = toolbar("Prompt tools", {
@@ -122,6 +123,13 @@ function textSizeSelect(dialog) {
         update();
         try { localStorage.setItem(textSizeKey, select.value); } catch {}
     };
+    return select;
+}
+
+function iconSizeSelect() {
+    const select = field("select", "Icon size", {title:"Icon size for buttons in every PromptEnvy window", onchange:() => setIconSize(select.value)});
+    for (const size of iconSizes) select.add(new Option(size + "%", size));
+    select.value = iconSize();
     return select;
 }
 

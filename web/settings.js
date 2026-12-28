@@ -1,4 +1,5 @@
 // PromptEnvy's entries in ComfyUI's settings, and what changing them does. They are added in the order shown here.
+import { buttonStyles, buttonStyleSetting, setButtonStyle, setupButtonStyle } from "./button_style.js";
 import { setupCommunity } from "./community_store.js";
 import { envyLog, envyWarn } from "./console.js";
 import { configure, setupWords } from "./dictionary.js";
@@ -24,7 +25,7 @@ const reported = [monitorSetting, sizeSetting, placementSetting, magnifierSettin
 // warn shows a problem to the user.
 export function setupSettings(app, api, warn) {
     const {settings} = app.ui;
-    addWindowSettings(settings);
+    addWindowSettings(settings, app);
     addLoraSettings(settings, api);
     setupCommunity(settings, api);
     addModelSettings(settings);
@@ -46,7 +47,7 @@ function addSwitch(settings, id, name, defaultValue, tooltip) {
     settings.addSetting({id, name, type:"boolean", defaultValue, tooltip, onChange:enabled => toggleChanged(id, name, enabled)});
 }
 
-function addWindowSettings(settings) {
+function addWindowSettings(settings, app) {
     settings.addSetting({id:stashConfirmSetting, name:"Confirm before deleting stash entries", type:"boolean", defaultValue:true});
     settings.addSetting({
         id:modelPathSetting, name:"Always show full paths", type:"combo", defaultValue:"Always",
@@ -54,6 +55,15 @@ function addWindowSettings(settings) {
         tooltip:"Control path visibility in PromptEnvy model menus.",
     });
     setModelPathMode(settings.getSettingValue(modelPathSetting));
+    settings.addSetting({
+        id:buttonStyleSetting, name:"Button style", type:"combo", defaultValue:buttonStyles[0], options:buttonStyles,
+        onChange(value) {
+            setButtonStyle(value);
+            app.canvas?.setDirty?.(true, true);
+        },
+        tooltip:"Icons only shows a button's name when you hover it. Buttons on nodes keep their text, and small icon buttons keep their icon.",
+    });
+    setupButtonStyle(settings.getSettingValue(buttonStyleSetting));
     addSwitch(settings, sizeSetting, "Remember window size", true, "Restore the size of PromptEnvy windows when reopened.");
     addSwitch(settings, placementSetting, "Remember window placement", true, "Restore window positions when reopened.");
     addSwitch(settings, magnifierSetting, "Magnify text while selecting", true, "Show an enlarged view of the text above the pointer while you drag to select it.");
