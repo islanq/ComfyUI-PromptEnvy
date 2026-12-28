@@ -2,7 +2,7 @@
 // The menu's parts are in rewrite_menu.js, rewrite_fields.js, rewrite_presets.js and rewrite_generate.js. Zen starts in zen.js.
 import { button, element, iconButton } from "../shared/components.js";
 import { icon } from "../shared/icons.js";
-import { textStyles } from "../shared/magnifier.js";
+import { placeByText } from "../shared/text_place.js";
 import { modelDebug, nativeMonitor } from "./model_controls.js";
 import { modelPicker } from "./model_picker.js";
 import { watchField } from "./rewrite_fields.js";
@@ -46,11 +46,8 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
         // Keep the menu beside the selected text. Zen places itself.
         position() {
             if (tools.zen || !tools.active) return;
-            const {left, top, bottom} = selectionBox(tools.active);
-            const fits = bottom + 6 + panel.offsetHeight <= innerHeight - 8;
-            const above = top - 6 - panel.offsetHeight;
-            panel.style.left = Math.max(4, Math.min(left, innerWidth - panel.offsetWidth - 6)) + "px";
-            panel.style.top = (fits ? bottom + 6 : above >= 4 ? above : Math.max(4, innerHeight - panel.offsetHeight - 8)) + "px";
+            const {field, start, end} = tools.active;
+            placeByText(panel, field, start, end);
         },
         select:(...selection) => select(tools, ...selection),
         close() {
@@ -85,23 +82,6 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     };
     run.onclick = () => generate(tools, "Custom");
     for (const action of [rewrite, expand, condense, alternatives]) action.onclick = () => generate(tools, action.textContent);
-}
-
-// Where the selected text is on screen, kept inside its field.
-function selectionBox({field, start, end}) {
-    const box = field.getBoundingClientRect(), style = getComputedStyle(field);
-    const mark = element("mark", {textContent:field.value.slice(start, end) || "\u200b"});
-    const copy = element("div", {}, field.value.slice(0, start), mark, field.value.slice(end));
-    copy.style.cssText = "position:fixed;visibility:hidden;box-sizing:border-box;";
-    for (const name of textStyles) copy.style[name] = style[name];
-    copy.style.width = field.clientWidth + "px";
-    copy.style.left = box.left + field.clientLeft + "px";
-    copy.style.top = box.top + field.clientTop - field.scrollTop + "px";
-    field.parentElement.append(copy);
-    const {left, top, bottom} = mark.getBoundingClientRect();
-    copy.remove();
-    const inside = y => Math.max(box.top, Math.min(box.bottom, y));
-    return {left, top:inside(top), bottom:inside(bottom)};
 }
 
 // The button that shows the chosen model, and the picker it opens.

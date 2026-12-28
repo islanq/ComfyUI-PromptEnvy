@@ -1,6 +1,7 @@
 import { button, element, markChoice } from "../shared/components.js";
 import { browseLoras } from "./lora_browser.js";
 import { freshLoraIndex, loraIndex } from "./lora_store.js";
+import { placeByText } from "../shared/text_place.js";
 import { loadUIStyles } from "../shared/ui.js";
 
 // Offer LoRA names while one is typed inside a tag. The trigger button opens the browser instead.
@@ -24,6 +25,9 @@ export function loraSearch(field, api, limit, trigger, enableDragging, getContex
             field.removeAttribute("aria-activedescendant");
         }
     };
+    function position() {
+        if (session) placeByText(menu, field, session.start, field.selectionEnd);
+    }
     function select(i) {
         const rows = list.children;
         selected = (i + rows.length) % rows.length;
@@ -73,10 +77,8 @@ export function loraSearch(field, api, limit, trigger, enableDragging, getContex
         if (!menu.isConnected) (field.closest("dialog") || document.body).append(menu);
         menu.scrollTop = 0;
         if (!menu.matches(":popover-open")) menu.showPopover();
-        const box = field.getBoundingClientRect();
-        menu.style.left = Math.max(4, Math.min(box.left, innerWidth - menu.offsetWidth - 6)) + "px";
-        menu.style.top = Math.max(4, Math.min(box.top + 36, innerHeight * .58 - 65)) + "px";
-        render(session.query);
+        position();
+        render(session.query).then(position);
     }
     function keys(event) {
         if (!session || event.isComposing) return;
@@ -99,6 +101,7 @@ export function loraSearch(field, api, limit, trigger, enableDragging, getContex
     };
     field.addEventListener("keydown", keys, true);
     field.addEventListener("blur", close);
+    field.addEventListener("scroll", position);
     // Replace the name up to its colon and keep the weight. A finished tag only searches while it is being edited.
     return editing => {
         const match = field.value.slice(0, field.selectionEnd).match(/(<lora(?:-off)?:)([^:<>\r\n]*)$/i);

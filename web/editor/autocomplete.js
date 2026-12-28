@@ -13,6 +13,7 @@ import { scriptCatalog, scriptContext, scriptOptions } from "./script_search.js"
 import { formatTag, predict, suggestionLimit, wordsId } from "../history/suggestions.js";
 import { wildcardAt, wildcardMatches } from "./wildcard_search.js";
 import { wildcardNames } from "./wildcard_store.js";
+import { placeByText } from "../shared/text_place.js";
 import { enableDragging } from "../shared/windows.js";
 
 // The model a prompt field is for, including the family chosen in the open editor.
@@ -76,10 +77,9 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         field.removeAttribute("aria-activedescendant");
     }
     function position() {
-        const rect = field.getBoundingClientRect();
-        menu.style.left = Math.max(0, Math.min(rect.left, innerWidth - menu.offsetWidth)) + "px";
-        const y = rect.bottom + menu.offsetHeight <= innerHeight ? rect.bottom : rect.top - menu.offsetHeight;
-        menu.style.top = Math.max(0, y) + "px";
+        // Line up with the start of the word, so the menu stays still while it is typed.
+        const end = field.selectionEnd, typed = field.value.slice(0, end).match(/[^\s,]*$/)[0];
+        placeByText(menu, field, end - typed.length, end);
     }
     // Inside a dialog the menu must be part of it, or it would be behind and unclickable.
     function open() {
@@ -264,6 +264,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         close();
     });
     field.addEventListener("click", () => suggest());
+    field.addEventListener("scroll", () => { if (menu.isConnected) position(); });
     field.addEventListener("input", event => {
         if (accepting || event.isComposing) return close();
         suggest(false, true);
