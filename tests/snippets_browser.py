@@ -57,4 +57,9 @@ with open_editor() as (page, click):
     }""")
     assert page.evaluate("snapshot") == '{"studio":"soft light"}'
     page.wait_for_selector(".pe-library", state="detached")
+    click("library")
+    library.get_by_label("Saved snippets").select_option("studio")
+    library.get_by_role("button", name="Delete", exact=True).click()
+    page.locator(".pe-prompt-dialog").get_by_role("button", name="Delete", exact=True).click()
+    library.locator("option", has_text="studio").wait_for(state="detached")
     print("Snippets checks passed")

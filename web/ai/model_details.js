@@ -6,6 +6,7 @@ import { gpuPicker } from "./model_controls.js";
 import { pathMode } from "./model_paths.js";
 import { averageLengths, chosenModel, compliance, encoderTypeFor, saveEncoderType } from "./model_store.js";
 import { readRewrite } from "./rewrite_store.js";
+import { showPrompt } from "../shared/ui.js";
 
 const heading = (text, name, kind) => element("strong", {}, icon(name, kind), text);
 const paragraph = textContent => element("p", {textContent});
@@ -21,7 +22,7 @@ export function modelDetails(picker) {
     const encoder = element("label", {}, "Encoder type ", iconSelect("text-aa", encoderType));
     const test = button("Test speed", () => jobs.testSpeed(picker.selected()), {icon:"lightning", kind:"refine", title:"Load this model, warm it up, then time a reply of up to 128 tokens"});
     const lock = button("", () => jobs.toggleLock(picker.selected()).then(() => lock.focus()), {title:"Protect this model from being deleted here"});
-    const remove = button("Delete…", () => askDelete(picker, picker.selected(), remove), {icon:"trash", kind:"remove"});
+    const remove = button("Delete…", event => askDelete(picker, picker.selected(), event, remove), {icon:"trash", kind:"remove"});
     const actions = element("div", {className:"pe-model-options"}, gpu, encoder, test, lock, remove);
     const about = element("div", {className:"pe-model-about"});
 
@@ -124,19 +125,14 @@ function cardParts(picker, row) {
 }
 
 // Ask before deleting a model's files, then return to the button that asked.
-function askDelete(picker, row, opener) {
+async function askDelete(picker, row, event, opener) {
     const {files, bytes} = row.contents;
     const what = (files > 1 ? files + " files, " : "") + size(bytes);
-    const view = element("dialog", {className:"pe-model-confirm", ariaLabel:"Delete model", onclose:() => { view.remove(); opener.focus(); }},
-        element("strong", {}, icon("trash", "remove"), "Delete " + row.name + "?"),
-        ...(row.path && pathMode() !== "Never" ? [small(row.path)] : []),
-        paragraph(row.recycles ? what + " will move to the Recycle Bin. You can restore it from there until the bin is emptied." :
-            what + " will be deleted permanently. This can’t be undone."),
-        paragraph("Workflows and other apps that use this model will stop working."),
-        element("div", {}, button("Cancel", () => view.close(), {autofocus:true}),
-            button("Delete", () => { view.close(); picker.jobs.remove(row); }, {icon:"trash", className:"pe-button-danger"})));
-    // Escape closes only this question, not the dashboard behind it.
-    view.addEventListener("keydown", event => event.stopPropagation());
-    picker.box.append(view);
-    view.showModal();
+    const sure = await showPrompt({title:"Delete model", event, action:"Delete", danger:true, message:[
+        "Delete " + row.name + "?", row.path && pathMode() !== "Never" && row.path,
+        row.recycles ? what + " will move to the Recycle Bin. You can restore it from there until the bin is emptied." :
+            what + " will be deleted permanently. This can’t be undone.",
+        "Workflows and other apps that use this model will stop working."].filter(Boolean).join("\n\n")});
+    opener.focus();
+    if (sure) picker.jobs.remove(row);
 }

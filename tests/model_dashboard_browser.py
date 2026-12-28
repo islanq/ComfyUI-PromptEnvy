@@ -98,6 +98,8 @@ with open_editor() as (page, _):
     for name, text in (("Name", "Fox"), ("Instructions", "Return only the prompt."), ("Prompt", "fox"), ("Expected result", "a red fox")):
         analytics.locator("form").get_by_label(name, exact=True).fill(text)
     analytics.get_by_role("button", name="Save test").click()
+    analytics.get_by_role("button", name="Remove Fox", exact=True).click()
+    page.locator(".pe-prompt-dialog").get_by_role("button", name="Cancel").click()
     analytics.get_by_label("Fox", exact=True).uncheck()
     filters.get_by_label("Sees images").check()
     analytics.get_by_label("Temperatures").fill("0, 0.7")

@@ -2,7 +2,7 @@ import { button, element, field, iconButton, setOptions } from "../shared/compon
 import { icon } from "../shared/icons.js";
 import { importPairs, parsePairs, readPairs, writePairs } from "./library_store.js";
 import { downloadJSON } from "../shared/save_notice.js";
-import { createModal, loadUIStyles, openModal } from "../shared/ui.js";
+import { createModal, loadUIStyles, openModal, showPrompt } from "../shared/ui.js";
 
 export async function openPairs(enableDragging, templates) {
     await loadUIStyles();
@@ -18,12 +18,14 @@ export async function openPairs(enableDragging, templates) {
         return {selected:title, message:"Saved current templates."};
     }), {icon:"floppy-disk", className:"pe-button-accept"});
     const list = field("select", "Saved pairs", {size:8, onchange:show});
-    const remove = button("Delete", () => update(items => {
-        const index = items.findIndex(pair => pair.name === list.value);
-        if (index < 0 || !confirm("Delete pair “" + list.value + "”?")) return;
-        items.splice(index, 1);
-        return {message:"Pair deleted."};
-    }), {icon:"trash", kind:"remove"});
+    const remove = button("Delete", async event => {
+        if (await showPrompt({title:"Delete pair", message:"Delete pair “" + list.value + "”?", event, action:"Delete", danger:true})) update(items => {
+            const index = items.findIndex(pair => pair.name === list.value);
+            if (index < 0) return;
+            items.splice(index, 1);
+            return {message:"Pair deleted."};
+        });
+    }, {icon:"trash", kind:"remove"});
     const file = element("input", {type:"file", accept:".json", hidden:true, onchange:importFile});
     const download = iconButton("export", "Export JSON", () => {
         try { downloadJSON(readPairs(), "promptenvy-pairs.json"); }

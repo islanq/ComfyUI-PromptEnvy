@@ -3,7 +3,7 @@ import { icon } from "../shared/icons.js";
 import { dryRunRecipe, flattenRecipe, operations, readRecipes, recipeEntries, recipeLabel, recipeProblem, renameRecipe, storageKey, writeRecipes } from "./recipe_store.js";
 import { downloadJSON } from "../shared/save_notice.js";
 import { changes, countChanges, credits } from "../shared/text_diff.js";
-import { createModal, loadUIStyles, openModal } from "../shared/ui.js";
+import { createModal, loadUIStyles, openModal, showPrompt } from "../shared/ui.js";
 
 const storageError = "Browser storage unavailable. Export JSON to keep your recipe.";
 const regexHelp = String.raw`Remove line breaks with pattern \r?\n and an empty replacement. To keep a capture group, use pattern (cat)\d+ and replacement \1. This turns cat42 into cat.`;
@@ -25,8 +25,9 @@ export async function openRecipes(api, enableDragging, sample, connected = false
         name.value = (name.value.trim() || (draft.parts ? "Bundle" : "Recipe")) + " copy";
         saveDraft();
     }, {kind:"keep"});
-    const remove = iconButton("trash", "Delete", () => {
-        if (!saved.value || !confirm("Delete saved item " + saved.value + "?")) return;
+    const remove = iconButton("trash", "Delete", async event => {
+        if (!saved.value || !await showPrompt({title:"Delete saved item", message:"Delete saved item " + saved.value + "?",
+            event, action:"Delete", danger:true})) return;
         catalog.delete(saved.value);
         name.value = "";
         persist();

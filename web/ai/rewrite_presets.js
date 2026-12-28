@@ -2,7 +2,7 @@
 import { button, element, field, iconSelect, setOptions } from "../shared/components.js";
 import { icon } from "../shared/icons.js";
 import { presetRequest, readRewrite, saveRewrite } from "./rewrite_store.js";
-import { createModal, movableGrip } from "../shared/ui.js";
+import { createModal, movableGrip, showPrompt } from "../shared/ui.js";
 
 // Set up the menu's own preset controls, share them as tools.saved and load the list.
 export function savedPresets(tools, save, remove) {
@@ -21,10 +21,10 @@ export function savedPresets(tools, save, remove) {
         tools.zen?.selectPreset?.(name);
     }
     // Save, update or delete a preset, after asking for its name or a confirmation.
-    async function edit(action, name, value) {
+    async function edit(action, name, value, event) {
         try {
             if (action === "delete") {
-                if (!name || !window.confirm("Delete preset " + name + "?")) return;
+                if (!name || !await showPrompt({title:"Delete preset", message:"Delete preset " + name + "?", event, action:"Delete", danger:true})) return;
                 await change(action, {name});
                 return;
             }
@@ -50,7 +50,7 @@ export function savedPresets(tools, save, remove) {
     remove.textContent = "Delete";
     remove.before(button("Update", () => edit("update", presets.value, instructions.value)));
     save.onclick = () => edit("save", "", instructions.value);
-    remove.onclick = () => edit("delete", presets.value, instructions.value);
+    remove.onclick = event => edit("delete", presets.value, instructions.value, event);
     presets.onchange = () => { instructions.value = textOf(presets.value); };
     tools.saved = {list:() => entries, textOf, change, choose, edit};
     tools.menu.listChoices();

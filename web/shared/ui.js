@@ -116,6 +116,8 @@ export async function showPrompt({title, message, event, action, danger = false,
         footer.append(confirm);
     }
     dialog.append(description, footer);
+    // Escape closes only this question, not the window behind it.
+    dialog.addEventListener("keydown", event => event.stopPropagation());
     // Keep the dialog inside its owning popover so showModal preserves it.
     const owner = anchor?.closest(":popover-open, dialog[open]") ?? document.body;
     owner.append(dialog);
@@ -125,13 +127,15 @@ export async function showPrompt({title, message, event, action, danger = false,
             resolve(dialog.returnValue === "confirmed");
         }, {once:true});
         dialog.showModal();
+        movableGrip(dialog, dialog.querySelector("header"));
         if (point) {
             const {width, height} = dialog.getBoundingClientRect();
             const left = Math.max(8, Math.min(point.x - 20, innerWidth - width - 8));
             const below = point.y + 8;
             const above = (bounds?.top ?? point.y) - height - 8;
-            const top = below + height <= innerHeight - 8 ? below : Math.max(8, above);
-            pinWindow(dialog, insetAt(left, top));
+            const top = below + height <= innerHeight - 8 ? below : above;
+            // Without room beside the button, stay in the middle of the window.
+            if (top >= 8) pinWindow(dialog, insetAt(left, top));
         }
     });
 }

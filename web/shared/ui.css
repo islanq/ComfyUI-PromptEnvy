@@ -498,13 +498,16 @@ dialog.pe-modal.pe-prompt-dialog {
     background: color-mix(in srgb, var(--pe-shadow) 40%, transparent);
 }
 
-.pe-prompt-dialog .pe-modal-header {
-    cursor: default;
-}
-
 .pe-prompt-dialog > p {
     white-space: pre-line;
     overflow-wrap: anywhere;
+}
+
+/* The selection menu restyles the buttons inside it. */
+.pe-modal.pe-prompt-dialog footer .pe-button-danger {
+    border-color: var(--pe-danger-border);
+    color: var(--pe-danger-text);
+    background: var(--pe-danger);
 }
 
 .pe-prompt-dialog footer {
