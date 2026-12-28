@@ -6,7 +6,7 @@ Record, search, compare, and analyze your prompts.
 
 ## Prompt history and learning
 
-In **Settings → PromptEnvy → History**, turn on **Record executed prompts** to save prompt pairs, templates, seeds, cleanup settings and timestamps. Recording starts off. The browser saves results when it receives a PromptEnvy execution event. Previewing, editing and headless API calls without a connected editor do not record entries. A cached result uses its existing run ID.
+Open **Prompt History** and click **Turn on recording**, or turn on **Record executed prompts** in **Settings → PromptEnvy → History**. PromptEnvy then saves prompt pairs, templates, seeds, cleanup settings and timestamps. Recording starts off. The browser saves results when it receives a PromptEnvy execution event. Previewing, editing and headless API calls without a connected editor do not record entries. A cached result uses its existing run ID.
 
 ![Prompt History with images, ratings, tags, and actions for each run](history.png)
 

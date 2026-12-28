@@ -74,7 +74,7 @@ function neededNodes(output, targets) {
     return needed;
 }
 
-// A draw for every random EnvySeed in the job, with the entry that puts it there.
+// A draw for every random Envy Seed in the job, with the entry that puts it there.
 function drawBroadcasts(graph, output) {
     const followed = new Set();
     for (const {class_type, inputs} of Object.values(output)) {

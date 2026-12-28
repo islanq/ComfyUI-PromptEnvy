@@ -21,7 +21,7 @@ export const nextStep = (seed, mode, offset) => wrap(BigInt(seed) + BigInt(offse
 export function repeaterSelector(node, name) {
     const combo = node.addWidget("combo", name, "Local", label => choose(node, label), {values:["Local"]});
     combo.label = "Source";
-    combo.tooltip = "Follow an EnvySeed or select Local to enter a seed. A wire takes priority.";
+    combo.tooltip = "Follow an Envy Seed or select Local to enter a seed. A wire takes priority.";
     combo.serializeValue = () => String(seedSource(node)?.id ?? "local");
     return {widget:combo};
 }

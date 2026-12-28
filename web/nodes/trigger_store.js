@@ -2,7 +2,7 @@
 export function triggerBranch(output, id) {
     const target = output[id];
     if (!["EnvyTrigger", "EnvyGo"].includes(target?.class_type) || !Array.isArray(target.inputs.source))
-        throw Error("Connect an enabled node output to EnvyTrigger first.");
+        throw Error("Connect an enabled node output to Envy Trigger first.");
     const branch = Object.create(null);
     function include(key) {
         if (branch[key]) return;

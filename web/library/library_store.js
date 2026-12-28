@@ -4,7 +4,7 @@ import { savedAt } from "../shared/save_notice.js";
 
 export async function snippets(api, data = {action: "list"}) {
     const response = await postJSON(api, "/promptenvy/snippets", data, {signal:AbortSignal.timeout(15000)});
-    const result = await readReply(response, "Library unavailable");
+    const result = await readReply(response, "Snippets unavailable");
     if (["save", "import"].includes(data.action)) savedAt(response);
     return result;
 }

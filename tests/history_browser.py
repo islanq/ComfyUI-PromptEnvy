@@ -144,7 +144,7 @@ with open_editor() as (page, click):
         page.evaluate("openHistory()")
         page.locator("article").get_by_role("button", name="Delete").click()
         page.locator(".pe-prompt-dialog").get_by_role("button", name="Delete").click()
-        page.get_by_text("No matching prompts.").wait_for()
+        page.get_by_text("No recorded runs").wait_for()
         page.locator(".pe-history input[type=file]").set_input_files({
             "name": "test.csv", "mimeType": "text/csv", "buffer": b'positive,seed\nclouds,43'})
         page.locator("article", has_text="clouds").wait_for()

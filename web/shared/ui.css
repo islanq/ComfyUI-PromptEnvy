@@ -19,6 +19,11 @@ dialog.pe-modal {
     border-radius: 12px;
     color: var(--pe-text);
     background: var(--pe-surface);
+    font: 14px var(--pe-font);
+}
+
+.pe-modal small {
+    font-size: 12px;
 }
 
 .pe-modal .pe-modal-header {
@@ -368,6 +373,35 @@ dialog.pe-modal.pe-panel {
 
 .pe-panel summary::marker {
     color: var(--pe-write);
+}
+
+.pe-empty {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 8px;
+    min-height: 150px;
+    padding: 20px;
+    text-align: center;
+}
+
+.pe-empty > .pe-icon {
+    font-size: 34px;
+}
+
+.pe-empty b {
+    font: 600 16px/1.3 var(--pe-font-title);
+}
+
+.pe-empty p {
+    max-width: 44ch;
+    margin: 0;
+    color: var(--pe-quiet);
+    opacity: 1;
+}
+
+.pe-empty button {
+    margin-top: 6px;
 }
 
 /* A narrower panel for lists and short forms. */

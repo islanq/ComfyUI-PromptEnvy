@@ -58,7 +58,7 @@ export function editorFrame() {
     critique.append(element("span", {className:"pe-count"}));
     const tools = toolbar("Prompt tools", {
         "Insert":[
-            action("library", "Library", "Save and insert snippets or reusable macros."),
+            action("library", "Snippets", "Save and insert snippets or reusable macros."),
             action("pairs", "Pairs", "Save and load positive and negative prompts together."),
             action("lists", "Wildcards", "Browse, test and edit wildcard lists."),
             action("import-image", "Import image", "Read prompts from an image."),
@@ -96,8 +96,8 @@ export function editorFrame() {
     const moveToTrigger = element("input", {type:"checkbox"});
     const triggers = element("span", {hidden:true},
         element("label", {}, "Trigger ID ", triggerId),
-        action("execute", "Execute", "Queue this branch using current workflow values. Unsaved editor changes stay in the editor."),
-        element("label", {}, moveToTrigger, "Move to trigger on execute"));
+        action("execute", "Queue branch", "Queue this branch using current workflow values. Unsaved editor changes stay in the editor."),
+        element("label", {}, moveToTrigger, "Move to its trigger"));
     triggers.dataset.triggers = "";
 
     dialog.append(header, tools, more, element("main"),

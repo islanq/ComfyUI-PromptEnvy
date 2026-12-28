@@ -1,4 +1,4 @@
-import { button, element, field as labelled, iconButton } from "../shared/components.js";
+import { button, element, emptyState, field as labelled, iconButton } from "../shared/components.js";
 import { icon } from "../shared/icons.js";
 import { loadStash, saveStash, stashConfirmSetting } from "./stash_store.js";
 import { createModal, loadUIStyles, openModal, showPrompt } from "../shared/ui.js";
@@ -30,10 +30,12 @@ export function attachStash(editor, trigger, templates, previews, checkpoint, dr
             try { entries = loadStash(); }
             catch (error) { status.textContent = "Could not read Stash. " + error.message; return; }
             const editable = !field.disabled && !field.readOnly && !field.closest("details")?.hidden;
-            status.textContent = !entries.length ? "Select text in a prompt and choose Add to stash."
+            status.textContent = !entries.length ? ""
                 : editable ? "Insert into " + field.getAttribute("aria-label") + " at the saved cursor."
                 : "Focus an editable prompt before opening Stash to insert text.";
-            list.replaceChildren(...entries.map((text, index) => card(text, index)));
+            list.replaceChildren(...entries.length ? entries.map((text, index) => card(text, index)) :
+                [emptyState("archive", "keep", "Nothing stashed yet",
+                    "Stash holds text you want out of the way but not lost. Select text in a prompt, then choose Add to stash.")]);
 
             function card(text, index) {
                 const input = labelled("textarea", "Stashed text " + (index + 1), {value:text, onchange:() => {

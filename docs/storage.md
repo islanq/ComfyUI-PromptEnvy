@@ -42,7 +42,7 @@ Open **Resolve & Preview → More → Transfer**. Both exports produce a version
 | Included | Details |
 | --- | --- |
 | History | Prompts, ratings, favorites, tags, saved generation details, image references, A/B votes and vocabulary rules |
-| Library and memory | Snippets, persistent project and global entries, readable wildcard files in supported formats |
+| Snippets and memory | Snippets, persistent project and global entries, readable wildcard files in supported formats |
 | LoRA collections | Favorites, stacks, custom triggers and aliases. Aliases still require matching file revisions. |
 | Current browser | Saved recipes and recipe bundles, prompt pairs and personal dictionary |
 | Optional preferences | Encoder family, token budget, suggestion count, underscore handling, history recording and influence, wildcard watching |

@@ -25,7 +25,7 @@ class Adapter:
 def bind(adapter, stack, positive, negative=None, images=()):
     if adapter is None:
         if images:
-            raise ValueError("Connect EnvyLoad Adapter to this prompt and use EnvyAdaptation - Loader for the condition. A text output cannot carry images.")
+            raise ValueError("Connect Envy Load Adapter to this prompt and use Envy Adaptation Loader for the condition. A text output cannot carry images.")
         return None
     return replace(adapter, stack=adapter.stack + tuple(stack), positive=positive, negative=negative,
                    images=tuple(images) or adapter.images)
@@ -48,7 +48,7 @@ class EnvyLoadAdapter:
     def load(self, model=None, clip=None, adapter=None, vae=None):
         if adapter is None:
             if model is None:
-                raise ValueError("Connect a model to EnvyLoad Adapter, or use it on an Envyous Client whose Director has one.")
+                raise ValueError("Connect a model to Envy Load Adapter, or use it on an Envyous Client whose Director has one.")
             return (Adapter(model, clip, vae=vae),)
         return (replace(adapter, model=model if model is not None else adapter.model,
                         clip=clip if clip is not None else adapter.clip,
@@ -70,7 +70,7 @@ class EnvyAdaptationLoader:
 
     def unpack(self, adapter, side="positive", unique_id=None, display_loras=False):
         if adapter is None:
-            raise ValueError("Connect EnvyLoad Adapter to this prompt or its broadcasting Director.")
+            raise ValueError("Connect Envy Load Adapter to this prompt or its broadcasting Director.")
         negative = side == "negative" and adapter.negative is not None
         text = adapter.negative if negative else adapter.positive
         applied = ApplyLoRAs().apply_stack(adapter.model, adapter.stack, adapter.clip, unique_id, display_loras)
@@ -91,7 +91,7 @@ class EnvyAdaptationLoader:
                 condition = encode(clip, text, adapter.images, adapter.vae)
                 missing = [name for name, *_ in adapter.stack if STYLE_REFERENCE.search(name)]
                 if missing and adapter.vae is None:
-                    warning = f"{missing[0]} works best with a VAE. Connect one to EnvyLoad Adapter's vae input."
+                    warning = f"{missing[0]} works best with a VAE. Connect one to Envy Load Adapter's vae input."
                     caution(warning)
                     ui = {**ui, "promptenvy_warnings": [warning]}
             else:

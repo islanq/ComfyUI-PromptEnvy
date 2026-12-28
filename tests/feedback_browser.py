@@ -66,4 +66,21 @@ with open_editor() as (page, click):
     assert label.is_visible()
     page.locator(".pe-editor").evaluate("el => el.style.width = '800px'")
     assert label.is_hidden() and page.get_by_label("Suggestions for positive").is_visible()
-    print("Outdated previews, problems, shortcuts and More checks passed")
+
+    # Windows with nothing to show say what to do next, and only turn recording on when asked.
+    page.locator(".pe-editor").evaluate("el => el.style.width = ''")
+    click("stash")
+    assert "Add to stash" in page.locator(".pe-stash .pe-empty").text_content()
+    dismiss_panel(page.locator(".pe-stash"))
+    click("critique")
+    assert "No issues found" in page.locator(".pe-critique .pe-empty").text_content()
+    dismiss_panel(page.locator(".pe-critique"))
+    recording = "prefs['PromptEnvy.History.Record']"
+    page.evaluate(recording + " = false")
+    page.get_by_label("Suggestions for positive").click()
+    empty = page.locator(".pe-recommendations .pe-empty")
+    assert "Recording is off" in empty.text_content() and not page.evaluate(recording)
+    empty.get_by_role("button", name="Turn on recording").click()
+    page.wait_for_function(recording)
+    page.locator(".pe-recommendations .pe-empty", has_text="No suggestions yet").wait_for()
+    print("Outdated previews, problems, shortcuts, More and empty windows checks passed")

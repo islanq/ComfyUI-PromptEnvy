@@ -316,9 +316,9 @@ def _find_groups(prompt):
 
 
 def _share_adapter(prompt, group, fields, lent):
-    """Give a client the Director's model and CLIP, except those its own EnvyLoad Adapter replaces.
+    """Give a client the Director's model and CLIP, except those its own Envy Load Adapter replaces.
 
-    `lent` holds the group each EnvyLoad Adapter already takes from. Returns why it can't take from this one, or None.
+    `lent` holds the group each Envy Load Adapter already takes from. Returns why it can't take from this one, or None.
     """
     if not isinstance(group.adapter, list):
         return None
@@ -329,7 +329,7 @@ def _share_adapter(prompt, group, fields, lent):
         if loader in visited or not isinstance(node, dict) or node.get("class_type") != "EnvyLoadAdapter":
             return None
         if lent.get(loader, group) is not group:
-            return "Use a separate EnvyLoad Adapter for each Director, or connect both a model and a CLIP to this one."
+            return "Use a separate Envy Load Adapter for each Director, or connect both a model and a CLIP to this one."
         visited.add(loader)
         fields = node["inputs"]
         own.update(fields)

@@ -33,11 +33,11 @@ NODE_DISPLAY_NAME_MAPPINGS = {"EnvyThief": "Envy Thief", "EnvyGo": "Envy GO", "E
                               "EnvyThiefWidget": "Envy Thief · Widget (legacy)", "EnvyThiefKSampler": "Envy Thief · KSampler (legacy)",
                               "EnvyThiefReceiver": "Envy Thief · Receiver", "EnvyThiefReadWidget": "Envy Thief · Widget",
                               "EnvyThiefReadKSampler": "Envy Thief · KSampler",
-                              "EnvySeedRepeater": "EnvySeed Repeater", "EnvyInfo": "EnvyInfo",
-                              "EnvySeed": "EnvySeed", "PromptEnvySeedPreview": "PromptEnvy Preview (internal)",
+                              "EnvySeedRepeater": "Envy Seed Repeater", "EnvyInfo": "Envy Info", "EnvyTrigger": "Envy Trigger",
+                              "EnvySeed": "Envy Seed", "PromptEnvySeedPreview": "PromptEnvy Preview (internal)",
                               "EnvyousClient": "Envyous Client", "PromptEnvy": "PromptEnvy", "PromptEnvyInput": "PromptEnvy Input",
-                              "EnvyLoadAdapter": "EnvyLoad Adapter",
-                              "EnvyAdaptationLoader": "EnvyAdaptation - Loader",
+                              "EnvyLoadAdapter": "Envy Load Adapter",
+                              "EnvyAdaptationLoader": "Envy Adaptation Loader",
                               "PromptEnvyApplyLoRAs": "PromptEnvy Apply LoRAs"}
 
 conditions.register(NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS)

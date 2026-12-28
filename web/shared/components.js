@@ -120,6 +120,12 @@ export function panelSection(title, name, kind, ...children) {
     return section;
 }
 
+// What to do when a list or window has nothing to show yet. Actions are buttons for the next step.
+export function emptyState(name, kind, title, message, ...actions) {
+    return element("div", {className:"pe-empty"}, icon(name, kind), element("b", {textContent:title}),
+        element("p", {textContent:message}), ...actions);
+}
+
 // Headline numbers of a dashboard, each given as [label, value, icon, kind].
 export function statTiles(rows) {
     return element("div", {className:"stats"}, ...rows.map(([label, value, name, kind]) => element("span", {},

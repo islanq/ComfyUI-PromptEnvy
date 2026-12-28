@@ -95,7 +95,7 @@ class EnvyIdentityEdit:
     RETURN_TYPES = (TYPE,)
     RETURN_NAMES = ("adapter",)
     DESCRIPTION = ("Edit the image connected to PromptEnvy with a Krea 2 Identity Edit LoRA. Place this between PromptEnvy and "
-                   "EnvyAdaptation - Loader, and write the change you want as the prompt.")
+                   "Envy Adaptation Loader, and write the change you want as the prompt.")
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -113,7 +113,7 @@ class EnvyIdentityEdit:
 
     def edit(self, adapter, vae, latent, fidelity=2.0, scene_fidelity=1.0, placement=MATCH):
         if adapter is None:
-            raise ValueError("Connect the adapter output of PromptEnvy, with EnvyLoad Adapter before it.")
+            raise ValueError("Connect the adapter output of PromptEnvy, with Envy Load Adapter before it.")
         scale = latent.get("downscale_ratio_spacial") or 8
         size = tuple(side * scale for side in latent["samples"].shape[-2:])
         return (replace(adapter, edit=Edit(vae, size, fidelity, scene_fidelity, placement)),)

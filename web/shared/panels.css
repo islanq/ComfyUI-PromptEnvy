@@ -418,6 +418,12 @@ dialog.pe-modal.pe-stash {
     justify-content: space-between;
 }
 
+/* These shrink while they have nothing to show, unless resized. */
+dialog.pe-modal.pe-panel:is(.pe-stash, .pe-critique, .pe-recommendations):has(.pe-empty) {
+    height: fit-content;
+    min-height: 260px;
+}
+
 /* Prompt check */
 dialog.pe-modal.pe-critique {
     width: min(560px, 94vw);

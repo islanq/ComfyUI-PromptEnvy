@@ -2,7 +2,7 @@
 // Each run is drawn by history_card.js and compared in history_comparison.js.
 import { button, element, field, iconButton, isOn, searchBox, setToggle } from "../shared/components.js";
 import { showWarning } from "../shared/console.js";
-import { openDashboard } from "./dashboard.js";
+import { noRuns, openDashboard } from "./dashboard.js";
 import { historyCard } from "./history_card.js";
 import { historyComparison } from "./history_comparison.js";
 import { forgetPersonal, personalIndex, recordId, recordRuns, refreshLearning, request, trackJobs, trainPersonal, weightId } from "./history_store.js";
@@ -110,10 +110,12 @@ async function openHistory(node, app, api, apply, enableDragging, warn) {
             if (ticket !== version) return;
             if (!data.entries.length && start) return load(start - pageSize);
             offset = start;
-            main.replaceChildren(...data.entries.map(entry => historyCard(view, entry)));
+            const recording = app.ui.settings.getSettingValue(recordId);
+            const unused = !data.entries.length && !search.value && !isOn(favorites);
+            main.replaceChildren(...unused ? [noRuns(app, load)] : data.entries.map(entry => historyCard(view, entry)));
             pages.hidden = !start && !data.more;
-            status.textContent = !data.entries.length ? "No matching prompts." : pages.hidden ? "" : "Page " + (1 + start / pageSize);
-            if (!app.ui.settings.getSettingValue(recordId))
+            status.textContent = unused ? "" : !data.entries.length ? "No matching prompts." : pages.hidden ? "" : "Page " + (1 + start / pageSize);
+            if (!recording && !unused)
                 status.textContent += (status.textContent && " ") + "Recording is off. Enable it in Settings → PromptEnvy → History.";
             back.disabled = !offset;
             next.disabled = !data.more;

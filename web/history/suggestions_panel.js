@@ -1,11 +1,12 @@
 import { api } from "../../../scripts/api.js";
 import { app } from "../../../scripts/app.js";
 import { openCommunity } from "../community/community.js";
-import { activeEmbedding, collectionName } from "../community/community_store.js";
-import { button, element } from "../shared/components.js";
+import { activeEmbedding, collectionName, saveSetting } from "../community/community_store.js";
+import { button, element, emptyState } from "../shared/components.js";
 import { icon } from "../shared/icons.js";
+import { noRuns } from "./dashboard.js";
 import { personalControls } from "./history.js";
-import { personalIndex } from "./history_store.js";
+import { personalIndex, recordId, weightId } from "./history_store.js";
 import { insertSnippet } from "../library/library.js";
 import { openLocalAI } from "../ai/local_ai.js";
 import { explainSuggestion } from "./recommendations.js";
@@ -13,12 +14,19 @@ import { editorSuggestions, formatTag, installedLoras, suggestionLimit } from ".
 import { createModal, openModal } from "../shared/ui.js";
 import { editorLayout, enableDragging } from "../shared/windows.js";
 
-function emptyReason(node, side, active) {
-    if (active) return "Nothing goes with this prompt yet. Write a little more, or train on other tags.";
-    if (personalIndex(node, side)) return "No new personal matches. Try another tag or check Personal training influence.";
-    return Number(app.ui.settings.getSettingValue("PromptEnvy.History.Learning")) ?
-        "No new tags from recent history for this prompt. Try recording and rating more runs." :
-        "Set History influence above zero in PromptEnvy settings to use recorded prompts.";
+// Why there are no suggestions, and the setting that would bring some.
+function nothingSuggested(node, side, active, reopen) {
+    const {settings} = app.ui;
+    const say = (message, ...actions) => emptyState("sparkle", "write", "No suggestions yet", message, ...actions);
+    if (active) return say("Nothing goes with this prompt yet. Write a little more, or train on other tags.");
+    if (personalIndex(node, side)) return say("No new personal matches. Try another tag or check Personal training influence.");
+    if (!settings.getSettingValue(recordId)) return noRuns(app, reopen);
+    if (Number(settings.getSettingValue(weightId))) return say("No new tags from recent history for this prompt. Try recording and rating more runs.");
+    return say("Suggestions can learn from your last 20 recorded prompts. History influence is at zero.",
+        button("Use my history", async () => {
+            await saveSetting(settings, weightId, 50);
+            reopen();
+        }, {icon:"clock-counter-clockwise", className:"pe-button-accept"}));
 }
 
 export function showRecommendations(field, side, node, used, context, upstream) {
@@ -48,7 +56,7 @@ export function showRecommendations(field, side, node, used, context, upstream) 
     personalControls(panel, node, side, api, reopen);
     header.after(element("div", {className:"pe-suggestion-tools"}, community, ai));
 
-    if (!results.length) list.textContent = emptyReason(node, side, active);
+    if (!results.length) list.append(nothingSuggested(node, side, active, reopen));
     if (active) {
         hint.append(" · Community embedding · " + collectionName(active));
         if (active.loras.length) suggestLoras();

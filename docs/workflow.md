@@ -6,40 +6,40 @@ Compare, branch, inspect, and connect.
 
 ## Optional model and conditioning adapters
 
-Connect **EnvyLoad Adapter** to the optional **adapter** input on PromptEnvy. Connect PromptEnvy’s **adapter** output to **EnvyAdaptation - Loader**. This route can replace separate Apply LoRAs and CLIP Text Encode nodes.
+Connect **Envy Load Adapter** to the optional **adapter** input on PromptEnvy. Connect PromptEnvy’s **adapter** output to **Envy Adaptation Loader**. This route can replace separate Apply LoRAs and CLIP Text Encode nodes.
 
 ```text
-Checkpoint MODEL + CLIP → EnvyLoad Adapter → PromptEnvy → EnvyAdaptation - Loader → model, clip, condition
+Checkpoint MODEL + CLIP → Envy Load Adapter → PromptEnvy → Envy Adaptation Loader → model, clip, condition
                                                 ⋮
                                   Director broadcast (Main)
                                                 ⋮
-                                       Envyous Client → EnvyAdaptation - Loader → model, clip, condition
+                                       Envyous Client → Envy Adaptation Loader → model, clip, condition
 ```
 
 - Use **model** for the sampler. The loader applies active LoRAs from the resolved prompt in stack order, then encodes the cleaned text with the resulting CLIP. Both active and disabled LoRA tags are stripped before encoding. Leave the separate Apply LoRAs node out of this route to avoid applying weights twice.
 - **condition** defaults to the main positive prompt. For both sampler inputs, connect a second loader to the same adapter output and choose **negative**. Each loader applies the same branch stack independently. A client always encodes its single text.
 - Enable **Director broadcast** and give the client the same Director name. With its **adapter** output connected, the client inherits the Director’s model and CLIP at queue time. For example, a main prompt with a lighting LoRA and a client with a detail LoRA each start from the same source. Only lighting affects the main result and only detail affects the client. Standalone clients need their own input.
-- **Override** the model, the CLIP or both by connecting an EnvyLoad Adapter to the client’s **adapter** input. Whatever you leave empty still comes from the Director. Use a separate EnvyLoad Adapter for clients of different Directors.
-- **Chaining** an adapter into EnvyLoad Adapter replaces what you connect, inherits the rest and keeps earlier LoRA instructions. A subsequent prompt appends its own LoRAs and replaces the text. Use a fresh source for independent branches or incompatible model families.
+- **Override** the model, the CLIP or both by connecting an Envy Load Adapter to the client’s **adapter** input. Whatever you leave empty still comes from the Director. Use a separate Envy Load Adapter for clients of different Directors.
+- **Chaining** an adapter into Envy Load Adapter replaces what you connect, inherits the rest and keeps earlier LoRA instructions. A subsequent prompt appends its own LoRAs and replaces the text. Use a fresh source for independent branches or incompatible model families.
 - **Model only** works without CLIP. In that case leave **clip** and **condition** disconnected. An adapter passed directly from source to loader has no prompt to encode.
 
 ### Attach adapters to a node
 
-Both adapter nodes can shrink to a slim vertical tab on the side of the node they serve. EnvyLoad Adapter sits on the left, and EnvyAdaptation - Loader sits on the right.
+Both adapter nodes can shrink to a slim vertical tab on the side of the node they serve. Envy Load Adapter sits on the left, and Envy Adaptation Loader sits on the right.
 
-![EnvyLoad Adapter and EnvyAdaptation - Loader attached to PromptEnvy and to an Envyous Client](attached-adapters.png)
+![Envy Load Adapter and Envy Adaptation Loader attached to PromptEnvy and to an Envyous Client](attached-adapters.png)
 
-- Connect the adapter, then click **Attach to PromptEnvy** on it or collapse it. This also works on Envyous Client, Envy Identity Edit and another EnvyLoad Adapter.
+- Connect the adapter, then click **Attach to PromptEnvy** on it or collapse it. This also works on Envyous Client, Envy Identity Edit and another Envy Load Adapter.
 - The tab lists what is connected, moves with its node and is saved with the workflow. Several loaders on one output stack downwards.
 - Click the tab to open the adapter where it was before. In Nodes 2.0, click its arrow.
 - To lay tabs out in a row instead, choose **Horizontal** under **Settings → PromptEnvy → Attached adapter tabs**.
 - Drag the tab away to detach it, or choose **Detach** in its right-click menu.
 
-## EnvyInfo
+## Envy Info
 
-Connect PromptEnvy’s **info** output to **EnvyInfo**. Connect **all_info** to a text display to inspect the full JSON.
+Connect PromptEnvy’s **info** output to **Envy Info**. Connect **all_info** to a text display to inspect the full JSON.
 
-![EnvyInfo reading a prompt and seed, and PromptEnvy Save Image storing the metadata](node-info.png)
+![Envy Info reading a prompt and seed, and PromptEnvy Save Image storing the metadata](node-info.png)
 
 | Outputs | Contents |
 | --- | --- |
@@ -52,7 +52,7 @@ Connect PromptEnvy’s **info** output to **EnvyInfo**. Connect **all_info** to 
 
 For live API calls, **source_url**, **source_resolution**, **source_tags** and **source_loras** describe the first selected image. Tags and LoRA resources are JSON arrays. Source LoRAs are informational and are never automatically loaded from these records. **api_sources** lists each selection in positive then negative order, including its provider, prompt side and complete returned image object. The same array appears in **all_info** when available. The API can omit fields. **Lock preview** preserves selected source records in the workflow for matching prompt text. Old locks and manually entered plain text have no source lookup. Review these outputs before sharing because they may contain creator names, URLs and generation metadata.
 
-EnvyInfo reads the queued graph without running extra samplers. Individual sockets use the nearest downstream sampling pass, with ties ordered by node ID. **all_info** lists the other passes under **passes**. These are configured settings. A conditional branch may never execute. Dynamic values produced only at runtime may be unavailable. Missing numeric settings return `-1` and missing text returns an empty string. Check these before wiring them into other nodes.
+Envy Info reads the queued graph without running extra samplers. Individual sockets use the nearest downstream sampling pass, with ties ordered by node ID. **all_info** lists the other passes under **passes**. These are configured settings. A conditional branch may never execute. Dynamic values produced only at runtime may be unavailable. Missing numeric settings return `-1` and missing text returns an empty string. Check these before wiring them into other nodes.
 
 ## Comparison grids
 
@@ -101,15 +101,15 @@ Switches request only the selected input through ComfyUI lazy evaluation. Anothe
 
 Test results do not record a generation. PromptEnvy metadata includes resolved Director values, the default family and recorded wildcard picks. Review metadata before sharing.
 
-## EnvyTrigger
+## Envy Trigger
 
-Connect any output to **source** on a root workflow EnvyTrigger. Click **Queue branch** to run its upstream dependencies with normal ComfyUI caching. Ordinary queues leave the trigger passive. Set a unique **trigger_id** or leave it blank to use the node number. Browser scripts can list IDs with `window.EnvyTrigger.ids()` and queue one with `await window.EnvyTrigger.run("detail")`.
+Connect any output to **source** on a root workflow Envy Trigger. Click **Queue branch** to run its upstream dependencies with normal ComfyUI caching. Ordinary queues leave the trigger passive. Set a unique **trigger_id** or leave it blank to use the node number. Browser scripts can list IDs with `window.EnvyTrigger.ids()` and queue one with `await window.EnvyTrigger.run("detail")`.
 
-![EnvyTrigger and Envy GO connected to the same image](node-trigger.png)
+![Envy Trigger and Envy GO connected to the same image](node-trigger.png)
 
-**Envy GO** runs the same branch from a large canvas button. Set its ID in node properties. In **Resolve & Preview**, choose a **Trigger ID** and click **Execute** to queue that branch.
+**Envy GO** runs the same branch from a large canvas button. Set its ID in node properties. In **Resolve & Preview**, choose a **Trigger ID** and click **Queue branch**.
 
-Uncheck **Move to trigger on execute** to keep the current canvas view when executing from the GUI. The choice is stored on the PromptEnvy node.
+Uncheck **Move to its trigger** to keep the current canvas view when you queue from the editor. The choice is stored on the PromptEnvy node.
 
 ## Envy Thief receivers
 
