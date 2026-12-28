@@ -320,3 +320,27 @@ assert.equal((await queueApi.queuePrompt(0,stepJob(3))).prompt_id,String(queuedJ
 assert.equal(base.value,first + 3);
 assert.equal((await queueApi.queuePrompt(0,stepJob(["4",0]))).prompt_id,String(queuedJobs.length));
 assert.equal(base.value,first + 3);
+
+// A seed that nothing uses stays the same, so ComfyUI can reuse the last run.
+const {keepUnusedSeed} = await import("../web/nodes/seeds.js");
+function seedMoves(prompt, {negative = "", locked = false, broadcast = false, inputs = [], outputs = []} = {}) {
+    let changes = 0;
+    const count = () => { changes++; };
+    const control = {name:"control_after_generate", beforeQueued:count, afterQueued:count};
+    const node = {inputs:inputs.map(name => ({name, link:1})), outputs:outputs.map(name => ({name, links:[1]})),
+        widgets:[{name:"positive", value:prompt}, {name:"negative", value:negative},
+            {name:"locked", value:locked}, {name:"broadcast", value:broadcast}, control]};
+    keepUnusedSeed(node);
+    control.beforeQueued();
+    control.afterQueued();
+    return changes === 2 ? true : changes === 0 ? false : assert.fail("Only one control was wrapped");
+}
+for (const prompt of ["", "a red bicycle, (glow:1.2)", "her in {{input_1}}, <lora:my_style:0.8>"]) assert.equal(seedMoves(prompt), false, prompt);
+for (const prompt of ["{red|blue} bicycle", "a bicycle, __lighting__", "${color}", "{local.textGen(a boat)}", "{{@intro}}", "```python\n1\n```"])
+    assert.equal(seedMoves(prompt), true, prompt);
+assert.equal(seedMoves("a boat", {negative:"{blur|noise}"}), true);
+assert.equal(seedMoves("{red|blue} boat", {locked:true}), false);
+for (const name of ["seed", "positive", "input_1", "caption", "inputs"]) assert.equal(seedMoves("a boat", {inputs:[name]}), true, name);
+assert.equal(seedMoves("a boat", {inputs:["adapter", "image"], outputs:["positive", "adapter"]}), false);
+for (const name of ["metadata", "info"]) assert.equal(seedMoves("a boat", {outputs:[name]}), true, name);
+assert.equal(seedMoves("a boat", {locked:true, broadcast:true}), true);

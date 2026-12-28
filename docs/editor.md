@@ -6,7 +6,7 @@ Write templates, preview results, and reuse text.
 
 ## Node controls
 
-Hover over a control for a usage tip. **Seed source** selects Local or a shared EnvySeed. Local keeps ComfyUI’s standard **Seed Control** options. If your prompt has no random choices, set it to **fixed** so ComfyUI can reuse earlier results. For EnvySeed, choose **Random each time** (−1), **New fixed Random** to draw once and switch to **Use Last Seed**, or **Use Last Seed** to keep the last observed value. **Locked** uses the current text literally. Enable **Broadcast** to reveal **Director** and match the **Director** name on your Envyous Clients.
+Hover over a control for a usage tip. **Seed source** selects Local or a shared EnvySeed. Local keeps ComfyUI’s standard **Seed Control** options. While nothing in the prompt is random, the seed stays the same so ComfyUI can reuse earlier results. It still changes when a text input, **metadata** or **info** is connected, when **Broadcast** is on, or when the prompt uses snippets or scripts. Set it to **fixed** to keep it in those cases too. For EnvySeed, choose **Random each time** (−1), **New fixed Random** to draw once and switch to **Use Last Seed**, or **Use Last Seed** to keep the last observed value. **Locked** uses the current text literally. Enable **Broadcast** to reveal **Director** and match the **Director** name on your Envyous Clients.
 
 ![The PromptEnvy node connected to two CLIP Text Encode nodes](node-promptenvy.png)
 
