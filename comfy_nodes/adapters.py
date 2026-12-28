@@ -1,9 +1,13 @@
 """Immutable branch plans. Only materialize weights when a loader consumes a plan."""
 from dataclasses import dataclass, replace
+import re
 
 from ..lora.loras import ApplyLoRAs
+from ..shared.console_output import caution
 
 TYPE = "PROMPTENVY_ADAPTER"
+# LoRA files say nothing about needing a VAE, so go by the name.
+STYLE_REFERENCE = re.compile(r"style[ _-]?ref", re.I)
 
 
 @dataclass(frozen=True, eq=False)
@@ -85,8 +89,13 @@ class EnvyAdaptationLoader:
             elif adapter.images and not negative:
                 from .references import encode
                 condition = encode(clip, text, adapter.images, adapter.vae)
+                missing = [name for name, *_ in adapter.stack if STYLE_REFERENCE.search(name)]
+                if missing and adapter.vae is None:
+                    warning = f"{missing[0]} works best with a VAE. Connect one to EnvyLoad Adapter's vae input."
+                    caution(warning)
+                    ui = {**ui, "promptenvy_warnings": [warning]}
             else:
                 from nodes import CLIPTextEncode
                 condition, = CLIPTextEncode().encode(clip, text)
         result = model, clip, condition
-        return {"ui": ui, "result": result} if ui else result
+        return {"ui": ui, "result": result} if ui and unique_id is not None else result
