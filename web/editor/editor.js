@@ -107,7 +107,7 @@ async function renderEditor(session) {
     cleanupNote.textContent = opening.note;
     cleanupNote.hidden = !opening.note;
     const editor = {
-        node, dialog, actions, status, seedLabel:frame.seedLabel, signal:controller.signal,
+        node, dialog, actions, status, seedLabel:frame.seedLabel, discardNote:frame.discardNote, signal:controller.signal,
         // source is the draft being edited. original is what Restore templates brings back.
         source:opening.source, original:opening.original,
         // The text boxes of each side, and how to redraw a preview's highlights.
@@ -121,6 +121,7 @@ async function renderEditor(session) {
     const loraSizes = addPromptPanels(editor);
     document.body.append(dialog);
     dialog.onclose = () => {
+        editor.keepDiscarded();
         releasePreview(session);
         loraSizes.disconnect();
         dialog.remove();
@@ -152,6 +153,7 @@ async function renderEditor(session) {
     actions["pre-preview"].onclick = () => configurePrePreview(node, editor);
     connectTools(editor);
     connectFinish(editor);
+    editor.templates.positive.focus();
     editor.start();
 }
 
@@ -178,15 +180,17 @@ function addPromptPanels(editor) {
         };
         loraSizes.observe(row.querySelector(".pe-lora-panel"));
         editor.repaint[key] = editTools(preview);
-        template.addEventListener("input", () => {
+        template.addEventListener("input", event => {
+            editor.recordEdit(event);
             source[key] = template.value;
             editor.outdate("Template changed. Resolve again or save templates to the node.");
-            editor.history.clear();
             if (key === "positive") editor.director.preview(250);
             editor.refresh();
         });
-        if (key === "positive") preview.addEventListener("input", () => {
-            if (editor.valid) editor.director.preview(250);
+        preview.addEventListener("input", event => {
+            editor.recordEdit(event);
+            if (key === "positive" && editor.valid) editor.director.preview(250);
+            editor.refresh();
         });
         dialog.querySelector("main").append(panel);
     }

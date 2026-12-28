@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import "./comfy_stub.mjs";
 
-const { cleanupSteps, openingTemplates, previewHistory, resolveDraft } = await import("../web/editor/editor_store.js");
+const { cleanupSteps, openingTemplates, editHistory, nodeHistory, resolveDraft } = await import("../web/editor/editor_store.js");
 
-const history = previewHistory(2);
+const history = editHistory(2);
 history.add("a"); history.add("b"); history.add("c");
 assert.equal(history.undo("d"), "c");
 assert.equal(history.undo("c"), "b");
@@ -11,8 +11,31 @@ assert.equal(history.canUndo, false);
 assert.equal(history.redo("b"), "c");
 history.add("e");
 assert.equal(history.canRedo, false);
-history.clear();
-assert.equal(history.canUndo, false);
+history.clearRedo();
+
+// Typing without a pause is one step. Another field, a pause or any other edit starts a new one.
+const typing = editHistory();
+typing.record("", "positive", 0);
+typing.record("a", "positive", 500);
+typing.record("ab", "positive", 1400);
+typing.record("abc", "positive", 3000);
+typing.record("abcd", "negative", 3100);
+typing.record("abcde", undefined, 3200);
+typing.record("abcdef", "negative", 3300);
+typing.endTyping();
+typing.record("abcdefg", "negative", 3400);
+const reached = [];
+while (typing.canUndo) reached.push(typing.undo("now"));
+assert.deepEqual(reached, ["abcdefg", "abcdef", "abcde", "abcd", "abc", ""]);
+
+// Closing without saving keeps the text with its node, and undo brings it back.
+const closed = {};
+nodeHistory(closed).discard({text:"draft", valid:true});
+assert.equal(nodeHistory(closed).discarded, true);
+assert.equal(nodeHistory({}).canUndo, false);
+nodeHistory(closed).outdate();
+assert.deepEqual(nodeHistory(closed).undo({}), {text:"draft", valid:false});
+assert.equal(nodeHistory(closed).discarded, false);
 
 const steps = [{type:"spacing"}];
 const node = {graph:{}, inputs:[{name:"negative", link:4}], properties:{},

@@ -1,7 +1,7 @@
 // The preview in Resolve & Preview: resolving templates, showing results, and undo and redo.
 import { api } from "../../../scripts/api.js";
 import { app } from "../../../scripts/app.js";
-import { previewHistory, resolveDraft, waitForPreview, withMacros } from "./editor_store.js";
+import { nodeHistory, resolveDraft, waitForPreview, withMacros } from "./editor_store.js";
 import { rememberPicks } from "../library/memory_store.js";
 import { names, widget } from "../nodes/prompt_node.js";
 import { queuePreview } from "../nodes/seed_preview.js";
@@ -11,15 +11,20 @@ const usableWhileResolving = new Set(["broadcast", "dictionary", "history", "sta
 
 // Adds the preview's state and actions to the editor object from editor.js.
 export function editorPreview(editor) {
-    const {node, dialog, actions, status, seedLabel, source, templates, fields, repaint, connected} = editor;
-    const history = previewHistory();
+    const {node, dialog, actions, status, seedLabel, discardNote, source, templates, fields, repaint, connected} = editor;
+    const history = nodeHistory(node);
+    history.clearRedo();
+    const opened = {...source};
+    // before is the state undo returns to after the next edit.
+    let before, restoring = false;
     // The last seed an external source gave, and whether it seems to change between runs.
     let observed, behavior = "";
     let everResolved = false, apiSources = [];
     let variableTimer, variableRevision = 0;
 
     const snapshot = () => ({seed:editor.seed, positive:fields.positive.value, negative:fields.negative.value});
-    const current = () => ({...snapshot(), api_sources:apiSources});
+    const current = () => ({...snapshot(), api_sources:apiSources, valid:editor.valid, edited:editor.edited,
+        templates:{positive:source.positive, negative:source.negative}});
 
     function readSeed() {
         observed = undefined;
@@ -31,15 +36,19 @@ export function editorPreview(editor) {
         editor.valid = false;
         if (message) status.textContent = message;
     }
-    function checkpoint() {
-        history.add(current());
-        refresh();
+    // Make an undo step of an edit to a template or preview.
+    function recordEdit({target, inputType = "", data}) {
+        if (restoring) return;
+        const typed = /^(insertText|deleteContent)/.test(inputType) && !(data?.length > 1);
+        history.record(before, typed && target);
+        editor.edited = true;
     }
 
     // Update every control to match the editor's state.
     const keepFocus = focusKeeper(dialog);
     function refresh() {
         const busy = Boolean(editor.resolution), {valid} = editor;
+        before = current();
         if (busy) keepFocus(true);
         actions["stop-waiting"].hidden = !busy;
         for (const select of dialog.querySelectorAll(".pe-plan,.pe-chip button")) select.disabled = busy;
@@ -62,6 +71,8 @@ export function editorPreview(editor) {
         actions.lock.disabled = busy || !valid;
         actions.undo.disabled = busy || !history.canUndo;
         actions.redo.disabled = busy || !history.canRedo;
+        actions.save.classList.toggle("pe-button-primary", names.some(key => source[key] !== opened[key]));
+        discardNote.hidden = !history.discarded;
         if (!busy) keepFocus(false);
     }
     function seedText() {
@@ -72,15 +83,39 @@ export function editorPreview(editor) {
     }
     function show(state) {
         apiSources = state.api_sources ?? [];
-        editor.valid = everResolved = true;
+        editor.valid = state.valid !== false;
+        everResolved ||= editor.valid;
         editor.seed = state.seed;
         for (const key of names) {
             fields[key].value = state[key];
             repaint[key]();
         }
         editor.director.preview();
-        status.textContent = "Lock to use these exact prompts. Restore templates later from this editor.";
+        status.textContent = editor.valid ? "Lock to use these exact prompts. Restore templates later from this editor."
+            : "Resolve to refresh the preview, or save templates to the node.";
         refresh();
+    }
+    function writeTemplates(texts) {
+        restoring = true;
+        for (const key of names) {
+            const field = templates[key], old = field.value, text = texts[key] ?? "";
+            if (old === text) continue;
+            field.value = text;
+            // Leave the cursor where the text changed.
+            let same = 0;
+            while (same < Math.min(old.length, text.length) && old.at(-1 - same) === text.at(-1 - same)) same++;
+            field.setSelectionRange(text.length - same, text.length - same);
+            field.dispatchEvent(new Event("input", {bubbles:true}));
+        }
+        restoring = false;
+    }
+    // Go to an undo or redo step.
+    function restoreStep(state) {
+        const field = document.activeElement;
+        editor.edited = state.edited;
+        writeTemplates(state.templates);
+        show(state);
+        if (field.disabled) templates[field === fields.negative ? "negative" : "positive"].focus();
     }
 
     // Resolve the draft on the server, or through ComfyUI's queue when connected nodes supply text or seeds.
@@ -146,7 +181,7 @@ export function editorPreview(editor) {
         const other = side === "positive" ? "negative" : "positive";
         const keep = editor.valid && side ? {[other]:fields[other].value} : {};
         outdate();
-        history.clear();
+        history.outdate();
         if (connected) refresh();
         else resolve(editor.seed, true, keep);
     }
@@ -154,7 +189,7 @@ export function editorPreview(editor) {
     function variablesChanged() {
         variableRevision++;
         outdate();
-        history.clear();
+        history.outdate();
         refresh();
         clearTimeout(variableTimer);
         const update = () => {
@@ -168,10 +203,9 @@ export function editorPreview(editor) {
     function restoreDraft(value) {
         clearTimeout(variableTimer);
         variableRevision++;
-        for (const key of names) {
-            templates[key].value = value.templates[key];
-            templates[key].dispatchEvent(new Event("input", {bubbles:true}));
-        }
+        history.add(before);
+        editor.edited = true;
+        writeTemplates(value.templates);
         show(value);
         status.textContent = "Restored draft. Lock preview to keep the exact text or resolve again with current settings.";
     }
@@ -193,13 +227,22 @@ export function editorPreview(editor) {
         clearTimeout(variableTimer);
         editor.resolution?.abort(new Error("Stopped waiting. You can resolve again."));
     };
-    actions.undo.onclick = () => show(history.undo(current()));
-    actions.redo.onclick = () => show(history.redo(current()));
+    actions.undo.onclick = () => restoreStep(history.undo(current()));
+    actions.redo.onclick = () => restoreStep(history.redo(current()));
+    dialog.addEventListener("keydown", event => {
+        const key = event.key.toLowerCase();
+        if (!(event.ctrlKey || event.metaKey) || event.altKey || !["z", "y"].includes(key)) return;
+        if (![...Object.values(templates), ...Object.values(fields)].includes(event.target)) return;
+        event.preventDefault();
+        actions[key === "y" || event.shiftKey ? "redo" : "undo"].click();
+    });
     actions.resolve.onclick = () => requestSeed(false);
     actions.reroll.onclick = () => requestSeed(true);
 
     Object.assign(editor, {
-        valid:false, resolution:undefined, history, readSeed, outdate, checkpoint, refresh, snapshot,
+        valid:false, edited:false, resolution:undefined, readSeed, outdate, recordEdit, refresh, snapshot,
+        checkpoint:history.endTyping,
+        keepDiscarded() { if (editor.edited) history.discard(current()); },
         recipeChanged, variablesChanged, restoreDraft, start,
         apiSources:() => apiSources,
         currentPositive:() => everResolved ? fields.positive.value : undefined,

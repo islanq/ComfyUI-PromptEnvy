@@ -74,6 +74,7 @@ export async function openMemory(api, node, drag, actions) {
             if (!destination) project.focus();
             return;
         }
+        const focused = document.activeElement;
         panel.inert = true;
         try {
             const {items, response} = await store.request(action, data, target, destination);
@@ -89,6 +90,7 @@ export async function openMemory(api, node, drag, actions) {
         } finally {
             panel.inert = false;
             render();
+            if (document.activeElement === document.body) focused.focus();
         }
     }
 

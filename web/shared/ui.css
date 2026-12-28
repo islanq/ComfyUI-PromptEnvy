@@ -192,6 +192,10 @@ button.pe-icon-button {
     border-color: var(--pe-accent);
 }
 
+.pe-modal:focus-visible {
+    outline: none;
+}
+
 .pe-modal button:disabled {
     opacity: .55;
     cursor: default;

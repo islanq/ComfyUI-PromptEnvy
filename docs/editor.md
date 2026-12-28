@@ -26,7 +26,11 @@ The editor opens centered the first time. Drag the title bar to move it, double-
 
 The tools sit in four groups, and each group's icons share a color: green to insert, blue for saved work, amber for cleanup and checks, and violet for Director. The node's buttons use the same colors. Tab enters the row once, then the arrow keys, Home and End move between buttons. Actions on the current preview stay at the bottom.
 
-With local inputs, opening the editor resolves the current templates on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed. Undo and redo navigate up to 30 recent resolutions within the dialog. Closing discards uncommitted changes.
+With local inputs, opening the editor resolves the current templates on the ComfyUI server. **Reroll** advances the preview seed by one. **Resolve** retries the current seed.
+
+**Undo** and **Redo**, or Ctrl+Z and Ctrl+Shift+Z (⌘ on Mac) in a prompt box, step through the last 100 changes to templates, previews and resolved results. Typing without a pause counts as one step. If you change recipes or variables, earlier steps keep their templates but need **Resolve** again.
+
+Closing the editor leaves the node as it was. If you closed it with unsaved edits, open it again and choose **Undo** to bring them back. **Edit Prompt** offers **Bring back unsaved text** instead. Both last until you reload the page or the workflow. **Save templates** turns green while the templates differ from the ones you opened.
 
 **Lock preview** writes both results and the local preview seed into the node, enables literal output and saves the original fields in workflow properties. Reopen the editor and click **Restore templates** to return to the original text, seed, cleanup and lock settings. Switching off the lock manually leaves the current text in place. Workflow files can contain both versions.
 

@@ -45,15 +45,6 @@ dialog.pe-modal.pe-editor {
     font-size: 15px;
 }
 
-.pe-editor > footer [data-action=save] {
-    border-color: transparent;
-    background: transparent;
-}
-
-.pe-editor > footer [data-action=save]:hover:enabled {
-    background: var(--pe-hover);
-}
-
 .pe-editor > footer .pe-button-accept {
     border-color: transparent;
     font-weight: 600;
