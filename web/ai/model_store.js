@@ -173,22 +173,29 @@ export function speedEntries(rows, by, kind, higher) {
     }).sort((a, b) => higher ? b.value - a.value : a.value - b.value);
 }
 
-// Every setting that counted replies used, for comparing error rates.
-export const replySettings = rows =>
-    [...new Set(rows.flatMap(row => (row.replies ?? []).flatMap(reply => Object.keys(reply.settings))))].sort();
+// Every setting that counted replies or outcomes used, for comparing them.
+export const replySettings = (rows, key) =>
+    [...new Set(rows.flatMap(row => (row[key] ?? []).flatMap(reply => Object.keys(reply.settings))))].sort();
+
+const settingValue = by => item => by === "Model" ? "" : item.settings[by] ?? "Not used";
 
 // One entry per model, or per model and value of the chosen setting.
 export function errorEntries(rows, by) {
-    const valueOf = item => by === "Model" ? "" : item.settings[by] ?? "Not used";
+    const valueOf = settingValue(by);
     return rows.flatMap(row => [...Map.groupBy(row.replies ?? [], valueOf)].map(([value, group]) => {
         const total = group.reduce((sum, reply) => sum + reply.count, 0), missed = (row.dings ?? []).filter(ding => valueOf(ding) === value).length;
         return {row, value, total, missed, rate:missed / total};
     })).sort((a, b) => by !== "Model" && a.row.name.localeCompare(b.row.name) || b.rate - a.rate || b.total - a.total);
 }
 
-// Similarity hardly drops when a good reply is wrapped in chat, so flag that separately.
-export const chatty = text => /^\W*(?:here(?:['’]s| is| are)|sure\b|certainly|of course|okay|absolutely|(?:this is )?an? (?:descriptive|detailed) (?:scene|description|prompt)\b)/i.test(text) ||
-    /(?:let me know|hope this helps|feel free|would you like)[^\n]*$/i.test(text.trim());
+// Zen generations kept and replies flagged, per model or per model and value of the chosen setting.
+// Sorting adds five kept and five passed over to each, so a few lucky tries don't beat a long record.
+export function keptEntries(rows, by) {
+    return rows.flatMap(row => [...Map.groupBy(row.outcomes ?? [], settingValue(by))].map(([value, group]) => {
+        const {Tries:tries = 0, Replies:replies = 0, Kept:kept = 0, ...flags} = group.reduce((sums, {kind, count}) => ({...sums, [kind]:(sums[kind] ?? 0) + count}), {});
+        return {row, value, tries, replies, kept, flags, flagged:Object.values(flags).reduce((sum, count) => sum + count, 0)};
+    })).sort((a, b) => (b.kept + 5) / (b.tries + 10) - (a.kept + 5) / (a.tries + 10));
+}
 
 // Temperatures separated by commas, or none when any is out of range.
 export function testTemperatures(text) {
@@ -211,7 +218,7 @@ export function testJobs(rows, tests, temperatures, thinking) {
 export function testScores(rows, results, tests, embedder) {
     const names = new Map(tests.map(test => [test.id, test]));
     const found = rows.flatMap(row => results.filter(result => result.file === row.path && names.has(result.test) && result.embedder === embedder && result.score != null)
-        .map(result => ({...result, row, setup:Object.entries(result.settings).map(([key, value]) => key + " " + value).join(" · "), extra:chatty(result.reply)})));
+        .map(result => ({...result, row, setup:Object.entries(result.settings).map(([key, value]) => key + " " + value).join(" · ")})));
     const groups = [...Map.groupBy(found, result => result.row.id + result.setup).values()].map(group => ({
         ...group[0], group, mean:group.reduce((sum, result) => sum + result.score, 0) / group.length, extras:group.filter(result => result.extra).length,
     })).sort((a, b) => b.mean - a.mean);

@@ -6,7 +6,7 @@ import struct
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from test_node import package
 from promptenvy.ai import local_ai, model_info, native_ai, native_models, native_worker
@@ -191,6 +191,48 @@ class ModelInfo(TestCase):
                 ask(reply="x")
             self.assertEqual(ask(id=saved["id"])["dings"], [])
 
+    def test_kept_replies_and_flags(self):
+        body = dict(provider="native", action="rewrite", model="a", side="positive", mode="Rewrite", instructions="",
+                    prompt="a cabin", template="Rewrite", sampling=dict(temperature=0.7), thinking=False)
+        answer = lambda text, finish="stop": dict(choices=[dict(message=dict(content=text), finish_reason=finish)])
+        catalog = dict(models=["a"], entries={"a": {}})
+        infer = Mock()
+        with patch.object(native_models, "discover", return_value=(catalog, {"a": self.path})), patch.object(native_ai, "infer", infer), \
+                patch.dict("sys.modules", folder_paths=SimpleNamespace()):
+            def write(reply, **changes):
+                infer.return_value = reply
+                return local_ai.run(dict(body, **changes))
+            keep = lambda settings: local_ai.run(dict(provider="native", action="keep", model="a", settings=settings))["outcomes"]
+            counts = lambda: {row["kind"]: row["count"] for row in self.describe()["outcomes"]}
+            settings = write(answer("a log cabin in snow"))["settings"]
+            write(answer("I'm sorry, but I can't help with that."))
+            with self.assertRaises(local_ai.IncompleteReply):
+                write(answer("A cabin."))
+            # A reply that was cut off says nothing about the model.
+            with self.assertRaises(local_ai.IncompleteReply):
+                write(answer("a log", "length"))
+            # Several choices are one try, because only one of them can be kept.
+            write(dict(results=[answer("Here is a cabin in snow"), answer("a cabin"), answer("a warm cabin")]), runs=3)
+            self.assertEqual(counts(), {"Tries": 4, "Replies": 6, "Refused": 1, "Unchanged": 2, "Added extra text": 1})
+            keep(settings)
+            self.assertEqual(counts()["Kept"], 1)
+            # Only counted settings can be kept, and never more often than they were tried.
+            for wanted in (dict(settings, Thinking="Heavy"), *[settings] * 5):
+                keep(wanted)
+            self.assertEqual((counts()["Kept"], counts()["Tries"]), (4, 4))
+            with self.assertRaisesRegex(ValueError, "can't be counted"):
+                keep(None)
+            # Requests outside Zen and prompt tests aren't tries.
+            write(answer("a log cabin"), template=None)
+            self.assertEqual(counts()["Tries"], 4)
+
+    def test_reply_flags(self):
+        for text, flag in (("I'm sorry, but I can't help with that request.", "Refused"), ("I cannot create that content.", "Refused"),
+                           ("As an AI, I don't have opinions.", "Refused"), ("Here is a cabin", "Added extra text"),
+                           ("a cabin\nLet me know if you'd like changes!", "Added extra text"), ("a cabin, I can't sleep", None),
+                           ("a sorry-looking cabin", None), ("a neon sign that says \"sorry, we are closed\"", None), ("a cabin", None)):
+            self.assertEqual(model_info.reply_flag(text), flag, text)
+
     def test_prompt_tests(self):
         run = lambda action, **data: local_ai.run(dict(provider="native", model="a", action=action, **data))
         embedder = self.root / "bge.gguf"
@@ -212,6 +254,7 @@ class ModelInfo(TestCase):
             local_ai.run(dict(provider="native", action="score", model="e", ids=ids))
             first, second = run("tests")["results"]
             self.assertEqual((first["file"], first["embedder"], first["score"], first["reply"]), (str(self.path), str(embedder), 0.6, "a red fox"))
+            self.assertIs(first["extra"], False)
             self.assertEqual((first["settings"]["Temperature"], second["settings"]["Temperature"]), ("0", "0.7"))
             run("evaluate", test=key, temperature=0)
             self.assertEqual(sorted(r["score"] or 0 for r in run("tests")["results"]), [0, 0.6])

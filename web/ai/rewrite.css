@@ -153,7 +153,9 @@
 .pe-analytics-charts svg:not(.pe-icon) circle {fill:var(--mark);stroke:var(--pe-surface);stroke-width:2}
 .pe-analytics-charts svg:not(.pe-icon) circle:first-child {fill:transparent;stroke:none}
 .pe-analytics-charts svg:not(.pe-icon) g.pe-linked circle:last-of-type {stroke:var(--pe-text)}
-.pe-analytics-errors {--mark:#e5484d}
+.pe-analytics-errors {--mark:#e5484d;margin-top:10px}
+.pe-analytics-kept > :first-child {--mark:#00a888}
+.pe-analytics-kept .pe-analytics-bars small {display:block}
 :is(.pe-editor,.pe-quick-prompt) .pe-model-picker .pe-analytics-errors .pe-analytics-bars button {grid-template-columns:minmax(0,46%) minmax(0,1fr) 104px}
 .pe-analytics-track i[hidden] {display:none}
 .pe-analytics-records {display:grid;gap:4px;margin-top:8px}

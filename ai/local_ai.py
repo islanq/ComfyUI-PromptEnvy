@@ -182,7 +182,7 @@ def _validate_reply(data, text):
             raise IncompleteReply("The model repeated the original text without meaningful changes.")
 
 
-DETAILS = ("models", "lookup", "lock", "delete", "ding")
+DETAILS = ("models", "lookup", "lock", "delete", "ding", "keep")
 # The same request for every model, long enough to compare writing speed.
 SPEED_TEST = dict(action="rewrite", mode="Custom", side="positive", prompt="a cabin in snow at dawn, soft light", runs=1, thinking=False,
                   instructions="Write a long, detailed story of at least 400 words about this scene.",
@@ -202,27 +202,46 @@ def _details(data, paths, abilities, folders, projectors=()):
         return model_info.lock(path, data.get("locked"))
     if action == "ding":
         return model_info.ding(path, data)
+    if action == "keep":
+        return model_info.keep(path, data.get("settings"))
     if action == "delete":
         roots = [folders.models_dir, *(p for key in folders.folder_names_and_paths for p in folders.get_folder_paths(key))]
         return model_info.delete(path, [p for p in (*paths.values(), *projectors) if p != path], roots)
     return model_info.lookup(path, abilities(path))
 
 
-def _counted(path, data, result, count=1):
-    """Count Zen's replies under the settings that may affect how well a model follows instructions."""
+def _zen_settings(data):
+    """The settings that may affect how well a model follows instructions, or None for requests outside Zen."""
     template = data.get("template")
-    if isinstance(template, str) and count:
+    if not isinstance(template, str):
+        return None
+    on = lambda value: "On" if value else "Off"
+    values = data.get("sampling") or {}
+    settings = {"Instructions": template[:120], "System prompt": on((data.get("system_prompt") or "").strip()), "Thinking": THINKING_EFFORTS[data.get("effort", "medium")][0] if data.get("thinking") is True else "Off",
+                "Temperature": f"{values.get('temperature', DEFAULT_TEMPERATURE):g}" if values.get("do_sample", True) else "No sampling",
+                "Images": on("images" in data)}
+    if data["provider"] == "comfy":
+        settings.update({"Encoder type": data["encoder_type"], "Chat template": on(data.get("use_default_template", True) is True)})
+    return settings
+
+
+def _counted(path, data, result, count=1):
+    """Count Zen's usable replies by their settings."""
+    settings = _zen_settings(data)
+    if settings and count:
         from .model_info import count_replies
-        on = lambda value: "On" if value else "Off"
-        values = data.get("sampling") or {}
-        settings = {"Instructions": template[:120], "System prompt": on((data.get("system_prompt") or "").strip()), "Thinking": THINKING_EFFORTS[data.get("effort", "medium")][0] if data.get("thinking") is True else "Off",
-                    "Temperature": f"{values.get('temperature', DEFAULT_TEMPERATURE):g}" if values.get("do_sample", True) else "No sampling",
-                    "Images": on("images" in data)}
-        if data["provider"] == "comfy":
-            settings.update({"Encoder type": data["encoder_type"], "Chat template": on(data.get("use_default_template", True) is True)})
         count_replies(path, settings, count)
         result["settings"] = settings
     return result
+
+
+def _count_try(path, data, texts):
+    """Count one Zen generation, flagging replies that went wrong. Includes finished replies that can't be used."""
+    settings = _zen_settings(data)
+    if settings and texts:
+        from .model_info import record_try, reply_flag
+        original = _normalize_text(data["prompt"])
+        record_try(path, settings, ["Unchanged" if _normalize_text(text) == original else reply_flag(text) for text in texts])
 
 
 def _control_worker(data):
@@ -439,18 +458,20 @@ class _Job:
 
     def replies(self, runs, results, split):
         """Check each reply of a batch. One that can't be used carries its error, so the others still count."""
-        rows = []
+        rows, texts = [], []
         for item, result in zip(runs, results):
             row = {"seed": item["seed"]}
             if self.debug is not None:
                 row["debug"] = dict(self.debug, **item)
             try:
                 text, reasoning = split(result)
+                texts.append(text)
                 _validate_reply(self.data, text)
                 row.update(text=text, reasoning=reasoning)
             except ValueError as error:
                 row.update(error=str(error))
             rows.append(row)
+        _count_try(self.paths.get(self.model), self.data, texts)
         return _counted(self.paths.get(self.model), self.data, dict(results=rows), sum("text" in row for row in rows))
 
     def speeds(self):
@@ -462,6 +483,8 @@ class _Job:
 
     def finish(self, text, reasoning, tokens=None):
         """Check a single reply and record it for its prompt test or the model's statistics."""
+        if self.provider in FILE_PROVIDERS and not self.test:
+            _count_try(self.paths.get(self.model), self.data, [text])
         _validate_reply(self.data, text)
         reply = dict(text=text, reasoning=reasoning, seconds=self.seconds(), tokens=tokens)
         if self.test:

@@ -33,6 +33,7 @@ with sync_playwright() as pw:
             if(body.action==='status')return Response.json({phase:'Idle'});
             if(body.action==='cancel') { window.cancelled=body; return Response.json({phase:'Stopping'}); }
             if(body.action==='ding') { (window.dinged??=[]).push(body); return Response.json({id:4,dings:[]}); }
+            if(body.action==='keep') { (window.kept??=[]).push(body); return Response.json({outcomes:[]}); }
             if(body.action==='rewrite') {
                 calls.push(body);
                 if(window.hold)return new Promise((_,reject)=>options.signal.addEventListener('abort',()=>reject(options.signal.reason)));
@@ -286,6 +287,29 @@ with sync_playwright() as pw:
     page.get_by_role("button",name="Apply text",exact=True).click()
     expect(working).to_have_value("changed externally")
     expect(page.locator('.pe-zen-actions small[role="status"]')).to_have_text("Prompt changed. Select the text again.")
+    page.get_by_role("button",name="Close Zen",exact=True).click()
+
+    # Replacing or appending counts as keeping the reply. Applying your own draft, or a blocked edit, doesn't.
+    assert page.evaluate("kept.splice(0).length") == 1
+    for name, text in (("Replace", "before polished after"), ("Append", "before target, polished after")):
+        working.fill("before target after")
+        open_selection()
+        source.fill("new")
+        page.get_by_role("button",name="Generate",exact=True).click()
+        expect(result).to_have_value("polished")
+        page.locator(".pe-zen-actions").get_by_role("button",name=name,exact=True).click()
+        expect(working).to_have_value(text)
+    page.wait_for_function("window.kept?.length === 2")
+    first = page.evaluate("kept[0]")
+    assert (first["provider"], first["model"]) == ("ollama", "fake") and first["settings"]["Instructions"], first
+    working.fill("before target after")
+    open_selection()
+    page.get_by_role("button",name="Generate",exact=True).click()
+    expect(result).to_have_value("target")
+    working.evaluate("el=>{el.value='changed externally'}")
+    page.locator(".pe-zen-actions").get_by_role("button",name="Replace",exact=True).click()
+    expect(page.locator('.pe-zen-actions small[role="status"]')).to_have_text("Prompt changed. Select the text again.")
+    assert page.evaluate("kept.length") == 2
     page.get_by_role("button",name="Close Zen",exact=True).click()
 
     # -1 still means a random seed once ComfyUI's model list, whose seeds start at 0, has loaded.

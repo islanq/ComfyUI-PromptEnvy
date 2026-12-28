@@ -156,7 +156,7 @@ export function modelPicker(api, settings, changed, closed) {
         return [shortName(fileName(name)), place, abilities()?.vision === "ready" ? "sees images" : ""].filter(Boolean).join(" · ");
     }
     return {
-        actions:details.actions, box, config:chosenModel, ding:jobs.ding, load, render, summary, sync, toggle, usesComfy,
+        actions:details.actions, box, config:chosenModel, ding:jobs.ding, keep:jobs.keep, load, render, summary, sync, toggle, usesComfy,
         catalog:() => picker.comfy,
         projectors:() => picker.native.projectors ?? {},
         // "ready", "projector", "" for text only, or undefined when unknown.
