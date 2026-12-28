@@ -60,7 +60,7 @@ export function modelList(picker) {
         const item = button("", () => picker.choose(row), {className:"pe-model-row", title:pathMode() === "On Hover" ? row.path ?? "" : ""});
         item.append(element("strong", {textContent:shortName(row.name)}),
             element("span", {textContent:speedText(speed), title:speed ? "Average here · " + speed.kind + " · " + speed.device : ""}),
-            element("span", {className:"pe-model-foot"}, element("small", {textContent:facts}), badges(row)));
+            element("span", {className:"pe-model-foot"}, element("small", {textContent:facts}), badges(row, picker.defaultFor(row))));
         item.dataset.model = row.id;
         item.setAttribute("aria-pressed", String(row === current));
         return item;

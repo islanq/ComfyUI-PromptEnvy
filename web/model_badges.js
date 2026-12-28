@@ -30,9 +30,13 @@ export function abilityBadge([key, label, title, name], text) {
     return badge;
 }
 
-export function badges(row) {
+export const defaultBadge = calls => element("span", {className:"pe-model-badge pe-badge-default",
+    title:"Used by " + calls.join(" and ") + " when a script doesn’t name a model"}, icon("brackets-curly"), "Script default");
+
+export function badges(row, calls) {
     const found = element("span", {className:"pe-model-badges"});
     const add = (props, ...children) => found.append(element("span", {className:"pe-model-badge", ...props}, ...children));
+    if (calls.length) found.append(defaultBadge(calls));
     if (row.locked) add({role:"img", ariaLabel:"Locked", title:"Locked. It can’t be deleted here."}, icon("lock-simple", "refine"));
     if (row.quant) add({textContent:row.quant, title:"Quantization. Lower numbers are smaller and less precise."});
     if (row.mtp) add({textContent:"MTP", title:"Includes multi-token prediction layers, which speed up apps that support them."});

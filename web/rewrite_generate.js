@@ -53,6 +53,8 @@ async function send(tools, {body, runs}, preview, use) {
     results.replaceChildren(live, button("Cancel", () => stopGenerating(tools)));
     tools.zen?.render();
     status.textContent = "Waiting for local AI…";
+    // Servers don't report to the model status, so turn a star here instead.
+    status.classList.toggle("pe-working", !["native", "comfy"].includes(body.provider));
     position();
     let pending = body;
     const showText = ({thought, answer}) => {
@@ -82,6 +84,8 @@ async function send(tools, {body, runs}, preview, use) {
             debug.add({error:error.message}, pending);
             status.textContent = error.message;
         }
+    } finally {
+        if (tools.controller === current) status.classList.remove("pe-working");
     }
     if (tools.active && !current.signal.aborted) finish(tools);
 }

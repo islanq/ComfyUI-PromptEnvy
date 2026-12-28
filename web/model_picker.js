@@ -2,18 +2,19 @@
 // Its parts are the list (model_list.js), the chosen model's details (model_details.js), the charts (model_analytics.js)
 // and the lookups and tests (model_jobs.js). They share one picker object.
 import { button, element, field, iconSelect, searchBox, setOptions } from "./components.js";
+import { icon } from "./icons.js";
 import { providers } from "./local_ai.js";
 import { modelAnalytics } from "./model_analytics.js";
 import { size } from "./model_badges.js";
 import { modelDetails } from "./model_details.js";
 import { modelJobs } from "./model_jobs.js";
 import { modelList } from "./model_list.js";
-import { askModel, chooseModel, chosenModel, fileName, hostRows, reconcileChoices, saveModel, shortName, untestedModels, usesComfy } from "./model_store.js";
+import { askModel, chooseModel, chosenModel, fileName, hostRows, reconcileChoices, saveModel, scriptModels, shortName, untestedModels, usesComfy } from "./model_store.js";
 import { readRewrite, saveRewrite } from "./rewrite_store.js";
 
 const textSizes = [80, 90, 100, 115, 130, 150, 175, 200];
 
-export function modelPicker(api, changed, closed) {
+export function modelPicker(api, settings, changed, closed) {
     const note = element("small", {role:"status"});
     const box = element("div", {className:"pe-model-picker", hidden:true, role:"group", ariaLabel:"Choose a model"});
     // native and comfy are the last replies listing this computer's models, and rows is what the list shows.
@@ -21,6 +22,8 @@ export function modelPicker(api, changed, closed) {
         api, box, note, choose, load, render, save, selected,
         ask:body => askModel(api, body),
         native:{}, comfy:{}, rows:[], busy:false, testing:null,
+        // The script calls that use this model by default.
+        defaultFor:row => defaults.filter(item => item.row === row).map(({call}) => call),
     };
     const jobs = picker.jobs = modelJobs(picker);
     const list = picker.list = modelList(picker);
@@ -34,18 +37,19 @@ export function modelPicker(api, changed, closed) {
     const rescan = picker.rescan = button("Rescan", () => load(true), {icon:"arrows-clockwise", kind:"keep", title:"Look for new models"});
     const lookupAll = picker.lookupAll = button("Look up all", jobs.lookupMissing,
         {icon:"globe-simple", kind:"keep", title:"Match every model on Hugging Face. Sends searches based on file names, never your files."});
+    const defaultLine = element("div", {className:"pe-model-defaults"});
     const main = element("div", {className:"pe-model-main"}, list.view, details.view);
     box.append(
         element("div", {className:"pe-model-source"}, iconSelect("cpu", source), searchBox(list.search), list.sorting, charts, textSize(picker),
             rescan, lookupAll, button("Done", closed, {icon:"check-circle", className:"pe-button-accept"})),
-        list.filters, list.families, main, analytics.view, note);
+        defaultLine, list.filters, list.families, main, analytics.view, note);
     box.addEventListener("keydown", event => {
         if (event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation();
         closed();
     });
-    let charting = false, scan = 0, listed;
+    let charting = false, scan = 0, listed, defaults = [];
 
     function selected() {
         const current = chosenModel();
@@ -72,6 +76,7 @@ export function modelPicker(api, changed, closed) {
     }
     function render() {
         const current = selected();
+        drawDefaults();
         main.hidden = list.sorting.hidden = charting;
         analytics.view.hidden = !charting;
         charts.setAttribute("aria-pressed", String(charting));
@@ -79,6 +84,15 @@ export function modelPicker(api, changed, closed) {
         if (charting) analytics.draw(found, current, untestedModels(found).length, !!picker.testing, picker.busy,
             picker.rows.filter(row => row.role === "Embedding"));
         details.draw(current);
+    }
+    // Only this computer's models can be a default. Nothing is shown for a list that didn't load.
+    function drawDefaults() {
+        const {native, comfy} = picker;
+        defaults = listed === "host" ? scriptModels(picker.rows, settings).filter(({call}) => (call === "local.textGen" ? comfy : native).models) : [];
+        defaultLine.hidden = !defaults.length;
+        defaultLine.replaceChildren(icon("brackets-curly", "direct"), "Script defaults", ...defaults.map(({call, saved, row}) =>
+            element("span", {}, call + " · ", element("strong", {textContent:row ? shortName(row.name) : saved ? saved + " (choose again)" : "Not set"}),
+                row && !saved ? " (the only one)" : "")));
     }
     // Leave the charts and show this model in the list.
     function openDetails(row) {
@@ -142,7 +156,7 @@ export function modelPicker(api, changed, closed) {
         return [shortName(fileName(name)), place, abilities()?.vision === "ready" ? "sees images" : ""].filter(Boolean).join(" · ");
     }
     return {
-        actions:details.actions, box, config:chosenModel, ding:jobs.ding, load, summary, sync, toggle, usesComfy,
+        actions:details.actions, box, config:chosenModel, ding:jobs.ding, load, render, summary, sync, toggle, usesComfy,
         catalog:() => picker.comfy,
         projectors:() => picker.native.projectors ?? {},
         // "ready", "projector", "" for text only, or undefined when unknown.

@@ -48,7 +48,7 @@ with sync_playwright() as pw:
         const dialog=document.querySelector('dialog');
         window.working=dialog.querySelector('textarea');
         attachRewrite(dialog,{positive:working},{},api,undefined,
-            async()=>({counts:null}),editorLayout,{},{quick:true,surrounding:{positive:{before:"outer ",after:" tail"}}});
+            async()=>({counts:null}),editorLayout,{getSettingValue(){}},{quick:true,surrounding:{positive:{before:"outer ",after:" tail"}}});
         dialog.showModal();
     }''')
     working = page.get_by_label("Working prompt")
@@ -140,6 +140,14 @@ with sync_playwright() as pw:
 
     open_selection()
     source.fill("new subject")
+    # A server has no status of its own, so the star turns beside the message.
+    page.evaluate("window.hold=true")
+    page.get_by_role("button",name="Generate",exact=True).click()
+    working_status = page.locator(".pe-zen .pe-working")
+    expect(working_status).to_have_text("Waiting for local AI…")
+    page.locator(".pe-zen").get_by_role("button",name="Cancel",exact=True).click()
+    expect(working_status).to_have_count(0)
+    page.evaluate("window.hold=false; calls.length=0")
     page.get_by_role("button",name="Generate",exact=True).click()
     expect(result).to_have_value("polished subject")
     assert page.evaluate("calls.at(-1).prompt") == "new subject"

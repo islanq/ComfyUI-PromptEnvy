@@ -1,7 +1,7 @@
 // What is known about the chosen model, and what can be done with it. picker is the shared object from model_picker.js.
 import { button, element, field, iconSelect, setLabel, setOptions } from "./components.js";
 import { icon } from "./icons.js";
-import { abilitiesOf, abilityBadge, count, seconds, size } from "./model_badges.js";
+import { abilitiesOf, abilityBadge, count, defaultBadge, seconds, size } from "./model_badges.js";
 import { gpuPicker } from "./model_controls.js";
 import { pathMode } from "./model_paths.js";
 import { averageLengths, chosenModel, compliance, encoderTypeFor, saveEncoderType } from "./model_store.js";
@@ -70,7 +70,8 @@ function describe(picker, row) {
     const parts = [element("strong", {textContent:row.name})];
     if (row.path && pathMode() === "Always") parts.push(small(row.path));
     if (row.note) parts.push(paragraph(row.note));
-    const chips = [...abilitiesOf(row).map(ability => abilityBadge(ability, true)),
+    const calls = picker.defaultFor(row);
+    const chips = [...calls.length ? [defaultBadge(calls)] : [], ...abilitiesOf(row).map(ability => abilityBadge(ability, true)),
         ...(row.strengths ?? []).map(text => element("span", {textContent:text}))];
     if (chips.length) parts.push(element("div", {className:"pe-model-chips"}, ...chips));
     const facts = [row.parameters && row.parameters + " parameters", row.quant, size(row.bytes),

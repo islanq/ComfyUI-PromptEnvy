@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { averageLengths, chosenModel, chooseModel, compareFamilies, encoderTypeFor, errorEntries, familyOf, hostRows, modelOrders,
-    passesFilters, placeFor, reconcileChoices, runTestJobs, saveEncoderType, speedEntries, speedOf, testJobs, testScores,
+    passesFilters, placeFor, reconcileChoices, runTestJobs, saveEncoderType, scriptModels, speedEntries, speedOf, testJobs, testScores,
     testTemperatures, untestedModels, unusable } from "../web/model_store.js";
 
 const native = {models:["m1", "m2"], entries:{m1:{path:"D:\\models\\big.gguf", label:"GGUF · big.gguf"}, m2:{label:"bge", role:"Embedding"}}};
@@ -20,6 +20,15 @@ assert.equal(encoderTypeFor("sub/qwen.safetensors", ["other"]), "other", "A type
 assert.equal(encoderTypeFor("new"), "");
 reconcileChoices(native, {...comfy, models:[]});
 assert.equal(chosenModel(), null);
+
+// Script defaults match by path or file name, and a single model needs no choice.
+const scripts = [{provider:"native", model:"n1", path:"D:\\models\\Big.gguf", backend:"llama_cpp"}, {provider:"native", model:"n2", path:"D:\\folder", backend:"transformers"},
+    {provider:"comfy", model:"sub/qwen.safetensors"}, {provider:"comfy", model:"other/qwen.safetensors", path:"D:\\enc\\qwen.safetensors"}];
+const defaultsFor = saved => scriptModels(scripts, {getSettingValue:key => saved[key.split(".").pop()]}).map(({row}) => row?.model);
+assert.deepEqual(defaultsFor({}), [undefined, "n1"]);
+assert.deepEqual(defaultsFor({TextModel:"SUB\\qwen.safetensors", GGUFModel:"d:/models/big.gguf"}), ["sub/qwen.safetensors", "n1"]);
+assert.deepEqual(defaultsFor({TextModel:"qwen.safetensors", GGUFModel:"big.gguf"}), [undefined, "n1"], "Two files share this name");
+assert.deepEqual(defaultsFor({TextModel:"gone.safetensors", GGUFModel:"n2"}), [undefined, undefined]);
 
 const on = (...labels) => new Set(labels);
 assert(passesFilters({provider:"native", vision:"ready"}, on("Sees images", "GGUF", "ComfyUI")));

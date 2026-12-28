@@ -80,11 +80,16 @@ export function modelDebug(anchor, editorLayout) {
     };
 }
 
+// Phases that aren't listed are steps in loading a model.
+const monitorStates = {Idle:"idle", Loaded:"loaded", Generating:"generating", Embedding:"generating", Stopping:"stopping", Ejecting:"stopping"};
+
 // Keep the native worker reachable even after a previous editor was dismissed.
 export function nativeMonitor(panel, api, anchor, reposition) {
     const label = element("span");
     const eject = button("Force eject", null, {hidden:true});
-    const bar = element("div", {className:"pe-monitor"}, label, eject);
+    const bar = element("div", {className:"pe-monitor"},
+        element("i", {className:"pe-star", ariaHidden:"true"}), label, eject);
+    bar.dataset.state = "idle";
     anchor.before(bar);
     let timer, revision = 0;
     const visible = () => panel.open || panel.matches(":popover-open");
@@ -97,6 +102,7 @@ export function nativeMonitor(panel, api, anchor, reposition) {
         if (job) {
             eject.disabled = true;
             label.textContent = "Releasing local model… ";
+            bar.dataset.state = "stopping";
         }
         try {
             const response = await requestLocalAI(api, {provider:comfy ? "comfy" : "native", action:job ? "eject" : "status", job},
@@ -108,7 +114,7 @@ export function nativeMonitor(panel, api, anchor, reposition) {
             const name = data.model || (config?.provider === "native" ?
                 config.label?.split(" · ")[1] || config.label || config.model : config?.label || config?.model || "No local model selected");
             const phase = element("strong", {textContent:data.phase || "Idle"});
-            phase.dataset.phase = data.phase || "";
+            bar.dataset.state = monitorStates[data.phase || "Idle"] ?? "loading";
             // The selection menu names its model beside this status, so only name a different one.
             const chosen = (comfy ? readRewrite("comfyModel")?.model : config?.label ?? config?.model) ?? "";
             const title = !reposition ? "Native AI: " + name + " · " :
@@ -127,6 +133,7 @@ export function nativeMonitor(panel, api, anchor, reposition) {
         } catch (error) {
             if (revision !== version || !visible()) return;
             label.textContent = error.message;
+            bar.dataset.state = "idle";
             eject.hidden = true;
         }
         reposition?.();

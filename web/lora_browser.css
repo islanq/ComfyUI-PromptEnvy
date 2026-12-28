@@ -99,20 +99,7 @@
     .pe-copy-favor {align-items:center}
     .pe-copy-favor .pe-select {flex:0 1 340px;min-width:0}
     .pe-copy-favor button[aria-pressed=true] {border-color:var(--pe-keep);background:color-mix(in srgb, var(--pe-keep) 18%, transparent)}
-    /* A turning star beside text that says what is being worked on. */
     .pe-lora-copies .pe-working {color:var(--pe-text)}
-    .pe-working::before {
-        content:"";display:inline-block;width:14px;height:14px;margin-right:8px;vertical-align:-2px;background:var(--pe-keep);
-        clip-path:polygon(50% 0,60% 33%,93% 25%,70% 50%,93% 75%,60% 67%,50% 100%,40% 67%,7% 75%,30% 50%,7% 25%,40% 33%);
-        animation:pe-working 1.6s ease-in-out infinite;
-    }
-    @keyframes pe-working {
-        50% {transform:rotate(90deg) scale(.55);opacity:.6}
-        100% {transform:rotate(180deg)}
-    }
-    @media (prefers-reduced-motion:reduce) {
-        .pe-working::before {animation:none}
-    }
     .pe-lora-manage {max-width:720px}
     .pe-lora-manage > section {padding:14px;border-radius:12px;background:var(--pe-card)}
     .pe-lora-manage p {margin:6px 0 10px;color:var(--pe-quiet)}

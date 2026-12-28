@@ -85,7 +85,7 @@ function addModelBar(tools, setup, scriptSettings) {
     setup.replaceChildren(icon("robot", "direct"), name, icon("caret-down"));
     setup.title = "Choose a model";
     setup.setAttribute("aria-expanded", "false");
-    const models = tools.models = modelPicker(api, () => {
+    const models = tools.models = modelPicker(api, scriptSettings, () => {
         name.textContent = models.summary();
         tools.zen?.syncProvider();
         tools.zen?.syncReferences?.();
@@ -115,6 +115,7 @@ async function useForScripts({models, status}, scriptSettings, control) {
         for (const [key, value] of Object.entries(defaults))
             await scriptSettings.setSettingValue("PromptEnvy.Scripts." + key, value);
         status.textContent = "Saved default for " + (config.provider === "comfy" ? "local.textGen" : "local.ggufGen");
+        models.render();
         savedAt("Saved in the active ComfyUI profile · comfy.settings.json · PromptEnvy.Scripts");
     } catch (error) { status.textContent = error.message; }
     finally { control.disabled = false; }
