@@ -8,15 +8,20 @@ from .inputs import Binding
 CONNECTED = "Connected CLIP"
 MAX_EDGE = 1024
 TRAITS = {
-    "people": (True, "how many people are visible, such as two people. Write no people if there are none"),
-    "subject": (False, "the main subject and what it is doing"),
-    "style": (True, "the medium, technique and rendering style. Do not mention what is depicted"),
-    "theme": (True, "the genre, theme and mood in a few words"),
-    "setting": (False, "the place, time and surroundings. Do not mention people"),
-    "lighting": (False, "the light sources, direction and quality"),
-    "colors": (False, "the main colors and overall palette"),
-    "composition": (False, "the framing, camera angle and depth of field"),
+    "people": (True, "how many people or human-like characters are visible, drawn or real. Write no people if there are none"),
+    "subject": (False, "the main subject and its action"),
+    "style": (True, "art medium and rendering style, without naming what is depicted"),
+    "theme": (True, "genre and mood in a few words"),
+    "setting": (False, "place, time and surroundings, without people"),
+    "lighting": (False, "light sources, direction and quality"),
+    "colors": (False, "main colors and palette"),
+    "composition": (False, "framing, camera angle and depth of field"),
 }
+
+OTHER_LABEL = re.compile(r"\n\W*[a-z][\w /-]{0,30}[*_\"'` ]*:(?=\s|$)", re.I)
+NOBODY = re.compile(r"(0|zero|none|nobody|no one|no people)\b", re.I)
+ONE = re.compile(r"(1|one)(?=,|$)", re.I)
+SEVERAL = re.compile(r"(\d+|two|three|four|five|six|a few|few|several|many|multiple)( or more)?(?=,|$)", re.I)
 
 
 def _vision_encoders():
@@ -32,23 +37,37 @@ def _vision_encoders():
 
 
 def _messages(names):
-    lines = "\n".join(f"{name}: {TRAITS[name][1]}" for name in names)
+    # Brackets keep the model from copying a description as its answer.
+    lines = "\n".join(f"{name}: [{TRAITS[name][1]}]" for name in names)
+    count = "1 line" if len(names) == 1 else f"{len(names)} lines"
     # Some encoders ignore the system message, so the request carries every instruction.
     return [dict(role="system", content="You describe reference images for image generation prompts."),
-            dict(role="user", content="Describe the attached image. Reply with exactly these labels, one per line, "
-                 "each followed by a colon and a short comma-separated phrase. Describe only what is visible. "
-                 f"Add no other text.\n\n{lines}")]
+            dict(role="user", content=f"Describe the attached image. Reply with exactly {count}. "
+                 "Start each line with its label and a colon, then a short comma-separated phrase. "
+                 f"Describe only what is visible. Add no other lines or labels.\n\n{lines}")]
+
+
+def _count_people(value):
+    """Make a bare count read well inside a prompt."""
+    if NOBODY.match(value):
+        return "no people"
+    for count, words in ((ONE, "one person"), (SEVERAL, r"\g<0> people")):
+        if count.match(value):
+            return count.sub(words, value, count=1)
+    return value
 
 
 def parse(reply, names):
-    """Read each labeled trait, tolerating bullets, bold labels, JSON and wrapped lines."""
+    """Read each labeled trait, tolerating bullets, bold labels, JSON, wrapped lines and labels nobody asked for."""
     labels = list(re.finditer(rf"^\W*({'|'.join(names)})\b[*_\"'` ]*:", reply, re.I | re.M))
     ends = [label.start() for label in labels[1:]] + [len(reply)]
     found = {}
     for label, end in zip(labels, ends):
         # The prompt expands inserted text, so remove characters that would act as template syntax.
-        value = re.sub(r"[{}<>|*`\"]|_{2,}", " ", reply[label.end():end])
-        value = " ".join(value.split()).strip(" ,.;")
+        text = OTHER_LABEL.split(reply[label.end():end], maxsplit=1)[0]
+        value = " ".join(re.sub(r"[{}<>|*`\"]|_{2,}", " ", text).split()).strip(" ,.;")
+        if value and label[1].lower() == "people":
+            value = _count_people(value)
         if value:
             found.setdefault(label[1].lower(), value)
     missing = [name for name in names if name not in found]
