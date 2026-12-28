@@ -1,4 +1,4 @@
-// LoRA files, tags and stacks. Keep DOM code in lora_browser.js, lora_details.js, lora_search.js and loras.js.
+// LoRA files, tags and stacks. Keep DOM code in lora_browser.js, lora_grid.js, lora_details.js, lora_search.js and loras.js.
 import { editCatalog, populateCatalog } from "./lora_cache.js";
 import { postJSON, readReply } from "./requests.js";
 import { savedAt } from "./save_notice.js";
