@@ -74,6 +74,8 @@ To use an image inside a workflow instead of by hand, see [Envy Image Traits](im
 
 Click **Vision** (the purple eye icon) and open the model list. Under **ComfyUI text encoders**, choose one marked **sees images**, such as `qwen3vl_4b_bf16.safetensors` with **krea2** on a recent ComfyUI build. Keep **Use default template** enabled. Attach one to four images, select **Describe image** or supply instructions, and click **Generate**. No GGUF projector is needed.
 
+Some encoders only prepare prompts for an image model, such as the shortened Qwen3-VL 32B for MiniMax H3. ComfyUI also can’t generate text with Qwen 2.5 VL. Both are listed under **Can’t write text**, and still work in your image workflows.
+
 Every ComfyUI TextGen request, including text-only Zen and `{local.textGen(...)}`, runs in a separate Python process. The first request loads the encoder, which needs enough free VRAM alongside ComfyUI. Later requests reuse it while it stays loaded. A failed request never retries inside the server. **Force eject** stops the worker. Zen requires an idle workflow queue. Scripts can run within their own queued workflow.
 
 With references attached, Zen refuses to generate if the tokenizer omits image tokens. Debug shows the image dimensions and encoder type.

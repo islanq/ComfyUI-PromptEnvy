@@ -27,7 +27,7 @@ class ImageTraits(TestCase):
         self.assertEqual(parse("style: film still, ratio: wide", ["style"]), {"style": "film still, ratio: wide"})
         for reply, people in (("none", "no people"), ("0, empty street", "no people"), ("1", "one person"), ("1, drawn", "one person, drawn"),
                               ("10", "10 people"), ("many, blurred", "many people, blurred"), ("10 or more, seated", "10 or more people, seated"),
-                              ("two people, seated", "two people, seated"), ("one woman", "one woman")):
+                              ("two people, seated", "two people, seated"), ("one woman", "one woman"), ("[20]", "20 people")):
             self.assertEqual(parse("people: " + reply, ["people"]), {"people": people})
         with self.assertRaisesRegex(ValueError, "theme"):
             parse("people: two\ntheme:", ["people", "theme"])

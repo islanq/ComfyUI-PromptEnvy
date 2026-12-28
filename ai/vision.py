@@ -9,6 +9,8 @@ import struct
 
 MAX_IMAGES = 4
 VISUAL = re.compile(r"(?:^|\.)(?:visual|vision_tower|vision_model|vision_encoder|vision_transformer)(?:\.|$)")
+FINAL_NORM = re.compile(r"(?:^|\.)(?:model|language_model)\.norm\.weight$")
+QUERY_BIAS = re.compile(r"(?:^|\.)(?:model|language_model)\.layers\.\d+\.self_attn\.q_proj\.bias$")
 # Projector types and the model architectures they feed. Other types share the architecture's name.
 PROJECTS_TO = {"qwen2vl_merger": ("qwen2vl",), "qwen2.5vl_merger": ("qwen2vl",),
                "qwen3vl_merger": ("qwen3vl", "qwen3vlmoe"), "qwen35_merger": ("qwen35", "qwen35moe")}
@@ -145,7 +147,8 @@ def encoder_abilities(path):
 @lru_cache(maxsize=256)
 def _encoder_abilities(path, modified):
     names = _tensor_names(path)
-    writes = any(re.search(r"(?:^|\.)(?:model|language_model)\.layers\.\d+\.", name) for name in names)
+    # Encoders cut down for one image model have no final norm. ComfyUI has no stop tokens for Qwen 2.5, the kind with a query bias.
+    writes = any(map(FINAL_NORM.search, names)) and not any(map(QUERY_BIAS.search, names))
     return dict(writes=writes, vision="ready" if writes and any(map(VISUAL.search, names)) else "",
                 mtp=any(name.startswith("mtp.") for name in names), vision_tensors=_named_vision(names))
 
