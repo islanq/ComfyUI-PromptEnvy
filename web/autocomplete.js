@@ -1,3 +1,4 @@
+// The suggestion menu under a prompt field: tags, next words, wildcards, wording and script calls. LoRAs use lora_search.js.
 import { element, markChoice } from "./components.js";
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
@@ -21,60 +22,35 @@ export function recommendationModel(node, field) {
     return modelContext(node, active ? editor.querySelector('[aria-label="Default family"]')?.value : "");
 }
 
-export function highlight(field, layer) {
-    const pattern = /(^\s*#.*)|(<lora(?:-off)?:[^>\n]+>)|(__[\w./-]+?__|\{\{\w+\}\}|\$\{\w+\})|(\d+(?:\.\d+)?::|:[+-]?\d+(?:\.\d+)?(?=\)))|("(?:\\.|[^"\\\n])*"|\\[()])|([()])|([{}|])/gim;
-    const labels = {0:"Comment (skipped during resolution)", 1:"LoRA tag", 2:"Wildcard or input", 3:"Weight", 5:"Unmatched parenthesis", 6:"Choices"};
-    const fragment = document.createDocumentFragment();
-    let offset = 0;
-    const pairs = [];
-    const caret = document.activeElement === field && field.selectionStart === field.selectionEnd
-        ? field.selectionStart : -1;
-    const active = field.value[caret - 1] === ")" ? caret - 1 :
-        field.value[caret] === "(" ? caret : field.value[caret - 1] === "(" ? caret - 1 : caret;
-    const phrases = phraseMatches(field.value, field.dataset.wordingSide);
-    function plain(end) {
-        for (const item of phrases) {
-            if (item.start < offset || item.end > end) continue;
-            fragment.append(field.value.slice(offset, item.start));
-            const mark = document.createElement("span");
-            mark.className = "pe-wording-mark";
-            mark.textContent = field.value.slice(item.start, item.end);
-            mark.title = "Click for “" + item.target + "”";
-            fragment.append(mark);
-            offset = item.end;
-        }
-        fragment.append(field.value.slice(offset,end));
-    }
-    for (const match of field.value.matchAll(pattern)) {
-        if (match[5]) continue;
-        plain(match.index);
-        const token = document.createElement("span");
-        const kind = match.slice(1).findIndex(part => part !== undefined);
-        token.title = labels[kind];
-        token.className = "pe-token-" + kind;
-        if (match[6]) {
-            if (match[0] === "(") pairs.push({token, index:match.index});
-            else if (pairs.length) {
-                const opening = pairs.pop();
-                for (const mark of [opening.token, token]) {
-                    mark.className = "pe-pair pe-depth-" + (pairs.length % 3);
-                    mark.title = "Matching parentheses";
-                    if (active === opening.index || active === match.index) mark.classList.add("pe-pair-active");
-                }
-            }
-        }
-        token.textContent = match[0];
-        fragment.append(token);
-        offset = match.index + match[0].length;
-    }
-    plain(field.value.length);
-    fragment.append("\n");
-    layer.replaceChildren(fragment);
-    layer.scrollTop = field.scrollTop;
-}
-
 const connectedFields = new WeakSet();
 
+// One choice in the menu. The field keeps focus while it is clicked.
+function menuOption(props, ...content) {
+    return element("button", {type:"button", onpointerdown:event => event.preventDefault(), ...props}, ...content);
+}
+
+function plainOption(label) {
+    const option = menuOption({textContent:label});
+    option.style.cssText = "display:block;width:100%;text-align:left;padding:6px;border:0;font:inherit;cursor:pointer";
+    return option;
+}
+
+// Share the menu between matching tags and next words. Matching tags keep the first half of the list.
+// The phrase comes last, where ↑ reaches it first. Shortens words and returns the tags to show.
+function shareMenu(matches, words) {
+    const limit = suggestionLimit();
+    const tags = new Set(matches.map(normalize));
+    const fresh = word => !tags.has(normalize(word.text));
+    words.words = words.words.filter(fresh);
+    if (words.phrase && !fresh(words.phrase)) words.phrase = undefined;
+    const room = limit - Number(!!words.phrase);
+    const shown = matches.slice(0, Math.max(Math.ceil(limit / 2), room - words.words.length));
+    words.words.length = Math.min(words.words.length, Math.max(0, room - shown.length));
+    return shown;
+}
+
+// Connect the menu to a field. beforeWording offers only better wording, and runs before a choice replaces text.
+// wildcardOnly leaves out tags and next words.
 export function autocomplete(field, node, side, beforeWording, wildcardOnly = false) {
     const wordingOnly = !!beforeWording;
     if (!(field instanceof HTMLTextAreaElement) || connectedFields.has(field)) return;
@@ -90,7 +66,9 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     menu.style.cssText = "position:fixed;z-index:2147483647;background:var(--pe-surface);" +
         "color:var(--pe-text);padding:6px;border:1px solid var(--pe-border);border-radius:8px;" +
         "max-width:90vw;max-height:35vh;overflow:auto;font:13px var(--pe-font-code)";
-    let index = 0, choices, loading, ordinary, accepting = false;
+    // choices holds the wildcard names: undefined before they load, null if that failed.
+    // ordinary is true unless the menu shows wildcards or script calls, where Enter accepts a choice.
+    let index = 0, choices, loading, ordinary, accepting = false, scriptRequest = 0;
     function close() {
         scriptRequest++;
         menu.remove();
@@ -103,6 +81,14 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         const y = rect.bottom + menu.offsetHeight <= innerHeight ? rect.bottom : rect.top - menu.offsetHeight;
         menu.style.top = Math.max(0, y) + "px";
     }
+    // Inside a dialog the menu must be part of it, or it would be behind and unclickable.
+    function open() {
+        (field.closest("dialog") || document.body).append(menu);
+    }
+    function settle() {
+        position();
+        if (menu.children.length) select(0);
+    }
     function select(i) {
         const options = menu.children;
         index = (i + options.length) % options.length;
@@ -113,7 +99,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         markChoice(field, options, index);
         options[index].scrollIntoView({block: "nearest"});
     }
-    async function load() {
+    async function loadWildcards() {
         loading = true;
         try {
             const list = await wildcardNames(api, {cache: "no-store"});
@@ -126,7 +112,6 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
             if (!ordinary && menu.isConnected && document.activeElement === field) suggest();
         }
     }
-    let scriptRequest = 0;
     async function offerScript(ctx) {
         const request = ++scriptRequest;
         const text = field.value;
@@ -142,11 +127,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         ordinary = false;
         menu.append(document.createTextNode(result.hint));
         for (const {label, value, next} of result.options) {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.style.cssText = "display:block;width:100%;text-align:left;padding:6px;border:0;font:inherit;cursor:pointer";
-            button.textContent = label;
-            button.onpointerdown = event => event.preventDefault();
+            const button = plainOption(label);
             button.onclick = button.onEnter = () => {
                 if (field.value !== text) return close();
                 const suffix = text.slice(ctx.end);
@@ -157,10 +138,10 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
             };
             menu.append(button);
         }
-        (field.closest("dialog") || document.body).append(menu);
-        position();
-        if (menu.children.length) select(0);
+        open();
+        settle();
     }
+    // Words that often come next. If the list is still loading, suggest again once it is ready.
     function nextWords(end, manual) {
         if (!app.ui.settings.getSettingValue(wordsId) || /^[\p{L}\p{N}]/u.test(field.value.slice(end))) return;
         const text = field.value;
@@ -179,14 +160,11 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     }
     // Accepting a word adds a space and offers the one after it.
     function wordOption({text, prompts, partner, source}, start, end) {
-        const option = document.createElement("button");
-        option.type = "button";
-        option.className = "pe-next-word";
-        option.append(text, element("small", {textContent:partner ? "goes with " + partner : prompts + (prompts === 1 ? " prompt" : " prompts")}));
+        const option = menuOption({className:"pe-next-word"}, text,
+            element("small", {textContent:partner ? "goes with " + partner : prompts + (prompts === 1 ? " prompt" : " prompts")}));
         if (source === "community" || source === "both") option.classList.add("pe-from-community");
         option.title = source === "community" ? "Community · often used with " + partner : source === "both" ? "You and the community · often used with " + partner :
             partner ? "Often in your prompts that mention " + partner : "Next in " + prompts + " of your recorded prompts";
-        option.onpointerdown = event => event.preventDefault();
         option.onclick = () => {
             const space = /^\s/.test(field.value.slice(end));
             field.setRangeText(text + (space ? "" : " "), start, end, "end");
@@ -196,73 +174,73 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         };
         return option;
     }
+    // Accepting with a click or Tab also adds a comma after a tag. Enter, for wildcards, doesn't.
+    function matchOption(name, {hits, prediction}, prefix, end) {
+        const option = plainOption(ordinary ? formatTag(name) : "__" + name + "__");
+        const reason = prediction?.reasons?.get(normalize(name));
+        if (reason) option.title = explainSuggestion(reason);
+        function accept(comma) {
+            if (hits?.length) beforeWording?.();
+            let stop = prediction?.stop ?? prefix?.stop ?? end;
+            let insertion = option.textContent;
+            if (comma && !hits?.length && !wildcardOnly) {
+                const separator = field.value.slice(stop).match(/^[ \t]*(?:,[ \t]*)?/)[0];
+                stop += separator.length;
+                insertion += field.value[stop] === "\n" ? "," : ", ";
+            }
+            field.setRangeText(insertion, prediction?.start ?? prefix.start, stop, "end");
+            announceChoice();
+        }
+        option.onclick = () => accept(true);
+        option.onEnter = () => accept(false);
+        return option;
+    }
+    // Not while text is selected, in a comment or in a Python block.
+    function canSuggest(end) {
+        if (field.selectionStart !== end || field.disabled || field.readOnly) return false;
+        if (/^[ \t]*#/.test(field.value.slice(field.value.lastIndexOf("\n", end - 1) + 1, end))) return false;
+        // An odd number of fences means the caret is inside a Python block.
+        return field.value.slice(0, end).split("```").length % 2 !== 0;
+    }
+    // Better wording for the phrase at the caret. Without any, matching tags and next words.
+    function findText(end, manual, editing) {
+        const hits = phraseMatches(field.value, side).filter(m => m.start < end && end <= m.end);
+        if (hits.length) return {hits, prediction:{start:hits[0].start, stop:hits[0].end,
+            terms:hits.slice(0, suggestionLimit()).map(m => m.target)}};
+        if (wordingOnly) return;
+        const words = editing && nextWords(end, manual);
+        const prediction = predict(node, side, field.value, end, manual, () => recommendationModel(node, field));
+        if (prediction || words) return {hits, words, prediction};
+    }
+    // editing also offers next words, which a click in the text doesn't.
     function suggest(manual = false, editing = manual) {
         close();
         const end = field.selectionEnd;
-        if (field.selectionStart !== end || field.disabled || field.readOnly) return;
-        if (/^[ \t]*#/.test(field.value.slice(field.value.lastIndexOf("\n", end - 1) + 1, end))) return;
-        // An odd number of fences means the caret is inside a Python block.
-        if (field.value.slice(0, end).split("```").length % 2 === 0) return;
+        if (!canSuggest(end)) return;
         const script = !wordingOnly && scriptContext(field.value, end);
         if (script) return void offerScript(script);
         if (suggestLora(editing)) return;
         const prefix = !wordingOnly && wildcardAt(field.value, end);
         ordinary = !prefix;
         if (wildcardOnly && ordinary) return;
-        const hits = prefix ? [] : phraseMatches(field.value, side).filter(m => m.start < end && end <= m.end);
-        const words = editing && ordinary && !hits.length && !wordingOnly && nextWords(end, manual);
-        const prediction = hits.length ? {start:hits[0].start, stop:hits[0].end, terms:hits.slice(0,suggestionLimit()).map(m=>m.target)} :
-            ordinary && !wordingOnly && predict(node, side, field.value, end, manual, () => recommendationModel(node, field));
-        if (wordingOnly && !hits.length) return;
-        if (ordinary && !prediction && !words) return;
-        (field.closest("dialog") || document.body).append(menu);
-        if (!ordinary && !choices) {
-            if (choices === undefined && !loading) load();
+        const found = prefix ? {} : findText(end, manual, editing);
+        if (!found) return;
+        open();
+        if (prefix && !choices) {
+            if (choices === undefined && !loading) loadWildcards();
             menu.textContent = loading ? "Loading wildcards…" : "Wildcard list unavailable. Restart ComfyUI and refresh.";
-        } else {
-            let matches = prediction?.terms ?? (prefix ? wildcardMatches(choices, prefix.query, suggestionLimit()) : []);
-            if (words) {
-                // Matching tags keep the first half of the list. The phrase comes last, where ↑ reaches it first.
-                const limit = suggestionLimit();
-                const tags = new Set(matches.map(normalize));
-                const fresh = word => !tags.has(normalize(word.text));
-                words.words = words.words.filter(fresh);
-                if (words.phrase && !fresh(words.phrase)) words.phrase = undefined;
-                const room = limit - Number(!!words.phrase);
-                matches = matches.slice(0, Math.max(Math.ceil(limit / 2), room - words.words.length));
-                words.words.length = Math.min(words.words.length, Math.max(0, room - matches.length));
-            }
-            if (!matches.length && !words) menu.textContent = choices.length ? "No matching wildcards" : "No wildcard files found";
-            for (const name of matches) {
-                const option = document.createElement("button");
-                option.type = "button";
-                option.textContent = ordinary ? formatTag(name) : "__" + name + "__";
-                option.style.cssText = "display:block;width:100%;text-align:left;padding:6px;border:0;font:inherit;cursor:pointer";
-                const reason = prediction?.reasons?.get(normalize(name));
-                if (reason) option.title = explainSuggestion(reason);
-                option.onpointerdown = event => event.preventDefault();
-                function accept(comma) {
-                    if (hits.length) beforeWording?.();
-                    let stop = prediction?.stop ?? prefix?.stop ?? end;
-                    let insertion = option.textContent;
-                    if (comma && !hits.length && !wildcardOnly) {
-                        const separator = field.value.slice(stop).match(/^[ \t]*(?:,[ \t]*)?/)[0];
-                        stop += separator.length;
-                        insertion += field.value[stop] === "\n" ? "," : ", ";
-                    }
-                    field.setRangeText(insertion, prediction?.start ?? prefix.start, stop, "end");
-                    announceChoice();
-                };
-                option.onclick = () => accept(true);
-                option.onEnter = () => accept(false);
-                menu.append(option);
-            }
-            for (const word of [...words?.words ?? [], words?.phrase]) {
-                if (word) menu.append(wordOption(word, words.start, end));
-            }
+        } else showMatches(found, prefix, end);
+        settle();
+    }
+    function showMatches(found, prefix, end) {
+        const {words, prediction} = found;
+        let matches = prediction?.terms ?? (prefix ? wildcardMatches(choices, prefix.query, suggestionLimit()) : []);
+        if (words) matches = shareMenu(matches, words);
+        else if (!matches.length) menu.textContent = choices.length ? "No matching wildcards" : "No wildcard files found";
+        menu.append(...matches.map(name => matchOption(name, found, prefix, end)));
+        for (const word of [...words?.words ?? [], words?.phrase]) {
+            if (word) menu.append(wordOption(word, words.start, end));
         }
-        position();
-        if (menu.children.length) select(0);
     }
     field.addEventListener("pe-wildcards", event => {
         choices = event.detail;
@@ -316,48 +294,4 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         event.preventDefault();
         event.stopImmediatePropagation();
     }, true);
-}
-
-export function editTools(field, node, side) {
-    const wrap = document.createElement("div");
-    wrap.className = "pe-code";
-    field.before(wrap);
-    const layer = document.createElement("div");
-    layer.setAttribute("aria-hidden", "true");
-    wrap.append(layer, field);
-    field.spellcheck = false;
-    field.title = (side ? "Ctrl+Space for tags or type __ for wildcards. " : "") + "Select text and press Ctrl/⌘ + ↑ or ↓ to change emphasis";
-    const hint = field.title;
-    if (side) autocomplete(field, node, side);
-    field.addEventListener("input", () => highlight(field, layer));
-    for (const event of ["selectionchange", "focus", "blur"]) {
-        field.addEventListener(event, () => {
-            if (/[()]/.test(field.value)) highlight(field, layer);
-        });
-    }
-    field.onscroll = () => { layer.scrollTop = field.scrollTop; };
-    field.onmousemove = event => {
-        const token = Array.from(layer.children).find(span =>
-            Array.from(span.getClientRects()).some(rect =>
-                event.clientX >= rect.left && event.clientX <= rect.right &&
-                event.clientY >= rect.top && event.clientY <= rect.bottom));
-        field.title = token?.title ?? hint;
-    };
-    field.onkeydown = e => {
-        if (e.isComposing) return;
-        const arrow = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
-        if ((e.ctrlKey || e.metaKey) && arrow && field.selectionStart !== field.selectionEnd) {
-            const selected = field.value.slice(field.selectionStart, field.selectionEnd);
-            const match = selected.match(/^\(([\s\S]+):([+-]?\d+(?:\.\d+)?)\)$/);
-            const weight = Number(match?.[2] ?? 1) + arrow / 10;
-            if (!Number.isFinite(weight)) return;
-            field.setRangeText("(" + (match?.[1] ?? selected) + ":" + Number(weight.toFixed(4)) + ")",
-                field.selectionStart, field.selectionEnd, "select");
-            field.dispatchEvent(new Event("input", {bubbles: true}));
-        } else return;
-        e.preventDefault();
-        e.stopPropagation();
-    };
-    highlight(field, layer);
-    return () => highlight(field, layer);
 }
