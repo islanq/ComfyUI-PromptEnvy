@@ -1,4 +1,5 @@
 import base64
+import json
 from io import BytesIO
 from pathlib import Path
 import struct
@@ -212,11 +213,20 @@ class VisionTests(TestCase):
     def test_inspect_weights(self):
         with TemporaryDirectory() as tmp:
             file = Path(tmp) / "encoder.safetensors"
-            header = b'{"model.visual.blocks.0.weight":{},"model.layers.0.weight":{}}'
-            file.write_bytes(len(header).to_bytes(8, "little") + header + b"unused")
+
+            def write(*names):
+                header = json.dumps(dict.fromkeys(names, {})).encode()
+                file.write_bytes(len(header).to_bytes(8, "little") + header + b"unused")
+
+            write("model.visual.blocks.0.weight", "model.layers.0.weight", "model.norm.weight")
             (file.parent / "tokenizer.json").touch()
             self.assertEqual(vision.inspect_weights(file), (1, ["config.json", "preprocessor_config.json"]))
             self.assertEqual(vision.encoder_abilities(file), dict(writes=True, vision="ready", mtp=False, vision_tensors=1))
+            # An encoder without its final norm, then Qwen 2.5 VL.
+            for names in (("model.layers.0.weight",), ("model.norm.weight", "model.layers.0.self_attn.q_proj.bias")):
+                vision._encoder_abilities.cache_clear()
+                write("model.visual.blocks.0.weight", *names)
+                self.assertEqual(vision.encoder_abilities(file), dict(writes=False, vision="", mtp=False, vision_tensors=1))
             file.write_bytes((2**40).to_bytes(8, "little"))
             with self.assertRaises(ValueError):
                 vision.inspect_weights(file)

@@ -65,7 +65,7 @@ def parse(reply, names):
     for label, end in zip(labels, ends):
         # The prompt expands inserted text, so remove characters that would act as template syntax.
         text = OTHER_LABEL.split(reply[label.end():end], maxsplit=1)[0]
-        value = " ".join(re.sub(r"[{}<>|*`\"]|_{2,}", " ", text).split()).strip(" ,.;")
+        value = " ".join(re.sub(r"[][{}<>|*`\"]|_{2,}", " ", text).split()).strip(" ,.;")
         if value and label[1].lower() == "people":
             value = _count_people(value)
         if value:
