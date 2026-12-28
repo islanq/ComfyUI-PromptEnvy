@@ -87,26 +87,21 @@ def dashboard(db, query):
                             words=corpus.top(False, order), phrases=corpus.top(True, order)))
 
 
-def alternatives(db, data):
-    """Compare sparse vectors of surrounding tags, keeping original text for edits."""
+def _plain_parts(data):
+    """The prompt's comma-separated parts, checked along with the filters."""
     text = data.get("text")
-    side = data.get("side")
-    days = data.get("days")
     if (not isinstance(text, str) or not 0 < len(text) <= 8192 or
-            side not in ("positive", "negative") or days not in ("7", "30", "all")):
+            data.get("side") not in ("positive", "negative") or data.get("days") not in ("7", "30", "all")):
         raise ValueError("Expected a prompt up to 8192 characters and valid dashboard filters")
     # Never rewrite a fragment inside a group, wildcard, macro or weighted expression.
     parts = text.split(",")
     if any(p.strip() and not eligible(p.strip()) for p in parts):
         raise ValueError("Use plain comma-separated tags or phrases without weights or template syntax.")
-    inputs = [normalize(p) for p in parts]
-    targets = set(inputs) - {""}
-    if not targets or len(parts) > 64:
-        raise ValueError("Enter 1 to 64 comma-separated phrases.")
-    _, start, end = date_range(days)
-    rows = db.execute("""SELECT payload FROM prompts WHERE created >= ? AND created < ?
-                         ORDER BY created DESC, id DESC LIMIT 1000""",
-                      (start, end))
+    return parts
+
+
+def _tag_contexts(rows, side):
+    """For each recorded tag: how often it appears with every other tag, its original text, and how many prompts use it."""
     contexts = defaultdict(Counter)
     originals = {}
     uses = Counter()
@@ -119,23 +114,60 @@ def alternatives(db, data):
         uses.update(tags.keys())
         for tag in tags:
             contexts[tag].update(other for other in tags if other != tag)
+    return contexts, originals, uses
 
-    options = []
-    seen = set()
-    unique = []
-    repeats = []
-    for index, (part, key) in enumerate(zip(parts, inputs)):
-        if key and key in seen:
-            repeats.append(index)
-            continue
-        if key:
-            seen.add(key)
-        unique.append(part)
-    if len(unique) < len(parts):
-        options.append(dict(indices=repeats, label="Remove repeated tags", text=",".join(unique), evidence="Repeated wording can affect emphasis."))
 
+def _similar_tags(contexts, uses, targets, skip):
+    """The three best (score, uses, source, alternative) matches: tags that appear in the same company, but not together.
+    The score is the cosine similarity of the two tags' neighbor counts."""
     def norm(vector):
         return math.sqrt(sum(n*n for n in vector.values()))
+
+    candidates = []
+    for source in targets:
+        left = contexts.get(source)
+        if not left or len(left) < 2:
+            continue
+        length = norm(left)
+        neighbors = {alt for tag in left for alt in contexts[tag]}
+        for alt in neighbors:
+            right = contexts[alt]
+            if (source, alt) in skip or alt in targets or alt in left or len(right) < 2:
+                continue
+            common = left.keys() & right.keys()
+            if len(common) < 2:
+                continue
+            score = sum(left[k]*right[k] for k in common) / (length * norm(right))
+            if score >= 0.45:
+                candidates.append((score, uses[alt], source, alt))
+    return sorted(candidates, reverse=True)[:3]
+
+
+def _repeats(inputs):
+    """Positions of tags that already appeared earlier."""
+    return [i for i, key in enumerate(inputs) if key and key in inputs[:i]]
+
+
+def alternatives(db, data):
+    """Suggest up to three edits to a prompt: removing repeats, personal wording, then tags used in similar prompts."""
+    parts = _plain_parts(data)
+    side = data["side"]
+    inputs = [normalize(p) for p in parts]
+    targets = set(inputs) - {""}
+    if not targets or len(parts) > 64:
+        raise ValueError("Enter 1 to 64 comma-separated phrases.")
+    _, start, end = date_range(data["days"])
+    rows = db.execute("""SELECT payload FROM prompts WHERE created >= ? AND created < ?
+                         ORDER BY created DESC, id DESC LIMIT 1000""",
+                      (start, end))
+    contexts, originals, uses = _tag_contexts(rows, side)
+
+    options = []
+    repeats = _repeats(inputs)
+    if repeats:
+        options.append(dict(indices=repeats, label="Remove repeated tags",
+                            text=",".join(part for i, part in enumerate(parts) if i not in repeats),
+                            evidence="Repeated wording can affect emphasis."))
 
     def suggest(source, target, evidence, kind):
         idx = inputs.index(source)
@@ -155,32 +187,9 @@ def alternatives(db, data):
             if rule["kind"] == kind and len(options) < 3:
                 suggest(source, rule["target"], label, kind)
     options.sort(key=lambda o: o.get("kind") != "prefer")
-    if len(options) == 3:
-        return {"options": options}
 
-    candidates = []
-    for source in sorted(targets):
-        left = contexts.get(source)
-        if not left or len(left) < 2:
-            continue
-        length = norm(left)
-        neighbors = set()
-        for context in left:
-            neighbors.update(contexts[context])
-        for alt in neighbors:
-            right = contexts[alt]
-            if (source, alt) in personal or alt in targets or alt in left or len(right) < 2:
-                continue
-            common = left.keys() & right.keys()
-            if len(common) < 2:
-                continue
-            score = sum(left[k]*right[k] for k in common) / (length * norm(right))
-            if score >= 0.45:
-                candidates.append((score, uses[alt], source, alt))
-                candidates = sorted(candidates, reverse=True)[:3]
-    for _, count, source, alt in candidates:
-        if len(options) == 3:
-            break
-        common = sorted(contexts[source].keys() & contexts[alt].keys())[:3]
-        suggest(source, originals[alt], f"Shared context · {', '.join(common)} · Alternative uses · {count}", "history")
+    if len(options) < 3:
+        for _, count, source, alt in _similar_tags(contexts, uses, targets, personal)[:3 - len(options)]:
+            common = sorted(contexts[source].keys() & contexts[alt].keys())[:3]
+            suggest(source, originals[alt], f"Shared context · {', '.join(common)} · Alternative uses · {count}", "history")
     return {"options": options}

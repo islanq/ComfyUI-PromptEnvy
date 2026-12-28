@@ -11,7 +11,8 @@ def link(value):
         return str(value[0])
 
 
-def sampling_passes(graph, root):
+def _downstream(graph):
+    """The nodes that read each node's outputs."""
     downstream = defaultdict(set)
     for key, node in graph.items():
         for value in node.get("inputs", {}).values():
@@ -22,28 +23,78 @@ def sampling_passes(graph, root):
             if graph.get(parent, {}).get("class_type") == "EnvyInfo" and value[1] not in (0, 1, 2, 15, 16, 17):
                 continue
             downstream[parent].add(key)
+    return downstream
 
-    def literal(value, depth=0):
-        parent = link(value)
-        if parent is None:
-            return value if type(value) in (int, float, str) else None
-        if depth >= 16 or value[1] != 0:
+
+def _literal(graph, value, depth=0):
+    """A typed-in value, or one that comes from a seed or primitive node. None for anything only known while running."""
+    parent = link(value)
+    if parent is None:
+        return value if type(value) in (int, float, str) else None
+    if depth >= 16 or value[1] != 0:
+        return None
+    node = graph.get(parent, {})
+    fields = node.get("inputs", {})
+    kind = node.get("class_type", "")
+    if kind in ("EnvySeed", "Seed (rgthree)"):
+        return _literal(graph, fields.get("seed"), depth + 1)
+    if kind == "EnvySeedRepeater":
+        seed = _literal(graph, fields.get("seed"), depth + 1)
+        offset = _literal(graph, fields.get("offset", 1), depth + 1)
+        try:
+            return adjusted(seed, fields.get("mode", "Fixed"), offset)
+        except (KeyError, ValueError, TypeError):
             return None
-        node = graph.get(parent, {})
-        fields = node.get("inputs", {})
-        kind = node.get("class_type", "")
-        if kind in ("EnvySeed", "Seed (rgthree)"):
-            return literal(fields.get("seed"), depth + 1)
-        if kind == "EnvySeedRepeater":
-            seed = literal(fields.get("seed"), depth + 1)
-            offset = literal(fields.get("offset", 1), depth + 1)
-            try:
-                return adjusted(seed, fields.get("mode", "Fixed"), offset)
-            except (KeyError, ValueError, TypeError):
-                return None
-        if kind.startswith("Primitive") or kind in ("INT", "FLOAT", "STRING"):
-            return literal(fields.get("value"), depth + 1)
+    if kind.startswith("Primitive") or kind in ("INT", "FLOAT", "STRING"):
+        return _literal(graph, fields.get("value"), depth + 1)
 
+
+def _model_files(graph, model):
+    """Names of the files loaded along a model link, through LoRAs and other patches."""
+    files = {}
+    seen = set()
+    while link(model) in graph and link(model) not in seen:
+        seen.add(link(model))
+        inputs = graph[link(model)].get("inputs", {})
+        for name in ("ckpt_name", "unet_name", "clip_name", "vae_name"):
+            if name in inputs:
+                files[name] = _literal(graph, inputs[name])
+        clip = graph.get(link(inputs.get("clip")), {}).get("inputs", {})
+        for name in ("clip_name", "clip_name1", "clip_name2", "clip_name3", "clip_name4"):
+            if name in clip:
+                files[name] = _literal(graph, clip[name])
+        model = inputs.get("model", inputs.get("adapter"))
+    return files
+
+
+def _sampler_settings(graph, key):
+    """One sampler's settings. Advanced samplers take some from separate sampler, sigmas, noise and guider nodes."""
+    node = graph[key]
+    fields = node["inputs"]
+    record = {"id": key, "type": node["class_type"]}
+    # Follow only the sampling inputs, never unrelated upstream branches.
+    for channel, names in {
+        "sampler": ("sampler_name",), "sigmas": ("scheduler", "steps", "denoise"),
+        "noise": ("noise_seed",), "guider": ("cfg", "model"),
+        "latent_image": ("width", "height", "batch_size"),
+    }.items():
+        upstream = graph.get(link(fields.get(channel)), {}).get("inputs", {})
+        for name in names:
+            value = fields.get(name, upstream.get(name))
+            record[name] = value if name == "model" else _literal(graph, value)
+    noise_seed = record.pop("noise_seed")
+    record["sampler_seed"] = _literal(graph, fields.get("seed", noise_seed))
+    record["sampler"] = record.pop("sampler_name")
+    record.update(_model_files(graph, record.pop("model")))
+    for name in ("start_at_step", "end_at_step", "add_noise", "return_with_leftover_noise"):
+        if name in fields:
+            record[name] = _literal(graph, fields[name])
+    return {k: v for k, v in record.items() if v is not None}
+
+
+def sampling_passes(graph, root):
+    """Settings of every sampler that depends on root, nearest first."""
+    downstream = _downstream(graph)
     passes = []
     todo, visited = deque([root]), {root}
     while todo:
@@ -54,40 +105,8 @@ def sampling_passes(graph, root):
                 visited.add(child)
         node = graph.get(key, {})
         fields = node.get("inputs", {})
-        kind = node.get("class_type", "")
-        if "sampler" not in kind.lower() or not ("latent_image" in fields or "steps" in fields):
-            continue
-        record = {"id": key, "type": kind}
-        # Follow only the sampling inputs, never unrelated upstream branches.
-        for channel, names in {
-            "sampler": ("sampler_name",), "sigmas": ("scheduler", "steps", "denoise"),
-            "noise": ("noise_seed",), "guider": ("cfg", "model"),
-            "latent_image": ("width", "height", "batch_size"),
-        }.items():
-            upstream = graph.get(link(fields.get(channel)), {}).get("inputs", {})
-            for name in names:
-                value = fields.get(name, upstream.get(name))
-                record[name] = value if name == "model" else literal(value)
-        noise_seed = record.pop("noise_seed")
-        record["sampler_seed"] = literal(fields.get("seed", noise_seed))
-        record["sampler"] = record.pop("sampler_name")
-        model = record.pop("model")
-        seen = set()
-        while link(model) in graph and link(model) not in seen:
-            seen.add(link(model))
-            inputs = graph[link(model)].get("inputs", {})
-            for name in ("ckpt_name", "unet_name", "clip_name", "vae_name"):
-                if name in inputs:
-                    record[name] = literal(inputs[name])
-            clip = graph.get(link(inputs.get("clip")), {}).get("inputs", {})
-            for name in ("clip_name", "clip_name1", "clip_name2", "clip_name3", "clip_name4"):
-                if name in clip:
-                    record[name] = literal(clip[name])
-            model = inputs.get("model", inputs.get("adapter"))
-        for name in ("start_at_step", "end_at_step", "add_noise", "return_with_leftover_noise"):
-            if name in fields:
-                record[name] = literal(fields[name])
-        passes.append({k:v for k,v in record.items() if v is not None})
+        if "sampler" in node.get("class_type", "").lower() and ("latent_image" in fields or "steps" in fields):
+            passes.append(_sampler_settings(graph, key))
     return passes
 
 

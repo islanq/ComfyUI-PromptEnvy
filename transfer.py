@@ -96,7 +96,8 @@ def export_data(paths, pair=None, root=WILDCARDS):
                     aliases=[list(r) for r in db.execute("SELECT name,revision,alias FROM lora_aliases")])
 
 
-def _restore_profile(db, data):
+def _restore_runs(db, data):
+    """Add recorded runs and comparisons that aren't here yet."""
     for row in data["entries"]:
         payload = validate(row)
         datetime.strptime(row["created"], "%Y-%m-%d %H:%M:%S")
@@ -110,6 +111,30 @@ def _restore_profile(db, data):
         if winner not in (a, b) or a >= b:
             raise ValueError("Invalid comparison")
         db.execute("INSERT OR IGNORE INTO preferences VALUES(?,?,?)", (a, b, winner))
+
+
+def _restore_memory(db, shelves):
+    """Add memory entries that aren't here yet to each project's shelf."""
+    for scope, items in shelves.items():
+        if scope != "global" and not re.fullmatch(r"project/.{1,80}", scope):
+            raise ValueError("Invalid memory scope")
+        row = db.execute("SELECT entries FROM shelves.memory WHERE scope=?", (scope,)).fetchone()
+        current = json.loads(row[0]) if row else []
+        known = {item["id"] for item in current}
+        for item in items:
+            if not re.fullmatch("[0-9a-f]{32}", item["id"]):
+                raise ValueError("Invalid memory ID")
+            if item["id"] not in known:
+                current.append(dict(_entry(item), id=item["id"]))
+                known.add(item["id"])
+        if len(current) > 100:
+            raise ValueError(f"Too many memory entries in {scope}")
+        db.execute("INSERT OR REPLACE INTO shelves.memory VALUES(?,?)", (scope, json.dumps(current)))
+
+
+def _restore_profile(db, data):
+    """Add everything in a backup besides snippets and wildcards. What is already here stays as it is."""
+    _restore_runs(db, data)
     for rule in data["rules"]:
         if rule["side"] not in ("positive", "negative") or rule["kind"] not in ("prefer", "hide", "synonym"):
             raise ValueError("Invalid wording rule")
@@ -135,29 +160,11 @@ def _restore_profile(db, data):
         if not all(isinstance(x, str) for x in (name, revision, alias)):
             raise ValueError("Invalid LoRA alias")
         db.execute("INSERT OR IGNORE INTO lora_aliases VALUES(?,?,?)", (name, revision, alias))
-    for scope, items in data["memory"].items():
-        if scope != "global" and not re.fullmatch(r"project/.{1,80}", scope):
-            raise ValueError("Invalid memory scope")
-        row = db.execute("SELECT entries FROM shelves.memory WHERE scope=?", (scope,)).fetchone()
-        current = json.loads(row[0]) if row else []
-        known = {item["id"] for item in current}
-        for item in items:
-            if not re.fullmatch("[0-9a-f]{32}", item["id"]):
-                raise ValueError("Invalid memory ID")
-            if item["id"] not in known:
-                current.append(dict(_entry(item), id=item["id"]))
-                known.add(item["id"])
-        if len(current) > 100:
-            raise ValueError(f"Too many memory entries in {scope}")
-        db.execute("INSERT OR REPLACE INTO shelves.memory VALUES(?,?)", (scope, json.dumps(current)))
+    _restore_memory(db, data["memory"])
 
 
-def restore(paths, data, root=WILDCARDS):
-    if data["format"] != FORMAT or data["kind"] not in ("prompt", "backup"):
-        raise ValueError("Unknown transfer format")
-    portable = data["kind"] == "prompt"
-    root = root.resolve()
-    files = data["files"]
+def _plan_files(root, files, portable):
+    """Choose which wildcard files to write. A backup skips files that would replace or shadow local ones. A shared prompt can't."""
     planned, skipped = {}, []
     extensions = list(READERS)
     for name, text in files.items():
@@ -177,22 +184,53 @@ def restore(paths, data, root=WILDCARDS):
             if path in planned:
                 raise ValueError("Duplicate wildcard filename")
             planned[path] = text
+    return planned, skipped
+
+
+def _check_dependencies(root, data):
+    """A shared prompt must bring exactly the snippets and wildcards it uses."""
+    files = data["files"]
+
+    def read(name):
+        for ext in READERS:
+            filename = name + ext
+            if filename in files:
+                return filename, files[filename]
+            if _file(root, filename).exists():
+                raise ValueError(f"Local wildcard shadows {name}")
+        raise ValueError(f"Missing wildcard {name}")
+
+    pair = data["templates"]
+    if any(not isinstance(pair[k], str) or len(pair[k]) > 65536 for k in ("positive", "negative")):
+        raise ValueError("Invalid templates")
+    selected, required = _dependencies(pair, data["snippets"], read)
+    if len(selected) != len(data["snippets"]) or files != required:
+        raise ValueError("Unexpected prompt dependencies")
+
+
+def _restore_snippets(db, rows, portable):
+    """Add missing snippets. Returns those kept because a different local one has the same name."""
+    skipped = []
+    for row in rows:
+        old = db.execute("SELECT body FROM snippets WHERE name=?", (row[0],)).fetchone()
+        if old and old[0] != row[1]:
+            if portable:
+                raise ValueError(f"Different local snippet {row[0]}")
+            skipped.append("snippet " + row[0])
+        db.execute("INSERT OR IGNORE INTO snippets VALUES(?,?,?,?)", row)
+    return skipped
+
+
+def restore(paths, data, root=WILDCARDS):
+    """Import a shared prompt or a backup. Either everything is added or nothing is, and local data is never replaced."""
+    if data["format"] != FORMAT or data["kind"] not in ("prompt", "backup"):
+        raise ValueError("Unknown transfer format")
+    portable = data["kind"] == "prompt"
+    root = root.resolve()
+    planned, skipped = _plan_files(root, data["files"], portable)
     rows = [snippets.validate(item) for item in data["snippets"]]
     if portable:
-        def read(name):
-            for ext in READERS:
-                filename = name + ext
-                if filename in files:
-                    return filename, files[filename]
-                if _file(root, filename).exists():
-                    raise ValueError(f"Local wildcard shadows {name}")
-            raise ValueError(f"Missing wildcard {name}")
-        pair = data["templates"]
-        if any(not isinstance(pair[k], str) or len(pair[k]) > 65536 for k in ("positive", "negative")):
-            raise ValueError("Invalid templates")
-        selected, required = _dependencies(pair, data["snippets"], read)
-        if len(selected) != len(rows) or files != required:
-            raise ValueError("Unexpected prompt dependencies")
+        _check_dependencies(root, data)
     else:
         _initialize(paths)
     snippets.library(paths["snippets"], {"action": "list"})
@@ -205,15 +243,10 @@ def restore(paths, data, root=WILDCARDS):
                 db.execute("ATTACH DATABASE ? AS library", (str(paths["snippets"]),))
                 db.execute("ATTACH DATABASE ? AS shelves", (str(paths["memory"]),))
             db.execute("BEGIN IMMEDIATE")
-            for row in rows:
-                old = db.execute("SELECT body FROM snippets WHERE name=?", (row[0],)).fetchone()
-                if old and old[0] != row[1]:
-                    if portable:
-                        raise ValueError(f"Different local snippet {row[0]}")
-                    skipped.append("snippet " + row[0])
-                db.execute("INSERT OR IGNORE INTO snippets VALUES(?,?,?,?)", row)
+            skipped += _restore_snippets(db, rows, portable)
             if not portable:
                 _restore_profile(db, data)
+            # Files come last, inside the transaction, so a failed write also undoes the database changes.
             for path, text in planned.items():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("x", encoding="utf-8", newline="") as stream:
