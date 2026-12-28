@@ -1,51 +1,44 @@
-import {loadUIStyles} from "./ui.js";
-import {openWidgetRules} from "./thief_rules.js";
-import {field, thiefSnapshot, widgetRules} from "./thief_store.js";
+// The nodes that read other nodes through EnvyThief: their hidden snapshot, output type and the reader's own controls.
+import { element, field as input, setOptions } from "./components.js";
+import { hideEditorValue } from "./node_widgets.js";
+import { openWidgetRules } from "./thief_rules.js";
+import { field, thiefSnapshot, widgetRules } from "./thief_store.js";
+import { loadUIStyles } from "./ui.js";
 
-function hide(widget) {
-    widget.hidden = true;
-    (widget.options ??= {}).hidden = true;
-    widget.computeSize = () => [0, -4];
-}
+const outputTypes = ["INT", "FLOAT", "STRING", "BOOLEAN", "JSON"];
 
 export function setupThiefReceiver(node, rootGraph = () => node.graph?.rootGraph ?? node.graph, enableDragging) {
-    if (node.comfyClass === "EnvyThiefReadWidget") {
-        const snapshot = field(node, "snapshot");
-        if (snapshot) {
-            hide(snapshot);
-            snapshot.serializeValue = () => {
-                const slot = node.inputs?.findIndex(input =>
-                    input.name === "data" && input.link != null) ?? -1;
-                const source = slot < 0 ? null : node.getInputNode?.(slot);
-                return source?.comfyClass === "EnvyThief"
-                    ? thiefSnapshot(node, rootGraph(), "data")
-                    : "";
-            };
-        }
-    }
-    if (node.comfyClass === "EnvyThiefReceiver") {
-        const snapshot = field(node, "snapshot");
-        hide(snapshot);
-        snapshot.serializeValue = () => thiefSnapshot(node, rootGraph());
-        return;
-    }
-    if (!["EnvyThiefWidget", "EnvyThiefReadWidget"].includes(node.comfyClass)) return;
-    let nameInput, typeInput, rulesButton;
-    const update = () => {
+    if (node.comfyClass === "EnvyThiefReceiver") return sendSnapshot(node, () => thiefSnapshot(node, rootGraph()));
+    if (node.comfyClass === "EnvyThiefWidget") return followOutputType(node);
+    if (node.comfyClass !== "EnvyThiefReadWidget") return;
+    // The reader needs a snapshot only when it is wired straight to a Thief.
+    if (field(node, "snapshot")) sendSnapshot(node, () => {
+        const slot = node.inputs?.findIndex(input => input.name === "data" && input.link != null) ?? -1;
+        const source = slot < 0 ? null : node.getInputNode?.(slot);
+        return source?.comfyClass === "EnvyThief" ? thiefSnapshot(node, rootGraph(), "data") : "";
+    });
+    followOutputType(node, node.addDOMWidget && (update => readerControls(node, update, enableDragging)));
+}
+
+// Send what the Thief can see along with the queued workflow.
+function sendSnapshot(node, read) {
+    const snapshot = field(node, "snapshot");
+    hideEditorValue(snapshot);
+    snapshot.serializeValue = read;
+}
+
+// Name and type the output after the chosen widget. addControls can add controls that show the same choice.
+function followOutputType(node, addControls) {
+    let controls;
+    function update() {
         const type = field(node, "data_type")?.value;
         const output = node.outputs?.[0];
         if (!output) return;
         output.type = type === "JSON" ? "STRING" : type;
         output.name = field(node, "widget_name")?.value || "value";
-        if (nameInput) nameInput.value = field(node, "widget_name").value;
-        if (typeInput) typeInput.value = type;
-        if (rulesButton) {
-            const config = widgetRules(node);
-            rulesButton.textContent = config.regex || config.replace.length ? "Rules •" : "Rules";
-            nameInput.placeholder = config.regex ? "^.*_name$" : "widget_name";
-        }
+        controls?.show(type);
         node.setDirtyCanvas?.(true, true);
-    };
+    }
     for (const name of ["widget_name", "data_type"]) {
         const widget = field(node, name);
         const callback = widget.callback;
@@ -55,41 +48,7 @@ export function setupThiefReceiver(node, rootGraph = () => node.graph?.rootGraph
             return result;
         };
     }
-    if (node.comfyClass === "EnvyThiefReadWidget" && node.addDOMWidget) {
-        loadUIStyles();
-        for (const name of ["widget_name", "data_type", "rules"]) {
-            const item = field(node, name);
-            if (item) hide(item);
-        }
-        const row = document.createElement("div");
-        row.className = "pe-thief-reader";
-        nameInput = document.createElement("input");
-        nameInput.type = "text";
-        nameInput.placeholder = "widget_name";
-        nameInput.setAttribute("aria-label", "Widget name");
-        typeInput = document.createElement("select");
-        typeInput.setAttribute("aria-label", "Output type");
-        for (const value of ["INT", "FLOAT", "STRING", "BOOLEAN", "JSON"]) typeInput.add(new Option(value, value));
-        const change = (name, value) => {
-            node.graph?.beforeChange?.();
-            const widget = field(node, name);
-            widget.value = value;
-            widget.callback?.(value);
-            node.graph?.afterChange?.();
-        };
-        nameInput.oninput = () => change("widget_name", nameInput.value);
-        typeInput.onchange = () => change("data_type", typeInput.value);
-        rulesButton = document.createElement("button");
-        rulesButton.type = "button";
-        rulesButton.title = "Regex matching rules and string replacements";
-        rulesButton.setAttribute("aria-label", "Regex and replacement rules");
-        rulesButton.onclick = () => openWidgetRules(node, update, enableDragging);
-        row.append(nameInput, typeInput, rulesButton);
-        node.addDOMWidget("Widget", "custom", row, {
-            serialize:false, getMinHeight:() => 28, getMaxHeight:() => 28,
-        });
-        node.setSize?.([Math.max(node.size[0], 280), node.computeSize()[1]]);
-    }
+    if (addControls) controls = addControls(update);
     const configured = node.onConfigure;
     node.onConfigure = function(...args) {
         const result = configured?.apply(this, args);
@@ -97,4 +56,37 @@ export function setupThiefReceiver(node, rootGraph = () => node.graph?.rootGraph
         return result;
     };
     update();
+}
+
+// The reader's name, type and rules in one row, in place of its three widgets.
+function readerControls(node, update, enableDragging) {
+    loadUIStyles();
+    for (const name of ["widget_name", "data_type", "rules"]) {
+        const widget = field(node, name);
+        if (widget) hideEditorValue(widget);
+    }
+    const change = (name, value) => {
+        node.graph?.beforeChange?.();
+        const widget = field(node, name);
+        widget.value = value;
+        widget.callback?.(value);
+        node.graph?.afterChange?.();
+    };
+    const name = input("input", "Widget name", {type:"text", placeholder:"widget_name", oninput:() => change("widget_name", name.value)});
+    const type = input("select", "Output type", {onchange:() => change("data_type", type.value)});
+    setOptions(type, outputTypes.map(value => [value, value]));
+    const rules = input("button", "Regex and replacement rules", {type:"button", title:"Regex matching rules and string replacements",
+        onclick:() => openWidgetRules(node, update, enableDragging)});
+    node.addDOMWidget("Widget", "custom", element("div", {className:"pe-thief-reader"}, name, type, rules), {
+        serialize:false, getMinHeight:() => 28, getMaxHeight:() => 28,
+    });
+    node.setSize?.([Math.max(node.size[0], 280), node.computeSize()[1]]);
+    return {show(chosen) {
+        const {regex, replace} = widgetRules(node);
+        name.value = field(node, "widget_name").value;
+        name.placeholder = regex ? "^.*_name$" : "widget_name";
+        type.value = chosen;
+        // A dot marks active rules.
+        rules.textContent = regex || replace.length ? "Rules •" : "Rules";
+    }};
 }

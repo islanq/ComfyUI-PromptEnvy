@@ -3,7 +3,7 @@
 // Keep editor-only values in the API prompt and in the workflow widget slots.
 export function hideEditorValue(field) {
     field.hidden = true;
-    if (field.options) field.options.hidden = true;
+    (field.options ??= {}).hidden = true;
     field.computeSize = () => [0, -4];
 }
 

@@ -1,4 +1,4 @@
-// Recorded prompts, what they teach suggestions, and tracked jobs. Keep DOM code in history.js and dashboard.js.
+// Recorded prompts, what they teach suggestions, and tracked jobs. Keep DOM code in the other history files and dashboard.js.
 import { envyWarn } from "./console.js";
 import { queuedDirector } from "./director_snapshot.js";
 import { Predictions } from "./predictions.js";
