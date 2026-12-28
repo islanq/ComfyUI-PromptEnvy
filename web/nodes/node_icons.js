@@ -27,7 +27,7 @@ const canvasColors = new Map();
 let themed = false;
 
 // Canvas can't read theme variables, so ask the page once for each ComfyUI theme.
-function canvasColor(name) {
+export function canvasColor(name) {
     const key = getComputedStyle(document.documentElement).colorScheme + name;
     if (!canvasColors.has(key)) {
         const probe = document.createElement("i");
@@ -38,6 +38,21 @@ function canvasColor(name) {
         probe.remove();
     }
     return canvasColors.get(key);
+}
+
+export function drawIcon(ctx, name, color, x, y, size) {
+    const [pale, outline] = shapesFor(name), alpha = ctx.globalAlpha;
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.translate(x, y);
+    ctx.scale(size / 256, size / 256);
+    if (pale) {
+        ctx.globalAlpha = alpha * .2;
+        ctx.fill(pale);
+        ctx.globalAlpha = alpha;
+    }
+    ctx.fill(outline);
+    ctx.restore();
 }
 
 export function setupNodeIcons(app) {
@@ -52,7 +67,7 @@ export function addNodeIcon(field, name, kind) {
     const main = kind === "main";
     field.options ??= {};
     field.options.iconClass = `pe-node-icon pe-node-icon-${name} ` + (main ? "pe-node-main" : "pe-kind-" + kind);
-    const shapes = shapesFor(name);
+    shapesFor(name);
     // Replacing "draw" instead would make Nodes 2.0 show a picture of the button rather than its own.
     field.drawWidget = function(ctx, {width, showText = true}) {
         const {y, height = 20} = this;
@@ -74,18 +89,7 @@ export function addNodeIcon(field, name, kind) {
             ctx.textAlign = "left";
             ctx.fillStyle = color;
             ctx.fillText(label, start + iconRoom, y + height * .7, room);
-            if (iconRoom) {
-                ctx.fillStyle = main || !themed ? color : canvasColor(kind);
-                ctx.translate(start, y + (height - size) / 2);
-                ctx.scale(size / 256, size / 256);
-                const [pale, outline] = shapes, alpha = ctx.globalAlpha;
-                if (pale) {
-                    ctx.globalAlpha = alpha * .2;
-                    ctx.fill(pale);
-                    ctx.globalAlpha = alpha;
-                }
-                ctx.fill(outline);
-            }
+            if (iconRoom) drawIcon(ctx, name, main || !themed ? color : canvasColor(kind), start, y + (height - size) / 2, size);
         }
         ctx.restore();
     };

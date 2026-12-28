@@ -315,6 +315,33 @@ def _find_groups(prompt):
     return groups, clients
 
 
+def _share_adapter(prompt, group, fields, lent):
+    """Give a client the Director's model and CLIP, except those its own EnvyLoad Adapter replaces.
+
+    `lent` holds the group each EnvyLoad Adapter already takes from. Returns why it can't take from this one, or None.
+    """
+    if not isinstance(group.adapter, list):
+        return None
+    loader, visited, own = None, set(), set()
+    while isinstance(fields.get("adapter"), list):
+        loader = str(fields["adapter"][0])
+        node = prompt.get(loader)
+        if loader in visited or not isinstance(node, dict) or node.get("class_type") != "EnvyLoadAdapter":
+            return None
+        if lent.get(loader, group) is not group:
+            return "Use a separate EnvyLoad Adapter for each Director, or connect both a model and a CLIP to this one."
+        visited.add(loader)
+        fields = node["inputs"]
+        own.update(fields)
+    if loader:
+        # The Director's own route can't take from itself.
+        if ("model" in fields and "clip" in own) or loader in _upstream(prompt, str(group.adapter[0])):
+            return None
+        lent[loader] = group
+    fields["adapter"] = group.adapter.copy()
+    return None
+
+
 def _broadcast_problem(prompt, node_id, group, fields, peers, preview):
     """Why this client can't use the Director's prompt, or None. Connects the prompt if a queued client needs it."""
     references = {match["broadcaster"] for peer in peers if isinstance(peer.get("template"), str)
@@ -405,13 +432,15 @@ def prepare(data, *, preview=False, broadcaster_prompt=None):
         for name, group in groups.items():
             group.broadcast = {(name, "prompt"): broadcaster_prompt, (name, "text"): text, (name, "loras"): ", ".join(tags)}
 
+    lent = {}
     for node_id, group, fields in clients:
-        if (fields.get("mode") != "Standalone" and node_id in adapter_users and "adapter" not in fields
-                and isinstance(group.adapter, list)):
-            fields["adapter"] = group.adapter.copy()
+        problem = None
+        if fields.get("mode") != "Standalone" and node_id in adapter_users:
+            problem = _share_adapter(prompt, group, fields, lent)
         if isinstance(fields.get("seed_value"), list):
             fields["seed_mode"] = "fixed"
-        fields["snapshot"] = json.dumps(_snapshot(prompt, node_id, group, fields, preview), ensure_ascii=False)
+        snapshot = dict(error=problem) if problem else _snapshot(prompt, node_id, group, fields, preview)
+        fields["snapshot"] = json.dumps(snapshot, ensure_ascii=False)
     bind_info(prompt)
     return data
 

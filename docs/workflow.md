@@ -18,9 +18,22 @@ Checkpoint MODEL + CLIP → EnvyLoad Adapter → PromptEnvy → EnvyAdaptation -
 
 - Use **model** for the sampler. The loader applies active LoRAs from the resolved prompt in stack order, then encodes the cleaned text with the resulting CLIP. Both active and disabled LoRA tags are stripped before encoding. Leave the separate Apply LoRAs node out of this route to avoid applying weights twice.
 - **condition** defaults to the main positive prompt. For both sampler inputs, connect a second loader to the same adapter output and choose **negative**. Each loader applies the same branch stack independently. A client always encodes its single text.
-- Enable **Director broadcast** and give the client the same Director name. With its **adapter** input empty and output connected, the client inherits the Director’s incoming adapter at queue time. For example, a main prompt with a lighting LoRA and a client with a detail LoRA each start from the same source. Only lighting affects the main result and only detail affects the client. An explicit client input takes priority. Standalone clients need their own input.
-- **Chaining** an adapter into EnvyLoad Adapter replaces the base model, inherits CLIP unless overridden and keeps earlier LoRA instructions. A subsequent prompt appends its own LoRAs and replaces the text. Use a fresh source for independent branches or incompatible model families.
+- Enable **Director broadcast** and give the client the same Director name. With its **adapter** output connected, the client inherits the Director’s model and CLIP at queue time. For example, a main prompt with a lighting LoRA and a client with a detail LoRA each start from the same source. Only lighting affects the main result and only detail affects the client. Standalone clients need their own input.
+- **Override** the model, the CLIP or both by connecting an EnvyLoad Adapter to the client’s **adapter** input. Whatever you leave empty still comes from the Director. Use a separate EnvyLoad Adapter for clients of different Directors.
+- **Chaining** an adapter into EnvyLoad Adapter replaces what you connect, inherits the rest and keeps earlier LoRA instructions. A subsequent prompt appends its own LoRAs and replaces the text. Use a fresh source for independent branches or incompatible model families.
 - **Model only** works without CLIP. In that case leave **clip** and **condition** disconnected. An adapter passed directly from source to loader has no prompt to encode.
+
+### Attach adapters to a node
+
+Both adapter nodes can shrink to a slim vertical tab on the side of the node they serve. EnvyLoad Adapter sits on the left, and EnvyAdaptation - Loader sits on the right.
+
+![EnvyLoad Adapter and EnvyAdaptation - Loader attached to PromptEnvy and to an Envyous Client](attached-adapters.png)
+
+- Connect the adapter, then click **Attach to PromptEnvy** on it or collapse it. This also works on Envyous Client, Envy Identity Edit and another EnvyLoad Adapter.
+- The tab lists what is connected, moves with its node and is saved with the workflow. Several loaders on one output stack downwards.
+- Click the tab to open the adapter where it was before. In Nodes 2.0, click its arrow.
+- To lay tabs out in a row instead, choose **Horizontal** under **Settings → PromptEnvy → Attached adapter tabs**.
+- Drag the tab away to detach it, or choose **Detach** in its right-click menu.
 
 ## EnvyInfo
 

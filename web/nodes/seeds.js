@@ -189,10 +189,9 @@ export function layoutSeeds(node) {
             widgets.splice(widgets.indexOf(local), 0, combo, number, mode);
         }
     }
-    const broadcast = seedWidget(node, "broadcast");
-    if (broadcast) {
-        const callback = broadcast.callback;
-        broadcast.callback = function(...args) {
+    for (const field of [seedWidget(node, "broadcast"), seedWidget(node, "mode"), seedWidget(node, "seed_mode")].filter(Boolean)) {
+        const callback = field.callback;
+        field.callback = function(...args) {
             const result = callback?.apply(this, args);
             refreshNode(node);
             return result;
@@ -213,6 +212,8 @@ function refreshNode(node) {
     let dirty = false;
     if (node.comfyClass === "PromptEnvy")
         dirty = setHidden(seedWidget(node, "director"), !seedWidget(node, "broadcast")?.value);
+    if (node.comfyClass === "EnvyousClient") for (const key of ["director", "family"])
+        dirty = setHidden(seedWidget(node, key), standalone(node)) || dirty;
     if (controls) {
         const source = seedSource(node);
         dirty = hideUnused(node, controls, source) || dirty;
@@ -234,13 +235,22 @@ function setHidden(w, hidden) {
     return true;
 }
 
+const standalone = client => seedWidget(client, "mode")?.value === "Standalone";
+
+// Fields of a client's own seed that its mode ignores.
+function ignored(node, field) {
+    if (node.comfyClass !== "EnvyousClient") return false;
+    if (field.name === "seed_mode") return standalone(node);
+    return !standalone(node) && ["derived", "inherit"].includes(seedWidget(node, "seed_mode")?.value);
+}
+
 // A wire replaces every seed field, and a source replaces the node's own.
 function hideUnused(node, {combo, number, mode}, source) {
     const wired = linkedSlot(node) >= 0;
     const own = (node.comfyClass === "EnvyousClient" ? ["seed_mode", "seed_value"] : ["seed", "control_after_generate"])
         .map(key => seedWidget(node, key)).filter(w => w && !w.type?.startsWith("converted-widget"));
     const changes = [setHidden(combo, wired), setHidden(number, !source), setHidden(mode, !source),
-        ...own.map(w => setHidden(w, wired || !!source))];
+        ...own.map(w => setHidden(w, wired || !!source || ignored(node, w)))];
     return changes.includes(true);
 }
 

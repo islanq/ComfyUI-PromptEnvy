@@ -51,6 +51,60 @@ class AdapterTests(TestCase):
                          ("other/b.pt:1.0", "other clip/b.pt:1.0", ("other clip/b.pt:1.0", "skin")))
         self.assertEqual(self.unpack(self.base), ("main", "clip", None))
 
+    def test_client_overrides_only_what_it_connects(self):
+        def graph(**loader):
+            return {
+                "main": {"class_type": "PromptEnvy", "inputs": dict(seed=6, broadcast=True, adapter=["base", 0])},
+                "base": dict(class_type="EnvyLoadAdapter", inputs={"model": ["ckpt", 0], "clip": ["ckpt", 1]}),
+                "own": dict(class_type="EnvyLoadAdapter", inputs=loader),
+                "1": client("Detail", "eyes, <lora:b:0.2:0.7>", adapter=["own", 0]),
+                "out": dict(class_type="EnvyAdaptationLoader", inputs={"adapter": ["1", 4]}),
+            }
+        prompt = graph(clip=["other", 0])
+        prepare({"prompt": prompt})
+        self.assertEqual(prompt["own"]["inputs"], {"clip": ["other", 0], "adapter": ["base", 0]})
+        prompt["1"]["inputs"]["adapter"], = self.source(clip="other clip", adapter=self.base)
+        self.assertEqual(self.unpack(emit(prompt["1"])[-1])[:2], ("main/b.pt:0.2", "other clip/b.pt:0.7"))
+        # The other way round, its own model keeps the Director's CLIP.
+        prompt = graph(model=["mine", 0])
+        prepare({"prompt": prompt})
+        self.assertEqual(prompt["own"]["inputs"], {"model": ["mine", 0], "adapter": ["base", 0]})
+        prompt["1"]["inputs"]["adapter"], = self.source("mine", adapter=self.base)
+        self.assertEqual(self.unpack(emit(prompt["1"])[-1])[:2], ("mine/b.pt:0.2", "clip/b.pt:0.7"))
+        # With both there is nothing left to take, and a standalone client takes nothing.
+        for change in (dict(model=["mine", 0], clip=["other", 0]), dict(clip=["other", 0])):
+            prompt = graph(**change)
+            if "model" not in change:
+                prompt["1"]["inputs"]["mode"] = "Standalone"
+            prepare({"prompt": prompt})
+            self.assertNotIn("adapter", prompt["own"]["inputs"])
+        # A chain is filled at its start.
+        prompt = graph(vae=["vae", 0], adapter=["first", 0])
+        prompt["first"] = dict(class_type="EnvyLoadAdapter", inputs={"clip": ["other", 0]})
+        prepare({"prompt": prompt})
+        self.assertEqual(prompt["first"]["inputs"]["adapter"], ["base", 0])
+        # The Director's own route never takes from itself.
+        prompt = graph(clip=["other", 0])
+        prompt["main"]["inputs"]["adapter"] = ["own", 0]
+        prepare({"prompt": prompt})
+        self.assertNotIn("adapter", prompt["own"]["inputs"])
+        with self.assertRaisesRegex(ValueError, "Connect a model"):
+            self.source(clip="clip")
+
+    def test_loader_shared_by_two_directors(self):
+        prompt = {"own": dict(class_type="EnvyLoadAdapter", inputs={"clip": ["other", 0]})}
+        for key, name in (("a", "One"), ("b", "Two")):
+            prompt["main" + key] = {"class_type": "PromptEnvy",
+                                    "inputs": dict(seed=6, broadcast=True, director=name, adapter=["base" + key, 0])}
+            for part in "12":
+                prompt[key + part] = client("Detail" + part, "eyes", director=name, adapter=["own", 0])
+                prompt["out" + key + part] = dict(class_type="EnvyAdaptationLoader", inputs={"adapter": [key + part, 4]})
+        prepare({"prompt": prompt})
+        self.assertEqual(prompt["own"]["inputs"]["adapter"], ["basea", 0])
+        emit(dict(prompt["a2"], inputs=dict(prompt["a2"]["inputs"], adapter=None)))
+        with self.assertRaisesRegex(ValueError, "separate EnvyLoad Adapter"):
+            emit(prompt["b1"])
+
     def test_chaining_and_model_only(self):
         generate = package.PromptEnvy().generate
         first = generate("old, <lora:a:1>", "", 0, False, True, adapter=self.base)[6]

@@ -89,7 +89,7 @@ Open Zen to expand, restyle, or condense any part of a prompt with a model on yo
 
 ### Direct a whole workflow
 
-One PromptEnvy node can drive prompts anywhere in the graph, with no wires. Shared variables and seeds keep every stage in step. [Read the director guide](docs/director.md).
+One PromptEnvy node can drive prompts anywhere in the graph, with no wires. Shared variables and seeds keep every stage in step, and matching lights show which prompts belong together. [Read the director guide](docs/director.md).
 
 ![EnvySeed, a PromptEnvy node with broadcast on, and two Envyous Clients, with no wires between them](docs/node-director.png)
 
