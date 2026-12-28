@@ -1,6 +1,6 @@
 import { button, element, field as labeled, iconButton, iconSelect, iconToggle, isOn, searchBox, setIcon, setLabel, setOptions, toolbar } from "./components.js";
 import { icon } from "./icons.js";
-import { editCatalog, populateCatalog, watchCatalog } from "./lora_cache.js";
+import { editCatalog, populateCatalog, watchCatalog, watchScan } from "./lora_cache.js";
 import { copiesPanel } from "./lora_copies.js";
 import { loraDetails } from "./lora_details.js";
 import { managePanel } from "./lora_manage.js";
@@ -363,7 +363,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
         event.preventDefault();
         if (!busy) closeDetails();
     };
-    dialog.addEventListener("close", () => { unsubscribe(); abort.abort(); });
+    dialog.addEventListener("close", () => { unsubscribe(); unfollow(); abort.abort(); });
     openModal(dialog, enableDragging);
     showView();
     showTab(saveStack ? "Stacks" : "Browse");
@@ -371,6 +371,7 @@ export async function browseLoras(field, api, getIndex, enableDragging, {saveSta
     heading();
     collection("list");
     const unsubscribe = watchCatalog(displayCatalog);
+    const unfollow = watchScan(copies.indexing);
     load();
     post({action:"lora_usage"}).then(result => { usage = result; render(sort.value !== "name"); })
         .catch(error => { if (!abort.signal.aborted) status.textContent = error.message; });

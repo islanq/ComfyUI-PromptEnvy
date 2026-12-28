@@ -19,18 +19,46 @@ export function uniqueStackTags(values, existing = []) {
     });
 }
 
-// Which of several identical files to keep: the one with the most files beside it, then the one in use, then the shortest path.
-// Favorites, stacks and notes follow the kept copy, but pictures and metadata beside a file do not.
-export function suggestCopy(copies, about) {
+// Files beside a LoRA that the Duplicates page can favor.
+export const companionKinds = {
+    JSON:/\.(json|info|ya?ml)$/i,
+    Pictures:/\.(png|jpe?g|webp|gif|avif|mp4|webm)$/i,
+    Notes:/\.(txt|md|html?|rtf)$/i,
+};
+
+const inFolder = (folder, base) => !!base && (stackKey(folder) + "/").startsWith(stackKey(base).replace(/\/$/, "") + "/");
+
+// Which of several identical files to keep, and why. What the user favors comes first. Then files beside a LoRA, because
+// they do not follow the kept copy the way favorites, stacks and notes do.
+export function suggestCopy(copies, about, favor = {folder:"", files:[]}) {
     const rank = copy => {
         const {inPrompt, favorite, stacks, uses, notes} = about(copy.name);
-        return [copy.beside.length, inPrompt, favorite, stacks, uses, notes, -copy.name.length].map(Number);
+        const favored = favor.files.filter(kind => copy.beside.some(name => companionKinds[kind].test(name)));
+        return [[inFolder(copy.folder, favor.folder), "In the folder you favor"], [favored.length, "Has " + favored.join(" and ")],
+            [copy.beside.length, "Most files beside it"], [inPrompt, "In this prompt"], [favorite, "Favorite"], [stacks, "In more stacks"],
+            [uses, "Used most"], [notes, "Has notes"], [-copy.name.length, "Shortest path"]];
     };
-    return copies.reduce((best, copy) => {
-        const a = rank(copy), b = rank(best);
-        const at = a.findIndex((value, i) => value !== b[i]);
-        return at >= 0 && a[at] > b[at] ? copy : best;
+    const [best, next] = copies.map(copy => ({copy, rank:rank(copy)})).sort((a, b) => {
+        const at = a.rank.findIndex(([value], i) => Number(value) !== Number(b.rank[i][0]));
+        return at < 0 ? 0 : b.rank[at][0] - a.rank[at][0];
     });
+    const why = next && best.rank.find(([value], i) => Number(value) !== Number(next.rank[i][0]));
+    return {keep:best.copy, why:why ? why[1] : "No difference found"};
+}
+
+// Drives and folders that hold some of the copies, but not all of them.
+export function copyFolders(copies) {
+    const counts = new Map();
+    for (const {folder} of copies) {
+        for (let path = folder; path; ) {
+            counts.set(path, (counts.get(path) ?? 0) + 1);
+            const parent = path.replace(/[\\/]+[^\\/]*$/, "");
+            // C: is the drive's current folder. C:\ is the drive.
+            const next = /^[a-z]:$/i.test(parent) ? parent + "\\" : parent;
+            path = next === path ? "" : next;
+        }
+    }
+    return [...counts].filter(([, found]) => found < copies.length).map(([path]) => path).sort();
 }
 
 export function stackTags(text) {

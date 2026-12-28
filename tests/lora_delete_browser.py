@@ -35,6 +35,7 @@ window.api = {apiURL:path => path, fetchApi:async (url, options) => {
         return data.name.startsWith("solo") ? Response.json({error:"Could not open the folder."}, {status:400}) : Response.json({opened:true});
     }
     calls.push(data);
+    if (window.held?.action === data.action) await held.wait;
     const result = answer(data);
     return Response.json(result, {status:result.error ? 400 : 200});
 }};
@@ -88,13 +89,23 @@ def check(pw, shots=None):
     expect(window.get_by_label("LoRA details", exact=True)).to_have_count(0)
     assert deletes() == [["solo.safetensors", None]]
 
-    # The scan opens the review page, with nothing selected.
+    # The page says what it is waiting for, and that the library scan doesn't hold it up.
+    hold = """action => { let release; const wait = new Promise(done => release = done); window.held = {action, wait, release}; }"""
+    page.evaluate(hold, "lora_copies")
     window.get_by_role("toolbar", name="LoRA window").get_by_text("Duplicates").click()
     copies = window.locator(".pe-lora-copies")
+    expect(copies.get_by_role("button", name="Loading…")).to_be_disabled()
+    copies.get_by_text("Listing copies…").wait_for()
+    page.evaluate("held.release()")
+    expect(copies.get_by_role("button", name="Scan for duplicates")).to_be_enabled()
+    expect(copies.get_by_text("LoRA library scan")).to_have_count(0)
+    # The scan opens the review page, with nothing selected.
     copies.get_by_text("5 files not scanned yet", exact=False).wait_for()
     # ComfyUI restarts during the scan: the page waits, then scans again.
     page.evaluate("restart = ['running', 'lost', 'lost', 'idle']; calls.length = 0")
     copies.get_by_text("Scan for duplicates").click()
+    expect(copies.get_by_role("button", name="Scanning…")).to_be_disabled()
+    copies.get_by_text("Scanning for duplicates", exact=False).wait_for()
     copies.get_by_text("Waiting for ComfyUI to respond", exact=False).wait_for()
     copies.get_by_text("2 LoRAs with extra copies, using 684 MB more than needed.").wait_for()
     assert page.evaluate("calls.filter(call => call.action === 'lora_duplicates').length") == 2
@@ -113,10 +124,26 @@ def check(pw, shots=None):
     copies.get_by_role("button", name="Open folder of backup/fog.safetensors").click()
     page.wait_for_function("opened.includes('backup/fog.safetensors')")
     expect(copies.locator("input:checked")).to_have_count(0)
-    # The last copy can't be selected.
+    # Selecting every copy is allowed, with a warning.
     row("Krea2/fog.safetensors").click()
-    expect(copies.get_by_label("Delete backup/fog.safetensors")).to_be_disabled()
     expect(row("backup/fog.safetensors")).to_contain_text("Stays")
+    expect(copies.get_by_text("Every copy is selected.", exact=False)).to_have_count(2)
+    warning = copies.locator(".pe-copy-caution:visible")
+    expect(warning).to_have_count(0)
+    row("backup/fog.safetensors").click()
+    expect(warning).to_have_count(1)
+    # The suggestions say why, and follow what the user favors.
+    expect(row("old/light.safetensors")).to_contain_text("In this prompt")
+    place = copies.get_by_label("Favor a drive or folder")
+    place.select_option("D:/loras/Krea2")
+    copies.get_by_text("your selection was cleared").wait_for()
+    expect(copies.locator("input:checked")).to_have_count(0)
+    for name in ("light", "fog"):
+        expect(row(f"Krea2/{name}.safetensors")).to_contain_text("In the folder you favor")
+    place.select_option("")
+    copies.get_by_role("button", name="JSON").click()
+    expect(row("backup/fog.safetensors")).to_contain_text("Has JSON")
+    assert page.evaluate("JSON.parse(localStorage.getItem('PromptEnvy.favorCopies'))") == {"folder": "", "files": ["JSON"]}
     copies.get_by_text("Select extra copies").click()
     expect(remove).to_have_text("Delete 3 files…")
     if shots:
@@ -134,9 +161,18 @@ def check(pw, shots=None):
     ask = page.get_by_role("dialog", name="Delete 3 LoRA files?")
     expect(ask).to_contain_text("684 MB")
     expect(ask).to_contain_text("beside a deleted LoRA stay in its folder")
+    expect(ask).not_to_contain_text("Caution")
+    page.evaluate(hold, "lora_delete")
     confirm = ask.locator(".pe-button-danger")
     expect(confirm).to_have_text("Delete", timeout=5000)
     confirm.click()
+    # Each step is shown on the button, under it and on the file.
+    expect(remove).to_have_text("Deleting 1 of 3…")
+    expect(copies.locator("p.pe-working")).to_contain_text("Deleting 1 of 3…")
+    expect(copies.locator(".pe-copy .pe-working")).to_have_text("Deleting…")
+    if shots:
+        page.screenshot(path=shots + "/deleting.png")
+    page.evaluate("held.release()")
     expect(copies.get_by_role("alert")).to_contain_text("2 files moved to the Recycle Bin.")
     expect(copies.get_by_role("alert")).to_contain_text("backup/fog.safetensors: ComfyUI is using it.")
     assert sorted(deletes()) == [["backup/fog.safetensors", "Krea2/fog.safetensors"],
@@ -148,6 +184,40 @@ def check(pw, shots=None):
     expect(window.locator("main article")).to_have_count(3)
     window.get_by_role("toolbar", name="LoRA window").get_by_text("Duplicates").click()
     expect(copies.locator("article")).to_have_count(1)
+    # Delete every copy of one LoRA. No copy takes over what was saved.
+    expect(copies.locator(".pe-working")).to_have_count(0)
+    page.evaluate("stuck = ''; calls.length = 0")
+    # The file that could not be deleted is still selected.
+    expect(copies.get_by_label("Delete backup/fog.safetensors")).to_be_checked()
+    row("Krea2/fog.safetensors").click()
+    remove.click()
+    ask = page.get_by_role("dialog", name="Delete 2 LoRA files?")
+    expect(ask).to_contain_text("Caution: you selected every copy of this LoRA. None will be left")
+    expect(ask).not_to_contain_text("One copy of each LoRA stays")
+    if shots:
+        page.screenshot(path=shots + "/caution.png")
+    confirm = ask.locator(".pe-button-danger")
+    expect(confirm).to_have_text("Delete", timeout=5000)
+    confirm.click()
+    expect(copies.locator("article")).to_have_count(0)
+    expect(copies.get_by_role("alert")).to_have_text("2 files moved to the Recycle Bin.")
+    assert sorted(deletes()) == [["Krea2/fog.safetensors", None], ["backup/fog.safetensors", None]]
+    # A window opened during the library scan shows its progress until it finishes.
+    page.keyboard.press("Escape")
+    expect(window).to_have_count(0)
+    page.evaluate(hold, "lora_catalog")
+    page.evaluate("""async url => {
+        const {browseLoras} = await import(url + "lora_browser.js");
+        const {freshLoraIndex} = await import(url + "lora_store.js");
+        localStorage.clear();
+        paths.push("late.safetensors");
+        await browseLoras(document.querySelector("textarea"), api, () => freshLoraIndex(api), () => {});
+    }""", extension)
+    window.get_by_role("toolbar", name="LoRA window").get_by_text("Duplicates").click()
+    copies.get_by_text("LoRA library scan in progress", exact=False).wait_for()
+    expect(copies.get_by_role("button", name="Scan for duplicates")).to_be_enabled()
+    page.evaluate("held.release()")
+    expect(copies.get_by_text("LoRA library scan")).to_have_count(0)
     assert not errors, errors
     browser.close()
 

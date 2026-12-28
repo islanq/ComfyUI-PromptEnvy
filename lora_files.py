@@ -25,19 +25,21 @@ def _identity(path):
     return (stat.st_dev, stat.st_ino) if stat.st_ino else path.resolve()
 
 
-def _beside(path, listings):
-    """Names of the pictures, notes and metadata that belong to a LoRA file. listings keeps folders already read."""
-    if path.parent not in listings:
-        listings[path.parent] = sorted(entry.name for entry in os.scandir(path.parent) if entry.is_file())
-    names = listings[path.parent]
-    models = [stem(name).casefold() + "." for name in names if Path(name).suffix.casefold() in EXTENSIONS]
-    own = stem(path.name).casefold() + "."
-
-    def owner(name):
-        # light.v2.json belongs to light.v2, not to light.
-        return max((model for model in models if name.casefold().startswith(model)), key=len, default=None)
-
-    return [name for name in names if Path(name).suffix.casefold() not in EXTENSIONS and owner(name) == own]
+def _companions(folder):
+    """The pictures, notes and metadata in a folder, listed under the LoRA whose name they start with."""
+    names = sorted(entry.name for entry in os.scandir(folder) if entry.is_file())
+    found = {stem(name).casefold(): [] for name in names if Path(name).suffix.casefold() in EXTENSIONS}
+    for name in names:
+        if Path(name).suffix.casefold() in EXTENSIONS:
+            continue
+        # Try the longest name first: light.v2.json belongs to light.v2, not to light.
+        owner = name.casefold()
+        while "." in owner:
+            owner = owner.rpartition(".")[0]
+            if owner in found:
+                found[owner].append(name)
+                break
+    return found
 
 
 def reveal(folders, name):
@@ -56,7 +58,7 @@ def reveal(folders, name):
 
 def copies(folders):
     """Group separate files with the same content, using the fingerprints of earlier scans."""
-    groups, indexed, listings = [], 0, {}
+    groups, indexed, companions = [], 0, {}
     for names in fingerprints(folders).values():
         indexed += len(names)
         files = {}
@@ -64,11 +66,15 @@ def copies(folders):
             try:
                 path = _file(folders, name)
                 stat = path.stat()
-                files.setdefault(_identity(path), dict(name=name, bytes=stat.st_size, modified=stat.st_mtime_ns // 1000000,
-                                                       folder=str(path.parent), beside=_beside(path, listings)))
+                files.setdefault(_identity(path), dict(name=name, bytes=stat.st_size, modified=stat.st_mtime_ns // 1000000, folder=str(path.parent)))
             except (OSError, ValueError):
                 continue
         if len(files) > 1:
+            for copy in files.values():
+                folder = copy["folder"]
+                if folder not in companions:
+                    companions[folder] = _companions(folder)
+                copy["beside"] = companions[folder].get(stem(Path(copy["name"]).name).casefold(), [])
             groups.append(list(files.values()))
     groups.sort(key=lambda group: group[0]["bytes"] * (len(group) - 1), reverse=True)
     return dict(groups=groups, indexed=indexed, total=len(folders.get_filename_list("loras")), recycles=os.name == "nt")
