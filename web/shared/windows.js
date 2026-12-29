@@ -156,10 +156,11 @@ export function enableDragging(dialog) {
 
     function constrain() {
         if (!dialog.style.margin) return;
-        const box = dialog.getBoundingClientRect();
-        if (box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight) return;
+        // Where it will rest, even while it is still rising into place.
+        const {offsetLeft:left, offsetTop:top, offsetWidth:width, offsetHeight:height} = dialog;
+        if (left >= 0 && top >= 0 && left + width <= innerWidth && top + height <= innerHeight) return;
         dialog.dataset.nudged = "";
-        place(box.left, box.top);
+        place(left, top);
     }
     const observer = new ResizeObserver(constrain);
     observer.observe(dialog);

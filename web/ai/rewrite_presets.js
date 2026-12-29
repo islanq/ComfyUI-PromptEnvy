@@ -1,5 +1,6 @@
 // Saved instructions, shared by the selection menu and Zen.
 import { button, element, field, iconSelect, setOptions } from "../shared/components.js";
+import { removeFaded } from "../shared/fade.js";
 import { icon } from "../shared/icons.js";
 import { presetRequest, readRewrite, saveRewrite } from "./rewrite_store.js";
 import { createModal, movableGrip, showPrompt } from "../shared/ui.js";
@@ -73,7 +74,7 @@ export function replacePreset(tools, instructions, selected) {
     popup.addEventListener("close", async () => {
         window.removeEventListener("resize", constrain);
         const confirmed = popup.returnValue === "update", name = target.value;
-        popup.remove();
+        removeFaded(popup);
         if (!confirmed || !tools.active || tools.active.pending) return;
         try {
             await saved.change("update", {name, old_name:name, instructions:instructions.trim()});

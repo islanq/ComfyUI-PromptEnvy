@@ -4,6 +4,7 @@ import { api } from "../../../scripts/api.js";
 import { app } from "../../../scripts/app.js";
 import { recommendationModel } from "./autocomplete.js";
 import { envyWarn } from "../shared/console.js";
+import { removeFaded } from "../shared/fade.js";
 import { attachCritique } from "./critique.js";
 import { normalize } from "./dictionary.js";
 import { attachDirector } from "../director/director.js";
@@ -124,7 +125,7 @@ async function renderEditor(session) {
         editor.keepDiscarded();
         releasePreview(session);
         loraSizes.disconnect();
-        dialog.remove();
+        removeFaded(dialog);
     };
     const splitRow = splitColumns(dialog, false);
     editorLayout(dialog);

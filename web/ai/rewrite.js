@@ -1,6 +1,7 @@
 // The menu that opens on selected text. It grows into Zen for longer edits.
 // The menu's parts are in rewrite_menu.js, rewrite_fields.js, rewrite_presets.js and rewrite_generate.js. Zen starts in zen.js.
 import { button, element, iconButton } from "../shared/components.js";
+import { appear, faded } from "../shared/fade.js";
 import { icon } from "../shared/icons.js";
 import { placeByText } from "../shared/text_place.js";
 import { modelDebug, nativeMonitor } from "./model_controls.js";
@@ -64,9 +65,14 @@ export function attachRewrite(dialog, templates, fields, api, checkpoint, count,
     cancel.before(tools.zenButton);
     panel.onbeforetoggle = e => {
         if (e.newState !== "closed") return;
-        leaveZen(tools);
         tools.controller?.abort();
         forget();
+    };
+    // Zen keeps its shape until it has faded.
+    panel.ontoggle = async e => {
+        if (e.newState !== "closed") return;
+        await faded(panel);
+        if (!panel.matches(":popover-open")) leaveZen(tools);
     };
     cancel.onclick = tools.close;
     cancel.hidden = true;
@@ -101,7 +107,9 @@ function addModelBar(tools, setup, scriptSettings) {
     }, () => { tools.showModels(false); setup.focus(); });
     tools.modelBar = element("div", {className:"pe-model-bar"}, panel.querySelector(".pe-monitor"), setup);
     tools.showModels = open => {
+        const wasOpen = !models.box.hidden;
         models.toggle(open);
+        if (models.box.hidden === wasOpen) appear(wasOpen ? tools.zen ?? panel : models.box);
         setup.setAttribute("aria-expanded", String(!models.box.hidden));
         tools.position();
     };

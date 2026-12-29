@@ -4,6 +4,7 @@ import { app } from "../../../scripts/app.js";
 import { api } from "../../../scripts/api.js";
 import { activeEmbedding, balance } from "../community/community_store.js";
 import { envyWarn } from "../shared/console.js";
+import { appear, leaveCopy } from "../shared/fade.js";
 import { normalize } from "./dictionary.js";
 import { loadPredictions, predictWords } from "../history/history_store.js";
 import { loadWording, phraseMatches } from "./wording_store.js";
@@ -62,16 +63,21 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     const menu = document.createElement("div");
     menu.className = "pe-suggestions";
     menu.role = "listbox";
+    // Above everything, and placed from the screen even while its window is moving.
+    menu.popover = "manual";
     menu.ariaLabel = "Suggestions";
     field.setAttribute("aria-autocomplete", "list");
-    menu.style.cssText = "position:fixed;z-index:2147483647;background:var(--pe-surface);" +
+    menu.style.cssText = "position:fixed;inset:auto;margin:0;background:var(--pe-surface);" +
         "color:var(--pe-text);padding:6px;border:1px solid var(--pe-border);border-radius:8px;" +
         "max-width:90vw;max-height:35vh;overflow:auto;font:13px var(--pe-font-code)";
     // choices holds the wildcard names: undefined before they load, null if that failed.
     // ordinary is true unless the menu shows wildcards or script calls, where Enter accepts a choice.
     let index = 0, choices, loading, ordinary, accepting = false, scriptRequest = 0;
+    // left is the fading copy of a menu that just closed. Opening again takes its place, so typing doesn't blink.
+    let left;
     function close() {
         scriptRequest++;
+        if (menu.isConnected) left = leaveCopy(menu);
         menu.remove();
         menu.replaceChildren();
         field.removeAttribute("aria-activedescendant");
@@ -84,6 +90,9 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     // Inside a dialog the menu must be part of it, or it would be behind and unclickable.
     function open() {
         (field.closest("dialog") || document.body).append(menu);
+        menu.showPopover();
+        if (left?.isConnected) left.remove();
+        else appear(menu);
     }
     function settle() {
         position();

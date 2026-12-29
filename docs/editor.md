@@ -18,7 +18,7 @@ Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Se
 
 ![Resolve & Preview with templates on the left and results on the right](editor.png)
 
-**Suggest**, **LoRA**, **Vision** and **Wording** sit beside each **Template**. Narrow windows show only their icons, so hover one to see its name. The count beside them shows words, then characters and sentences where they fit. Hover it to see all three.
+**Suggest**, **LoRA**, **Vision** and **Wording** sit beside each **Template**. Narrow windows show only their icons, so hover one to see its name. The count beside them shows words, then characters and sentences where they fit. Hover it to see all three. A long count is cut short instead of pushing the buttons.
 
 Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. **Snippets** has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
 

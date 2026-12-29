@@ -57,10 +57,14 @@ with open_editor() as (page, click):
     field.press("Escape")
     field.fill("<lora:krea sli light")
     assert menu.first.inner_text() == path
-    field.press("Escape")
+    # With reduced motion the list is gone at once, not a moment later.
+    assert field.evaluate("""el => {
+        el.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true, cancelable:true}));
+        return document.querySelectorAll(".pe-lora-search").length;
+    }""") == 0
     for literal in ("{{so", "(so", "# so", "s"):
         field.fill(literal)
-        assert not menu.count()
+        assert not menu.count(), (literal, menu.all_inner_texts())
     field.fill("ed")
     assert menu.first.inner_text() == "edited"  # Learned from Lock preview.
     field.press("Escape")

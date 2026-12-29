@@ -68,6 +68,7 @@ with open_editor() as (page, click):
         return [start, middle, size()];
     }"""
     prompt = ".pe-prompt:nth-of-type(1)"
+    page.emulate_media(reduced_motion="no-preference")
     def between(start, middle, end): return min(start, end) < middle < max(start, end)
     for opened in (False, True):
         [start], [middle], [end] = page.evaluate(slide, [prompt + " summary", [prompt], False])
