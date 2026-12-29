@@ -5,7 +5,7 @@ export const faded = box => Promise.allSettled(box.getAnimations().map(item => i
 
 // Take a closed window or menu off the page once it has faded, unless it opened again.
 export async function removeFaded(box) {
-    await faded(box);
+    if (box.getAnimations().length) await faded(box);
     if (!box.open && !box.matches(":popover-open")) box.remove();
 }
 

@@ -14,7 +14,9 @@ export function loraSearch(field, api, limit, trigger, enableDragging, getContex
     loadUIStyles();
     function close() {
         session = null;
-        if (menu.matches(":popover-open")) menu.hidePopover();
+        if (!menu.matches(":popover-open")) return;
+        menu.hidePopover();
+        removeFaded(menu);
     }
     menu.onbeforetoggle = e => {
         if (e.newState === "closed") {
