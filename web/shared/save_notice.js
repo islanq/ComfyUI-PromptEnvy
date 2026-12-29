@@ -1,3 +1,5 @@
+import { removeFaded } from "./fade.js";
+
 // A manual popover stays visible above modal editors, even when a save closes one.
 let notice, timer;
 export function saveLocation(response) {
@@ -19,7 +21,10 @@ export function savedAt(destination) {
     notice.textContent = typeof destination === "string" ? destination :
         "Saved to " + saveLocation(destination);
     clearTimeout(timer);
-    timer = setTimeout(() => notice.remove(), 7000);
+    timer = setTimeout(() => {
+        notice.hidePopover?.();
+        removeFaded(notice);
+    }, 7000);
 }
 
 export function downloadFile(link) {

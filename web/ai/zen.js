@@ -2,6 +2,7 @@
 // the text and instructions (zen_input.js), the result (zen_result.js) and the settings (zen_sampling.js, zen_controls.js).
 import { element, setIcon, setLabel } from "../shared/components.js";
 import { generate, stopGenerating } from "./rewrite_generate.js";
+import { appear, leaveCopy } from "../shared/fade.js";
 import { styleClose } from "../shared/ui.js";
 import { systemPromptControls } from "./zen_controls.js";
 import { instructionEditor, sourceEditor } from "./zen_input.js";
@@ -31,6 +32,8 @@ const hiddenInZen = ({actions, menu}) => [...actions, menu.stash];
 // Open Zen, go back to the menu, or grow a launched result into the full window.
 export function toggleZen(tools) {
     const {panel, zen, zenButton} = tools;
+    leaveCopy(panel);
+    appear(panel);
     if (!zen) return openZen(tools);
     if (panel.classList.contains("pe-launch")) {
         panel.classList.remove("pe-launch");

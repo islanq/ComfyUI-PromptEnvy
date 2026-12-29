@@ -85,6 +85,7 @@ with open_editor() as (page, click):
         return {start, first:heights[0], end:heights.at(-1), places:places.size, open:section.open,
             seen:box.bottom <= view.bottom + 1 || box.top <= view.top + 1};
     }"""
+    page.emulate_media(reduced_motion="no-preference")
     opened = page.evaluate(slide, "Generation settings")
     assert opened["places"] == 1 and opened["open"] and opened["seen"], opened
     assert opened["start"] < opened["first"] < opened["end"], opened

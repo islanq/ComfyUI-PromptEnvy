@@ -80,3 +80,74 @@ dialog:is([class^="pe-"], [class*=" pe-"]),
 .pe-kind-refine { color: var(--pe-refine); }
 .pe-kind-direct { color: var(--pe-direct); }
 .pe-kind-remove { color: var(--pe-remove); }
+
+/* Windows rise into place and menus drop from what opened them. Both leave the same way.
+   A window and the background behind it leave together, slowly and evenly. When either one hurries, the page flashes. */
+dialog.pe-modal {
+    --pe-from: 0 8px;
+    --pe-leave: .3s;
+}
+
+[popover]:is([class^="pe-"], [class*=" pe-"]) {
+    --pe-from: 0 -4px;
+    --pe-leave: .2s;
+}
+
+:is(.pe-editor, .pe-quick-prompt) .pe-zen,
+.pe-rewrite::backdrop {
+    --pe-leave: .3s;
+}
+
+/* One that is leaving is no longer in the way. */
+dialog.pe-modal:not([open]),
+[popover]:is([class^="pe-"], [class*=" pe-"]):not(:popover-open) {
+    pointer-events: none;
+}
+
+/* A copy left to fade doesn't dim the page again. */
+.pe-rewrite[inert]::backdrop {
+    display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    dialog.pe-modal,
+    dialog.pe-modal::backdrop,
+    [popover]:is([class^="pe-"], [class*=" pe-"]):not(.pe-magnifier, .pe-suggestions),
+    .pe-rewrite::backdrop {
+        transition-property: opacity, translate, background-color, display, overlay;
+        transition-duration: var(--pe-leave);
+        transition-timing-function: cubic-bezier(.45, 0, .55, 1);
+        transition-behavior: allow-discrete;
+    }
+
+    dialog.pe-modal[open],
+    dialog.pe-modal[open]::backdrop,
+    [popover]:is([class^="pe-"], [class*=" pe-"]):not(.pe-magnifier, .pe-suggestions):popover-open,
+    .pe-zen:popover-open::backdrop {
+        transition-duration: .18s;
+        transition-timing-function: cubic-bezier(.2, 0, 0, 1);
+    }
+
+    dialog.pe-modal:not([open]),
+    [popover]:is([class^="pe-"], [class*=" pe-"]):not(.pe-magnifier, .pe-suggestions, :popover-open) {
+        opacity: 0;
+        translate: var(--pe-from) !important;
+    }
+
+    dialog.pe-modal:not([open])::backdrop,
+    .pe-rewrite:not(:popover-open)::backdrop {
+        opacity: 0;
+    }
+
+    @starting-style {
+        dialog.pe-modal[open],
+        [popover]:is([class^="pe-"], [class*=" pe-"]):not(.pe-magnifier, .pe-suggestions):popover-open {
+            opacity: 0;
+            translate: var(--pe-from) !important;
+        }
+
+        dialog.pe-modal[open]::backdrop {
+            opacity: 0;
+        }
+    }
+}

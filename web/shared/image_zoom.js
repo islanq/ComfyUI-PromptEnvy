@@ -1,6 +1,7 @@
 // A larger view beside a thumbnail while the pointer rests on it. S saves the original and Escape closes the view.
 import { downloadImage } from "../community/community_store.js";
 import { element } from "./components.js";
+import { removeFaded } from "./fade.js";
 
 const wait = 300, margin = 12;
 let close;
@@ -57,7 +58,8 @@ export function hoverZoom(target, thumbnail, {large, original, name}) {
             window.removeEventListener("keydown", key, true);
             window.removeEventListener("scroll", close, true);
             sharp.onload = null;
-            view.remove();
+            view.hidePopover();
+            removeFaded(view);
             close = undefined;
         };
         window.addEventListener("keydown", key, true);

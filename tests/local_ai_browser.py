@@ -18,6 +18,7 @@ with open_editor() as (page, _):
     star = ai.locator(".pe-monitor .pe-star")
     star.evaluate("el => { window.star = el; }")
     color = "getComputedStyle(star).backgroundColor"
+    page.emulate_media(reduced_motion="no-preference")
     page.wait_for_timeout(900)
     loading = page.evaluate(color)
     page.evaluate("window.nativeJob = {job:'test-id',model:'test.gguf',phase:'Generating',device:'CPU',seconds:12}")
@@ -25,6 +26,7 @@ with open_editor() as (page, _):
     page.wait_for_timeout(900)
     assert page.evaluate("star.isConnected && getComputedStyle(star).animationName") == "pe-working"
     assert page.evaluate(color) != loading
+    page.emulate_media(reduced_motion="reduce")
     ai.get_by_text("Force eject").click()
     page.wait_for_function("window.ejected === 'test-id'")
     page.evaluate("window.nativeJob = {job:'kept-id',model:'test.gguf',phase:'Loaded',device:'CPU',expires:290}")

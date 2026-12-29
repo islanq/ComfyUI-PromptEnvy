@@ -284,6 +284,9 @@
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-caption {display:flex;align-items:center;justify-content:flex-start;gap:8px;flex-wrap:wrap;min-height:32px}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-caption strong {margin:0;font:600 16px/1.3 var(--pe-font-title)}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-caption small {margin:0;opacity:.75}
+/* A long note stays on its line, with all of it on hover, so the result below holds still. */
+.pe-zen-output > .pe-zen-caption {flex-wrap:nowrap!important}
+.pe-zen-output > .pe-zen-caption small {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen-caption > :last-child:not(small) {margin-left:auto;max-width:65%}
 :is(.pe-editor,.pe-quick-prompt) .pe-zen :is(.pe-zen-option,.pe-zen-row label,.pe-zen-quick label,.pe-zen-context label,.pe-zen-native label) {
     display:inline-flex;flex-direction:row;align-items:center;gap:6px;font-size:13px}

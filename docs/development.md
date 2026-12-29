@@ -44,6 +44,7 @@ Shared helpers keep features consistent, so use them before writing a new versio
 - `web/shared/ui.js` builds windows, asks before closing unsaved work and pins a window in place.
 - `web/shared/slide.js` slides every `<details>` section in a window open and closed, and respects reduced motion. `createModal` turns it on.
 - Windows stay still while their contents change. Messages with `role="status"` have a line reserved, and `tests/steady_windows_browser.py` checks that nothing gets pushed.
+- Windows and menus fade in and out from the rules at the end of `web/shared/tokens.css`, so a new `pe-modal` dialog or `pe-` popover gets them for free. Take a closed one off the page with `removeFaded` from `web/shared/fade.js`, or it vanishes at once. With reduced motion everything is instant. Browser tests run that way, and a test of the motion turns it on with `page.emulate_media(reduced_motion="no-preference")`.
 - `api/responses.py` has the checks and error replies for server routes.
 - `shared/user_files.py` hashes large files and replaces a file without risking the old copy.
 

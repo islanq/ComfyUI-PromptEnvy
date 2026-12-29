@@ -1,6 +1,7 @@
 // Shared by the Local AI window and Zen.
 import { button, element, field, iconButton, iconSelect, searchBox, setLabel, setOptions } from "../shared/components.js";
 import { icon } from "../shared/icons.js";
+import { removeFaded } from "../shared/fade.js";
 import { updatePathTooltip } from "./model_paths.js";
 import { readRewrite, requestLocalAI } from "./rewrite_store.js";
 import { createModal, insetAt, loadUIStyles, movableGrip, pinWindow } from "../shared/ui.js";
@@ -15,7 +16,7 @@ export function modelDebug(anchor, editorLayout) {
     const constrain = movableGrip(view, grip);
     view.addEventListener("close", () => {
         window.removeEventListener("resize", constrain);
-        view.remove();
+        removeFaded(view);
     });
     const text = element("pre");
     const resize = element("div", {className:"pe-modal-resize", title:"Drag to resize", textContent:"◢"});

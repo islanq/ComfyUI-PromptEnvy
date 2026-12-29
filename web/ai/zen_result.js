@@ -38,6 +38,7 @@ export function resultView(tools, zen) {
         zen.refreshTokens = () => {
             tokens.textContent = (index === selected ? "Selected " : "Preview ") +
                 (index + 1) + " / " + choices.length + " · " + notes[index].textContent;
+            tokens.title = tokens.textContent;
         };
         zen.refreshTokens();
     }
@@ -65,7 +66,7 @@ export function resultView(tools, zen) {
     zen.showLive = ({thought, answer}, note = "") => {
         output.value = answer;
         thinking.show(thought, !answer && !note);
-        if (tokens.textContent !== note) tokens.textContent = note;
+        if (tokens.textContent !== note) tokens.textContent = tokens.title = note;
         context.render(answer || null, tools.active);
         for (const box of [output, context.view]) box.scrollTop = box.scrollHeight;
     };

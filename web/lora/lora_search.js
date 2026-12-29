@@ -1,6 +1,7 @@
 import { button, element, markChoice } from "../shared/components.js";
 import { browseLoras } from "./lora_browser.js";
 import { freshLoraIndex, loraIndex } from "./lora_store.js";
+import { removeFaded } from "../shared/fade.js";
 import { placeByText } from "../shared/text_place.js";
 import { loadUIStyles } from "../shared/ui.js";
 
@@ -13,18 +14,15 @@ export function loraSearch(field, api, limit, trigger, enableDragging, getContex
     loadUIStyles();
     function close() {
         session = null;
-        if (menu.isConnected) {
-            menu.hidePopover();
-            menu.remove();
-        }
+        if (menu.matches(":popover-open")) menu.hidePopover();
     }
     menu.onbeforetoggle = e => {
         if (e.newState === "closed") {
             session = null;
-            list.replaceChildren();
             field.removeAttribute("aria-activedescendant");
         }
     };
+    menu.ontoggle = e => { if (e.newState === "closed") removeFaded(menu); };
     function position() {
         if (session) placeByText(menu, field, session.start, field.selectionEnd);
     }

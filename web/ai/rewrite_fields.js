@@ -4,7 +4,8 @@ import { generate } from "./rewrite_generate.js";
 
 export function watchField(tools, field, side, preview) {
     addZenLauncher(tools, field, side, preview);
-    const show = () => { if (!tools.zen) tools.select(field, side, preview); };
+    // Zen that is fading away no longer counts as open.
+    const show = () => { if (!tools.zen || !tools.panel.matches(":popover-open")) tools.select(field, side, preview); };
     const isActive = () => tools.active?.field === field;
     const isDragging = watchDrag(tools.dialog, field, show);
     field.addEventListener("select", () => {

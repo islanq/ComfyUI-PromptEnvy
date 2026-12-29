@@ -1,4 +1,5 @@
 """Shared setup for the optional Chromium tests."""
+from functools import partial
 from pathlib import Path
 
 web = Path(__file__).resolve().parents[1] / "web"
@@ -8,8 +9,12 @@ system_chromium = Path("/usr/bin/chromium")
 
 def launch(playwright):
     if system_chromium.exists():
-        return playwright.chromium.launch(executable_path=str(system_chromium), args=["--no-sandbox"])
-    return playwright.chromium.launch()
+        browser = playwright.chromium.launch(executable_path=str(system_chromium), args=["--no-sandbox"])
+    else:
+        browser = playwright.chromium.launch()
+    # Windows open and close at once, so tests don't measure one on its way. Tests of the motion turn it back on.
+    browser.new_page = partial(browser.new_page, reduced_motion="reduce")
+    return browser
 
 
 def serve_extension(page):

@@ -1,3 +1,4 @@
+import { removeFaded } from "./fade.js";
 import { slideSections } from "./slide.js";
 
 // Each window's rules follow the shared ones, so they win.
@@ -50,7 +51,7 @@ export function createModal(title, className, closeLabel = "Close") {
 
 // Show a window that removes itself when closed.
 export function openModal(dialog, enableDragging = () => {}, owner = document.body) {
-    dialog.addEventListener("close", () => dialog.remove(), {once:true});
+    dialog.addEventListener("close", () => removeFaded(dialog), {once:true});
     owner.append(dialog);
     dialog.tabIndex = -1;
     dialog.showModal();
@@ -126,7 +127,7 @@ export async function showPrompt({title, message, event, action, danger = false,
     owner.append(dialog);
     return new Promise(resolve => {
         dialog.addEventListener("close", () => {
-            dialog.remove();
+            removeFaded(dialog);
             resolve(dialog.returnValue === "confirmed");
         }, {once:true});
         dialog.showModal();
@@ -180,11 +181,11 @@ export function movableGrip(panel, grip) {
         grip.onlostpointercapture = () => { grip.onpointermove = null; };
     };
     const constrain = () => {
-        const box = panel.getBoundingClientRect();
-        if (box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight) return;
+        // Where it will rest, even while it is still rising into place.
+        const {offsetLeft:left, offsetTop:top, offsetWidth:width, offsetHeight:height} = panel;
+        if (left >= 0 && top >= 0 && left + width <= innerWidth && top + height <= innerHeight) return;
         panel.dataset.nudged = "";
-        place(Math.max(0, Math.min(box.left, innerWidth - box.width)),
-              Math.max(0, Math.min(box.top, innerHeight - box.height)));
+        place(Math.max(0, Math.min(left, innerWidth - width)), Math.max(0, Math.min(top, innerHeight - height)));
     };
     grip.ondblclick = () => {
         delete panel.dataset.nudged;
