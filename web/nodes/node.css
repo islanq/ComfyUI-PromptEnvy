@@ -87,7 +87,7 @@ label.pe-node-loras .pe-lora-panel {
     inset: auto 0 0;
     box-sizing: border-box;
     border: 1px solid var(--pe-divider);
-    border-radius: 9px;
+    border-radius: 8px;
     background: var(--pe-field);
 }
 
@@ -113,7 +113,7 @@ label.pe-node-loras .pe-lora-panel {
 
 .pe-client-card > button[aria-expanded=true] {
     border-top-color: transparent;
-    border-radius: 0 0 9px 9px;
+    border-radius: 0 0 8px 8px;
 }
 
 .pe-client-card > button[aria-expanded=true] > .pe-icon:last-child,
@@ -154,7 +154,7 @@ label.pe-node-loras .pe-lora-fold > div {
 .pe-client-card > div {
     bottom: 33px;
     border-bottom: 0;
-    border-radius: 9px 9px 0 0;
+    border-radius: 8px 8px 0 0;
     box-shadow: 0 -8px 18px var(--pe-shadow);
     cursor: pointer;
 }

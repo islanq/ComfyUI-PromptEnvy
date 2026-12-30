@@ -28,7 +28,7 @@
     gap: 10px;
     padding: 9px 12px;
     border-color: transparent;
-    border-radius: 10px;
+    border-radius: 8px;
     background: var(--pe-card);
     text-align: left;
     overflow-wrap: anywhere;

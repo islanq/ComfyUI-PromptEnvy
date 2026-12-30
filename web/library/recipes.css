@@ -39,13 +39,13 @@ dialog.pe-modal.pe-recipes {
     color: inherit;
     background: var(--pe-control);
     border: 1px solid var(--pe-control-border);
-    border-radius: 6px;
+    border-radius: 8px;
 }
 
 .pe-recipes nav > input {
     flex: 1 1 160px;
     padding: 8px 12px;
-    border-radius: 10px;
+    border-radius: 8px;
     border-color: var(--pe-field-border);
     background: var(--pe-field);
 }
@@ -116,14 +116,14 @@ dialog.pe-modal.pe-recipes {
     padding: 8px 10px;
     box-sizing: border-box;
     border-color: var(--pe-field-border);
-    border-radius: 9px;
+    border-radius: 8px;
     background: var(--pe-field);
     cursor: text;
 }
 
 .pe-recipes article textarea {
     height: auto;
-    font: 13.3333px var(--pe-font-code);
+    font: 13px var(--pe-font-code);
 }
 
 .pe-recipes article[data-current] {
@@ -185,7 +185,7 @@ dialog.pe-modal.pe-recipes {
     padding: 10px;
     overflow: auto;
     border: 1px solid var(--pe-field-border);
-    border-radius: 10px;
+    border-radius: 8px;
     background: var(--pe-field);
     white-space: pre-wrap;
     overflow-wrap: anywhere;

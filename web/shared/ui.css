@@ -16,7 +16,7 @@ dialog.pe-modal {
     max-height: 96dvh;
     padding: 0 16px 16px;
     border: 1px solid var(--pe-border);
-    border-radius: 12px;
+    border-radius: 14px;
     color: var(--pe-text);
     background: var(--pe-surface);
     font: 14px var(--pe-font);
@@ -47,7 +47,7 @@ dialog.pe-modal {
 
 .pe-modal textarea {
     border-color: var(--pe-field-border);
-    border-radius: 10px;
+    border-radius: 8px;
     background: var(--pe-field);
 }
 
@@ -141,7 +141,7 @@ button.pe-icon-button {
     min-width: 0;
     padding: 9px 10px 9px 36px;
     border: 1px solid var(--pe-field-border);
-    border-radius: 10px;
+    border-radius: 8px;
     color: inherit;
     background: var(--pe-field);
     font: 14px var(--pe-font);
@@ -186,7 +186,7 @@ button.pe-icon-button {
     height: 34px;
     padding: 0 30px 0 34px;
     border: 1px solid var(--pe-control-border);
-    border-radius: 9px;
+    border-radius: 8px;
     color: inherit;
     background: var(--pe-control);
     font: 13px var(--pe-font);
@@ -751,6 +751,6 @@ dialog.pe-modal.pe-prompt-dialog {
     padding: 0 10px;
     box-sizing: border-box;
     border: 1px solid var(--pe-field-border);
-    border-radius: 9px;
+    border-radius: 8px;
     background: var(--pe-field);
 }

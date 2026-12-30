@@ -71,7 +71,7 @@ dialog:is([class^="pe-"], [class*=" pe-"]),
     --pe-danger-border: #be5257;
     --pe-danger-text: #fff;
     --pe-shadow: #0008;
-    --pe-radius: 7px;
+    --pe-radius: 8px;
     --pe-gap: 8px;
 }
 

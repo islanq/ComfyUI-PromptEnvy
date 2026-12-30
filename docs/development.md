@@ -56,6 +56,18 @@ Shared helpers keep features consistent, so use them before writing a new versio
 
 `web/shared/tokens.css` holds the shared colors, fonts and sizes. Use its variables in the other stylesheets. `ui.css` beside it styles what every window shares, such as buttons, text boxes and resizable panels. Each large window has its own file, such as `library/recipes.css` or `community/community.css`, and `panels.css` covers the small ones. Files load in the order listed in `web/shared/ui.js`, so a window's rule wins over an equally specific shared one. Window backgrounds and text follow ComfyUI's theme, and each `light-dark()` color has a light and a dark version.
 
+Text and corners come in a few sizes, and `node tests/sizes.mjs` fails on any other:
+
+| Corner | Use |
+| --- | --- |
+| 14px | Windows |
+| 12px | Cards and sections |
+| 10px | Menus, toolbar groups and boxes inside a card |
+| 8px | Anything you press or type in |
+| 6px | Small chips, tabs and thumbnails |
+
+Text is 12px for notes, 13px for controls, 14px for reading and writing, 16px for headings, 18px for headings in a window's main area, 21px for window titles and 24px for headline numbers. Icons can be any size.
+
 Icon colors show the kind of tool: `write` puts words in the prompt, `keep` finds and restores work, `refine` cleans and checks, `direct` covers models, LoRAs and other nodes, and `remove` deletes or closes.
 
 `web/shared/icons.js` holds the icons. To show one on a window's button, name it: `button("Snippets", open, {icon:"books", kind:"write"})`. The **Button style** setting can hide that button's icon or text. When the text is data, such as a folder or tag name, add `content:true` so it always shows. Use `iconButton()` for a small repeated action that shows only its icon. Its label becomes the tooltip and the name for screen readers, and `setIcon()` changes both later. `setLabel()` changes the icon and text of a button that shows both. `iconSelect()` puts an icon in a dropdown, `searchBox()` puts one in a search field, and `iconToggle()` makes an on/off button such as Favorite. Dashboards use `statTiles()` for headline numbers and `panelSection()` for a panel, whose kind also colors its bars. For a button on a node, call `addNodeIcon()` from `web/nodes/node_icons.js`. It covers ComfyUI's classic and Nodes 2.0 views.
