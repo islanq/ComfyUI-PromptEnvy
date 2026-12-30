@@ -18,6 +18,8 @@ With **Record executed prompts** on, the editor learns your wording and offers t
 
 Start a new part of the prompt, after a comma, period or line break, and the menu offers wording that goes with what you have already written. After "shot from behind" it might offer "looking back", which it would not for "portrait photo". It finds the 80 earlier prompts sharing the most unusual words and phrases with yours, then favors wording that appears in them more than it usually does. The label names the wording each suggestion goes with.
 
+The space added after an accepted word closes up when you type punctuation next. Accept "waves below", type a comma, and you get "waves below," with no gap. Spaces you type yourself stay.
+
 Predictions come from your latest 3,000 runs, separately for positive and negative prompts, and skip runs rated 1–2. Each distinct prompt counts once. New runs are learned right away and deleted runs are forgotten. Code blocks, script expressions, comments, wildcards, macros and LoRA tags are never learned, and nothing is offered while you type inside them. Everything stays on your ComfyUI server and in this browser. Turn this off with **Predict next words** in **Settings → PromptEnvy → Autocomplete**.
 
 Predictions appear in **Resolve & Preview**, the quick prompt editor and the PromptEnvy node's own text boxes. Text boxes on Envyous Client suggest wildcards and LoRAs, and those on PromptEnvy Sweep suggest wildcards.

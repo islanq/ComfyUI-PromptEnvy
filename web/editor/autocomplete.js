@@ -75,6 +75,8 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     let index = 0, choices, loading, ordinary, accepting = false, scriptRequest = 0;
     // left is the fading copy of a menu that just closed. Opening again takes its place, so typing doesn't blink.
     let left;
+    // Where the space added after an accepted word ends, until the text or caret changes.
+    let spaceEnd;
     function close() {
         scriptRequest++;
         if (menu.isConnected) left = leaveCopy(menu);
@@ -179,6 +181,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
             field.setRangeText(text + (space ? "" : " "), start, end, "end");
             if (space) field.setSelectionRange(field.selectionEnd + 1, field.selectionEnd + 1);
             announceChoice();
+            spaceEnd = space ? undefined : field.selectionEnd;
             suggest(false, true);
         };
         return option;
@@ -272,14 +275,24 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
         document.removeEventListener("promptenvy-wording", dictionaryReady);
         close();
     });
-    field.addEventListener("click", () => suggest());
+    field.addEventListener("click", () => {
+        spaceEnd = undefined;
+        suggest();
+    });
     field.addEventListener("scroll", () => { if (menu.isConnected) position(); });
+    // Punctuation closes up to the accepted word. Any other edit or caret move keeps the space.
+    field.addEventListener("beforeinput", event => {
+        if (event.inputType === "insertText" && /^[,.;:!?)\]}|]$/.test(event.data) && field.value[spaceEnd - 1] === " " &&
+            field.selectionStart === spaceEnd && field.selectionEnd === spaceEnd) field.setRangeText("", spaceEnd - 1, spaceEnd, "end");
+        spaceEnd = undefined;
+    });
     field.addEventListener("input", event => {
         if (accepting || event.isComposing) return close();
         suggest(false, true);
     });
     field.addEventListener("keydown", event => {
         if (event.isComposing) return;
+        if (/^(Arrow(Left|Right)|Home|End)$/.test(event.key)) spaceEnd = undefined;
         if (event.ctrlKey && event.code === "Space") {
             suggest(true);
             event.preventDefault();
