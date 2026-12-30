@@ -4,6 +4,10 @@
 
 Autocomplete, next words, and wording ideas from your history.
 
+![Side by side: the same prompt takes 139 keys in a plain text box and 35 with suggestions](compare-typing.webp)
+
+This demo's history is made up and repeats itself. On 40 real prompts, suggestions saved 29% of the keys. Your savings depend on how often you reuse your own wording.
+
 ## Local prompt suggestions
 
 Start a comma-separated tag with two letters, or press **Ctrl+Space** after a comma to browse suggestions. Try `portrait, so` and `landscape, so` to see how the other tags affect the order. Use the arrow keys and **Tab** or click a suggestion. **Escape** dismisses it. **Enter** still inserts a newline for ordinary tags.

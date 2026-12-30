@@ -4,6 +4,10 @@
 
 Ordered cleanup steps for finished prompts.
 
+![Side by side: cleaning a messy prompt by hand takes 18 clicks and 32 keys. A saved recipe takes 4 clicks](compare-recipe.webp)
+
+Both sides end with the same text. The recipe was saved beforehand, and you can reuse it on any prompt.
+
 Use **Resolve & Preview → More → Manage recipes** to create, test, save and rename recipes and bundles. Assign them to a prompt separately in **Resolve & Preview**.
 
 Every step has a number and a color. **Preview** runs the whole recipe or bundle on your prompt without changing it:
