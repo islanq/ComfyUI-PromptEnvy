@@ -148,6 +148,8 @@ Under **ComfyUI Settings → PromptEnvy**, **Remember window size** and **Rememb
   To make the icons on buttons larger or smaller, use the size menu beside the **T** text size in the title bar of **Resolve & Preview**. It goes from 75% to 200%, covers every PromptEnvy window, and is remembered in this browser.
 
   Small icon buttons such as Delete always show their icon, and buttons on nodes always show their text.
+- **Confirm before deleting stash entries** is on by default. Turn it off to delete stashed notes with one click.
+- **Always show full paths** controls the file paths in PromptEnvy's model menus. **Always** is the default, **Never** shows names only, and **On Hover** shows the path when you point at a model.
 - **Magnify text while selecting** is on by default. Drag to select text in a PromptEnvy window and an enlarged view of it follows the pointer. Touchscreens keep their own magnifier.
 - **Force LoRA populate** starts a full background refresh and switches off when finished. Use it after replacing files or changing sidecars under existing filenames.
 - **Display LoRAs loaded** is off by default. Enable it to print a line such as `[EnvyPrompt] loaded: Krea2/lighting.safetensors:0.75` in the ComfyUI server and browser consoles when PromptEnvy Apply LoRAs or Envy Adaptation Loader applies a LoRA. The number is the model weight. Reusing a cached loader result does not run the loader again.

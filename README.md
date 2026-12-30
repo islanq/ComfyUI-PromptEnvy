@@ -31,7 +31,7 @@ The core features need no extra Python packages. GGUF models need `llama-cpp-pyt
 
 ## Quick start
 
-1. Add a **PromptEnvy** node. Connect **positive** and **negative** to the text inputs of two **CLIP Text Encode** nodes.
+1. Add a **PromptEnvy** node and connect **positive** to the text input of a **CLIP Text Encode** node. For a negative prompt, right-click the node, choose **Show negative prompt**, then connect **negative** to a second one. Nodes 2.0 always shows the negative outputs.
 2. Keep the example prompt, `a {red|blue} bicycle, __lighting__`, and click **Resolve & Preview** or press **Ctrl+Alt+P**.
 3. Click **Reroll** for another version. Choose **Lock preview** to keep one exactly as shown, or **Save templates** to keep it changing with the seed. A fixed seed repeats a result.
 4. Queue your workflow.
