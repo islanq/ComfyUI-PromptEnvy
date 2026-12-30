@@ -4,6 +4,10 @@
 
 Share one set of choices across a whole workflow.
 
+![Side by side: changing two words in four plain prompts takes 16 clicks and 66 keys. With shared words it takes 8 clicks and 15 keys](compare-director.webp)
+
+The shared words on the right were set up beforehand as [variables](#shared-variables).
+
 ## Director and Envyous Clients
 
 Give a **PromptEnvy** node a unique `director` name (default `Main`). Set its seed control to fixed for repeatable previews. Add **Envyous Client** nodes anywhere in the same graph, with matching director names. No cable to the director is needed.
