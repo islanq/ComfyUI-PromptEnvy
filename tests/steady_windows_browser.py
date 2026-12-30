@@ -149,6 +149,16 @@ with open_editor() as (page, click):
             headers[2].setAttribute("aria-sort", "ascending");
         });
     }""") < 1
-    heights = page.evaluate("[...document.querySelectorAll('.pe-inspector th button')].slice(0, 4).map(item => item.offsetHeight)")
-    assert len(set(heights)) == 1, heights
+    # Wider fonts, as on Linux, leave no spare room for the arrow.
+    heights = page.evaluate("""() => {
+        const header = document.querySelectorAll(".pe-inspector th")[2], button = header.querySelector("button");
+        return [0, 1, 2, 3, 4, 5].map(space => {
+            button.style.letterSpacing = space + "px";
+            header.removeAttribute("aria-sort");
+            const plain = button.offsetHeight;
+            header.setAttribute("aria-sort", "ascending");
+            return button.offsetHeight - plain;
+        });
+    }""")
+    assert not any(heights), heights
     print("Steady window checks passed")

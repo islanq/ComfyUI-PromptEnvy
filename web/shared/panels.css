@@ -79,7 +79,7 @@ dialog.pe-modal.pe-inspector {
     border-radius: 8px;
 }
 
-/* The same width with or without runs, and room for the sort arrow, so nothing moves. */
+/* The same width with or without runs, so nothing moves. */
 .pe-inspector label select {
     width: 270px;
 }
@@ -104,12 +104,18 @@ dialog.pe-modal.pe-inspector {
     border: 0;
 }
 
+/* The sort arrow takes no room, so it never wraps its header. */
+.pe-inspector th[aria-sort] button::after {
+    position: absolute;
+    margin-left: 4px;
+}
+
 .pe-inspector th[aria-sort=ascending] button::after {
-    content: " ↑";
+    content: "↑";
 }
 
 .pe-inspector th[aria-sort=descending] button::after {
-    content: " ↓";
+    content: "↓";
 }
 
 .pe-inspector main {
