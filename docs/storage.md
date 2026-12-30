@@ -43,12 +43,26 @@ Open **Resolve & Preview → More → Transfer**. Both exports produce a version
 | --- | --- |
 | History | Prompts, ratings, favorites, tags, saved generation details, image references, A/B votes and vocabulary rules |
 | Snippets and memory | Snippets, persistent project and global entries, readable wildcard files in supported formats |
-| LoRA collections | Favorites, stacks, custom triggers and aliases. Aliases still require matching file revisions. |
-| Current browser | Saved recipes and recipe bundles, prompt pairs and personal dictionary |
+| LoRA collections | Favorites, stacks, custom triggers, display names, notes and web pages. Names, notes and web pages appear only for the same file: same path, size and modified date. |
+| Zen | Your saved instruction presets and custom system prompt. **Enable custom system prompt** stays off until you turn it on in the new browser. |
+| Current browser | Saved recipes and recipe bundles, prompt pairs, personal dictionary and Stash |
 | Optional preferences | Encoder family, token budget, suggestion count, underscore handling, history recording and influence, wildcard watching |
 
 To migrate, install PromptEnvy on the destination, choose the desired ComfyUI profile and storage directories, then open **Transfer** and choose the backup. Check **Restore preferences** only if you want to change those settings, including history recording. Click **Merge backup** and reopen the editor. Existing records win on matching keys. New memory IDs and dictionary words are added. Review the reported wildcard and snippet conflicts. Restoring the same backup again skips duplicates.
 
 Close other editing tabs during transfer. Database changes commit together. If a file write fails, newly created wildcard files are removed. Browser storage is updated separately after the server merge. If it fails, free space and retry. The transfer limit is 64 MiB or the server upload limit, whichever is smaller.
+
+### What a backup leaves out
+
+Copy these files yourself if you want to keep them. Stop ComfyUI first. The first three are in the `PromptEnvy/` folder of your ComfyUI profile. The last is in the extension's `user/` folder, so copy it before deleting or reinstalling PromptEnvy.
+
+| Data | File |
+| --- | --- |
+| Community collections, votes, vaults and trained embeddings | `community.sqlite3` |
+| Seed and cache inspector runs | `inspector.sqlite3` |
+| Imported image previews and their metadata | `imports.sqlite3` |
+| Model speeds, locks, prompt tests and kept replies | `local_models.sqlite3` |
+
+Online LoRA matches and their sample pictures are left out too. Use **Look up** again on the new computer.
 
 Back up workflow files, model weights and generated images separately. Session memory, caches, thumbnails, hidden files, machine-specific paths, remote dictionary URLs and window layout are excluded. Keep an independent copy of the original installation before a migration.

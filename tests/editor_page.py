@@ -82,7 +82,7 @@ def set_up(page, folder):
     page.route("http://local.test/", lambda route: route.fulfill(body="<body></body>", content_type="text/html"))
     page.goto("http://local.test/")
     def transfer_api(data):
-        paths = {key:folder/key for key in ("snippets","memory","history")}
+        paths = {key:folder/key for key in ("snippets","memory","history","presets","system_prompt")}
         root = folder / "wildcards"
         root.mkdir(exist_ok=True)
         if data["action"] == "restore":

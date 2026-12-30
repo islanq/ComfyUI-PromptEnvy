@@ -42,12 +42,16 @@ with open_editor() as (page, click):
     bundle["browser"]["pairs"] = [dict(name="Travel", positive="sea", negative="haze")]
     bundle["browser"]["recipes"] = [["Travel", json.dumps({"steps":[{"type":"dedupe"}]})]]
     bundle["browser"]["preferences"]["Wildcards.Watch"] = True
+    page.evaluate("localStorage.setItem('PromptEnvy.Stash', JSON.stringify(['kept here']))")
+    bundle["browser"]["stash"] = ["kept here", "from the backup"]
     upload_bundle = transfer.locator('input[type="file"]')
     upload_bundle.set_input_files({"name":"restore.json", "mimeType":"application/json", "buffer":json.dumps(bundle).encode()})
     transfer.get_by_text("Merge backup", exact=True).click()
     transfer.get_by_text("Backup merged.", exact=False).wait_for()
     assert not page.evaluate("prefs['PromptEnvy.Wildcards.Watch']")
     assert page.evaluate("JSON.parse(localStorage.getItem('PromptEnvy.recipes.v1'))[0][0]") == "Travel"
+    assert page.evaluate("JSON.parse(localStorage.getItem('PromptEnvy.Stash'))") == ["kept here", "from the backup"]
+    page.evaluate("localStorage.removeItem('PromptEnvy.Stash')")
     page.evaluate("localStorage.removeItem('PromptEnvy.recipes.v1');localStorage.removeItem('promptenvy.pairs.v1')")
     with page.expect_download() as portable:
         transfer.get_by_text("Export prompt bundle", exact=True).click()

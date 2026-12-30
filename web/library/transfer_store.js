@@ -1,5 +1,6 @@
 // Prompt bundles and profile backups. Keep DOM code in transfer.js.
 import { recipeEntries } from "./recipe_store.js";
+import { loadStash, saveStash } from "./stash_store.js";
 import { readReply } from "../shared/requests.js";
 
 const recipeStore = "PromptEnvy.recipes.v1";
@@ -24,6 +25,7 @@ export function browserBackup(settings) {
         recipes: JSON.parse(localStorage.getItem(recipeStore) || "[]"),
         pairs: JSON.parse(localStorage.getItem(pairStore) || "[]"),
         words: settings.getSettingValue(wordSetting) || "",
+        stash: loadStash(),
     };
 }
 
@@ -33,6 +35,9 @@ export function mergeBrowser(settings, incoming) {
     const pairs = new Map(local.pairs.map(entry => [entry.name, entry]));
     if (!Array.isArray(incoming.recipes) || !Array.isArray(incoming.pairs) || typeof incoming.words !== "string")
         throw Error("Invalid browser backup.");
+    // Backups from before the Stash was included don't have it.
+    const stash = incoming.stash ?? [];
+    if (!Array.isArray(stash) || !stash.every(text => typeof text === "string")) throw Error("Invalid Stash.");
     for (const [name, raw] of incoming.recipes) {
         if (typeof name !== "string" || !name.trim() || typeof raw !== "string") throw Error("Invalid recipe.");
         recipeEntries(raw, name);
@@ -55,6 +60,7 @@ export function mergeBrowser(settings, incoming) {
     return async restorePreferences => {
         localStorage.setItem(recipeStore, JSON.stringify([...recipes]));
         localStorage.setItem(pairStore, JSON.stringify([...pairs.values()]));
+        saveStash([...local.stash, ...stash.filter(text => !local.stash.includes(text))]);
         if (words !== local.words) await set(wordSetting, words);
         if (restorePreferences) {
             for (const [key, value] of preferences) await set("PromptEnvy." + key, value);
@@ -88,7 +94,9 @@ export function readBundle(settings, text) {
         mergeBrowser(settings, data.browser);
         info.push("History recording " + (data.browser.preferences?.["History.Record"] ? "on" : "off"));
         info.push(data.entries.length + " history entries", data.browser.recipes.length + " recipes",
-            data.browser.pairs.length + " prompt pairs", Object.keys(data.memory).length + " memory scopes");
+            data.browser.pairs.length + " prompt pairs", Object.keys(data.memory).length + " memory scopes",
+            (data.browser.stash ?? []).length + " Stash notes", (data.notes ?? []).length + " LoRA notes",
+            (data.presets ?? []).length + " AI presets" + (data.system_prompt ? " and a system prompt" : ""));
     } else info.push("Positive", data.templates.positive, "Negative", data.templates.negative);
     return {bundle:data, preview:[...info, ...Object.keys(data.files), ...data.snippets.map(item => item.name)].join("\n")};
 }
