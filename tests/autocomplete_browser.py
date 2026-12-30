@@ -108,9 +108,8 @@ with open_editor() as (page, click):
     assert negative.input_value() == "a table and soft window here"
     assert negative.evaluate("el => el.selectionStart") == len("a table and soft window ")
     negative.fill("sof")
-    assert negative.evaluate("() => !document.querySelector('.pe-suggestions').firstChild.matches('.pe-next-word')"), "Tags come first"
-    assert page.locator(".pe-suggestions [role=option]").count() == 6
-    assert guesses.last.inner_text().startswith("soft window light")
+    assert [text.split("\n")[0] for text in menu.all_inner_texts()[:2]] == ["soft", "soft window light from the left"], "Your own wording comes first"
+    assert menu.count() == 6 and guesses.count() == 2
     negative.fill("```soft wi")
     assert not page.locator(".pe-next-word").count()
     page.evaluate('prefs["PromptEnvy.Autocomplete.NextWords"] = false')

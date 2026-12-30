@@ -12,7 +12,7 @@ Start a comma-separated tag with two letters, or press **Ctrl+Space** after a co
 
 ![A menu under the prompt offering the next word and a whole phrase, with how many recorded prompts used each](next-words.png)
 
-With **Record executed prompts** on, the editor learns your wording and offers the next word as you type, inside sentences as well as tags. The menu opens just under the word you are typing, or above it when there is no room. Press **Tab** to accept it. A space is added and the word after it is offered, so you can keep pressing Tab. When your prompts agree on a longer phrase, it appears last: press **↑** once to reach it. The number shows how many of your recorded prompts used it. **Ctrl+Space** also shows weaker guesses.
+With **Record executed prompts** on, the editor learns your wording and offers the next word as you type, inside sentences as well as tags. The menu opens just under the word you are typing, or above it when there is no room. Press **Tab** to accept it. A space is added and the word after it is offered, so you can keep pressing Tab. When your prompts agree on a longer phrase, it follows the single words. If no tags match, it is last, and **↑** reaches it in one press. The number shows how many of your recorded prompts used it. **Ctrl+Space** also shows weaker guesses.
 
 ![After a comma the menu offers wording that goes with the rest of the prompt](paired-words.png)
 
@@ -24,13 +24,26 @@ Predictions appear in **Resolve & Preview**, the quick prompt editor and the Pro
 
 ![Matching tags under the word being typed in a PromptEnvy node](suggestions-on-node.png)
 
+### Your wording comes first
+
+![Typing “crash” offers “crashing” and “crashing waves below” from earlier prompts above matching dictionary tags](own-words-first.png)
+
+When next words and tags both match, the menu lists them in this order:
+
+1. Your personal dictionary
+2. Words and phrases that at least two of your recorded prompts agree on
+3. Other matching tags, which keep at least a third of the list
+4. Words from a single prompt
+
+A new setup starts with tags and becomes more personal as you record prompts.
+
 ### Tags
 
 Suggestions combine a tag dictionary, built-in context hints and simple tags from the last 30 saves or locks per prompt side on this node. **Save templates** teaches the template tags and **Lock preview** teaches the final tags. Learned terms appear in lowercase. Editing a field alone does not train suggestions. This history stays in browser memory and clears on page reload. The default dictionary works offline. Suggestions leave queued output unchanged unless you accept an edit.
 
 ### Autocomplete settings
 
-Under **Settings → PromptEnvy → Autocomplete**, adjust **Max suggestions** from 1 to 50 (default 6) for next words, tags, wildcards and LoRAs. When both match, tags come first and next words follow. Enable **Auto remove underscores** to display and insert `long_hair` as `long hair`. This option starts off and always preserves wildcard names.
+Under **Settings → PromptEnvy → Autocomplete**, adjust **Max suggestions** from 1 to 50 (default 6) for next words, tags, wildcards and LoRAs. When both match, [your wording comes first](#your-wording-comes-first). Enable **Auto remove underscores** to display and insert `long_hair` as `long hair`. This option starts off and always preserves wildcard names.
 
 Click or press Tab to insert a tag followed by a comma and space. Existing commas are reused. For a wildcard inside a sentence or choice, press Enter to insert it without a comma.
 
