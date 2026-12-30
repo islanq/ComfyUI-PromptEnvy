@@ -11,7 +11,7 @@ import { loadWording, phraseMatches } from "./wording_store.js";
 import { loraSearch } from "../lora/lora_search.js";
 import { explainSuggestion, modelContext } from "../history/recommendations.js";
 import { scriptCatalog, scriptContext, scriptOptions } from "./script_search.js";
-import { formatTag, predict, suggestionLimit, wordsId } from "../history/suggestions.js";
+import { formatTag, predict, shareMenu, suggestionLimit, wordsId } from "../history/suggestions.js";
 import { wildcardAt, wildcardMatches } from "./wildcard_search.js";
 import { wildcardNames } from "./wildcard_store.js";
 import { placeByText } from "../shared/text_place.js";
@@ -35,20 +35,6 @@ function plainOption(label) {
     const option = menuOption({textContent:label});
     option.style.cssText = "display:block;width:100%;text-align:left;padding:6px;border:0;font:inherit;cursor:pointer";
     return option;
-}
-
-// Share the menu between matching tags and next words. Matching tags keep the first half of the list.
-// The phrase comes last, where ↑ reaches it first. Shortens words and returns the tags to show.
-function shareMenu(matches, words) {
-    const limit = suggestionLimit();
-    const tags = new Set(matches.map(normalize));
-    const fresh = word => !tags.has(normalize(word.text));
-    words.words = words.words.filter(fresh);
-    if (words.phrase && !fresh(words.phrase)) words.phrase = undefined;
-    const room = limit - Number(!!words.phrase);
-    const shown = matches.slice(0, Math.max(Math.ceil(limit / 2), room - words.words.length));
-    words.words.length = Math.min(words.words.length, Math.max(0, room - shown.length));
-    return shown;
 }
 
 // Connect the menu to a field. beforeWording offers only better wording, and runs before a choice replaces text.
@@ -243,12 +229,10 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     }
     function showMatches(found, prefix, end) {
         const {words, prediction} = found;
-        let matches = prediction?.terms ?? (prefix ? wildcardMatches(choices, prefix.query, suggestionLimit()) : []);
-        if (words) matches = shareMenu(matches, words);
-        else if (!matches.length) menu.textContent = choices.length ? "No matching wildcards" : "No wildcard files found";
-        menu.append(...matches.map(name => matchOption(name, found, prefix, end)));
-        for (const word of [...words?.words ?? [], words?.phrase]) {
-            if (word) menu.append(wordOption(word, words.start, end));
+        const terms = prediction?.terms ?? (prefix ? wildcardMatches(choices, prefix.query, suggestionLimit()) : []);
+        if (!terms.length && !words) menu.textContent = choices.length ? "No matching wildcards" : "No wildcard files found";
+        for (const row of shareMenu({terms, personal:prediction?.personal}, words)) {
+            menu.append(row.tag ? matchOption(row.tag, found, prefix, end) : wordOption(row, words.start, end));
         }
     }
     field.addEventListener("pe-wildcards", event => {

@@ -113,7 +113,29 @@ export function predict(node, side, text, end, manual, getContext) {
         if (seen.size >= limit) break;
     }
     const terms = Array.from(scores.keys()).sort((a, b) => scores.get(b) - scores.get(a));
-    if (preferred.length || terms.length) return {reasons, terms: preferred.concat(terms).slice(0, limit), start: end - fragment.length};
+    if (preferred.length || terms.length) return {reasons, terms: preferred.concat(terms).slice(0, limit),
+        personal: preferred.length, start: end - fragment.length};
+}
+
+// The menu's rows in order, as {tag} or next words. Personal dictionary entries, wording from your prompts, other tags,
+// then words only one prompt used. Tags keep a third of the list. The phrase follows the words because it is right less often.
+export function shareMenu({terms = [], personal = 0} = {}, {words = [], phrase} = {}, limit = suggestionLimit()) {
+    const mine = terms.slice(0, personal), taken = new Set(mine.map(normalize));
+    const fresh = row => row && !taken.has(normalize(row.text));
+    const yours = [...words.filter(row => row.partner || row.prompts > 1), phrase].filter(fresh);
+    for (const row of yours) taken.add(normalize(row.text));
+    const tags = terms.slice(personal).filter(tag => !taken.has(normalize(tag)));
+    for (const tag of tags) taken.add(normalize(tag));
+    const guesses = words.filter(row => !yours.includes(row) && fresh(row));
+
+    const least = yours.length && !personal ? Math.floor(limit / 3) : Math.ceil(limit / 2);
+    const shown = Math.min(mine.length + tags.length, Math.max(least, limit - yours.length - guesses.length));
+    const room = limit - shown;
+    // The phrase needs a word before it.
+    const top = yours.length > room ? [...yours.slice(0, Math.max(1, room - 1)), yours.at(-1)].slice(0, room) : yours;
+    const rows = list => list.map(tag => ({tag}));
+    return [...rows(mine.slice(0, shown)), ...top, ...rows(tags.slice(0, Math.max(0, shown - mine.length))),
+        ...guesses.slice(0, room - top.length)];
 }
 
 // Installed LoRAs whose Civitai version appears in the collection behind the embedding.
