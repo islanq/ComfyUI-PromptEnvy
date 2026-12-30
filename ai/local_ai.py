@@ -670,6 +670,21 @@ def _change_presets(presets, action, data):
         presets[index] = entry
 
 
+def merge_presets(path, incoming):
+    """Add presets from a backup. Returns the names kept because a different local one has the same name."""
+    incoming = [_preset(item["name"], item["instructions"]) for item in incoming]
+    with _preset_lock:
+        store = json.loads(path.read_text(encoding="utf-8")) if path.exists() else dict(version=1, presets=[])
+        local = {p["name"]: p["instructions"] for p in store["presets"]}
+        added = [p for p in incoming if p["name"] not in local]
+        if len(local) + len(added) > 1000:
+            raise ValueError("Maximum 1000 presets.")
+        if added:
+            store["presets"] += added
+            replace_file(path, json.dumps(store, ensure_ascii=False, indent=2).encode("utf-8"))
+    return [p["name"] for p in incoming if local.get(p["name"], p["instructions"]) != p["instructions"]]
+
+
 def manage_presets(path, data):
     """Manage named instructions in the current ComfyUI user profile."""
     if not isinstance(data, dict):

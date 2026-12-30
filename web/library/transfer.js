@@ -21,7 +21,7 @@ export async function openTransfer(api, settings, templates, drag) {
     panel.append(element("main", {className:"pe-panel-scroll"},
         panelSection("Share this prompt", "export", "write", element("p", {textContent:"Prompt bundles include both templates and referenced snippets and wildcard files. Review their contents before sharing."}),
             button("Export prompt bundle", () => run(() => download("prompt")), {icon:"export", kind:"write"})),
-        panelSection("Back up this profile", "archive", "keep", element("p", {textContent:"Profile backups include private history, persistent memory, recipes, prompt pairs, dictionary, snippets, wildcard files and LoRA collections."}),
+        panelSection("Back up this profile", "archive", "keep", element("p", {textContent:"Profile backups include private history, persistent memory, recipes, prompt pairs, dictionary, snippets, wildcard files, Stash, LoRA collections and notes, and AI presets."}),
             button("Download profile backup", () => run(() => download("backup")), {icon:"download-simple", kind:"keep"})),
         panelSection("Import", "folder-open", "refine",
             element("div", {className:"pe-panel-row"}, button("Choose JSON file…", () => file.click(), {icon:"folder-open", kind:"refine"}), file, filename),

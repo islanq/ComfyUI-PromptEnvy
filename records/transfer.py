@@ -6,12 +6,14 @@ from pathlib import Path, PureWindowsPath
 import re
 import sqlite3
 
+from ..ai.local_ai import manage_presets, manage_system_prompt, merge_presets
 from ..prompts import snippets, wording
 from .history import history, validate
 from ..prompts.engine import TOKEN, WILDCARDS
-from ..lora.lora_browser import collection, ensure_matches
+from ..lora.lora_browser import collection, ensure_matches, set_original_url, set_personal_notes
 from ..lora.lora_info import _plain
 from .memory import _entry, memory
+from ..shared.user_files import replace_file
 from ..prompts.wildcard_readers import READERS, parse_options, wildcard_files, locate_list
 
 FORMAT = "PromptEnvy/1"
@@ -93,7 +95,11 @@ def export_data(paths, pair=None, root=WILDCARDS):
                     memory=shelves, preferences=[list(r) for r in db.execute("SELECT * FROM preferences")],
                     rules=wording.rules(db), collection=collection(db, {"operation": "list"}),
                     words={n: json.loads(w) for n, w in db.execute("SELECT name,words FROM lora_words")},
-                    aliases=[list(r) for r in db.execute("SELECT name,revision,alias FROM lora_aliases")])
+                    aliases=[list(r) for r in db.execute("SELECT name,revision,alias FROM lora_aliases")],
+                    notes=[list(r) for r in db.execute("SELECT name,revision,notes FROM lora_notes WHERE notes<>''")],
+                    urls=[list(r) for r in db.execute("SELECT name,revision,url FROM lora_urls")],
+                    presets=manage_presets(paths["presets"], {"action": "list"})["presets"],
+                    system_prompt=manage_system_prompt(paths["system_prompt"], {"action": "load"})["prompt"])
 
 
 def _restore_runs(db, data):
@@ -132,8 +138,38 @@ def _restore_memory(db, shelves):
         db.execute("INSERT OR REPLACE INTO shelves.memory VALUES(?,?)", (scope, json.dumps(current)))
 
 
+def _restore_lora_text(db, data):
+    """Add notes and web pages for LoRAs that have none. Returns those kept because the local one differs."""
+    skipped = []
+    # Backups from before these were included don't have them.
+    for key, table, column, label, save in (("notes", "lora_notes", "notes", "LoRA note", set_personal_notes),
+                                            ("urls", "lora_urls", "url", "LoRA web page", set_original_url)):
+        for name, revision, value in data.get(key, []):
+            if not all(isinstance(x, str) for x in (name, revision, value)):
+                raise ValueError(f"Invalid {label}")
+            old = db.execute(f"SELECT {column} FROM {table} WHERE name=?", (name,)).fetchone()
+            if not old or not old[0]:
+                save(db, name, revision, value)
+            elif old[0] != value:
+                skipped.append(f"{label} {name}")
+    return skipped
+
+
+def _restore_ai(paths, data):
+    """Add presets and the system prompt. Returns those kept because the local one differs."""
+    skipped = ["AI preset " + name for name in merge_presets(paths["presets"], data.get("presets", []))]
+    prompt = data.get("system_prompt")
+    if prompt:
+        old = manage_system_prompt(paths["system_prompt"], {"action": "load"})["prompt"]
+        if not old:
+            manage_system_prompt(paths["system_prompt"], {"action": "save", "prompt": prompt})
+        elif old != prompt:
+            skipped.append("system prompt")
+    return skipped
+
+
 def _restore_profile(db, data):
-    """Add everything in a backup besides snippets and wildcards. What is already here stays as it is."""
+    """Add everything else a backup keeps in the databases. What is already here stays as it is."""
     _restore_runs(db, data)
     for rule in data["rules"]:
         if rule["side"] not in ("positive", "negative") or rule["kind"] not in ("prefer", "hide", "synonym"):
@@ -235,6 +271,8 @@ def restore(paths, data, root=WILDCARDS):
         _initialize(paths)
     snippets.library(paths["snippets"], {"action": "list"})
     created = []
+    ai_files = {} if portable else {path: path.read_bytes() if path.exists() else None
+                                    for path in (paths["presets"], paths["system_prompt"])}
     try:
         primary = paths["snippets" if portable else "history"]
         with closing(sqlite3.connect(primary)) as db, db:
@@ -246,13 +284,21 @@ def restore(paths, data, root=WILDCARDS):
             skipped += _restore_snippets(db, rows, portable)
             if not portable:
                 _restore_profile(db, data)
+                skipped += _restore_lora_text(db, data)
             # Files come last, inside the transaction, so a failed write also undoes the database changes.
             for path, text in planned.items():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("x", encoding="utf-8", newline="") as stream:
                     created.append(path)
                     stream.write(text)
+            if not portable:
+                skipped += _restore_ai(paths, data)
     except Exception:
+        for path, content in ai_files.items():
+            if content is None:
+                path.unlink(missing_ok=True)
+            elif path.read_bytes() != content:
+                replace_file(path, content)
         for path in created:
             path.unlink(missing_ok=True)
         raise

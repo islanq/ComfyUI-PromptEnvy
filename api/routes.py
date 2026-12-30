@@ -179,6 +179,8 @@ def register(server):
             data = await request.json()
             kinds = ["snippets", "history", "memory"]
             paths = {key: profile_path(request, key) for key in kinds}
+            paths["presets"] = profile_path(request, "ai_presets").with_suffix(".json")
+            paths["system_prompt"] = profile_path(request, "ai_system_prompt").with_suffix(".txt")
             if data["action"] == "restore":
                 result = await asyncio.to_thread(restore, paths, data["bundle"])
             elif data["action"] == "backup":
