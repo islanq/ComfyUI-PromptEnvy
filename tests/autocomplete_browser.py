@@ -102,6 +102,28 @@ with open_editor() as (page, click):
     negative.press("ArrowUp")
     negative.press("Tab")
     assert negative.input_value() == "a table and soft window light from the left "
+    # Punctuation closes up to an accepted word, but only over the space that came with it.
+    negative.press_sequentially(", calm")
+    assert negative.input_value() == "a table and soft window light from the left, calm"
+    for typed, result in ((")", "soft window)"), ("|", "soft window|"), ("x", "soft window x"), (" ,", "soft window  ,")):
+        negative.fill("a table and soft wi")
+        negative.press("Tab")
+        negative.press_sequentially(typed)
+        assert negative.input_value() == "a table and " + result, typed
+    negative.fill("a table and soft wi")
+    negative.press("Tab")
+    negative.press("ArrowLeft")
+    negative.press("ArrowRight")
+    negative.press_sequentially(",")
+    assert negative.input_value() == "a table and soft window ,", "Moving away keeps the space"
+    negative.fill("a table and soft wi")
+    negative.press("Tab")
+    negative.evaluate("el => {el.value = 'x'.repeat(el.value.length); el.setSelectionRange(el.value.length, el.value.length)}")
+    negative.press_sequentially(",")
+    assert negative.input_value() == "x" * len("a table and soft window ") + ",", "Only a space is removed"
+    negative.fill("typed by hand ")
+    negative.press_sequentially(",")
+    assert negative.input_value() == "typed by hand ,"
     negative.fill("a table and soft wi here")
     negative.evaluate("el => {el.setSelectionRange(19,19); el.dispatchEvent(new Event('input'))}")
     negative.press("Tab")
