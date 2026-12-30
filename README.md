@@ -16,6 +16,30 @@ PromptEnvy is a prompt workspace for [ComfyUI](https://github.com/comfyanonymous
 - **One director, many prompts.** Share seeds, variables, and LoRA choices across every stage of a workflow.
 - **Find tools by color.** Icons on the node and in the editor are green for writing, blue for saved work, amber for cleanup and checks, and violet for Director. Colors follow ComfyUI's light and dark themes, and you can show [icons, text or both](docs/editor.md#global-window-and-lora-settings).
 
+## It learns how you write
+
+A tag list offers everyone the same words. PromptEnvy also learns from the prompts you run, so its ideas sound like you. It all stays on your computer.
+
+### Suggestions made for you
+
+Write a subject, and the menu offers what you usually pair with it. Change the subject, and the ideas change too. Keep pressing **Tab** to finish the thought. [Read the suggestions guide](docs/suggestions.md).
+
+![Typing a prompt about a lighthouse keeper and accepting ideas from past prompts, then getting different ideas for a clockmaker](docs/demo-suggestions.webp)
+
+### Your own embedding, in seconds
+
+Collect well-loved public prompts for your model, pick the ones you like, and train. In our test, 661 prompts took about 3 seconds on the CPU. Then slide between your style and the community's, and watch the suggestions change. [Read the community guide](docs/community.md).
+
+![Training an embedding, sliding the balance between personal and community wording, and using the result while typing](docs/demo-embedding.webp)
+
+### Analytics about your own work
+
+See which words you lean on, which models and LoRAs you rate highest, and how your habits change from day to day. [Read the history guide](docs/history.md).
+
+![The prompt dashboard showing runs per day, common phrases, and the most used models and LoRAs](docs/demo-dashboard.webp)
+
+Suggestions and analytics start once you turn on **Settings → PromptEnvy → History → Record executed prompts**. The demos use made-up prompts.
+
 ## Install
 
 1. Clone this repository into ComfyUI's `custom_nodes` folder:
@@ -37,6 +61,8 @@ The core features need no extra Python packages. GGUF models need `llama-cpp-pyt
 4. Queue your workflow.
 
 ![The PromptEnvy node connected to two CLIP Text Encode nodes](docs/node-promptenvy.png)
+
+![Rerolling one template into four different prompts](docs/demo-reroll.webp)
 
 To get suggestions based on your own prompts, turn on **Settings → PromptEnvy → History → Record executed prompts**. Recording is off by default.
 
@@ -62,18 +88,6 @@ Learn more in [Templates and wildcards](docs/templates.md) and [Micro-scripts](d
 Browse with thumbnails, trigger words, and stats from your own runs. Click a card to add it to the prompt. [Read the LoRA guide](docs/loras.md).
 
 ![The LoRA browser with one LoRA's trigger words, usual weight and stats open beside the grid](docs/lora-browse.png)
-
-### Learn from your history
-
-Search, rate, and compare past runs, then see which words you rely on and what goes with them. [Read the history guide](docs/history.md).
-
-![The prompt dashboard listing common phrases, words and tags](docs/dashboard-words.png)
-
-### Borrow from the community
-
-Collect popular public prompts from Civitai for your model family, choose the ones you like, and train a small embedding that suggests similar wording. Training runs on your CPU. [Read the community guide](docs/community.md).
-
-![A community collection with images and buttons to promote or leave out each prompt](docs/community-gallery.png)
 
 ### Clean up every prompt the same way
 
