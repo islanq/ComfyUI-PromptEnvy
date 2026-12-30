@@ -10,8 +10,8 @@
     .pe-catalog header > .pe-icon {font-size:22px}
     .pe-catalog > header small {margin-left:10px;color:var(--pe-quiet);font:13px var(--pe-font)}
     .pe-catalog :is(button,input,select) {font:inherit;padding:7px;border:1px solid var(--pe-field-border);
-        border-radius:9px;background:var(--pe-control);color:inherit;min-width:0;max-width:100%}
-    .pe-catalog input,.pe-catalog .pe-lora-view textarea {border-radius:10px;background:var(--pe-field)}
+        border-radius:8px;background:var(--pe-control);color:inherit;min-width:0;max-width:100%}
+    .pe-catalog input,.pe-catalog .pe-lora-view textarea {border-radius:8px;background:var(--pe-field)}
     .pe-catalog input:not([type=checkbox],[type=search]) {padding:8px 11px}
     .pe-catalog :is(input[type=text],.pe-select) {flex:1 1 150px;min-width:0}
     .pe-catalog .pe-select select {width:100%;padding:0 28px 0 34px}
@@ -32,12 +32,12 @@
     .pe-catalog article {position:relative;display:flex;min-width:0}
     .pe-catalog .pe-lora-card {display:flex;flex:1;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:4px;padding:0 0 10px;overflow:hidden;border-color:var(--pe-divider);border-radius:12px;background:var(--pe-card);text-align:left}
     .pe-catalog .pe-lora-card[aria-pressed=true] {color:inherit;border-color:var(--pe-write);box-shadow:0 0 0 1px var(--pe-write)}
-    .pe-lora-card[aria-pressed=true] figure::after {content:"\2713  Added";position:absolute;left:6px;bottom:6px;padding:1px 8px;border-radius:9px;background:var(--pe-primary);color:var(--pe-primary-text);font-size:12px}
+    .pe-lora-card[aria-pressed=true] figure::after {content:"\2713  Added";position:absolute;left:6px;bottom:6px;padding:1px 8px;border-radius:99px;background:var(--pe-primary);color:var(--pe-primary-text);font-size:12px}
     .pe-catalog figure {position:relative;margin:0;flex:none;width:100%;height:150px;display:grid;overflow:hidden;place-items:center;align-content:center;gap:6px;background:var(--pe-tint);color:var(--pe-quiet)}
     .pe-catalog figure .pe-icon {font-size:26px}
     .pe-catalog figure img {height:150px;width:100%;object-fit:cover;min-width:0}
     .pe-lora-card :is(b,small) {margin-inline:9px;overflow-wrap:anywhere}
-    .pe-lora-card b {font:600 15px/1.3 var(--pe-font-title)}
+    .pe-lora-card b {font:600 14px/1.3 var(--pe-font-title)}
     .pe-lora-card small {color:var(--pe-quiet)}
     .pe-lora-card .pe-lora-path {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:12px}
     .pe-catalog article button.pe-card-icon {position:absolute;top:6px;right:6px;background:color-mix(in srgb, var(--pe-surface) 82%, transparent)}
@@ -82,7 +82,7 @@
     .pe-copy-groups header {margin-bottom:4px;cursor:auto!important}
     .pe-copy-groups header b {font:600 16px/1.3 var(--pe-font-title);overflow-wrap:anywhere}
     .pe-copy-groups small {color:var(--pe-quiet)}
-    .pe-copy {display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:9px;cursor:pointer}
+    .pe-copy {display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:8px;cursor:pointer}
     .pe-copy:hover {background:var(--pe-hover)}
     .pe-copy > span:nth-child(2) {flex:1;min-width:0;overflow-wrap:anywhere}
     .pe-copy small {display:block}
@@ -110,7 +110,8 @@
     .pe-catalog .pe-lora-details {flex:0 0 340px;min-width:0;box-sizing:border-box;padding:0 6px 8px 14px;overflow:auto;overflow-wrap:anywhere;border-left:1px solid var(--pe-field-border)}
     .pe-lora-details header {position:sticky;top:0;z-index:1;padding-bottom:6px;background:var(--pe-surface);cursor:auto!important}
     .pe-lora-details header strong {flex:1;min-width:0}
-    .pe-lora-details header [role=status] {flex:0 0 100%;color:var(--pe-write)}
+    /* A message covers the path below the title, so it needs no empty line and pushes nothing. */
+    .pe-lora-details header [role=status] {position:absolute;inset:100% 0 auto;padding-bottom:4px;color:var(--pe-write);background:var(--pe-surface);font-size:12px}
     .pe-lora-details header [role=status]:empty {display:none}
     .pe-lora-details :is(section,details) {margin-top:10px;padding:12px;border-radius:12px;background:var(--pe-card)}
     .pe-catalog .pe-lora-details details {border:0}

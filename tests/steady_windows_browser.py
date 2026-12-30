@@ -114,4 +114,51 @@ with open_editor() as (page, click):
         section.querySelector("summary").click();
         return section.open && section.offsetHeight > start && !section.getAnimations().length;
     }""")
+
+    # The gallery count, whatever it says, leaves the controls beside it alone.
+    ideas = page.locator(".pe-recommendations[open]")
+    ideas.get_by_text("Community", exact=True).click()
+    community = page.locator(".pe-community")
+    community.get_by_role("button", name="Collect prompts").click()
+    community.get_by_role("button", name="Gallery", exact=True).click()
+    community.locator("article").first.wait_for()
+    assert page.evaluate("""() => {
+        const bar = document.querySelector(".pe-community-filter");
+        return shove(bar, () => { bar.querySelector("small").textContent = "Showing 1,250 of 12,500 prompts"; });
+    }""") < 1
+    page.evaluate("[...document.querySelectorAll('dialog[open]')].slice(1).reverse().forEach(item => item.close())")
+
+    # The details of a LoRA stay put when a message arrives.
+    page.get_by_label("Add LoRA to positive").click()
+    page.locator(".pe-catalog article").first.get_by_title("Details", exact=True).click()
+    page.locator(".pe-lora-details form").wait_for()
+    assert page.evaluate("""() => {
+        const details = document.querySelector(".pe-lora-details"), status = details.querySelector("header [role=status]");
+        status.textContent = "";
+        return shove(details, () => { status.textContent = "Saved."; });
+    }""") < 1
+
+    # The inspector's lists keep their width when runs arrive, and a sort arrow fits beside its name.
+    page.evaluate("app.graph = {serialize:() => ({id:'inspected'})}; inspectSeeds()")
+    page.locator(".pe-inspector").wait_for()
+    page.wait_for_timeout(200)
+    assert page.evaluate("""() => {
+        const panel = document.querySelector(".pe-inspector"), headers = panel.querySelectorAll("th");
+        return shove(panel, () => {
+            panel.querySelector("[aria-label='Inspected run']").options[0].text = "10:42:07 · 1a2b3c4d · Completed";
+            headers[2].setAttribute("aria-sort", "ascending");
+        });
+    }""") < 1
+    # Wider fonts, as on Linux, leave no spare room for the arrow.
+    heights = page.evaluate("""() => {
+        const header = document.querySelectorAll(".pe-inspector th")[2], button = header.querySelector("button");
+        return [0, 1, 2, 3, 4, 5].map(space => {
+            button.style.letterSpacing = space + "px";
+            header.removeAttribute("aria-sort");
+            const plain = button.offsetHeight;
+            header.setAttribute("aria-sort", "ascending");
+            return button.offsetHeight - plain;
+        });
+    }""")
+    assert not any(heights), heights
     print("Steady window checks passed")

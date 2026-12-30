@@ -12,7 +12,7 @@
     min-width: 0;
     height: 28px;
     border: 1px solid var(--border-color, #555);
-    border-radius: 5px;
+    border-radius: 6px;
     padding: 3px 6px;
     background: var(--comfy-input-bg, #202326);
     color: inherit;
@@ -123,7 +123,7 @@ dialog.pe-modal.pe-thief-rules {
     box-sizing: border-box;
     padding: 8px 10px;
     border: 1px solid var(--pe-field-border);
-    border-radius: 9px;
+    border-radius: 8px;
     background: var(--pe-field);
     color: inherit;
     font: 13px var(--pe-font-code);

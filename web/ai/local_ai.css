@@ -30,7 +30,7 @@ dialog.pe-modal.pe-ai {
     min-width: 0;
     padding: 8px 10px;
     border: 1px solid var(--pe-field-border);
-    border-radius: 10px;
+    border-radius: 8px;
     color: inherit;
     background: var(--pe-field);
     font: 14px var(--pe-font);
@@ -60,7 +60,7 @@ dialog.pe-modal.pe-ai {
     box-sizing: border-box;
     padding: 0 10px;
     border: 1px solid var(--pe-control-border);
-    border-radius: 9px;
+    border-radius: 8px;
     color: inherit;
     background: var(--pe-control);
     font: 13px var(--pe-font);

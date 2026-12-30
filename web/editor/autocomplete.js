@@ -68,7 +68,7 @@ export function autocomplete(field, node, side, beforeWording, wildcardOnly = fa
     menu.ariaLabel = "Suggestions";
     field.setAttribute("aria-autocomplete", "list");
     menu.style.cssText = "position:fixed;inset:auto;margin:0;background:var(--pe-surface);" +
-        "color:var(--pe-text);padding:6px;border:1px solid var(--pe-border);border-radius:8px;" +
+        "color:var(--pe-text);padding:6px;border:1px solid var(--pe-border);border-radius:10px;" +
         "max-width:90vw;max-height:35vh;overflow:auto;font:13px var(--pe-font-code)";
     // choices holds the wildcard names: undefined before they load, null if that failed.
     // ordinary is true unless the menu shows wildcards or script calls, where Enter accepts a choice.

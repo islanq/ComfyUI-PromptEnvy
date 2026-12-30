@@ -44,12 +44,12 @@ dialog.pe-modal.pe-library {
     color: inherit;
     background: var(--pe-control);
     border: 1px solid var(--pe-control-border);
-    border-radius: 9px;
+    border-radius: 8px;
 }
 
 .pe-library :is(select[size], textarea, .column > input, .pe-library-row > input) {
     border-color: var(--pe-field-border);
-    border-radius: 10px;
+    border-radius: 8px;
     background: var(--pe-field);
 }
 
@@ -102,7 +102,7 @@ dialog.pe-modal.pe-library {
 
 :is(.pe-library, .pe-memory, .pe-wildcards, .pe-vocab) option {
     padding: 8px 9px;
-    border-radius: 7px;
+    border-radius: 6px;
 }
 
 :is(.pe-library, .pe-memory, .pe-wildcards, .pe-vocab) option:hover {
@@ -122,7 +122,7 @@ dialog.pe-modal.pe-library {
     min-width: 0;
     margin: 0;
     border: 1px solid var(--pe-field-border);
-    border-radius: 10px;
+    border-radius: 8px;
     color: inherit;
     background: var(--pe-field);
 }
@@ -170,7 +170,7 @@ dialog.pe-modal.pe-vocab {
 
 :is(.pe-vocab, .pe-dictionary) :is(form > input, select[size]) {
     border: 1px solid var(--pe-field-border);
-    border-radius: 10px;
+    border-radius: 8px;
     color: inherit;
     background: var(--pe-field);
 }
