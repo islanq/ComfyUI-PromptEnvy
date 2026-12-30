@@ -52,7 +52,7 @@ Cards use the model name in a local Civitai sidecar when available, then the fil
 
 Open the info icon on a card and choose **Look up** under **Online details** to save a verified match. Browsing and refreshing stay local. The server reads the file to compute SHA-256. It never uploads the model, local path or prompt.
 
-- **civitai.com** and **civitai.red** receive the hash. PromptEnvy checks it against the returned files and saves the published model name and version notes, falling back to the model description. The selected host must support the public by-hash API. API redirects and sign-in are unsupported.
+- **civitai.com** and **civitai.red** receive the hash. PromptEnvy checks it against the returned files and saves the published model name, trigger words, web page and version notes, falling back to the model description. The selected host must support the public by-hash API. API redirects and sign-in are unsupported.
 - **huggingface.co** requires a public `owner/repository`. PromptEnvy compares the repository’s LFS hashes locally and uses the repository name, README excerpt and available cover, preview and sample images, including files in the samples, examples and images folders. Repositories with multiple models share the same title and notes.
 
 Fill in **Display name** and choose **Save** to set a personal name. Save a blank name to restore automatic naming. Both names stay searchable. Your custom name survives new lookups and clearing a match.
@@ -83,7 +83,7 @@ On Windows, files move to the Recycle Bin. Windows asks first, on the computer r
 
 Select a LoRA with **Add LoRA** or template autocomplete. Up to five personal or declared triggers appear under its row. Click a phrase to insert it after the tag. Click the LoRA's name to open its full details, including title, author and base model where available.
 
-- **Trigger words** come from explicit fields in local safetensors headers or a neighboring `name.civitai.info` or `name.safetensors.civitai.info` file. PromptEnvy reads headers up to 8 MiB and sidecars up to 1 MiB. It does not download metadata or load weights for this lookup.
+- **Trigger words** come from explicit fields in local safetensors headers or a neighboring `name.civitai.info` or `name.safetensors.civitai.info` file. PromptEnvy reads headers up to 8 MiB and sidecars up to 1 MiB. Reading them downloads nothing and loads no weights. After a [verified Civitai lookup](#friendly-names-and-optional-online-lookup), the trigger words published there are added to this list.
 - **My triggers** stores up to 32 comma-separated plain phrases per relative LoRA path in your current history database. Save a blank field to clear them. This works with history recording off. Personal triggers are separate from history JSON exports.
 - **Frequent training tags** summarizes the 12 most frequent remaining tags in `ss_tag_frequency`. These are caption statistics and may have no special activation effect.
 - **Often used with** checks the latest 1,000 history records and keeps those with the selected LoRA in their loader context, skipping ratings of 1–2. It shows up to six other installed LoRAs ranked by liked runs, then total shared runs. A favorite, rating of 4–5 or A/B win counts once as liked. The most frequent observed single weight gets suggested, with liked runs counting twice. A partner without a recorded weight defaults to 1. Click a suggestion to apply it to the template.
@@ -100,7 +100,7 @@ Select a LoRA with **Add LoRA** or template autocomplete. Up to five personal or
 
 The `LORA_STACK` is a list of `(relative filename, model strength, CLIP strength)` triples. For `<lora:Krea2/Sliders/lighting.safetensors:0.7>` both strengths are 0.7. For separate strengths, type `<lora:Krea2/Sliders/lighting.safetensors:0.7:0.3>` manually. The editable control rows support single weights. Tags are read after resolution and cleanup, or from the literal locked prompts. Disabled and all-zero tags are omitted. Positive tags run first, then negative tags. Both affect the shared model. A negative prompt does not reverse the weight. Repeated tags in the resolved text apply repeatedly. An empty stack passes the inputs through unchanged.
 
-The companion node checks all names against ComfyUI's index before loading. Use a full relative filename to avoid ambiguity. A missing or ambiguous name stops the loader. When history recording is enabled, applied filenames are included in the generation details when ComfyUI returns the loader's execution output.
+The companion node checks all names against ComfyUI's index before loading. Use a full relative filename to avoid ambiguity. If a name is missing or matches several files, that LoRA is skipped with a yellow warning in the ComfyUI terminal, and the run continues without it. A damaged or incompatible file can still stop the run. When history recording is enabled, applied filenames are included in the generation details when ComfyUI returns the loader's execution output.
 
 ## LoRA directories
 

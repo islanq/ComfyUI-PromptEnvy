@@ -21,6 +21,7 @@ Checkpoint MODEL + CLIP → Envy Load Adapter → PromptEnvy → Envy Adaptation
 - Enable **Director broadcast** and give the client the same Director name. With its **adapter** output connected, the client inherits the Director’s model and CLIP at queue time. For example, a main prompt with a lighting LoRA and a client with a detail LoRA each start from the same source. Only lighting affects the main result and only detail affects the client. Standalone clients need their own input.
 - **Override** the model, the CLIP or both by connecting an Envy Load Adapter to the client’s **adapter** input. Whatever you leave empty still comes from the Director. Use a separate Envy Load Adapter for clients of different Directors.
 - **Chaining** an adapter into Envy Load Adapter replaces what you connect, inherits the rest and keeps earlier LoRA instructions. A subsequent prompt appends its own LoRAs and replaces the text. Use a fresh source for independent branches or incompatible model families.
+- **Prompt side** is hidden on Envy Adaptation Loader while it is positive. Right-click the node and choose **Show prompt side** to change it. It stays visible while set to negative.
 - **Model only** works without CLIP. In that case leave **clip** and **condition** disconnected. An adapter passed directly from source to loader has no prompt to encode.
 
 ### Attach adapters to a node
@@ -118,6 +119,8 @@ Uncheck **Move to its trigger** to keep the current canvas view when you queue f
 On the Thief node, right-click → **Properties** → **Appearance** switches between the supplied Thief and Cat artwork. **Size** offers Small, Medium, and Large presets. Drag the node's resize corner for a Custom size. Both appearance and size are saved with the workflow; clicking the artwork opens the source-data inspector.
 
 Connect Envy Thief to the node whose widgets you want to read. Optionally set the Thief's **Name or ID** in its properties. Add **Envy Thief · Receiver** and leave its **thief** field blank for automatic lookup, or enter a name or canvas node ID to select a specific Thief. An optional **source** connection from the Thief takes priority. Named receivers search their own graph first, then the workflow's instantiated subgraphs. Use a full node path such as `12:34:77` when a node number appears in multiple subgraphs.
+
+To read just one widget, skip the receiver: connect the Thief's **value** output straight to **data** on **Envy Thief · Widget**. Use a receiver for several readers, for lookup by name, or for the KSampler reader.
 
 Connect the receiver's **data** output to any number of small readers:
 

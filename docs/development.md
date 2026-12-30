@@ -89,10 +89,10 @@ GitHub runs all of these on every pull request and shows the results at the bott
 
 ## Extending the function registry
 
-Trusted server code can register a callable during module initialization. The first argument receives the seeded random generator. For example, add the following inside a PromptEnvy module and use `{text.upper("blue sky")}` to produce `BLUE SKY`.
+Trusted server code can register a callable during module initialization. The first argument receives the seeded random generator. For example, add the following to a module in the extension's main folder, import that module from `__init__.py`, and use `{text.upper("blue sky")}` to produce `BLUE SKY`.
 
 ```python
-from .microscript import register
+from .scripting.microscript import register
 
 def upper(rng, text):
     return str(text).upper()
