@@ -147,62 +147,57 @@ export function refreshNegativePrompts(graph) {
     document.dispatchEvent(new Event("promptenvy-negative"));
 }
 
-// Hide the negative prompt and its outputs unless the setting is on or something connected uses them.
+// Hide the negative prompt unless the setting is on. Its outputs go too, except connected ones, so links stay in view.
 function setupNegativePrompt(node) {
     const field = widget(node, "negative");
     if (!field) return;
 
-    hideNegativeOutputs(node, field);
-    function inUse() {
-        const connected = test => node.outputs?.some(output => test(output) && output.links?.length);
-        const hasText = String(field.value ?? "").trim() || node.properties?.promptEnvyOriginal?.negative?.trim();
-        return Boolean(node.inputs?.some(input => input.name === "negative" && input.link != null)
-            || connected(isNegativeOutput)
-            // These outputs carry the negative text or its LoRAs too.
-            || hasText && connected(output => ["lora_stack", "adapter"].includes(output.name)));
-    }
+    const hiddenOutputs = new Set();
+    hideNegativeOutputs(node, hiddenOutputs);
 
-    function refresh() {
-        const hidden = !(app.ui?.settings.getSettingValue(negativeSetting) || inUse());
-        placeNegativeOutputs(node, hidden);
-        if (!!field.hidden === hidden) return;
+    function refresh(loaded = false) {
+        const hidden = !app.ui?.settings.getSettingValue(negativeSetting);
         const previousHeight = node.computeSize()[1];
+        const unchanged = !!field.hidden === hidden;
+        const previousOutputs = hiddenOutputs.size;
+        hiddenOutputs.clear();
+        for (const slot of node.outputs ?? [])
+            if (hidden && isNegativeOutput(slot) && !slot.links?.length) hiddenOutputs.add(slot.name);
+        placeNegativeOutputs(node, hiddenOutputs);
+        if (unchanged && hiddenOutputs.size === previousOutputs) return;
         field.hidden = hidden;
         field.options ??= {};
         field.options.hidden = hidden;
         const minimum = node.computeSize()[1];
-        node.setSize([node.size[0], Math.max(minimum, node.size[1] + minimum - previousHeight)]);
+        // A loaded node already has its saved size.
+        const change = loaded ? 0 : minimum - previousHeight;
+        node.setSize([node.size[0], Math.max(minimum, node.size[1] + change)]);
         node.setDirtyCanvas?.(true, true);
     }
 
-    refreshAfter(node, "configure", refresh);
-    refreshAfter(node, "onConnectionsChange", refresh);
-    refreshAfter(node, "onResize", () => placeNegativeOutputs(node, field.hidden));
-    const changed = field.callback;
-    field.callback = function(...args) {
-        const result = changed?.apply(this, args);
-        refresh();
-        return result;
-    };
+    refreshAfter(node, "configure", () => refresh(true));
+    refreshAfter(node, "onConnectionsChange", () => refresh());
+    refreshAfter(node, "onResize", () => placeNegativeOutputs(node, hiddenOutputs));
     negativeRefreshers.set(node, refresh);
     refresh();
 }
 
 // An output with its own position leaves its row, so the others close up. Put the hidden ones behind the first output.
-function placeNegativeOutputs(node, hidden) {
-    for (const slot of node.outputs ?? []) if (isNegativeOutput(slot)) slot.pos = hidden ? [node.size[0] - 9, 14] : undefined;
+function placeNegativeOutputs(node, hiddenOutputs) {
+    for (const slot of node.outputs ?? [])
+        if (isNegativeOutput(slot)) slot.pos = hiddenOutputs.has(slot.name) ? [node.size[0] - 9, 14] : undefined;
 }
 
-// Don't draw or click the negative outputs while the prompt is hidden, and don't leave room for them.
+// Don't draw or click the hidden negative outputs, and don't leave room for them.
 // They stay on the node, so output numbers in saved workflows and API links don't change.
 // Nodes 2.0 always shows every output.
-function hideNegativeOutputs(node, field) {
+function hideNegativeOutputs(node, hiddenOutputs) {
     const computeSize = node.computeSize;
     node.computeSize = function(...args) {
         const size = computeSize.apply(this, args);
-        if (!field.hidden || globalThis.LiteGraph?.vueNodesMode) return size;
+        if (!hiddenOutputs.size || globalThis.LiteGraph?.vueNodesMode) return size;
         const {inputs = [], outputs = []} = this;
-        const rows = Math.max(inputs.filter(input => !input.widget).length, outputs.filter(output => !isNegativeOutput(output)).length);
+        const rows = Math.max(inputs.filter(input => !input.widget).length, outputs.filter(output => !hiddenOutputs.has(output.name)).length);
         size[1] -= Math.max(0, outputs.length - rows) * (globalThis.LiteGraph?.NODE_SLOT_HEIGHT ?? 20);
         return size;
     };
@@ -210,7 +205,7 @@ function hideNegativeOutputs(node, field) {
     const hit = node.getSlotInPosition;
     if (hit) node.getSlotInPosition = function(...args) {
         const found = hit.apply(this, args);
-        return field.hidden && isNegativeOutput(found?.output) ? null : found;
+        return hiddenOutputs.has(found?.output?.name) ? null : found;
     };
 
     const wrapped = new WeakSet();
@@ -220,7 +215,7 @@ function hideNegativeOutputs(node, field) {
             if (!isNegativeOutput(slot) || wrapped.has(slot) || typeof slot.draw !== "function") continue;
             const draw = slot.draw;
             Object.defineProperty(slot, "draw", {configurable:true, writable:true, value:function(...args) {
-                if (!field.hidden) return draw.apply(this, args);
+                if (!hiddenOutputs.has(slot.name)) return draw.apply(this, args);
             }});
             wrapped.add(slot);
         }

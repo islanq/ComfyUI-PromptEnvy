@@ -137,7 +137,8 @@ with open_editor() as (page, click):
         page.get_by_role("button", name="Use exact text").click()
         assert page.evaluate('node.widgets[0].value==="quartzite" && node.widgets[4].value')
         page.locator("textarea").first.fill("quar")
-        assert menu.first.inner_text() == "quartzite"
+        # Once earlier prompts have loaded, a second line says how many used it.
+        assert menu.first.inner_text().splitlines()[0] == "quartzite"
         page.evaluate("openHistory()")
         page.get_by_role("button", name="Reroll").click()
         assert page.evaluate('node.widgets[2].value===73 && !node.widgets[4].value')
