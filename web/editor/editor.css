@@ -630,7 +630,7 @@ dialog.pe-editor.expanded {
     container-type: inline-size;
 }
 
-.pe-editor .pe-chain {
+:is(.pe-editor, .pe-pre-preview) .pe-chain {
     display: flex;
     gap: 6px;
     overflow-x: auto;
@@ -639,11 +639,11 @@ dialog.pe-editor.expanded {
     padding-top: 6px;
 }
 
-.pe-editor .pe-chain:empty {
+:is(.pe-editor, .pe-pre-preview) .pe-chain:empty {
     display: none;
 }
 
-.pe-editor .pe-chip {
+:is(.pe-editor, .pe-pre-preview) .pe-chip {
     flex: none;
     display: flex;
     align-items: center;
@@ -654,7 +654,7 @@ dialog.pe-editor.expanded {
     cursor: grab;
 }
 
-.pe-editor .pe-chip span {
+:is(.pe-editor, .pe-pre-preview) .pe-chip span {
     max-width: 220px;
     overflow: hidden;
     white-space: nowrap;
@@ -663,17 +663,17 @@ dialog.pe-editor.expanded {
     margin-right: 5px;
 }
 
-.pe-editor .pe-chip.pe-paused {
+:is(.pe-editor, .pe-pre-preview) .pe-chip.pe-paused {
     background: transparent;
     border-style: dashed;
 }
 
-.pe-editor .pe-chip.pe-paused span {
+:is(.pe-editor, .pe-pre-preview) .pe-chip.pe-paused span {
     opacity: .7;
     text-decoration: line-through;
 }
 
-.pe-editor .pe-chip button.pe-icon-button {
+:is(.pe-editor, .pe-pre-preview) .pe-chip button.pe-icon-button {
     width: 22px;
     height: 22px;
     font-size: 11px;

@@ -16,7 +16,7 @@ Every step has a number and a color. **Preview** runs the whole recipe or bundle
 - **Result** shows the final text, with each change in the color of the step that made it. **Before** shows the starting text. The numbered buttons above the text show each step too, including from the keyboard.
 - Each step says how many changes it made, **No change** or **Off**.
 - In a bundle, steps inside a recipe are numbered under it, such as **2.1**.
-- Use the menu beside **Preview** to test the negative prompt.
+- With [negative prompts on](editor.md#global-window-and-lora-settings), use the menu beside **Preview** to test the negative prompt.
 
 The icons beside **Save** rename, duplicate, delete, import and export. Rest the pointer on one to see its name.
 
@@ -24,9 +24,16 @@ The icons beside **Save** rename, duplicate, delete, import and export. Rest the
 
 ![The result, with each change in its step's color](recipe-result.png)
 
-Use **More → Pre-preview cleanup** to clean the editable templates as the preview opens. Assign a recipe or bundle to either prompt, or click **Run now** to apply the selected cleanup immediately. The negative selector appears when the node uses a negative prompt. This runs before wildcard and script resolution. Choose **Save templates** to keep the cleaned draft on the node.
+Use **More → Pre-preview cleanup** to clean the editable templates as the preview opens. This runs before wildcard and script resolution.
 
-![Pre-preview cleanup with a recipe chosen for the positive template](pre-preview.png)
+- **Add recipe** adds a recipe or bundle to the list. Add as many as you need, up to 24 steps in total. Each one works on the result of the one before.
+- Drag the items or use the arrows to reorder them. You can also pause an item or remove it.
+- **Run now** applies the list immediately, and **Save settings** keeps it with the node.
+- With **Enable negative prompts** on, the negative template has its own list.
+
+Choose **Save templates** to keep the cleaned draft on the node.
+
+![Pre-preview cleanup running three recipes in order](pre-preview.png)
 
 1. Create a recipe called **Replacements**. Add **Find and replace**, enter `cloud` and `blue sky`, then save.
 2. Click **New recipe** and save **Remove duplicate tags** as **Cleanup**.

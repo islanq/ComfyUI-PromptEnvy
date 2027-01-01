@@ -18,7 +18,8 @@ export function attachCritique(editor, templates, previews, current, drag) {
     function scan() {
         const resolved = current();
         const fields = resolved ? previews : templates;
-        const findings = critiquePrompts(fields.positive.value, fields.negative.value);
+        const negative = fields.negative.closest("details")?.hidden ? "" : fields.negative.value;
+        const findings = critiquePrompts(fields.positive.value, negative);
         check.querySelector(".pe-count").textContent = findings.length;
         check.ariaLabel = "Check prompts, " + findings.length + " found";
         check.title = resolved ? "Review editable previews" : "Review template text";

@@ -22,7 +22,7 @@ Use **Snippets** for reusable text, **Prompt History** to revisit runs, and **Se
 
 Drag the middle divider to give more room to the template or preview. Both prompt rows stay aligned. Double-click the divider to reset it, or focus it and use the arrow keys or Home. **Snippets** has a separate adjustable divider and resizes from the lower-right corner. Both windows remember their layouts independently. On narrow screens the columns stack.
 
-The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. Click the positive or negative heading to slide that section closed and give the other one its room. This browser remembers the layout. Delete questions open beside the button you clicked, or in the middle when there is no room, and you can drag them the same way. **Focus**, the corners icon in the title bar, temporarily expands the window.
+The editor opens centered the first time. Drag the title bar to move it, double-click to recenter, or resize from the lower right. With [negative prompts on](#global-window-and-lora-settings), click the positive or negative heading to slide that section closed and give the other one its room. This browser remembers the layout. Delete questions open beside the button you clicked, or in the middle when there is no room, and you can drag them the same way. **Focus**, the corners icon in the title bar, temporarily expands the window.
 
 The row at the top holds the tools you reach for most: **Snippets**, **Wildcards**, **History**, **Check prompts** and the **Director broadcast** switch. The rest are under **More**. Icon colors show the kind of tool: green to insert, blue for saved work, amber for cleanup and checks, and violet for Director. The node's buttons use the same colors. Tab enters the row once, then the arrow keys, Home and End move between buttons.
 
@@ -137,6 +137,10 @@ Opening a project never applies entries automatically. Save templates or lock th
 
 Under **ComfyUI Settings → PromptEnvy**, **Remember window size** and **Remember window placement** are independently enabled by default. Changes apply when you reopen a window.
 
+- **Enable negative prompts** is off by default, so PromptEnvy nodes, **Resolve & Preview** and **Pre-preview cleanup** show only the positive prompt. Turn it on to show the negative prompt everywhere.
+  - Turning it off keeps any negative text you wrote.
+  - A node still shows its negative prompt while a connection uses it: the **negative** input, the **negative** or **negative_clean** output, or an **adapter** or **lora_stack** output when there is negative text.
+  - ComfyUI's Nodes 2.0 always shows the two negative outputs.
 - **Button style** chooses how buttons look in PromptEnvy windows, and changes open windows right away:
 
   ![The editor's toolbar with icons and text, icons only, and text only](button-style.png)

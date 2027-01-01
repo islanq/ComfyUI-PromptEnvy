@@ -9,6 +9,8 @@ import { tabLayouts } from "./nodes/attached_store.js";
 import { setSignalStyle } from "./director/signals.js";
 import { signalStyles } from "./director/signals_store.js";
 import { monitorSetting, setupInspector } from "./inspector/inspector_recorder.js";
+import { refreshNegativePrompts } from "./nodes/node_prompt.js";
+import { negativeSetting } from "./nodes/prompt_node.js";
 import { populateLoras } from "./lora/lora_store.js";
 import { magnifierSetting, setupMagnifier } from "./shared/magnifier.js";
 import { modelPathModes, modelPathSetting, setModelPathMode } from "./ai/model_paths.js";
@@ -25,7 +27,7 @@ const signalSetting = "PromptEnvy.Display.Signals";
 const forceSetting = "PromptEnvy.LoRAs.ForcePopulate";
 const dictionarySetting = "PromptEnvy.Autocomplete.DictionaryURL";
 // Switches whose changes are reported in the server console.
-const reported = [monitorSetting, sizeSetting, placementSetting, magnifierSetting, logSetting, forceSetting,
+const reported = [monitorSetting, sizeSetting, placementSetting, magnifierSetting, negativeSetting, logSetting, forceSetting,
     watchId, spacesId, wordsId, "PromptEnvy.History.Record"];
 
 // warn shows a problem to the user.
@@ -54,6 +56,15 @@ function addSwitch(settings, id, name, defaultValue, tooltip) {
 }
 
 function addWindowSettings(settings, app) {
+    settings.addSetting({
+        id:negativeSetting, name:"Enable negative prompts", type:"boolean", defaultValue:false,
+        tooltip:"Show the negative prompt on PromptEnvy nodes, in Resolve & Preview and in Pre-preview cleanup. When off, only nodes with a negative connection show it.",
+        onChange(enabled) {
+            toggleChanged(negativeSetting, "Enable negative prompts", enabled);
+            // Nodes read the new value once it is saved.
+            queueMicrotask(() => refreshNegativePrompts(app.rootGraph ?? app.graph));
+        },
+    });
     settings.addSetting({id:stashConfirmSetting, name:"Confirm before deleting stash entries", type:"boolean", defaultValue:true});
     settings.addSetting({
         id:modelPathSetting, name:"Always show full paths", type:"combo", defaultValue:"Always",

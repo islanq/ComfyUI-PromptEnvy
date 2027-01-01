@@ -1,6 +1,6 @@
 // Clean, resolve and step through editor text. No interface code here.
 import { macroData } from "../library/library_store.js";
-import { names, previewTemplateSource } from "../nodes/prompt_node.js";
+import { names, negativeHidden, previewTemplateSource } from "../nodes/prompt_node.js";
 import { cleanBeforePreview } from "../library/recipe_store.js";
 import { postJSON, readReply } from "../shared/requests.js";
 
@@ -17,10 +17,11 @@ export function waitForPreview(signal, run) {
     }).finally(() => signal.removeEventListener("abort", abort));
 }
 
-// Cleanup steps for each side. Connected sides are left alone.
+// Cleanup steps for each side. Connected sides and a hidden negative prompt are left alone.
 export function cleanupSteps(node, plan) {
     return Object.fromEntries(names.map(side => [side,
-        node.inputs?.some(input => input.name === side && input.link != null) ? [] : plan?.[side]?.steps ?? [],
+        side === "negative" && negativeHidden(node)
+            || node.inputs?.some(input => input.name === side && input.link != null) ? [] : plan?.[side]?.steps ?? [],
     ]));
 }
 

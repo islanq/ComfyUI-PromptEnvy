@@ -1,5 +1,39 @@
 import { element, field, iconButton, iconSelect } from "../shared/components.js";
-import { decodeRecipe, flattenRecipe, readRecipes, recipeLabel } from "./recipe_store.js";
+import { chainProblem, chainSteps, decodeRecipe, flattenRecipe, readRecipes, recipeLabel } from "./recipe_store.js";
+
+// Draw a chain as numbered items to drag, move, pause or remove. commit gets the changed chain.
+// arrows are the icons for moving an item earlier and later.
+export function showChain(strip, chain, commit, arrows = ["arrow-left", "arrow-right"]) {
+    let dragging;
+    function move(from, to) {
+        if (!Number.isInteger(from) || from === to || to < 0 || to >= chain.length) return;
+        const next = chain.slice();
+        next.splice(to, 0, next.splice(from, 1)[0]);
+        commit(next);
+    }
+    strip.replaceChildren(...chain.map((entry, i) => {
+        const chip = element("span", {
+            className:"pe-chip" + (entry.paused ? " pe-paused" : ""), draggable:true,
+            title:entry.title + " · " + entry.steps.length + " steps",
+        }, element("span", {textContent:(i + 1) + " · " + entry.title}));
+        function action(icon, title, handler) {
+            chip.append(iconButton(icon, title + " " + entry.title, event => { event.preventDefault(); handler(); }));
+        }
+        action(entry.paused ? "play" : "pause", entry.paused ? "Resume" : "Pause", () =>
+            commit(chain.map((item, n) => n === i ? {...item, paused:!item.paused} : item)));
+        if (i) action(arrows[0], "Move earlier", () => move(i, i - 1));
+        if (i + 1 < chain.length) action(arrows[1], "Move later", () => move(i, i + 1));
+        action("x", "Remove", () => commit(chain.filter((_, n) => n !== i)));
+        chip.ondragstart = event => { dragging = i; event.dataTransfer.setData("text/plain", entry.title); };
+        chip.ondragend = () => { dragging = undefined; };
+        chip.ondragover = event => event.preventDefault();
+        chip.ondrop = event => {
+            event.preventDefault();
+            move(dragging, i);
+        };
+        return chip;
+    }));
+}
 
 export function recipeSelectors(dialog, source, assignments, changed) {
     const basic = [{type:"dedupe"}];
@@ -18,7 +52,6 @@ export function recipeSelectors(dialog, source, assignments, changed) {
     };
     syncCleanup();
     const controls = [];
-    const flatten = chain => chain.flatMap(item => item.paused ? [] : item.steps);
     for (const [index, side] of ["positive","negative"].entries()) {
         const header = dialog.querySelectorAll("summary")[index];
         const select = field("select", side + " cleanup", {
@@ -27,17 +60,16 @@ export function recipeSelectors(dialog, source, assignments, changed) {
         });
         const strip = field("span", side + " chain order", {className:"pe-chain", onclick:event => event.stopPropagation()});
         header.append(iconSelect("broom", select), strip);
-        let chain, dragging;
+        let chain;
         const choices = new Map();
 
         function commit(next) {
             if (select.disabled) return;
-            const steps = flatten(next);
+            const steps = chainSteps(next);
             const raw = JSON.stringify({...plan, [side]:steps});
-            const allSteps = next.flatMap(item => item.steps);
-            if (allSteps.length > 24 || raw.length > 65536) {
-                dialog.querySelector('.pe-editor-status [role="status"]').textContent =
-                    "Chain unchanged. Use up to 24 steps per prompt (including paused items) and 64 KiB total.";
+            const problem = chainProblem(next, {...plan, [side]:steps});
+            if (problem) {
+                dialog.querySelector('.pe-editor-status [role="status"]').textContent = problem;
                 return;
             }
             chain = next;
@@ -50,39 +82,9 @@ export function recipeSelectors(dialog, source, assignments, changed) {
             changed(side);
         }
 
-        function move(from, to) {
-            if (!Number.isInteger(from) || from === to || to < 0 || to >= chain.length) return;
-            const next = chain.slice();
-            next.splice(to, 0, next.splice(from, 1)[0]);
-            commit(next);
-        }
-
         function render() {
             assignments[side] = chain;
-            strip.replaceChildren();
-            chain.forEach((entry, i) => {
-                const chip = element("span", {
-                    className:"pe-chip" + (entry.paused ? " pe-paused" : ""), draggable:true,
-                    title:entry.title + " · " + entry.steps.length + " steps",
-                }, element("span", {textContent:(i + 1) + " · " + entry.title}));
-                function action(icon, title, handler) {
-                    chip.append(iconButton(icon, title + " " + entry.title, event => { event.preventDefault(); handler(); }));
-                }
-                action(entry.paused ? "play" : "pause", entry.paused ? "Resume" : "Pause", () =>
-                    commit(chain.map((item, n) => n === i ? {...item, paused:!item.paused} : item)));
-                if (i) action("arrow-left", "Move earlier", () => move(i, i - 1));
-                if (i + 1 < chain.length) action("arrow-right", "Move later", () => move(i, i + 1));
-                action("x", "Remove", () => commit(chain.filter((_, n) => n !== i)));
-                chip.ondragstart = event => { dragging = i; event.dataTransfer.setData("text/plain", entry.title); };
-                chip.ondragend = () => { dragging = undefined; };
-                chip.ondragover = event => event.preventDefault();
-                chip.ondrop = event => {
-                    event.preventDefault();
-                    move(dragging, i);
-                    dragging = undefined;
-                };
-                strip.append(chip);
-            });
+            showChain(strip, chain, commit);
         }
 
         function updateChoices(catalog, rename) {
@@ -102,7 +104,7 @@ export function recipeSelectors(dialog, source, assignments, changed) {
             if (!chain) {
                 const previous = assignments[side];
                 const same = steps => JSON.stringify(steps) === JSON.stringify(plan[side]);
-                if (Array.isArray(previous) && previous.every(p => p && Array.isArray(p.steps)) && same(flatten(previous))) {
+                if (Array.isArray(previous) && previous.every(p => p && Array.isArray(p.steps)) && same(chainSteps(previous))) {
                     chain = previous.slice();
                 } else {
                     const match = [choices.get(previous), ...choices.values()].find(item => item && same(item.steps));

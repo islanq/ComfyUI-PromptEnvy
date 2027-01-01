@@ -31,6 +31,7 @@ def register(server):
             "Watch": "Watch wildcard files", "RemoveUnderscores": "Auto remove underscores",
             "MonitorCache": "Start seed and cache monitoring automatically",
             "Record": "Record executed prompts", "Locked": "Locked", "Broadcast": "Broadcast",
+            "NegativePrompts": "Enable negative prompts",
         }
         data = await request.json()
         if not isinstance(data, dict) or not isinstance(data.get("key"), str) or data["key"] not in labels or type(data.get("enabled")) is not bool:

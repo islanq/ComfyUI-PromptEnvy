@@ -463,23 +463,37 @@ dialog.pe-modal.pe-pre-preview {
     overflow: auto;
 }
 
-.pe-pre-preview > label {
-    display: grid;
-    gap: 7px;
+.pe-pre-preview > section {
     margin: 12px 0;
     padding: 14px;
     border-radius: 12px;
     background: var(--pe-card);
-    font-weight: 600;
 }
 
-.pe-pre-preview label[hidden] {
-    display: none;
+.pe-pre-preview > section > header {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.pe-pre-preview > section .pe-select {
+    width: 190px;
+    margin-left: auto;
 }
 
 .pe-pre-preview .pe-select select {
     width: 100%;
     min-width: 0;
+}
+
+/* One recipe per row, in running order. */
+.pe-pre-preview .pe-chain {
+    flex-direction: column;
+}
+
+dialog.pe-pre-preview .pe-chip > span {
+    flex: 1;
+    max-width: none;
 }
 
 :is(.pe-pre-preview, .pe-quick-prompt) footer {

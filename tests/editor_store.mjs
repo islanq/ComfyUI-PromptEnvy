@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import "./comfy_stub.mjs";
 
 const { cleanupSteps, openingTemplates, editHistory, nodeHistory, resolveDraft } = await import("../web/editor/editor_store.js");
+const { chainProblem, chainSteps } = await import("../web/library/recipe_store.js");
 
 const history = editHistory(2);
 history.add("a"); history.add("b"); history.add("c");
@@ -41,6 +42,17 @@ const steps = [{type:"spacing"}];
 const node = {graph:{}, inputs:[{name:"negative", link:4}], properties:{},
     widgets:Object.entries({positive:"a  cat", negative:"", seed:1, cleanup:false, locked:false}).map(([name, value]) => ({name, value}))};
 assert.deepEqual(cleanupSteps(node, {positive:{steps}, negative:{steps}}), {positive:steps, negative:[]});
+// A hidden negative prompt is left alone too.
+const unlinked = {...node, inputs:[], widgets:node.widgets.map(field => ({...field}))};
+assert.deepEqual(cleanupSteps(unlinked, {negative:{steps}}), {positive:[], negative:steps});
+unlinked.widgets.find(field => field.name === "negative").hidden = true;
+assert.deepEqual(cleanupSteps(unlinked, {negative:{steps}}), {positive:[], negative:[]});
+
+const trim = {title:"Trim", steps}, tidy = {title:"Tidy", steps:[{type:"dedupe"}, {type:"underscores"}]};
+assert.deepEqual(chainSteps([trim, {...tidy, paused:true}, trim]), [...steps, ...steps]);
+assert.equal(chainProblem(Array(24).fill(trim), {}), "");
+assert.match(chainProblem(Array(13).fill({...tidy, paused:true}), {}), /up to 24 steps/);
+assert.match(chainProblem([trim], {positive:[{a:"x".repeat(65536)}]}), /64 KiB/);
 
 let reply = {positive:"a cat", negative:""}, during = () => {};
 const api = {async fetchApi() { during(); return {ok:!reply.error, json:async () => reply}; }};

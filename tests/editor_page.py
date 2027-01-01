@@ -234,9 +234,10 @@ def set_up(page, folder):
     }""")
     page.expose_function("bundledTags", lambda: (web / "autocomplete.txt").read_text(encoding="utf-8"))
     page.evaluate("""() => {
-        window.prefs = {};
+        // These checks cover both prompts. tests/negative_browser.py covers the setting.
+        window.prefs = {"PromptEnvy.Display.NegativePrompts":true};
         window.EnvyTrigger = {ids:() => []};
-        app.ui = {settings: {addSetting(s){(window.allSettings??={})[s.id]=s;window.setting=s; prefs[s.id]=s.defaultValue},
+        app.ui = {settings: {addSetting(s){(window.allSettings??={})[s.id]=s;window.setting=s; if (s.id !== "PromptEnvy.Display.NegativePrompts") prefs[s.id]=s.defaultValue},
             setSettingValue(id,value){prefs[id]=value},getSettingValue(id){return prefs[id]}}};
         const realFetch = window.fetch;
         window.fetch = async (url, options) => {

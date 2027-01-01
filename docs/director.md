@@ -13,7 +13,7 @@ The shared words on the right were set up beforehand as [variables](#shared-vari
 Give a **PromptEnvy** node a unique `director` name (default `Main`). Set its seed control to fixed for repeatable previews. Add **Envyous Client** nodes anywhere in the same graph, with matching director names. No cable to the director is needed.
 1. Open **Resolve & Preview** and turn on **Director broadcast** in the row under the title. The switch updates the node immediately. Enable it on just one director per group, including when reopening an older workflow.
 2. Eligible clients appear automatically. **Fetch clients** beside the client count refreshes the list while retaining drafts for clients still present. Standalone, muted, bypassed and other groups’ clients are excluded.
-3. Expand a client below **Negative prompt** to edit its template and preview its seed and resolved text. **Save templates** or **Lock preview** saves the client templates alongside the main prompts. Locking only freezes the main prompts. Closing discards template drafts.
+3. Expand a client below the prompts to edit its template and preview its seed and resolved text. **Save templates** or **Lock preview** saves the client templates alongside the main prompts. Locking only freezes the main prompts. Closing discards template drafts.
 
 ![Envy Seed, a PromptEnvy node with broadcast on, and two Envyous Clients, with no wires between them](node-director.png)
 

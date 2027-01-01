@@ -57,7 +57,7 @@ export function connectTools(editor) {
     actions.dictionary.onclick = () => editWords(settings, enableDragging, formatTag);
     actions.lists.onclick = () => browseLists(dialog, editor.seed);
     actions.recipe.onclick = () => openRecipes(api, enableDragging,
-        () => withMacros(api, {...source, seed:editor.seed}), editor.connected);
+        () => withMacros(api, {...source, seed:editor.seed}), editor.connected, {negative:!negativeHidden(node)});
     actions.transfer.onclick = () => openTransfer(api, settings, templates, enableDragging);
     actions.memory.onclick = () => openEditorMemory(editor);
     actions.history.onclick = () => node.promptEnvyOpenHistory?.();
