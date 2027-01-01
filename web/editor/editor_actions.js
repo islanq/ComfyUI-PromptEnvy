@@ -8,7 +8,7 @@ import { withMacros } from "./editor_store.js";
 import { insertSnippet, openLibrary } from "../library/library.js";
 import { openMemory } from "../library/memory.js";
 import { openPairs } from "../library/pairs.js";
-import { apply, names } from "../nodes/prompt_node.js";
+import { apply, names, negativeHidden } from "../nodes/prompt_node.js";
 import { openRecipes } from "../library/recipes.js";
 import { savedAt } from "../shared/save_notice.js";
 import { formatTag, remember } from "../history/suggestions.js";
