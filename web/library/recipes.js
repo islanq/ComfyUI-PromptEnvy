@@ -8,7 +8,7 @@ import { createModal, loadUIStyles, openModal, showPrompt } from "../shared/ui.j
 const storageError = "Browser storage unavailable. Export JSON to keep your recipe.";
 const regexHelp = String.raw`Remove line breaks with pattern \r?\n and an empty replacement. To keep a capture group, use pattern (cat)\d+ and replacement \1. This turns cat42 into cat.`;
 
-export async function openRecipes(api, enableDragging, sample, connected = false, {prePreview = false} = {}) {
+export async function openRecipes(api, enableDragging, sample, connected = false, {prePreview = false, negative = true} = {}) {
     await loadUIStyles();
     let catalog = new Map(), draft = {steps:[]}, timer, version = 0, drag;
     // view is the step on show, such as "2" or "2.1" inside a bundle. Otherwise "before" or "result".
@@ -49,7 +49,7 @@ export async function openRecipes(api, enableDragging, sample, connected = false
     const text = element("pre", {className:"pe-recipe-text"});
     const status = element("div", {role:"status"});
     const side = field("select", "Dry run sample", {onchange:preview});
-    setOptions(side, [["Test positive", "positive"], ["Test negative", "negative"]]);
+    setOptions(side, [["Test positive", "positive"], ...negative ? [["Test negative", "negative"]] : []]);
 
     const dialog = createModal("Recipes & bundles", "pe-panel pe-recipes", "Close Recipes & bundles");
     dialog.dataset.layout = "PromptEnvy.pe-recipes.layout.v1";

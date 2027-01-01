@@ -16,7 +16,7 @@ import { attachImageImport } from "../images/image_import.js";
 import { loraControls } from "../lora/loras.js";
 import { openPrePreviewSettings } from "./pre_preview.js";
 import { editTools } from "./prompt_code.js";
-import { apply, names, previewTemplateSource, widget } from "../nodes/prompt_node.js";
+import { apply, names, negativeHidden, previewTemplateSource } from "../nodes/prompt_node.js";
 import { recipeSelectors } from "../library/recipe_chain.js";
 import { cleanBeforePreview } from "../library/recipe_store.js";
 import { inputTags } from "../history/recommendations.js";
@@ -34,12 +34,12 @@ import { editorWording } from "./wording_review.js";
 export function configurePrePreview(node, editor) {
     const saved = node.properties.promptEnvyPrePreview ?? {};
     const sample = () => editor ? {...editor.source} : previewTemplateSource(node);
-    const negative = !widget(node, "negative")?.hidden || Boolean(sample().negative?.trim());
+    const negative = !negativeHidden(node);
     return openPrePreviewSettings(api, enableDragging, saved, sample, plan => {
         if (!node.graph) return false;
         const graph = node.graph;
         graph.beforeChange?.();
-        if (names.some(side => plan[side]?.steps?.length)) node.properties.promptEnvyPrePreview = plan;
+        if (names.some(side => plan[side]?.chain?.length)) node.properties.promptEnvyPrePreview = plan;
         else delete node.properties.promptEnvyPrePreview;
         graph.afterChange?.();
         node.setDirtyCanvas?.(true, true);
@@ -168,7 +168,7 @@ function addPromptPanels(editor) {
     });
     for (const key of names) {
         const {panel, row, template, preview, suggest} = promptPanel(key);
-        panel.hidden = key === "negative" && widget(node, "negative")?.hidden === true && !source.negative?.trim();
+        panel.hidden = key === "negative" && negativeHidden(node);
         editor.templates[key] = template;
         editor.fields[key] = preview;
         template.onfocus = () => { editor.activeSide = key; };

@@ -9,7 +9,7 @@ const active = node => ![2, 4].includes(node.mode);
 const titleOf = node => node.title || node.comfyClass || node.type || "another node";
 
 // Every node in the workflow, inside subgraphs too, because the server matches Directors across all of them.
-function workflowNodes(graph) {
+export function workflowNodes(graph) {
     const seen = new Set(), nodes = [];
     (function add(part) {
         if (!part || seen.has(part)) return;

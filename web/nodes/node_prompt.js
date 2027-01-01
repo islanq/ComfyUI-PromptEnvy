@@ -1,8 +1,9 @@
-// Everything added to the main PromptEnvy node: suggestions, buttons, labels and the optional negative prompt.
+// Everything added to the main PromptEnvy node: suggestions, buttons, labels and hiding the negative prompt.
 import { api } from "../../../scripts/api.js";
 import { app } from "../../../scripts/app.js";
 import { autocomplete } from "../editor/autocomplete.js";
 import { closePreview, configurePrePreview, openEditor } from "../editor/editor.js";
+import { workflowNodes } from "../director/client_store.js";
 import { attachHistory } from "../history/history.js";
 import { openInspector } from "../inspector/inspector.js";
 import { insertSnippet, openLibrary } from "../library/library.js";
@@ -11,7 +12,7 @@ import { rememberPicks } from "../library/memory_store.js";
 import { addNodeIcon } from "./node_icons.js";
 import { onTextBox } from "./node_text.js";
 import { addMenuItem, hideEditorValue, refreshAfter, textBox } from "./node_widgets.js";
-import { apply, names, widget } from "./prompt_node.js";
+import { apply, names, negativeSetting, widget } from "./prompt_node.js";
 import { openPromptInput, trackCanvasPromptSelection } from "../editor/quick_prompt.js";
 import { keepUnusedSeed, layoutSeeds } from "./seeds.js";
 import { announceSetting } from "../settings_store.js";
@@ -138,21 +139,31 @@ function fixOldWidgetOrder(node) {
     };
 }
 
-// Hide the negative prompt and its outputs until they are used or asked for.
+const negativeRefreshers = new WeakMap();
+
+// Show or hide the negative prompt on every node, and in an open editor, after the setting changes.
+export function refreshNegativePrompts(graph) {
+    for (const node of workflowNodes(graph)) negativeRefreshers.get(node)?.();
+    document.dispatchEvent(new Event("promptenvy-negative"));
+}
+
+// Hide the negative prompt and its outputs unless the setting is on or something connected uses them.
 function setupNegativePrompt(node) {
     const field = widget(node, "negative");
     if (!field) return;
 
     hideNegativeOutputs(node, field);
     function inUse() {
-        return Boolean(String(field.value ?? "").trim()
-            || node.properties?.promptEnvyOriginal?.negative?.trim()
-            || node.inputs?.some(input => input.name === "negative" && input.link != null)
-            || node.outputs?.some(output => isNegativeOutput(output) && output.links?.length));
+        const connected = test => node.outputs?.some(output => test(output) && output.links?.length);
+        const hasText = String(field.value ?? "").trim() || node.properties?.promptEnvyOriginal?.negative?.trim();
+        return Boolean(node.inputs?.some(input => input.name === "negative" && input.link != null)
+            || connected(isNegativeOutput)
+            // These outputs carry the negative text or its LoRAs too.
+            || hasText && connected(output => ["lora_stack", "adapter"].includes(output.name)));
     }
 
     function refresh() {
-        const hidden = !(node.properties?.promptEnvyShowNegative || inUse());
+        const hidden = !(app.ui?.settings.getSettingValue(negativeSetting) || inUse());
         placeNegativeOutputs(node, hidden);
         if (!!field.hidden === hidden) return;
         const previousHeight = node.computeSize()[1];
@@ -173,16 +184,7 @@ function setupNegativePrompt(node) {
         refresh();
         return result;
     };
-    addMenuItem(node, () => ({
-        content: field.hidden ? "Show negative prompt" : "Hide negative prompt",
-        disabled: inUse(),
-        callback: () => {
-            node.graph?.beforeChange?.();
-            node.properties.promptEnvyShowNegative = !!field.hidden;
-            refresh();
-            node.graph?.afterChange?.();
-        },
-    }));
+    negativeRefreshers.set(node, refresh);
     refresh();
 }
 

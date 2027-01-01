@@ -5,7 +5,7 @@ import { element } from "../shared/components.js";
 import { icon } from "../shared/icons.js";
 import { nodeHistory, resolveDraft, waitForPreview, withMacros } from "./editor_store.js";
 import { rememberPicks } from "../library/memory_store.js";
-import { names, widget } from "../nodes/prompt_node.js";
+import { names, negativeHidden, widget } from "../nodes/prompt_node.js";
 import { queuePreview } from "../nodes/seed_preview.js";
 import { broadcastValue, externalSeed, needsSeedJob, seedSource } from "../nodes/seeds.js";
 
@@ -68,8 +68,7 @@ export function editorPreview(editor) {
             templates[key].disabled = busy;
             fields[key].disabled = busy || !valid;
         }
-        templates.negative.closest("details").hidden = widget(node, "negative")?.hidden === true
-            && !templates.negative.value.trim() && !(valid && fields.negative.value.trim());
+        templates.negative.closest("details").hidden = negativeHidden(node);
         editor.refreshWording();
         for (const [name, control] of Object.entries(actions)) {
             if (!usableWhileResolving.has(name)) control.disabled = busy;
@@ -248,6 +247,7 @@ export function editorPreview(editor) {
         if (key === "enter") return actions[event.shiftKey ? "reroll" : "resolve"].click();
         actions[key === "y" || event.shiftKey ? "redo" : "undo"].click();
     });
+    document.addEventListener("promptenvy-negative", refresh, {signal:editor.signal});
     actions.resolve.onclick = () => requestSeed(false);
     actions.reroll.onclick = () => requestSeed(true);
 

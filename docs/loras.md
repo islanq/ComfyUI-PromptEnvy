@@ -96,7 +96,7 @@ Select a LoRA with **Add LoRA** or template autocomplete. Up to five personal or
 1. Connect **PromptEnvy → lora_stack** to **PromptEnvy Apply LoRAs → lora_stack**.
 2. Connect your checkpoint or diffusion **MODEL** and optionally your **CLIP** to **PromptEnvy Apply LoRAs**.
 3. Send the modified **MODEL** to the sampler. If you connected **CLIP**, use the returned **CLIP** for both text encoders. With model-only loading, keep your existing encoder wiring.
-4. Connect **positive_clean** and **negative_clean** to the respective text encoders. These outputs omit recognized LoRA tags. Avoid applying the same tags again with a separate text parser.
+4. Connect **positive_clean** to its text encoder. If you use [negative prompts](editor.md#global-window-and-lora-settings), connect **negative_clean** to theirs. These outputs omit recognized LoRA tags. Avoid applying the same tags again with a separate text parser.
 
 The `LORA_STACK` is a list of `(relative filename, model strength, CLIP strength)` triples. For `<lora:Krea2/Sliders/lighting.safetensors:0.7>` both strengths are 0.7. For separate strengths, type `<lora:Krea2/Sliders/lighting.safetensors:0.7:0.3>` manually. The editable control rows support single weights. Tags are read after resolution and cleanup, or from the literal locked prompts. Disabled and all-zero tags are omitted. Positive tags run first, then negative tags. Both affect the shared model. A negative prompt does not reverse the weight. Repeated tags in the resolved text apply repeatedly. An empty stack passes the inputs through unchanged.
 

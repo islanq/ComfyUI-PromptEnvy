@@ -5,6 +5,9 @@ import { externalSeed } from "./seeds.js";
 export const names = ["positive", "negative"];
 export const widget = (node, name) => node.widgets.find(w => w.name === name);
 
+export const negativeSetting = "PromptEnvy.Display.NegativePrompts";
+export const negativeHidden = node => widget(node, "negative")?.hidden === true;
+
 export function apply(node, values, original, transaction = true) {
     if (transaction) node.graph?.beforeChange?.();
     delete node.properties.promptEnvyApiSources;

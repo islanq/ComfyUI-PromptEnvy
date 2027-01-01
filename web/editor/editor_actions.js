@@ -8,7 +8,7 @@ import { withMacros } from "./editor_store.js";
 import { insertSnippet, openLibrary } from "../library/library.js";
 import { openMemory } from "../library/memory.js";
 import { openPairs } from "../library/pairs.js";
-import { apply, names } from "../nodes/prompt_node.js";
+import { apply, names, negativeHidden } from "../nodes/prompt_node.js";
 import { openRecipes } from "../library/recipes.js";
 import { savedAt } from "../shared/save_notice.js";
 import { formatTag, remember } from "../history/suggestions.js";
@@ -57,7 +57,7 @@ export function connectTools(editor) {
     actions.dictionary.onclick = () => editWords(settings, enableDragging, formatTag);
     actions.lists.onclick = () => browseLists(dialog, editor.seed);
     actions.recipe.onclick = () => openRecipes(api, enableDragging,
-        () => withMacros(api, {...source, seed:editor.seed}), editor.connected);
+        () => withMacros(api, {...source, seed:editor.seed}), editor.connected, {negative:!negativeHidden(node)});
     actions.transfer.onclick = () => openTransfer(api, settings, templates, enableDragging);
     actions.memory.onclick = () => openEditorMemory(editor);
     actions.history.onclick = () => node.promptEnvyOpenHistory?.();

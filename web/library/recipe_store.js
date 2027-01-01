@@ -81,6 +81,15 @@ export function renameRecipe(catalog, old, title) {
     }));
 }
 
+// The steps a chain of recipes runs, leaving out paused ones.
+export const chainSteps = chain => chain.flatMap(item => item.paused ? [] : item.steps);
+
+// Why a prompt's chain can't be used, or an empty string. plan holds the steps for both prompts.
+export function chainProblem(chain, plan) {
+    return chain.flatMap(item => item.steps).length > 24 || JSON.stringify(plan).length > 65536
+        ? "Chain unchanged. Use up to 24 steps per prompt (including paused items) and 64 KiB total." : "";
+}
+
 // Why a draft can't be saved or run, or an empty string.
 export function recipeProblem(draft) {
     if (new Blob([JSON.stringify(draft)]).size > 65536) return "Recipe exceeds 64 KiB. Remove steps or shorten the rules.";
