@@ -58,7 +58,7 @@ function addSwitch(settings, id, name, defaultValue, tooltip) {
 function addWindowSettings(settings, app) {
     settings.addSetting({
         id:negativeSetting, name:"Enable negative prompts", type:"boolean", defaultValue:false,
-        tooltip:"Show the negative prompt on PromptEnvy nodes, in Resolve & Preview and in Pre-preview cleanup. When off, only nodes with a negative connection show it.",
+        tooltip:"Show the negative prompt on PromptEnvy nodes, in Resolve & Preview and in Pre-preview cleanup. When off, negative text already on a node is kept and still used by its connections.",
         onChange(enabled) {
             toggleChanged(negativeSetting, "Enable negative prompts", enabled);
             // Nodes read the new value once it is saved.

@@ -23,11 +23,32 @@ with open_editor() as (page, click):
     assert page.evaluate(hidden) and panel.is_hidden()
     assert page.evaluate("node.widgets.find(field => field.name === 'negative').value") == "blur"
 
-    # A connection that carries the negative prompt keeps it in view.
-    for output, shown in (("negative", True), ("negative_clean", True), ("adapter", True), ("lora_stack", True), ("positive", False)):
-        page.evaluate("name => {node.outputs = [{name, links:[1]}]; return setNegative(false)}", output)
-        assert page.evaluate(hidden) is not shown, output
-    page.evaluate("node.outputs = []; setNegative(false)")
+    # Connections don't bring it back. Only a connected negative output keeps its place on the node.
+    result = page.evaluate("""async () => {
+        const out = {};
+        const connect = async (linked, change = "onConnectionsChange") => {
+            node.inputs = [{name:"negative", link:linked.includes("input") ? 1 : null}];
+            node.outputs = ["positive", "negative", "negative_clean", "adapter", "lora_stack"].map(name => ({name, links:linked.includes(name) ? [1] : []}));
+            node[change]();
+            await new Promise(resolve => setTimeout(resolve));
+            return [node.widgets.find(field => field.name === "negative").hidden, node.outputs.filter(slot => slot.pos).map(slot => slot.name)];
+        };
+        await connect([]);
+        for (const name of ["input", "negative", "negative_clean", "adapter", "lora_stack"]) out[name] = await connect([name]);
+        // Loading a workflow keeps the saved size.
+        await connect([]);
+        node.size = [400, 900];
+        await connect(["negative"], "configure");
+        out.height = node.size[1];
+        await connect([]);
+        node.inputs = [];
+        node.outputs = [];
+        return out;
+    }""")
+    both = ["negative", "negative_clean"]
+    assert result == {"input":[True, both], "negative":[True, ["negative_clean"]], "negative_clean":[True, ["negative"]],
+                      "adapter":[True, both], "lora_stack":[True, both], "height":900}, result
+    assert panel.is_hidden()
 
     page.evaluate("""localStorage.setItem("PromptEnvy.recipes.v1", JSON.stringify([
         ["Swap", JSON.stringify({steps:[{type:"replace", a:"cloud", b:"blue_sky"}]})],

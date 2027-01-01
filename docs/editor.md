@@ -138,8 +138,8 @@ Opening a project never applies entries automatically. Save templates or lock th
 Under **ComfyUI Settings → PromptEnvy**, **Remember window size** and **Remember window placement** are independently enabled by default. Changes apply when you reopen a window.
 
 - **Enable negative prompts** is off by default, so PromptEnvy nodes, **Resolve & Preview** and **Pre-preview cleanup** show only the positive prompt. Turn it on to show the negative prompt everywhere.
-  - Turning it off keeps any negative text you wrote.
-  - A node still shows its negative prompt while a connection uses it: the **negative** input, the **negative** or **negative_clean** output, or an **adapter** or **lora_stack** output when there is negative text.
+  - Turning it off keeps any negative text you wrote, and connections still use it. Turn the setting on to edit or clear it.
+  - A connected **negative** or **negative_clean** output stays on the node so you can see its link.
   - ComfyUI's Nodes 2.0 always shows the two negative outputs.
 - **Button style** chooses how buttons look in PromptEnvy windows, and changes open windows right away:
 
